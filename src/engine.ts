@@ -8,7 +8,7 @@ import type { AtemKey, CommandKey, Config, Dial, Face, Trigger } from "./config.
 import type { Input, Surface } from "./deck.ts";
 import { type Result, type Runner, show } from "./exec.ts";
 import { log } from "./log.ts";
-import { blankKeySvg, type KeyFace, keySvg } from "./render/key.ts";
+import { blankKeySvg, type KeyArea, type KeyFace, keyImage } from "./render/key.ts";
 import { type PanelView, panelSvg } from "./render/panel.ts";
 import { WARN } from "./render/theme.ts";
 import { parseBalance, parseLevel, parseTrack, selectFace, type Track } from "./state.ts";
@@ -79,6 +79,7 @@ class CommandKeyControl extends Control {
     private readonly key: CommandKey,
     private readonly surface: Surface,
     private readonly runner: Runner,
+    private readonly area: KeyArea,
   ) {
     super();
     this.refresh = new Serial(async () => {
@@ -97,7 +98,7 @@ class CommandKeyControl extends Control {
   }
 
   draw(): void {
-    this.surface.drawKey(this.index, keySvg({ ...this.face(), warn: this.warning }));
+    this.surface.drawKey(this.index, keyImage({ ...this.face(), warn: this.warning }, this.area));
   }
 
   async press(): Promise<void> {
@@ -121,6 +122,7 @@ class AtemKeyControl extends Control {
     private readonly key: AtemKey,
     private readonly surface: Surface,
     factory: AtemFactory,
+    private readonly area: KeyArea,
   ) {
     super();
     this.atem = factory(key.host, () => this.draw());
@@ -133,7 +135,7 @@ class AtemKeyControl extends Control {
   }
 
   draw(): void {
-    this.surface.drawKey(this.index, keySvg({ ...this.face(), warn: this.warning }));
+    this.surface.drawKey(this.index, keyImage({ ...this.face(), warn: this.warning }, this.area));
   }
 
   async press(): Promise<void> {
@@ -288,7 +290,9 @@ export class Engine implements Input {
   ) {
     this.keys = config.keys.map((k, i) => {
       if (!k) return undefined;
-      return k.kind === "command" ? new CommandKeyControl(i, k, surface, runner) : new AtemKeyControl(i, k, surface, atem);
+      return k.kind === "command"
+        ? new CommandKeyControl(i, k, surface, runner, config.keyArea)
+        : new AtemKeyControl(i, k, surface, atem, config.keyArea);
     });
     this.dials = config.dials.map((d, i) => (d ? new DialControl(i, d, surface, runner) : undefined));
     this.configKeys = config.keys;

@@ -4,6 +4,7 @@ import { ConfigError, loadConfig, parseConfig } from "../src/config.ts";
 describe("parseConfig", () => {
   test("Dan's layout parses", async () => {
     const c = await loadConfig(`${import.meta.dir}/../examples/dan-desktop.json`);
+    expect(c.keyArea).toEqual({ inset: 3, x: -3, y: 0 });
     expect(c.keys).toHaveLength(8);
     expect(c.dials).toHaveLength(4);
     expect(c.keys[6]).toMatchObject({ kind: "atem-fade-to-black", host: "10.0.0.227" });

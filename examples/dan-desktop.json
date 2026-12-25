@@ -1,5 +1,12 @@
 {
   "brightness": 70,
+  "keyArea": {
+    "inset": 3,
+    "offset": {
+      "x": -3,
+      "y": 0
+    }
+  },
   "keys": [
     {
       "icon": "speaker",

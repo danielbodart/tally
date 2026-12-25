@@ -1,10 +1,12 @@
 // tally: a Stream Deck + daemon, configured from one JSON file.
 
-import { ConfigError, loadConfig } from "./config.ts";
+import { calibrate, calibrationImage, keyAreaJson } from "./calibrate.ts";
+import { type Config, ConfigError, loadConfig, parseKeyArea } from "./config.ts";
 import { Deck } from "./deck.ts";
 import { Engine } from "./engine.ts";
 import { run } from "./exec.ts";
 import { log } from "./log.ts";
+import { png } from "./render/raster.ts";
 import { renderAll } from "./render.ts";
 import { Triggers } from "./triggers.ts";
 
@@ -14,8 +16,10 @@ export const version = typeof TALLY_VERSION === "string" ? TALLY_VERSION : "deve
 const USAGE = `usage:
   tally --config FILE                       run the daemon
   tally check --config FILE                 check the config and exit
-  tally render --config FILE --out DIR [--live]
+  tally render --config FILE --out DIR [--live] [--faces]
                                             draw every face as PNG files
+  tally calibrate [--config FILE] [--inset N] [--offset-x N] [--offset-y N] [--out DIR]
+                                            show the test pattern on every key
   tally --version`;
 
 function flag(args: string[], name: string): string | undefined {
@@ -70,6 +74,7 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   const command = args[0] && !args[0].startsWith("--") ? args[0] : "run";
+  if (command === "calibrate") return calibrateCommand(args);
   const config = flag(args, "--config") ?? usage("--config is required");
   switch (command) {
     case "run":
@@ -80,13 +85,36 @@ async function main(args: string[]): Promise<void> {
       return;
     case "render": {
       const out = flag(args, "--out") ?? usage("render needs --out DIR");
-      const { files } = await renderAll(await loadConfig(config), out, args.includes("--live") ? run : undefined);
+      const { files } = await renderAll(await loadConfig(config), out, args.includes("--live") ? run : undefined, {
+        faces: args.includes("--faces"),
+      });
       console.log(`wrote ${files.length} files to ${out}`);
       return;
     }
     default:
       usage(`'${command}' is not a command`);
   }
+}
+
+async function calibrateCommand(args: string[]): Promise<void> {
+  const path = flag(args, "--config");
+  const config: Config | undefined = path ? await loadConfig(path) : undefined;
+  const base = config?.keyArea ?? { inset: 0, x: 0, y: 0 };
+  const number = (name: string, fallback: number) => {
+    const v = flag(args, name);
+    return v === undefined ? fallback : Number(v);
+  };
+  const area = parseKeyArea(
+    { inset: number("--inset", base.inset), offset: { x: number("--offset-x", base.x), y: number("--offset-y", base.y) } },
+    "calibrate",
+  );
+  const out = flag(args, "--out");
+  if (out) {
+    await Bun.write(`${out}/calibrate.png`, png(calibrationImage(area), 4));
+    console.log(`${keyAreaJson(area)}\nwrote ${out}/calibrate.png`);
+    return;
+  }
+  return calibrate(config, area);
 }
 
 main(process.argv.slice(2)).catch((e) => {

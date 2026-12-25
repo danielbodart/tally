@@ -106,6 +106,20 @@ in
 
     services.playerctld.enable = lib.mkIf cfg.playerctld true;
 
+    # playerctl's D-Bus file starts playerctld itself, outside systemd, when
+    # something calls it first, and tally does at start. The unit then
+    # fails: "playerctld is already running". This file, in the user's own
+    # data directory, comes before the package's and gives the same name
+    # the unit, so both ways start the one systemd service.
+    xdg.dataFile."dbus-1/services/org.mpris.MediaPlayer2.playerctld.service" = lib.mkIf cfg.playerctld {
+      text = ''
+        [D-BUS Service]
+        Name=org.mpris.MediaPlayer2.playerctld
+        Exec=${config.services.playerctld.package}/bin/playerctld
+        SystemdService=playerctld.service
+      '';
+    };
+
     systemd.user.services.tally = {
       Unit = {
         Description = "tally: a Stream Deck + daemon";
@@ -113,7 +127,9 @@ in
         After = [
           "graphical-session.target"
           "pipewire-pulse.service"
-        ];
+        ]
+        ++ lib.optional cfg.playerctld "playerctld.service";
+        Wants = lib.optional cfg.playerctld "playerctld.service";
         PartOf = [ "graphical-session.target" ];
         X-Restart-Triggers = [ "${configFile}" ];
       };

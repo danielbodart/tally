@@ -2,6 +2,7 @@
 // says where a mistake is, so a bad file fails at start and not on a press.
 
 import { ICONS, type Icon } from "./render/icons.ts";
+import type { KeyArea } from "./render/key.ts";
 import { TONE_NAMES, type ToneName } from "./render/theme.ts";
 import { DEFAULT_HOSTS } from "./state.ts";
 
@@ -54,6 +55,7 @@ export interface Dial {
 
 export interface Config {
   brightness: number;
+  keyArea: KeyArea;
   keys: (Key | null)[];
   dials: (Dial | null)[];
 }
@@ -260,10 +262,50 @@ function list<T>(v: Json, path: string, max: number, each: (v: Json, path: strin
   return out;
 }
 
+function integer(v: Json, path: string, min: number, max: number): number {
+  const n = num(v, path, min, max);
+  if (!Number.isInteger(n)) fail(path, "must be a whole number of pixels");
+  return n;
+}
+
+/** The largest inset: it leaves a face of 120 − 2 × 40 = 40 px. */
+export const MAX_INSET = 40;
+
+/**
+ * The visible part of each key. The face is inset on every side, then
+ * moved by the offset. It must stay inside the 120 px image, so an offset
+ * can be at most the inset, either way.
+ */
+export function parseKeyArea(v: Json, path = "config.keyArea"): KeyArea {
+  if (v === undefined) return { inset: 0, x: 0, y: 0 };
+  const o = object(v, path, ["inset", "offset"]);
+  const inset = o.inset === undefined ? 0 : integer(o.inset, `${path}.inset`, 0, MAX_INSET);
+  let x = 0;
+  let y = 0;
+  if (o.offset !== undefined) {
+    const off = object(o.offset, `${path}.offset`, ["x", "y"]);
+    if (off.x !== undefined) x = integer(off.x, `${path}.offset.x`, -MAX_INSET, MAX_INSET);
+    if (off.y !== undefined) y = integer(off.y, `${path}.offset.y`, -MAX_INSET, MAX_INSET);
+  }
+  for (const [name, value] of [
+    ["x", x],
+    ["y", y],
+  ] as const) {
+    if (Math.abs(value) > inset) {
+      fail(
+        `${path}.offset.${name}`,
+        `${value} moves the face out of the key: with an inset of ${inset}, the offset must be from ${-inset} to ${inset}`,
+      );
+    }
+  }
+  return { inset, x, y };
+}
+
 export function parseConfig(v: Json): Config {
-  const o = object(v, "config", ["$schema", "brightness", "keys", "dials"]);
+  const o = object(v, "config", ["$schema", "brightness", "keyArea", "keys", "dials"]);
   return {
     brightness: o.brightness === undefined ? 70 : num(o.brightness, "config.brightness", 0, 100),
+    keyArea: parseKeyArea(o.keyArea),
     keys: list(o.keys, "config.keys", KEY_COUNT, key),
     dials: list(o.dials, "config.dials", DIAL_COUNT, dial),
   };

@@ -63,7 +63,63 @@ export function iconSvg(icon: Icon, x: number, y: number, size: number, color: s
   );
 }
 
-export function keySvg(face: KeyFace): string {
+/**
+ * A key face as an SVG of size × size. The design is laid out on the
+ * 120 px key and scaled as one to the size, so the radius, the icon, the
+ * text and the gaps all keep their proportions to the face.
+ */
+export function keySvg(face: KeyFace, faceSize: number = KEY.size): string {
+  const drawn = designSvg(face);
+  if (faceSize === KEY.size) return drawn;
+  const k = Math.round((faceSize / KEY.size) * 1e6) / 1e6;
+  return svg(faceSize, faceSize, `<g transform="scale(${k})">${inner(drawn)}</g>`);
+}
+
+function inner(s: string): string {
+  return s.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+}
+
+/**
+ * Where the face goes in the key's 120 x 120 image. The deck's screen can
+ * sit a little off from the key caps, so the face is made smaller by inset
+ * on each side and moved by offset. All else is black.
+ */
+export interface KeyArea {
+  inset: number;
+  x: number;
+  y: number;
+}
+
+export const FULL_AREA: KeyArea = { inset: 0, x: 0, y: 0 };
+
+export function faceSize(area: KeyArea): number {
+  return KEY.size - 2 * area.inset;
+}
+
+/** The face's top-left corner in the key image. */
+export function facePosition(area: KeyArea): { x: number; y: number } {
+  return { x: area.inset + area.x, y: area.inset + area.y };
+}
+
+/** A face, of faceSize(area), put into the black key image the deck gets. */
+export function keyImageSvg(faceSvg: string, area: KeyArea): string {
+  if (area.inset === 0 && area.x === 0 && area.y === 0) return faceSvg;
+  const size = faceSize(area);
+  const { x, y } = facePosition(area);
+  return svg(
+    KEY.size,
+    KEY.size,
+    `<rect width="${KEY.size}" height="${KEY.size}" fill="${KEY.outside}"/>` +
+      `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${inner(faceSvg)}</svg>`,
+  );
+}
+
+/** The key image for a face, as the deck gets it. */
+export function keyImage(face: KeyFace, area: KeyArea = FULL_AREA): string {
+  return keyImageSvg(keySvg(face, faceSize(area)), area);
+}
+
+function designSvg(face: KeyFace): string {
   const size = KEY.size;
   const tone: Tone = face.warn ? TONES.idle : TONES[face.tone];
   const icon = resolveIcon(face.icon);
@@ -130,6 +186,28 @@ export function keySvg(face: KeyFace): string {
       }),
     );
   }
+  return svg(size, size, parts.join(""));
+}
+
+/**
+ * The calibration pattern, as a face: 2 px bands from each edge (red,
+ * orange, yellow, green, blue, white), dark grey inside, and a 2 px white
+ * cross at the centre. Put it in the key area to see where the screen's
+ * edges and centre fall under the key cap.
+ */
+export const CALIBRATION_BANDS = ["#FF0000", "#FF8000", "#FFFF00", "#00FF00", "#0060FF", "#FFFFFF"];
+
+export function calibrationSvg(size: number): string {
+  const parts: string[] = [];
+  CALIBRATION_BANDS.forEach((color, i) => {
+    const o = i * 2;
+    parts.push(`<rect x="${o}" y="${o}" width="${size - 2 * o}" height="${size - 2 * o}" fill="${color}"/>`);
+  });
+  const o = CALIBRATION_BANDS.length * 2;
+  parts.push(`<rect x="${o}" y="${o}" width="${size - 2 * o}" height="${size - 2 * o}" fill="#303236"/>`);
+  const c = size / 2;
+  parts.push(`<rect x="${c - 1}" y="${o}" width="2" height="${size - 2 * o}" fill="#FFFFFF"/>`);
+  parts.push(`<rect x="${o}" y="${c - 1}" width="${size - 2 * o}" height="2" fill="#FFFFFF"/>`);
   return svg(size, size, parts.join(""));
 }
 

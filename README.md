@@ -54,7 +54,7 @@ The module options:
 | `settings` | `{}` | The layout. It becomes the JSON file that tally reads. |
 | `checkConfig` | `true` | Runs `tally check` on the settings when you build the configuration. A bad layout fails the switch, not the service. |
 | `path` | `[ pulseaudio playerctl ]` | Packages put in front of the service's PATH. The `audio` trigger needs `pactl`; the `player` trigger needs `playerctl`. |
-| `playerctld` | `true` | Turns on `services.playerctld`. Then `playerctl --player playerctld` controls the player that played last, as GNOME's media keys do. |
+| `playerctld` | `true` | Turns on `services.playerctld`. Then `playerctl --player playerctld` controls the player that played last, as GNOME's media keys do. tally starts after it. A D-Bus file in your data directory makes a D-Bus call start the same systemd unit, so there is only one playerctld. |
 
 The deck must be readable by your user. On NixOS, the `uaccess` udev tag does this for the user at the seat. Elgato's vendor ID is `0fd9`.
 
@@ -77,24 +77,29 @@ tally --config FILE                          # run the daemon
 tally check --config FILE                    # check the layout, and exit
 tally render --config FILE --out DIR         # draw every face as PNG files
 tally render --config FILE --out DIR --live  # also run each status once, and draw the deck as it is now
+tally render --config FILE --out DIR --faces # also write each key face alone, without the key area's margin
+tally calibrate [--config FILE] [--inset N] [--offset-x N] [--offset-y N]
+                                             # show the test pattern on every key
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone.
 
 ## The layout
 
-The file has three fields. All are optional.
+The file has four fields. All are optional.
 
 ```json
 {
   "brightness": 70,
+  "keyArea": { "inset": 3, "offset": { "x": -3, "y": 0 } },
   "keys": [ ... ],
   "dials": [ ... ]
 }
 ```
 
 - `brightness`: 0 to 100.
+- `keyArea`: the part of each key's screen that shows under the key cap. See [Calibrate the key area](#calibrate-the-key-area).
 - `keys`: up to 8. Keys 0 to 3 are the top row, left to right. Keys 4 to 7 are the bottom row. Use `null` for a blank key.
 - `dials`: up to 4, left to right. Use `null` for a dial that does nothing and a blank panel.
 
@@ -238,6 +243,32 @@ Three of its entries in full:
   "panel": { "kind": "now-playing" }
 }
 ```
+
+## Calibrate the key area
+
+On some decks, the screen under the key caps is not centred. Then the faces look off centre. The key area moves the face and makes it smaller, so that it sits in the middle of the cap.
+
+- `inset`: the pixels to remove from each side of the key image. The face is 120 − 2 × `inset` pixels square. tally lays out the face at that size: the icon, the text and the corners are all made for it.
+- `offset.x`, `offset.y`: the pixels to move the face. A negative `x` moves it to the left. A negative `y` moves it up. Each must be from −`inset` to `inset`, so the face stays in the key image.
+- All else in the key image is black.
+
+The default is `inset` 0 and offset 0: the face fills the key.
+
+To find the values:
+
+1. Stop the tally service: `systemctl --user stop tally`.
+2. Run `tally calibrate --config ~/.config/tally/config.json`. Each key shows the test pattern: bands of 2 px from each edge (red, orange, yellow, green, blue, white), dark grey inside, and a white cross at the centre.
+3. Look at the keys from where you sit.
+4. Turn the first dial (left) to move the pattern left or right.
+5. Turn the second dial to move the pattern up or down.
+6. Turn the third dial to change the inset. Increase it until the red band shows on all four sides.
+7. Stop when the bands show the same on each side and the cross is in the centre of the cap.
+8. Press Ctrl-C. tally prints the `keyArea` to use.
+9. Put that `keyArea` in your config. Start the service again.
+
+You can also give the values: `tally calibrate --inset 3 --offset-x -3`. Add `--out DIR` to write the pattern to `DIR/calibrate.png` and not use the deck.
+
+On dan-desktop, the screen sits to the right. Its key area is `{"inset": 3, "offset": {"x": -3, "y": 0}}`: a face of 114 px at x 0 to 113 and y 3 to 116.
 
 ## The design
 

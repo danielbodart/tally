@@ -1,7 +1,8 @@
 # The home-manager module, evaluated against just the options it sets, so the
 # check needs no home-manager input: the service runs this flake's binary
 # on the settings, checked, with the triggers' tools on PATH; playerctld is
-# on unless turned off; and nothing is set when it is off.
+# on unless turned off, tally starts after it, and its D-Bus activation
+# starts the unit; and nothing is set when it is off.
 {
   pkgs,
   lib,
@@ -22,6 +23,14 @@ let
       services.playerctld.enable = lib.mkOption {
         type = lib.types.bool;
         default = false;
+      };
+      services.playerctld.package = lib.mkOption {
+        type = lib.types.package;
+        default = pkgs.playerctl;
+      };
+      xdg.dataFile = lib.mkOption {
+        type = lib.types.attrsOf lib.types.anything;
+        default = { };
       };
     };
   };
@@ -58,6 +67,15 @@ assert lib.assertMsg (
   unit.Install.WantedBy == [ "graphical-session.target" ]
 ) "not started with the session";
 assert lib.assertMsg on.services.playerctld.enable "playerctld off";
+assert lib.assertMsg (
+  lib.elem "playerctld.service" unit.Unit.After && unit.Unit.Wants == [ "playerctld.service" ]
+) "not ordered after playerctld";
+assert lib.assertMsg (lib.hasInfix "SystemdService=playerctld.service"
+  on.xdg.dataFile."dbus-1/services/org.mpris.MediaPlayer2.playerctld.service".text
+) "D-Bus activation does not start the unit";
+assert lib.assertMsg (
+  noPlayerctld.xdg.dataFile == { } && noPlayerctld.systemd.user.services.tally.Unit.Wants == [ ]
+) "playerctld wired in when off";
 assert lib.assertMsg (
   !noPlayerctld.services.playerctld.enable
 ) "playerctld on when asked not to be";

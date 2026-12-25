@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Config, Dial } from "./config.ts";
 import { ATEM_FACES } from "./engine.ts";
 import type { Runner } from "./exec.ts";
-import { blankKeySvg, keySvg } from "./render/key.ts";
+import { blankKeySvg, faceSize, type KeyFace, keyImageSvg, keySvg } from "./render/key.ts";
 import { type PanelView, panelSvg } from "./render/panel.ts";
 import { png } from "./render/raster.ts";
 import { LCD } from "./render/theme.ts";
@@ -134,13 +134,27 @@ function livePanel(dial: Dial, stdout: string): PanelView {
   }
 }
 
-export async function renderAll(config: Config, out: string, runner?: Runner): Promise<Rendered> {
+export interface RenderOptions {
+  /** Also write each face alone, without the key area's black margin, as face-*.png. */
+  faces?: boolean;
+}
+
+export async function renderAll(config: Config, out: string, runner?: Runner, options: RenderOptions = {}): Promise<Rendered> {
   mkdirSync(out, { recursive: true });
   const files: string[] = [];
   const write = async (name: string, svg: string, scale: number) => {
     const file = join(out, `${name}.png`);
     await Bun.write(file, png(svg, scale));
     files.push(file);
+  };
+  // key-*.png is the 120 px image the deck gets; face-*.png the face alone.
+  const area = config.keyArea;
+  const drawKey = async (name: string, face: KeyFace): Promise<string> => {
+    const faceSvg = keySvg(face, faceSize(area));
+    const image = keyImageSvg(faceSvg, area);
+    await write(`key-${name}`, image, 2);
+    if (options.faces) await write(`face-${name}`, faceSvg, 2);
+    return image;
   };
   const live = async (argv: string[] | undefined) => (runner && argv ? (await runner(argv)).stdout : undefined);
 
@@ -154,11 +168,10 @@ export async function renderAll(config: Config, out: string, runner?: Runner): P
     if (key.kind === "atem-fade-to-black") {
       const base = { icon: "fade-to-black", label: "Fade to black", ...key.face };
       for (const state of Object.keys(ATEM_FACES) as (keyof typeof ATEM_FACES)[]) {
-        const svg = keySvg(selectFace(base, { [state]: { ...ATEM_FACES[state], ...key.states[state] } }, state));
+        const svg = await drawKey(`${i}-${state}`, selectFace(base, { [state]: { ...ATEM_FACES[state], ...key.states[state] } }, state));
         first ??= svg;
-        await write(`key-${i}-${state}`, svg, 2);
       }
-      await write(`key-${i}-failed`, keySvg({ ...selectFace(base, {}, undefined), warn: true }), 2);
+      await drawKey(`${i}-failed`, { ...selectFace(base, {}, undefined), warn: true });
     } else {
       const now = await live(key.status);
       const extra = outputLines(now).slice(1);
@@ -166,16 +179,11 @@ export async function renderAll(config: Config, out: string, runner?: Runner): P
       if (!names.includes("default")) names.push("default");
       for (const name of names) {
         const stdout = [name === "default" ? "" : name, ...extra].join("\n");
-        const svg = keySvg(selectFace(key.face, key.states, stdout));
+        const svg = await drawKey(`${i}-${slug(name)}`, selectFace(key.face, key.states, stdout));
         first ??= svg;
-        await write(`key-${i}-${slug(name)}`, svg, 2);
       }
-      await write(`key-${i}-failed`, keySvg({ ...selectFace(key.face, key.states, undefined), warn: true }), 2);
-      if (now !== undefined) {
-        const svg = keySvg(selectFace(key.face, key.states, now));
-        first = svg;
-        await write(`key-${i}-now`, svg, 2);
-      }
+      await drawKey(`${i}-failed`, { ...selectFace(key.face, key.states, undefined), warn: true });
+      if (now !== undefined) first = await drawKey(`${i}-now`, selectFace(key.face, key.states, now));
     }
     overviewKeys.push(first ?? blankKeySvg());
   }
