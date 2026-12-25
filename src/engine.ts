@@ -2,12 +2,14 @@
 // nothing of the hardware; the deck (or a test) gives it a surface to draw
 // on and calls it on input.
 
+import { ArtCache } from "./art.ts";
 import { AtemFadeToBlack, type FtbState } from "./atem.ts";
 import { Serial, TickCoalescer, turnArgv } from "./coalesce.ts";
-import type { AtemKey, CommandKey, Config, Dial, Face, Trigger } from "./config.ts";
+import type { AtemKey, CommandKey, Config, Dial, Face, MediaKey, Status, Trigger } from "./config.ts";
 import type { Input, Surface } from "./deck.ts";
 import { type Result, type Runner, show } from "./exec.ts";
 import { log } from "./log.ts";
+import { mediaFace, runStatus, showStatus } from "./media.ts";
 import { blankKeySvg, type KeyArea, type KeyFace, keyImage } from "./render/key.ts";
 import { type PanelView, panelSvg } from "./render/panel.ts";
 import { WARN } from "./render/theme.ts";
@@ -83,10 +85,10 @@ class CommandKeyControl extends Control {
   ) {
     super();
     this.refresh = new Serial(async () => {
-      const argv = this.key.status;
-      if (!argv) return;
-      const r = await this.runner(argv);
-      if (r.code !== 0) this.status.report(`key ${this.index} status`, argv, r);
+      const status = this.key.status;
+      if (!status) return;
+      const r = await runStatus(status, this.runner);
+      if (r.code !== 0) this.status.report(`key ${this.index} status`, showStatus(status), r);
       else this.status.ok();
       this.stdout = r.stdout;
       this.draw();
@@ -148,6 +150,58 @@ class AtemKeyControl extends Control {
   }
 }
 
+class MediaKeyControl extends Control {
+  private track: Track | undefined;
+  private readonly status = new Reporter();
+  readonly refresh: Serial;
+
+  constructor(
+    private readonly index: number,
+    private readonly key: MediaKey,
+    private readonly surface: Surface,
+    private readonly runner: Runner,
+    private readonly area: KeyArea,
+    private readonly art: ArtCache,
+  ) {
+    super();
+    this.refresh = new Serial(async () => {
+      const r = await runStatus(this.key.status, this.runner);
+      if (r.code !== 0) this.status.report(`key ${this.index} status`, showStatus(this.key.status), r);
+      else this.status.ok();
+      this.track = parseTrack(r.stdout, this.key.hosts);
+      this.draw();
+      // The cover comes later; the face without it shows until then.
+      const url = this.track?.art;
+      if (this.key.art && url && this.art.peek(url) === undefined) {
+        void this.art.get(url).then((cover) => {
+          if (cover && this.track?.art === url) this.draw();
+        });
+      }
+    });
+  }
+
+  face(): KeyFace {
+    const url = this.track?.art;
+    return mediaFace(this.key, this.track, url ? this.art.peek(url) : undefined);
+  }
+
+  draw(): void {
+    this.surface.drawKey(this.index, keyImage({ ...this.face(), warn: this.warning }, this.area));
+  }
+
+  async press(): Promise<void> {
+    const argv = this.key.press;
+    if (argv) {
+      const r = await this.runner(argv);
+      if (r.code !== 0) {
+        new Reporter().report(`key ${this.index} press`, argv, r);
+        this.warn();
+      }
+    }
+    await this.refresh.run();
+  }
+}
+
 class DialControl extends Control {
   private stdout: string | undefined;
   private track: Track | undefined;
@@ -166,10 +220,10 @@ class DialControl extends Control {
   ) {
     super();
     this.refresh = new Serial(async () => {
-      const argv = this.dial.status;
-      if (!argv) return;
-      const r = await this.runner(argv);
-      if (r.code !== 0) this.status.report(`dial ${this.index} status`, argv, r);
+      const status = this.dial.status;
+      if (!status) return;
+      const r = await runStatus(status, this.runner);
+      if (r.code !== 0) this.status.report(`dial ${this.index} status`, showStatus(status), r);
       else this.status.ok();
       this.accept(r.stdout, true);
     });
@@ -276,7 +330,7 @@ class DialControl extends Control {
 }
 
 export class Engine implements Input {
-  private readonly keys: (CommandKeyControl | AtemKeyControl | undefined)[];
+  private readonly keys: (CommandKeyControl | AtemKeyControl | MediaKeyControl | undefined)[];
   private readonly configKeys: Config["keys"];
   private readonly configDials: Config["dials"];
   private readonly dials: (DialControl | undefined)[];
@@ -287,12 +341,13 @@ export class Engine implements Input {
     runner: Runner,
     private readonly triggers: TriggerSource,
     atem: AtemFactory = (host, onChange) => new AtemFadeToBlack(host, onChange),
+    art: ArtCache = new ArtCache(),
   ) {
     this.keys = config.keys.map((k, i) => {
       if (!k) return undefined;
-      return k.kind === "command"
-        ? new CommandKeyControl(i, k, surface, runner, config.keyArea)
-        : new AtemKeyControl(i, k, surface, atem, config.keyArea);
+      if (k.kind === "command") return new CommandKeyControl(i, k, surface, runner, config.keyArea);
+      if (k.kind === "media") return new MediaKeyControl(i, k, surface, runner, config.keyArea, art);
+      return new AtemKeyControl(i, k, surface, atem, config.keyArea);
     });
     this.dials = config.dials.map((d, i) => (d ? new DialControl(i, d, surface, runner) : undefined));
     this.configKeys = config.keys;
@@ -310,7 +365,7 @@ export class Engine implements Input {
         k.atem.start();
         continue;
       }
-      this.follow(k.refresh, this.configKeys[i] as CommandKey);
+      this.follow(k.refresh, this.configKeys[i] as CommandKey | MediaKey);
     }
     for (const [i, d] of this.dials.entries()) {
       if (!d) {
@@ -322,7 +377,7 @@ export class Engine implements Input {
     }
   }
 
-  private follow(refresh: Serial, cfg: { status?: string[]; refresh: Trigger[] }): void {
+  private follow(refresh: Serial, cfg: { status?: Status; refresh: Trigger[] }): void {
     if (!cfg.status) return;
     void refresh.run();
     for (const t of cfg.refresh) this.triggers.on(t, () => void refresh.run());

@@ -4,11 +4,13 @@ import { ConfigError, loadConfig, parseConfig } from "../src/config.ts";
 describe("parseConfig", () => {
   test("Dan's layout parses", async () => {
     const c = await loadConfig(`${import.meta.dir}/../examples/dan-desktop.json`);
-    expect(c.keyArea).toEqual({ inset: 3, x: -3, y: 0 });
+    expect(c.keyArea).toEqual({ inset: 3, x: -3, y: -3 });
     expect(c.keys).toHaveLength(8);
     expect(c.dials).toHaveLength(4);
-    expect(c.keys[6]).toMatchObject({ kind: "atem-fade-to-black", host: "10.0.0.227" });
-    expect(c.dials[1]?.directions).toEqual({ left: "music", right: "voices" });
+    expect(c.keys[7]).toMatchObject({ kind: "atem-fade-to-black", host: "10.0.0.227" });
+    expect(c.keys[5]).toMatchObject({ kind: "media", art: true, artOverlay: 0.55, status: "media", refresh: [{ kind: "player" }] });
+    expect(c.dials[2]?.directions).toEqual({ left: "voices", right: "music" });
+    expect(c.dials[3]?.status).toBe("media");
     expect(c.dials[3]?.panel.kind).toBe("now-playing");
   });
 

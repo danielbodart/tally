@@ -4,14 +4,16 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Config, Dial } from "./config.ts";
+import { ArtCache } from "./art.ts";
+import type { Config, Dial, Status } from "./config.ts";
 import { ATEM_FACES } from "./engine.ts";
 import type { Runner } from "./exec.ts";
+import { mediaFace, runStatus } from "./media.ts";
 import { blankKeySvg, faceSize, type KeyFace, keyImageSvg, keySvg } from "./render/key.ts";
 import { type PanelView, panelSvg } from "./render/panel.ts";
 import { png } from "./render/raster.ts";
 import { LCD } from "./render/theme.ts";
-import { outputLines, parseBalance, parseLevel, parseTrack, selectFace } from "./state.ts";
+import { outputLines, parseBalance, parseLevel, parseTrack, selectFace, type Track } from "./state.ts";
 
 export interface Rendered {
   files: string[];
@@ -139,7 +141,18 @@ export interface RenderOptions {
   faces?: boolean;
 }
 
-export async function renderAll(config: Config, out: string, runner?: Runner, options: RenderOptions = {}): Promise<Rendered> {
+/** A stand-in cover for the media key's sample faces: a soft gradient, as a PNG would give. */
+export const SAMPLE_COVER = `data:image/svg+xml;base64,${Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D6FA3"/><stop offset="0.55" stop-color="#7B3FA0"/><stop offset="1" stop-color="#E0663A"/></linearGradient></defs><rect width="300" height="300" fill="url(#g)"/><circle cx="210" cy="95" r="60" fill="#FFD36B" fill-opacity="0.85"/><path d="M0 230 Q75 170 150 220 T300 200 V300 H0z" fill="#10141F" fill-opacity="0.7"/></svg>',
+).toString("base64")}`;
+
+export async function renderAll(
+  config: Config,
+  out: string,
+  runner?: Runner,
+  options: RenderOptions = {},
+  art?: ArtCache,
+): Promise<Rendered> {
   mkdirSync(out, { recursive: true });
   const files: string[] = [];
   const write = async (name: string, svg: string, scale: number) => {
@@ -156,7 +169,7 @@ export async function renderAll(config: Config, out: string, runner?: Runner, op
     if (options.faces) await write(`face-${name}`, faceSvg, 2);
     return image;
   };
-  const live = async (argv: string[] | undefined) => (runner && argv ? (await runner(argv)).stdout : undefined);
+  const live = async (status: Status | undefined) => (runner && status ? (await runStatus(status, runner)).stdout : undefined);
 
   const overviewKeys: string[] = [];
   for (const [i, key] of config.keys.entries()) {
@@ -172,6 +185,19 @@ export async function renderAll(config: Config, out: string, runner?: Runner, op
         first ??= svg;
       }
       await drawKey(`${i}-failed`, { ...selectFace(base, {}, undefined), warn: true });
+    } else if (key.kind === "media") {
+      const sample = (status: "playing" | "paused"): Track => ({ status, source: "Spotify", title: "Below zero", artist: "Kimo Sounds" });
+      first = await drawKey(`${i}-playing-art`, mediaFace(key, sample("playing"), SAMPLE_COVER));
+      await drawKey(`${i}-paused-art`, mediaFace(key, sample("paused"), SAMPLE_COVER));
+      await drawKey(`${i}-playing`, mediaFace(key, sample("playing"), undefined));
+      await drawKey(`${i}-no-player`, mediaFace(key, undefined, undefined));
+      await drawKey(`${i}-failed`, { ...mediaFace(key, sample("playing"), undefined), warn: true });
+      const now = await live(key.status);
+      if (now !== undefined) {
+        const track = parseTrack(now, key.hosts);
+        const cover = track?.art && key.art ? await (art ?? new ArtCache()).get(track.art) : undefined;
+        first = await drawKey(`${i}-now`, mediaFace(key, track, cover));
+      }
     } else {
       const now = await live(key.status);
       const extra = outputLines(now).slice(1);

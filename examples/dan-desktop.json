@@ -4,10 +4,28 @@
     "inset": 3,
     "offset": {
       "x": -3,
-      "y": 0
+      "y": -3
     }
   },
   "keys": [
+    {
+      "icon": "mic",
+      "label": "Mic",
+      "press": ["deck-audio", "source", "toggle"],
+      "status": ["deck-audio", "source", "status"],
+      "states": {
+        "live": {
+          "sub": "Live",
+          "tone": "live"
+        },
+        "muted": {
+          "icon": "mic-off",
+          "sub": "Muted",
+          "tone": "alert"
+        }
+      },
+      "refresh": ["audio"]
+    },
     {
       "icon": "speaker",
       "label": "Speakers",
@@ -67,35 +85,13 @@
       ]
     },
     {
-      "icon": "play",
-      "label": "Media",
-      "press": ["playerctl", "--player", "playerctld", "play-pause"],
-      "status": ["playerctl", "--player", "playerctld", "metadata", "--format", "{{status}}\n{{playerName}}"],
-      "states": {
-        "Playing": {
-          "icon": "pause",
-          "label": "{1}",
-          "sub": "Playing"
-        },
-        "Paused": {
-          "label": "{1}",
-          "sub": "Paused"
-        },
-        "Stopped": {
-          "label": "{1}",
-          "sub": "Stopped"
-        },
-        "default": {
-          "sub": "No player",
-          "tone": "dim"
-        }
-      },
-      "refresh": ["player"]
-    },
-    {
       "icon": "previous",
       "label": "Previous",
       "press": ["playerctl", "--player", "playerctld", "previous"]
+    },
+    {
+      "kind": "media",
+      "press": ["playerctl", "--player", "playerctld", "play-pause"]
     },
     {
       "icon": "next",
@@ -105,27 +101,21 @@
     {
       "kind": "atem-fade-to-black",
       "host": "10.0.0.227"
-    },
-    {
-      "icon": "mic",
-      "label": "Mic",
-      "press": ["deck-audio", "source", "toggle"],
-      "status": ["deck-audio", "source", "status"],
-      "states": {
-        "live": {
-          "sub": "Live",
-          "tone": "live"
-        },
-        "muted": {
-          "icon": "mic-off",
-          "sub": "Muted",
-          "tone": "alert"
-        }
-      },
-      "refresh": ["audio"]
     }
   ],
   "dials": [
+    {
+      "turn": ["deck-audio", "source", "{direction}", "{step}"],
+      "step": 2,
+      "press": ["deck-audio", "source", "toggle"],
+      "status": ["deck-audio", "source", "status"],
+      "refresh": ["audio"],
+      "panel": {
+        "kind": "level",
+        "label": "Mic",
+        "badge": true
+      }
+    },
     {
       "turn": ["deck-audio", "sink", "{direction}", "{step}"],
       "step": 2,
@@ -140,28 +130,18 @@
     {
       "turn": ["audio-mix", "{direction}", "{step}"],
       "directions": {
-        "left": "music",
-        "right": "voices"
+        "left": "voices",
+        "right": "music"
       },
       "step": 5,
       "press": ["audio-mix", "reset"],
       "status": ["audio-mix", "status"],
       "panel": {
         "kind": "balance",
-        "left": "Music",
-        "right": "Voices"
-      }
-    },
-    {
-      "turn": ["deck-audio", "source", "{direction}", "{step}"],
-      "step": 2,
-      "press": ["deck-audio", "source", "toggle"],
-      "status": ["deck-audio", "source", "status"],
-      "refresh": ["audio"],
-      "panel": {
-        "kind": "level",
-        "label": "Mic",
-        "badge": true
+        "left": "Voices",
+        "right": "Music",
+        "leftColor": "#FFB000",
+        "rightColor": "#4DA3FF"
       }
     },
     {
@@ -172,14 +152,7 @@
       },
       "step": 5,
       "press": ["playerctl", "--player", "playerctld", "play-pause"],
-      "status": [
-        "playerctl",
-        "--player",
-        "playerctld",
-        "metadata",
-        "--format",
-        "{{status}}\t{{playerName}}\t{{xesam:url}}\t{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}"
-      ],
+      "status": "media",
       "refresh": [
         "player",
         {

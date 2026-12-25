@@ -3,7 +3,7 @@
 
 import { capHeight, textWidth } from "./fonts.ts";
 import { ICONS, type Icon } from "./icons.ts";
-import { n, svg, text } from "./svg.ts";
+import { esc, n, svg, text } from "./svg.ts";
 import { KEY, TONES, type Tone, type ToneName, WARN } from "./theme.ts";
 
 export interface KeyFace {
@@ -13,7 +13,16 @@ export interface KeyFace {
   tone: ToneName;
   /** A command of this key failed: show the warning face for a moment. */
   warn?: boolean;
+  /**
+   * An image behind the face, such as an album cover: a data URI of a
+   * JPEG or PNG. It fills the face, cropped to a square, under a black
+   * overlay of this opacity, and the text is light on it.
+   */
+  background?: { image: string; overlay: number };
 }
+
+/** The colours on a background image. */
+export const ON_IMAGE: Tone = { bg: "#000000", icon: "#F4F4F5", label: "#F4F4F5", sub: "#D5D7DB" };
 
 // Space between the parts, measured from cap top to cap bottom, as the
 // mockup has them at 120/182 of its size.
@@ -121,7 +130,11 @@ export function keyImage(face: KeyFace, area: KeyArea = FULL_AREA): string {
 
 function designSvg(face: KeyFace): string {
   const size = KEY.size;
-  const tone: Tone = face.warn ? TONES.idle : TONES[face.tone];
+  const background = face.warn ? undefined : face.background;
+  const tone: Tone = face.warn ? TONES.idle : background ? ON_IMAGE : TONES[face.tone];
+  // On a picture, one weight heavier, so the words hold against it.
+  const labelWeight = background ? 700 : KEY.label.weight;
+  const subWeight = background ? 600 : KEY.sub.weight;
   const icon = resolveIcon(face.icon);
   const label = face.label?.toUpperCase();
   const sub = face.warn ? "FAILED" : face.sub?.toUpperCase();
@@ -146,6 +159,14 @@ function designSvg(face: KeyFace): string {
   const parts: string[] = [];
   parts.push(`<rect width="${size}" height="${size}" fill="${KEY.outside}"/>`);
   parts.push(`<rect width="${size}" height="${size}" rx="${KEY.radius}" fill="${tone.bg}"/>`);
+  if (background) {
+    const overlay = Math.max(0, Math.min(1, background.overlay));
+    parts.push(
+      `<clipPath id="face"><rect width="${size}" height="${size}" rx="${KEY.radius}"/></clipPath>` +
+        `<g clip-path="url(#face)"><image href="${esc(background.image)}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice"/>` +
+        `<rect width="${size}" height="${size}" fill="#000000" fill-opacity="${overlay}"/></g>`,
+    );
+  }
   if (face.warn) {
     parts.push(
       `<rect x="1.5" y="1.5" width="${size - 3}" height="${size - 3}" rx="${KEY.radius - 1}" fill="none" stroke="${WARN}" stroke-width="3"/>`,
@@ -156,7 +177,7 @@ function designSvg(face: KeyFace): string {
     y += iconSize + gap;
   }
   for (const [i, line] of fitted.lines.entries()) {
-    const w = textWidth(line, fitted.size, KEY.label.weight, KEY.letterSpacing);
+    const w = textWidth(line, fitted.size, labelWeight, KEY.letterSpacing);
     const base = y + labelCap + i * fitted.size * LINE_PITCH;
     parts.push(
       text({
@@ -164,7 +185,7 @@ function designSvg(face: KeyFace): string {
         x: (size - w) / 2,
         baseline: base,
         size: fitted.size,
-        weight: KEY.label.weight,
+        weight: labelWeight,
         fill: tone.label,
         letterSpacing: KEY.letterSpacing,
       }),
@@ -173,14 +194,14 @@ function designSvg(face: KeyFace): string {
   y += labelHeight;
   if (sub) {
     if (labelHeight) y += LABEL_TO_SUB;
-    const w = textWidth(sub, subSize, KEY.sub.weight, KEY.letterSpacing);
+    const w = textWidth(sub, subSize, subWeight, KEY.letterSpacing);
     parts.push(
       text({
         text: sub,
         x: (size - w) / 2,
         baseline: y + subCap,
         size: subSize,
-        weight: KEY.sub.weight,
+        weight: subWeight,
         fill: subColor,
         letterSpacing: KEY.letterSpacing,
       }),

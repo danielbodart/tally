@@ -81,12 +81,13 @@ in
       default = [
         pkgs.pulseaudio
         pkgs.playerctl
+        pkgs.systemd
       ];
-      defaultText = lib.literalExpression "[ pkgs.pulseaudio pkgs.playerctl ]";
+      defaultText = lib.literalExpression "[ pkgs.pulseaudio pkgs.playerctl pkgs.systemd ]";
       description = ''
         Packages put on the service's PATH, in front of the user's own.
         The "audio" trigger runs `pactl subscribe`; the "player" trigger
-        runs `playerctl`.
+        runs `playerctl`; the "media" status runs `playerctl` and `busctl`.
       '';
     };
 

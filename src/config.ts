@@ -17,10 +17,13 @@ export interface Face {
   tone?: ToneName;
 }
 
+/** A command, or "media": the built-in status of the last active player (media.ts). */
+export type Status = Argv | "media";
+
 export interface CommandKey {
   kind: "command";
   press?: Argv;
-  status?: Argv;
+  status?: Status;
   /** The key's own face, which each state overrides field by field. */
   face: Face;
   /** From the first line of the status output to a face. "default" matches anything else. */
@@ -35,7 +38,23 @@ export interface AtemKey {
   states: Record<string, Face>;
 }
 
-export type Key = CommandKey | AtemKey;
+/** The last active player: its source, its state, and its cover. */
+export interface MediaKey {
+  kind: "media";
+  press?: Argv;
+  status: Status;
+  face: Face;
+  /** By state: "playing", "paused", "stopped" and "none" (no player). */
+  states: Record<string, Face>;
+  refresh: Trigger[];
+  /** Show the cover behind the face. */
+  art: boolean;
+  /** The opacity of the black over the cover, 0..1. */
+  artOverlay: number;
+  hosts: Record<string, string>;
+}
+
+export type Key = CommandKey | AtemKey | MediaKey;
 
 export type Panel =
   | { kind: "blank" }
@@ -48,7 +67,7 @@ export interface Dial {
   directions: { left: string; right: string };
   step: number;
   press?: Argv;
-  status?: Argv;
+  status?: Status;
   refresh: Trigger[];
   panel: Panel;
 }
@@ -103,6 +122,20 @@ function argv(v: Json, path: string): Argv {
 
 function optArgv(v: Json, path: string): Argv | undefined {
   return v === undefined ? undefined : argv(v, path);
+}
+
+function status(v: Json, path: string): Status | undefined {
+  if (v === "media") return "media";
+  if (typeof v === "string") fail(path, 'must be a command (a list of strings) or "media"');
+  return optArgv(v, path);
+}
+
+function hostMap(v: Json, path: string): Record<string, string> {
+  const hosts = { ...DEFAULT_HOSTS };
+  if (v === undefined) return hosts;
+  if (!isObject(v)) fail(path, "must be an object from host name to site name");
+  for (const [h, name] of Object.entries(v)) hosts[h.toLowerCase()] = str(name, `${path}.${h}`);
+  return hosts;
 }
 
 function color(v: Json, path: string): string | undefined {
@@ -182,12 +215,27 @@ function key(v: Json, path: string): Key | null {
       states: states(o.states, `${path}.states`),
     };
   }
-  if (v.kind !== undefined && v.kind !== "command") fail(`${path}.kind`, 'must be "command" or "atem-fade-to-black"');
+  if (v.kind === "media") {
+    const o = object(v, path, ["kind", "press", "status", "states", "refresh", "art", "artOverlay", "hosts", ...FACE_FIELDS]);
+    if (o.art !== undefined && typeof o.art !== "boolean") fail(`${path}.art`, "must be true or false");
+    return {
+      kind: "media",
+      press: optArgv(o.press, `${path}.press`),
+      status: status(o.status, `${path}.status`) ?? "media",
+      face: face(o, path),
+      states: states(o.states, `${path}.states`),
+      refresh: o.refresh === undefined ? [{ kind: "player" }] : triggers(o.refresh, `${path}.refresh`),
+      art: o.art !== false,
+      artOverlay: o.artOverlay === undefined ? 0.55 : num(o.artOverlay, `${path}.artOverlay`, 0, 1),
+      hosts: hostMap(o.hosts, `${path}.hosts`),
+    };
+  }
+  if (v.kind !== undefined && v.kind !== "command") fail(`${path}.kind`, 'must be "command", "media" or "atem-fade-to-black"');
   const o = object(v, path, ["kind", "press", "status", "states", "refresh", ...FACE_FIELDS]);
   const k: CommandKey = {
     kind: "command",
     press: optArgv(o.press, `${path}.press`),
-    status: optArgv(o.status, `${path}.status`),
+    status: status(o.status, `${path}.status`),
     face: face(o, path),
     states: states(o.states, `${path}.states`),
     refresh: triggers(o.refresh, `${path}.refresh`),
@@ -220,12 +268,7 @@ function panel(v: Json, path: string): Panel {
       };
     case "now-playing": {
       object(o, path, ["kind", "hosts"]);
-      const hosts = { ...DEFAULT_HOSTS };
-      if (o.hosts !== undefined) {
-        if (!isObject(o.hosts)) fail(`${path}.hosts`, "must be an object from host name to site name");
-        for (const [h, name] of Object.entries(o.hosts)) hosts[h.toLowerCase()] = str(name, `${path}.hosts.${h}`);
-      }
-      return { kind: "now-playing", hosts };
+      return { kind: "now-playing", hosts: hostMap(o.hosts, `${path}.hosts`) };
     }
     default:
       fail(`${path}.kind`, 'must be "level", "balance", "now-playing" or "blank"');
@@ -245,7 +288,7 @@ function dial(v: Json, path: string): Dial | null {
     directions,
     step: o.step === undefined ? 1 : num(o.step, `${path}.step`, 0, 1000),
     press: optArgv(o.press, `${path}.press`),
-    status: optArgv(o.status, `${path}.status`),
+    status: status(o.status, `${path}.status`),
     refresh: triggers(o.refresh, `${path}.refresh`),
     panel: panel(o.panel, `${path}.panel`),
   };

@@ -9,6 +9,7 @@ A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key
 - Keys run commands. A status command picks what the key shows.
 - Dials run a command for each turn and for a press. Their LCD segment shows a level, a balance or what plays now.
 - A built-in key fades a Blackmagic ATEM to black and shows its state.
+- A built-in media key shows what the last active player plays, with its cover.
 - The design is in the binary, with its fonts. No theme to install.
 
 ## How it works
@@ -53,7 +54,7 @@ The module options:
 | `package` | the flake's package | The tally package to run. |
 | `settings` | `{}` | The layout. It becomes the JSON file that tally reads. |
 | `checkConfig` | `true` | Runs `tally check` on the settings when you build the configuration. A bad layout fails the switch, not the service. |
-| `path` | `[ pulseaudio playerctl ]` | Packages put in front of the service's PATH. The `audio` trigger needs `pactl`; the `player` trigger needs `playerctl`. |
+| `path` | `[ pulseaudio playerctl systemd ]` | Packages put in front of the service's PATH. The `audio` trigger needs `pactl`. The `player` trigger needs `playerctl`. The `media` status needs `playerctl` and `busctl`. |
 | `playerctld` | `true` | Turns on `services.playerctld`. Then `playerctl --player playerctld` controls the player that played last, as GNOME's media keys do. tally starts after it. A D-Bus file in your data directory makes a D-Bus call start the same systemd unit, so there is only one playerctld. |
 
 The deck must be readable by your user. On NixOS, the `uaccess` udev tag does this for the user at the seat. Elgato's vendor ID is `0fd9`.
@@ -110,7 +111,7 @@ A command is always a list of strings, for example `["playerctl", "next"]`. tall
 | Field | What it does |
 |---|---|
 | `press` | The command to run on a press. |
-| `status` | The command that tells the state. Its stdout selects a state. |
+| `status` | The command that tells the state, or `"media"`. Its stdout selects a state. |
 | `icon`, `label`, `sub`, `tone` | The key's own face. A state replaces these field by field. |
 | `states` | A map from status output to a face. See below. |
 | `refresh` | The triggers that run `status` again. See below. |
@@ -149,6 +150,37 @@ The fields of a face:
 
 A press toggles fade to black on mix effect 1. The key shows the ATEM's state: `live`, `black` (red), `transition` (FADING) or `offline` (dim). Use `states` with these names to change a face. Use `icon` and `label` to change the key's own face.
 
+### The media key
+
+```json
+{ "kind": "media", "press": ["playerctl", "--player", "playerctld", "play-pause"] }
+```
+
+The media key shows what the last active player does. It reads the built-in `media` status (see below) and refreshes on the `player` trigger.
+
+- The label is the source: the site of the track's URL, for example SPOTIFY or YOUTUBE, or else the player's name. The now-playing panel shows the same source.
+- The icon is pause while it plays, and play while it is paused or stopped. The state word is PLAYING, PAUSED or STOPPED.
+- With no player, the key shows MEDIA and NO PLAYER, dim.
+- The cover (`mpris:artUrl`) fills the face, under a black overlay, and the words are light on it. Until the cover is there, or if there is none, the key shows the plain face.
+
+| Field | Default | What it does |
+|---|---|---|
+| `press` | none | The command to run on a press. |
+| `art` | `true` | Show the cover behind the face. |
+| `artOverlay` | `0.55` | The opacity of the black over the cover, from 0 to 1. |
+| `hosts` | see the now-playing panel | More site names, by host. |
+| `states` | | Faces by state: `playing`, `paused`, `stopped`, `none`. |
+| `icon`, `label`, `sub`, `tone` | | The key's own face. A `label` here replaces the source. |
+| `status`, `refresh` | `"media"`, `["player"]` | As for other keys. |
+
+tally gets each cover in the background, with a timeout of 10 s. It keeps 16 covers in memory and 200 in `$XDG_CACHE_HOME/tally/art`. It takes only `https://` and `file://` URLs, and only a JPEG or a PNG of at most 2 MB, by the file's first bytes.
+
+### The `media` status
+
+Use `"status": "media"` in place of a command, on any key or dial. tally then runs `playerctl --player playerctld metadata` and writes one line of eight fields, separated by tabs: status, player, URL, title, artist, position (µs), length (µs) and cover URL. This is the line that the now-playing panel and the media key read.
+
+playerctld follows the player that was active last, but its metadata gives "playerctld" as the player's name. So tally asks playerctld for its list of players over D-Bus (`busctl`), and uses the first. "playerctld" never shows.
+
 ### Triggers
 
 | Trigger | When it fires |
@@ -174,30 +206,32 @@ The panels:
 
 - `{"kind": "level", "label": "Volume"}`: a label, a big percentage and a bar. Add `"badge": true` to show LIVE next to the bar. The output is `live 40`, `muted 40`, `40` or `40%`. Muted makes the bar red and shows MUTED. `color` changes the bar's colour.
 - `{"kind": "balance", "left": "Music", "right": "Voices"}`: two sides on one track. The output is a position from -100 to 100. Above 0 lowers the right side to 100 − position %. Below 0 lowers the left side to 100 + position %. The marker moves toward the louder side, and the fill runs from the centre to it, in that side's colour. `leftColor` and `rightColor` change the colours.
-- `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while it plays. Paused shows a PAUSED tag. The output is one line with seven fields, separated by tabs: status, player name, URL, title, artist, position (µs), length (µs). See the example below. If the URL is on a known site, the source is the site's name, for example YOUTUBE for a video in Firefox. Else it is the player's name. Add `"hosts": {"example.org": "Example"}` to name more sites.
+- `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while it plays. Paused shows a PAUSED tag. Use `"status": "media"`. A command of your own must print the same line of fields, separated by tabs: status, player name, URL, title, artist, position (µs), length (µs), and the cover URL if you like. If the URL is on a known site, the source is the site's name, for example YOUTUBE for a video in Firefox. Else it is the player's name. Add `"hosts": {"example.org": "Example"}` to name more sites.
 - `{"kind": "blank"}`, or no panel: nothing.
 
 ## Example: dan-desktop
 
-This is the layout of the deck on dan-desktop, in [`examples/dan-desktop.json`](examples/dan-desktop.json). Its commands are small scripts on that machine.
+This is the layout of the deck on dan-desktop, in [`examples/dan-desktop.json`](examples/dan-desktop.json). Its commands are small scripts on that machine. The top row is the sound and the camera. The bottom row is the media keys, and fade to black under the camera. Below, the dials go from the mic to the music, so the mix's music side is next to what plays.
 
 | Key | Press | Shows |
 |---|---|---|
-| 0 Speakers | `audio-switch Speakers` | ACTIVE (green) when `audio-switch --current` prints `Speakers`, else READY |
-| 1 Headset | `audio-switch "Arctis Nova 3X"` | the same, for `Arctis Nova 3X` |
-| 2 Camera | `studio video toggle` | ON (amber) or OFF, from `studio video status`, every 30 s |
-| 3 Media | `playerctl --player playerctld play-pause` | the player's name, a pause icon while it plays, a play icon while paused; MEDIA and NO PLAYER, dim, when there is no player |
+| 0 Mic | `deck-audio source toggle` | LIVE (green word), or MUTED (red) |
+| 1 Speakers | `audio-switch Speakers` | ACTIVE (green) when `audio-switch --current` prints `Speakers`, else READY |
+| 2 Headset | `audio-switch "Arctis Nova 3X"` | the same, for `Arctis Nova 3X` |
+| 3 Camera | `studio video toggle` | ON (amber) or OFF, from `studio video status`, every 30 s |
 | 4 Previous | `playerctl --player playerctld previous` | |
-| 5 Next | `playerctl --player playerctld next` | |
-| 6 Fade to black | the ATEM at 10.0.0.227 | LIVE, or BLACK (red) |
-| 7 Mic | `deck-audio source toggle` | LIVE (green word), or MUTED (red) |
+| 5 Media | `playerctl --player playerctld play-pause` | a media key: the source, the state, and the cover behind them |
+| 6 Next | `playerctl --player playerctld next` | |
+| 7 Fade to black | the ATEM at 10.0.0.227 | LIVE, or BLACK (red) |
 
 | Dial | Turn | Press | Panel |
 |---|---|---|---|
-| 0 Volume | `deck-audio sink up\|down 2` | `deck-audio sink toggle` | level |
-| 1 Mix | right: `audio-mix voices 5`, left: `audio-mix music 5` | `audio-mix reset` | balance: Music, Voices |
-| 2 Mic | `deck-audio source up\|down 2` | `deck-audio source toggle` | level, with LIVE |
-| 3 Now playing | seek 5 s a tick: `playerctl --player playerctld position 5+\|5-` | play-pause | now playing |
+| 0 Mic | `deck-audio source up\|down 2` | `deck-audio source toggle` | level, with LIVE |
+| 1 Volume | `deck-audio sink up\|down 2` | `deck-audio sink toggle` | level |
+| 2 Mix | left: `audio-mix voices 5`, right: `audio-mix music 5` | `audio-mix reset` | balance: Voices, Music |
+| 3 Now playing | seek 5 s a tick: `playerctl --player playerctld position 5+\|5-` | play-pause | now playing, from the built-in `media` status |
+
+Its deck has a key area of `{"inset": 3, "offset": {"x": -3, "y": -3}}`.
 
 Three of its entries in full:
 
@@ -216,19 +250,7 @@ Three of its entries in full:
 ```
 
 ```json
-{
-  "icon": "play",
-  "label": "Media",
-  "press": ["playerctl", "--player", "playerctld", "play-pause"],
-  "status": ["playerctl", "--player", "playerctld", "metadata", "--format", "{{status}}\n{{playerName}}"],
-  "states": {
-    "Playing": { "icon": "pause", "label": "{1}", "sub": "Playing" },
-    "Paused": { "label": "{1}", "sub": "Paused" },
-    "Stopped": { "label": "{1}", "sub": "Stopped" },
-    "default": { "sub": "No player", "tone": "dim" }
-  },
-  "refresh": ["player"]
-}
+{ "kind": "media", "press": ["playerctl", "--player", "playerctld", "play-pause"] }
 ```
 
 ```json
@@ -237,8 +259,7 @@ Three of its entries in full:
   "directions": { "left": "-", "right": "+" },
   "step": 5,
   "press": ["playerctl", "--player", "playerctld", "play-pause"],
-  "status": ["playerctl", "--player", "playerctld", "metadata", "--format",
-             "{{status}}\t{{playerName}}\t{{xesam:url}}\t{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}"],
+  "status": "media",
   "refresh": ["player", { "interval": 10 }],
   "panel": { "kind": "now-playing" }
 }
@@ -268,7 +289,7 @@ To find the values:
 
 You can also give the values: `tally calibrate --inset 3 --offset-x -3`. Add `--out DIR` to write the pattern to `DIR/calibrate.png` and not use the deck.
 
-On dan-desktop, the screen sits to the right. Its key area is `{"inset": 3, "offset": {"x": -3, "y": 0}}`: a face of 114 px at x 0 to 113 and y 3 to 116.
+On dan-desktop, the screen sits to the right and low. Its key area is `{"inset": 3, "offset": {"x": -3, "y": -3}}`: a face of 114 px at x 0 to 113 and y 0 to 113.
 
 ## The design
 

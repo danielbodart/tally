@@ -68,6 +68,8 @@ export interface Track {
   /** Seconds, if the player says. */
   position?: number;
   length?: number;
+  /** The cover's URL, if the player gives one. */
+  art?: string;
 }
 
 export const DEFAULT_HOSTS: Record<string, string> = {
@@ -106,18 +108,21 @@ function seconds(v: string | undefined): number | undefined {
 
 /**
  * One line, tab-separated, as the now-playing status prints it:
- * status, player, URL, title, artist, position (µs), length (µs).
+ * status, player, URL, title, artist, position (µs), length (µs), and,
+ * optionally, the cover's URL. The player "playerctld" is not a player
+ * (see media.ts) and is never shown.
  * Empty output, or a status that is none of the three, means no player.
  */
 export function parseTrack(stdout: string | undefined, hosts: Record<string, string>): Track | undefined {
   const line = (stdout ?? "").split("\n").find((l) => l.trim());
   if (!line) return undefined;
-  const [status = "", player = "", url = "", title = "", artist = "", position, length] = line.split("\t").map((f) => f.trim());
+  const [status = "", rawPlayer = "", url = "", title = "", artist = "", position, length, art] = line.split("\t").map((f) => f.trim());
+  const player = rawPlayer === "playerctld" ? "" : rawPlayer;
   const s = status.toLowerCase();
   if (s !== "playing" && s !== "paused" && s !== "stopped") return undefined;
   const track: Track = {
     status: s,
-    source: siteName(url, hosts) ?? player,
+    source: siteName(url, hosts) ?? (player || "Media"),
     title,
     artist,
   };
@@ -125,5 +130,6 @@ export function parseTrack(stdout: string | undefined, hosts: Record<string, str
   const l = seconds(length);
   if (p !== undefined) track.position = p;
   if (l !== undefined && l > 0) track.length = l;
+  if (art) track.art = art;
   return track;
 }
