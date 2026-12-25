@@ -127,7 +127,7 @@ The later lines of the output fill `{1}`, `{2}` and so on in a state's `label` a
 
 The fields of a face:
 
-- `icon`: a built-in icon, or your own path: `{"d": "M4 4h16v16H4z", "filled": false}` on a 24-unit grid. The built-in icons are `speaker`, `headset`, `camera`, `camera-off`, `play`, `pause`, `previous`, `next`, `fade-to-black`, `mic` and `mic-off`.
+- `icon`: a built-in icon, or your own path: `{"d": "M4 4h16v16H4z", "filled": false}` on a 24-unit grid. The built-in icons are `speaker`, `speaker-off`, `headset`, `headset-off`, `camera`, `camera-off`, `play`, `pause`, `previous`, `next`, `fade-to-black`, `mic` and `mic-off`. The `-off` icons have a diagonal strike, for a muted or off state.
 - `label`: the name, in capitals. A long label goes on two lines, and gets smaller if it must.
 - `sub`: the state word below the label.
 - `tone`: the colours.

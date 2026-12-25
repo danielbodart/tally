@@ -99,3 +99,21 @@ describe("panels", () => {
     expect(textWidth(cut, 19, 700)).toBeLessThanOrEqual(168);
   });
 });
+
+describe("the -off icons", () => {
+  test("each -off icon is its icon with the same strike from top left to bottom right", async () => {
+    const { ICONS } = await import("../src/render/icons.ts");
+    for (const name of ["speaker", "headset", "mic"]) {
+      const off = ICONS[`${name}-off`];
+      expect(off?.d.startsWith(ICONS[name]!.d)).toBe(true);
+      expect(off?.d.endsWith("M3 3l18 18")).toBe(true);
+    }
+  });
+  test("they draw on the alert key", () => {
+    const img = rasterize(keySvg({ icon: "speaker-off", label: "Speakers", sub: "Muted", tone: "alert" }, 114));
+    expect(img.width).toBe(114);
+    let white = 0;
+    for (let x = 0; x < 114; x++) if (pixel(img, x, 30) === "#FFFFFF") white++;
+    expect(white).toBeGreaterThan(2);
+  });
+});

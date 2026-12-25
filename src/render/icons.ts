@@ -11,8 +11,14 @@ export interface Icon {
 
 export const ICONS: Record<string, Icon> = {
   speaker: { d: "M11 5L6 9H2v6h4l5 4V5z M15.5 8.5a5 5 0 0 1 0 7 M19 5a10 10 0 0 1 0 14" },
+  // Struck through as mic-off is. The waves stay: without them the
+  // speaker is too small to read as one.
+  "speaker-off": { d: "M11 5L6 9H2v6h4l5 4V5z M15.5 8.5a5 5 0 0 1 0 7 M19 5a10 10 0 0 1 0 14 M3 3l18 18" },
   headset: {
     d: "M3 14v-2a9 9 0 0 1 18 0v2 M21 14v4a2 2 0 0 1-2 2h-1v-6h3z M3 14v4a2 2 0 0 0 2 2h1v-6H3z",
+  },
+  "headset-off": {
+    d: "M3 14v-2a9 9 0 0 1 18 0v2 M21 14v4a2 2 0 0 1-2 2h-1v-6h3z M3 14v4a2 2 0 0 0 2 2h1v-6H3z M3 3l18 18",
   },
   camera: {
     d: "M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M16 10l6-4v12l-6-4z",
