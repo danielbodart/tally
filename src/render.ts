@@ -1,0 +1,207 @@
+// `tally render`: every face of a layout as PNG files, to review the
+// design without the deck. With --live it also runs the status commands
+// once (they only read) and draws what the deck would show now.
+
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { Config, Dial } from "./config.ts";
+import { ATEM_FACES } from "./engine.ts";
+import type { Runner } from "./exec.ts";
+import { blankKeySvg, keySvg } from "./render/key.ts";
+import { type PanelView, panelSvg } from "./render/panel.ts";
+import { png } from "./render/raster.ts";
+import { LCD } from "./render/theme.ts";
+import { outputLines, parseBalance, parseLevel, parseTrack, selectFace } from "./state.ts";
+
+export interface Rendered {
+  files: string[];
+}
+
+function slug(s: string): string {
+  return (
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "state"
+  );
+}
+
+function inner(svg: string): string {
+  return svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+}
+
+/** The whole deck, keys over the LCD strip, as it looks from the front. */
+export function deckSvg(keys: string[], panels: string[]): string {
+  const gap = 24;
+  const pad = 32;
+  const width = pad * 2 + 4 * 120 + 3 * gap;
+  const lcdScale = (width - 2 * pad) / LCD.width;
+  const lcdHeight = LCD.height * lcdScale;
+  const height = pad * 2 + 2 * 120 + gap + gap + lcdHeight;
+  let body = `<rect width="${width}" height="${height}" rx="24" fill="#1A1B1E"/>`;
+  keys.forEach((k, i) => {
+    const x = pad + (i % 4) * (120 + gap);
+    const y = pad + Math.floor(i / 4) * (120 + gap);
+    body += `<svg x="${x}" y="${y}" width="120" height="120" viewBox="0 0 120 120">${inner(k)}</svg>`;
+  });
+  const top = pad + 2 * 120 + 2 * gap;
+  body += `<g transform="translate(${pad} ${top}) scale(${lcdScale})">`;
+  panels.forEach((p, i) => {
+    body += `<svg x="${i * LCD.segment}" y="0" width="${LCD.segment}" height="${LCD.height}">${inner(p)}</svg>`;
+  });
+  body += "</g>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+}
+
+function samplePanels(dial: Dial): [string, PanelView][] {
+  const p = dial.panel;
+  switch (p.kind) {
+    case "blank":
+      return [["blank", { kind: "blank" }]];
+    case "level":
+      return [
+        ["live", { kind: "level", label: p.label, value: 40, badge: p.badge, color: p.color }],
+        ["muted", { kind: "level", label: p.label, value: 40, muted: true, badge: p.badge, color: p.color }],
+        ["unknown", { kind: "level", label: p.label, badge: p.badge, color: p.color }],
+      ];
+    case "balance": {
+      const b = (position?: number): PanelView => ({
+        kind: "balance",
+        left: p.left,
+        right: p.right,
+        position,
+        leftColor: p.leftColor,
+        rightColor: p.rightColor,
+      });
+      return [
+        ["centre", b(0)],
+        ["right-louder", b(-30)],
+        ["left-louder", b(60)],
+        ["unknown", b()],
+      ];
+    }
+    case "now-playing":
+      return [
+        [
+          "playing",
+          {
+            kind: "now-playing",
+            track: {
+              status: "playing",
+              source: "Spotify",
+              title: "Everything In Its Right Place (Remastered)",
+              artist: "Radiohead",
+              progress: 0.35,
+            },
+          },
+        ],
+        [
+          "paused",
+          {
+            kind: "now-playing",
+            track: { status: "paused", source: "YouTube", title: "Live at the BBC", artist: "Radiohead", progress: 0.7 },
+          },
+        ],
+        ["no-player", { kind: "now-playing" }],
+      ];
+  }
+}
+
+function livePanel(dial: Dial, stdout: string): PanelView {
+  const p = dial.panel;
+  switch (p.kind) {
+    case "blank":
+      return { kind: "blank" };
+    case "level": {
+      const l = parseLevel(stdout);
+      return { kind: "level", label: p.label, value: l?.value, muted: l?.muted, badge: p.badge, color: p.color };
+    }
+    case "balance":
+      return {
+        kind: "balance",
+        left: p.left,
+        right: p.right,
+        position: parseBalance(stdout),
+        leftColor: p.leftColor,
+        rightColor: p.rightColor,
+      };
+    case "now-playing": {
+      const t = parseTrack(stdout, p.hosts);
+      if (!t) return { kind: "now-playing" };
+      const progress = t.position !== undefined && t.length ? t.position / t.length : undefined;
+      return { kind: "now-playing", track: { status: t.status, source: t.source, title: t.title, artist: t.artist, progress } };
+    }
+  }
+}
+
+export async function renderAll(config: Config, out: string, runner?: Runner): Promise<Rendered> {
+  mkdirSync(out, { recursive: true });
+  const files: string[] = [];
+  const write = async (name: string, svg: string, scale: number) => {
+    const file = join(out, `${name}.png`);
+    await Bun.write(file, png(svg, scale));
+    files.push(file);
+  };
+  const live = async (argv: string[] | undefined) => (runner && argv ? (await runner(argv)).stdout : undefined);
+
+  const overviewKeys: string[] = [];
+  for (const [i, key] of config.keys.entries()) {
+    if (!key) {
+      overviewKeys.push(blankKeySvg());
+      continue;
+    }
+    let first: string | undefined;
+    if (key.kind === "atem-fade-to-black") {
+      const base = { icon: "fade-to-black", label: "Fade to black", ...key.face };
+      for (const state of Object.keys(ATEM_FACES) as (keyof typeof ATEM_FACES)[]) {
+        const svg = keySvg(selectFace(base, { [state]: { ...ATEM_FACES[state], ...key.states[state] } }, state));
+        first ??= svg;
+        await write(`key-${i}-${state}`, svg, 2);
+      }
+      await write(`key-${i}-failed`, keySvg({ ...selectFace(base, {}, undefined), warn: true }), 2);
+    } else {
+      const now = await live(key.status);
+      const extra = outputLines(now).slice(1);
+      const names = Object.keys(key.states);
+      if (!names.includes("default")) names.push("default");
+      for (const name of names) {
+        const stdout = [name === "default" ? "" : name, ...extra].join("\n");
+        const svg = keySvg(selectFace(key.face, key.states, stdout));
+        first ??= svg;
+        await write(`key-${i}-${slug(name)}`, svg, 2);
+      }
+      await write(`key-${i}-failed`, keySvg({ ...selectFace(key.face, key.states, undefined), warn: true }), 2);
+      if (now !== undefined) {
+        const svg = keySvg(selectFace(key.face, key.states, now));
+        first = svg;
+        await write(`key-${i}-now`, svg, 2);
+      }
+    }
+    overviewKeys.push(first ?? blankKeySvg());
+  }
+
+  const overviewPanels: string[] = [];
+  for (const [i, dial] of config.dials.entries()) {
+    const last = i === config.dials.length - 1;
+    if (!dial) {
+      const svg = panelSvg({ kind: "blank" }, last);
+      overviewPanels.push(svg);
+      await write(`dial-${i}-blank`, svg, 2);
+      continue;
+    }
+    let first: string | undefined;
+    for (const [name, view] of samplePanels(dial)) {
+      const svg = panelSvg(view, last);
+      first ??= svg;
+      await write(`dial-${i}-${name}`, svg, 2);
+    }
+    const now = await live(dial.status);
+    if (now !== undefined) {
+      first = panelSvg(livePanel(dial, now), last);
+      await write(`dial-${i}-now`, first, 2);
+    }
+    overviewPanels.push(first ?? panelSvg({ kind: "blank" }, last));
+  }
+  await write("deck", deckSvg(overviewKeys, overviewPanels), 2);
+  return { files };
+}

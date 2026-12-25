@@ -1,0 +1,23 @@
+# tally as a systemd user unit, for a machine without Nix (the flake's
+# home-manager module writes its own). Install the binary as
+# ~/.local/bin/tally, this file as ~/.config/systemd/user/tally.service,
+# and the layout as ~/.config/tally/config.json, then
+# `systemctl --user enable --now tally`.
+
+[Unit]
+Description=tally: a Stream Deck + daemon
+Documentation=https://github.com/danielbodart/tally
+# The audio and player triggers talk to the sound server and to D-Bus of
+# the login session.
+After=graphical-session.target pipewire-pulse.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/tally --config %h/.config/tally/config.json
+# A config error, or the sound server going away. The deck itself never
+# ends the process; tally waits for it and opens it again.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

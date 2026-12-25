@@ -1,0 +1,101 @@
+#!/bin/sh
+# The one place tally's build is defined, so CI runs the same commands a
+# developer does: ./run <version|check|test|build|release|render> [args].
+set -eu
+
+cd "$(dirname "$0")"
+
+die() {
+  echo "Error: $*" >&2
+  exit 1
+}
+
+# The version, derived from the repository rather than stored in it.
+#
+# Only the major is committed, in MAJOR (a file, so that the flake reads the
+# same one), because only the major is a decision. Minor is the commit count,
+# so it only ever goes up and names exactly one commit. Patch is the CI run
+# number, which separates two builds of the same commit, and locally becomes
+# a timestamp instead, so a developer build sorts after CI's.
+version() {
+  if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    die "this is a shallow clone, so the commit count is wrong and so is the version. In Actions, checkout with \`fetch-depth: 0\`."
+  fi
+  echo "$(cat MAJOR).$(git rev-list --count HEAD).${GITHUB_RUN_NUMBER:-$(date -u +%Y%m%d%H%M%S)}"
+}
+
+# Every platform's native packages, for the arm64 binary as well as the
+# x64 one. No install scripts: node-hid's only checks for a prebuilt file
+# it ships, and needs a Node that is not here.
+deps() {
+  bun install --frozen-lockfile --ignore-scripts --cpu='*' --os=linux >/dev/null
+}
+
+check() {
+  deps
+  bun --bun node_modules/typescript/bin/tsc --noEmit -p .
+  bun --bun node_modules/.bin/biome ci .
+  # The release.json a release's tag holds, as flake.nix reads it.
+  scripts/release-json-test.sh
+}
+
+test() {
+  deps
+  bun test "$@"
+}
+
+# One executable with Bun, tally and the native code for one architecture
+# inside (scripts/compile.ts says how). It needs libudev at run time, as
+# node-hid does; the Nix package gives it.
+compile() {
+  bun scripts/compile.ts "$1" "$2" "$3"
+}
+
+build() {
+  deps
+  outfile=${1:-dist/tally}
+  v=$(version)
+  case $(uname -m) in
+    x86_64) arch=x64 ;;
+    aarch64) arch=arm64 ;;
+    *) die "no build for $(uname -m)" ;;
+  esac
+  compile "$v" "$arch" "$outfile"
+  echo "built $outfile $v"
+}
+
+# What a GitHub release carries: a binary per architecture, the systemd user
+# unit that runs it, and their checksums. The names are what the README's
+# install snippet and every releases/latest/download link point at, so they
+# stay put.
+release() {
+  deps
+  dir=${1:-dist/release}
+  v=$(version)
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  compile "$v" x64 "$dir/tally-linux-x64"
+  compile "$v" arm64 "$dir/tally-linux-arm64"
+  cp systemd/tally.service "$dir/"
+  (cd "$dir" && sha256sum tally-linux-x64 tally-linux-arm64 tally.service > SHA256SUMS)
+  echo "built $dir $v"
+}
+
+# Every face of a layout as PNG files: ./run render [CONFIG] [DIR] [--live].
+render() {
+  deps
+  config=${1:-examples/dan-desktop.json}
+  out=${2:-dist/render}
+  [ $# -gt 2 ] && shift 2 || set --
+  bun src/main.ts render --config "$config" --out "$out" "$@"
+}
+
+command=${1:-build}
+[ $# -gt 0 ] && shift
+case $command in
+  version|check|test|build|release|render) "$command" "$@" ;;
+  *)
+    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render" >&2
+    exit 2
+    ;;
+esac

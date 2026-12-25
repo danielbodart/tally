@@ -1,0 +1,273 @@
+# tally
+
+A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key and dial does and shows. The keys and the LCD strip use one design: "Broadcast desk", like a vision mixer. Solid colours show the state from across the room.
+
+![The deck as tally draws it](docs/deck.png)
+
+> A *tally light* is the red lamp on a studio camera. It tells the room which camera is live.
+
+- Keys run commands. A status command picks what the key shows.
+- Dials run a command for each turn and for a press. Their LCD segment shows a level, a balance or what plays now.
+- A built-in key fades a Blackmagic ATEM to black and shows its state.
+- The design is in the binary, with its fonts. No theme to install.
+
+## How it works
+
+- **Keys.** A key has a `press` command and a `status` command. The first line of the status output selects a state. Each state sets the icon, the label, the state word and the colour.
+- **Refresh.** A key or dial runs its status again after its own commands, and on its triggers: a change in the sound server, a change of the media player, a fixed interval, or a line from any command you name.
+- **Dials.** Turns are added up while a command runs. When it ends, one command gets the total. So a fast turn does not queue a hundred commands.
+- **Panels.** A dial's command can print the new state. The panel then shows it at once. If the command prints nothing the panel can read, tally runs the status command.
+- **Touch.** A tap on an LCD segment is a press of the dial below it.
+- **Faults.** tally waits for the deck if it is not there, and opens it again after an unplug. A command that fails shows FAILED on its key for 1.5 s and goes to the journal. An ATEM that is not reachable shows OFFLINE, and tally connects again when it comes back.
+- **Stop.** On SIGTERM, tally clears the deck.
+
+Only one program can use the deck. Stop StreamController or Bitfocus Companion before you start tally.
+
+## Install
+
+### With Nix and home-manager
+
+Pin a [release](https://github.com/danielbodart/tally/releases) tag. The package is that release's binary, fetched by hash. Trunk has no package; only the tags have one.
+
+```nix
+inputs.tally = {
+  url = "github:danielbodart/tally/v<VERSION>";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+```nix
+imports = [ inputs.tally.homeModules.default ];
+
+services.tally = {
+  enable = true;
+  settings = builtins.fromJSON (builtins.readFile ./tally.json);
+};
+```
+
+The module options:
+
+| Option | Default | What it does |
+|---|---|---|
+| `enable` | `false` | Runs tally as a systemd user service with the graphical session. It restarts always. |
+| `package` | the flake's package | The tally package to run. |
+| `settings` | `{}` | The layout. It becomes the JSON file that tally reads. |
+| `checkConfig` | `true` | Runs `tally check` on the settings when you build the configuration. A bad layout fails the switch, not the service. |
+| `path` | `[ pulseaudio playerctl ]` | Packages put in front of the service's PATH. The `audio` trigger needs `pactl`; the `player` trigger needs `playerctl`. |
+| `playerctld` | `true` | Turns on `services.playerctld`. Then `playerctl --player playerctld` controls the player that played last, as GNOME's media keys do. |
+
+The deck must be readable by your user. On NixOS, the `uaccess` udev tag does this for the user at the seat. Elgato's vendor ID is `0fd9`.
+
+### Without Nix
+
+Each green build of trunk is a [release](https://github.com/danielbodart/tally/releases/latest). It has a binary for x64 and arm64, and a systemd user unit. The binary needs `libudev` and `libusb-1.0`, which most distributions have.
+
+```sh
+base=https://github.com/danielbodart/tally/releases/latest/download
+install -D -m 755 <(curl -fsSL $base/tally-linux-x64) ~/.local/bin/tally
+curl -fsSL --create-dirs -o ~/.config/systemd/user/tally.service $base/tally.service
+mkdir -p ~/.config/tally && cp examples/dan-desktop.json ~/.config/tally/config.json
+systemctl --user enable --now tally
+```
+
+## Commands
+
+```sh
+tally --config FILE                          # run the daemon
+tally check --config FILE                    # check the layout, and exit
+tally render --config FILE --out DIR         # draw every face as PNG files
+tally render --config FILE --out DIR --live  # also run each status once, and draw the deck as it is now
+tally --version
+```
+
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck.
+
+## The layout
+
+The file has three fields. All are optional.
+
+```json
+{
+  "brightness": 70,
+  "keys": [ ... ],
+  "dials": [ ... ]
+}
+```
+
+- `brightness`: 0 to 100.
+- `keys`: up to 8. Keys 0 to 3 are the top row, left to right. Keys 4 to 7 are the bottom row. Use `null` for a blank key.
+- `dials`: up to 4, left to right. Use `null` for a dial that does nothing and a blank panel.
+
+A command is always a list of strings, for example `["playerctl", "next"]`. tally does not use a shell. To use one, write `["sh", "-c", "..."]`.
+
+### Keys
+
+| Field | What it does |
+|---|---|
+| `press` | The command to run on a press. |
+| `status` | The command that tells the state. Its stdout selects a state. |
+| `icon`, `label`, `sub`, `tone` | The key's own face. A state replaces these field by field. |
+| `states` | A map from status output to a face. See below. |
+| `refresh` | The triggers that run `status` again. See below. |
+
+How tally selects the state:
+
+1. It takes the first non-empty line of the status output, trimmed.
+2. If a state has that name, it uses that state.
+3. Else, if a state has the name of the line's first word, it uses that state. So `live 16` selects `live`.
+4. Else it uses the state `default`, if there is one.
+
+The later lines of the output fill `{1}`, `{2}` and so on in a state's `label` and `sub`. If they are empty, the key's own field shows.
+
+The fields of a face:
+
+- `icon`: a built-in icon, or your own path: `{"d": "M4 4h16v16H4z", "filled": false}` on a 24-unit grid. The built-in icons are `speaker`, `headset`, `camera`, `camera-off`, `play`, `pause`, `previous`, `next`, `fade-to-black`, `mic` and `mic-off`.
+- `label`: the name, in capitals. A long label goes on two lines, and gets smaller if it must.
+- `sub`: the state word below the label.
+- `tone`: the colours.
+
+| Tone | Key | Use |
+|---|---|---|
+| `idle` | dark grey, white text | the default |
+| `active` | green `#2BD46A` | the selected one of a group |
+| `on` | amber `#FFB000` | a thing that is on, such as the camera |
+| `live` | dark grey, green state word | a mic that is live |
+| `alert` | red `#D61F26` | black, muted |
+| `dim` | faded grey | not there: no player, offline |
+| `pending` | dark grey, red state word | a change in progress |
+
+### The ATEM key
+
+```json
+{ "kind": "atem-fade-to-black", "host": "10.0.0.227" }
+```
+
+A press toggles fade to black on mix effect 1. The key shows the ATEM's state: `live`, `black` (red), `transition` (FADING) or `offline` (dim). Use `states` with these names to change a face. Use `icon` and `label` to change the key's own face.
+
+### Triggers
+
+| Trigger | When it fires |
+|---|---|
+| `"audio"` | A sink, source, card or default changes in PulseAudio or PipeWire. tally runs one `pactl subscribe` for all keys. Bursts count as one event, 50 ms after the last. |
+| `"player"` | The last active media player starts, pauses, stops or changes track, through `playerctl --player playerctld --follow`. |
+| `{"interval": 30}` | Every 30 seconds. |
+| `{"follow": ["cmd", "arg"]}` | Each line the command prints. tally starts it again if it ends. |
+
+### Dials
+
+| Field | What it does |
+|---|---|
+| `turn` | The command for a turn. `{direction}` becomes a word from `directions`. `{step}` becomes `step` × the number of ticks. |
+| `directions` | The words for `{direction}`. The default is `{"left": "down", "right": "up"}`. |
+| `step` | The amount for one tick. The default is 1. |
+| `press` | The command for a press of the dial, or a tap on its panel. |
+| `status` | The command that tells the state. Its output feeds the panel. |
+| `refresh` | Triggers, as for keys. |
+| `panel` | What the LCD segment shows. |
+
+The panels:
+
+- `{"kind": "level", "label": "Volume"}`: a label, a big percentage and a bar. Add `"badge": true` to show LIVE next to the bar. The output is `live 40`, `muted 40`, `40` or `40%`. Muted makes the bar red and shows MUTED. `color` changes the bar's colour.
+- `{"kind": "balance", "left": "Music", "right": "Voices"}`: two sides on one track. The output is a position from -100 to 100. Above 0 lowers the right side to 100 − position %. Below 0 lowers the left side to 100 + position %. The marker moves toward the louder side, and the fill runs from the centre to it, in that side's colour. `leftColor` and `rightColor` change the colours.
+- `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while it plays. Paused shows a PAUSED tag. The output is one line with seven fields, separated by tabs: status, player name, URL, title, artist, position (µs), length (µs). See the example below. If the URL is on a known site, the source is the site's name, for example YOUTUBE for a video in Firefox. Else it is the player's name. Add `"hosts": {"example.org": "Example"}` to name more sites.
+- `{"kind": "blank"}`, or no panel: nothing.
+
+## Example: dan-desktop
+
+This is the layout of the deck on dan-desktop, in [`examples/dan-desktop.json`](examples/dan-desktop.json). Its commands are small scripts on that machine.
+
+| Key | Press | Shows |
+|---|---|---|
+| 0 Speakers | `audio-switch Speakers` | ACTIVE (green) when `audio-switch --current` prints `Speakers`, else READY |
+| 1 Headset | `audio-switch "Arctis Nova 3X"` | the same, for `Arctis Nova 3X` |
+| 2 Camera | `studio video toggle` | ON (amber) or OFF, from `studio video status`, every 30 s |
+| 3 Media | `playerctl --player playerctld play-pause` | the player's name, a pause icon while it plays, a play icon while paused; MEDIA and NO PLAYER, dim, when there is no player |
+| 4 Previous | `playerctl --player playerctld previous` | |
+| 5 Next | `playerctl --player playerctld next` | |
+| 6 Fade to black | the ATEM at 10.0.0.227 | LIVE, or BLACK (red) |
+| 7 Mic | `deck-audio source toggle` | LIVE (green word), or MUTED (red) |
+
+| Dial | Turn | Press | Panel |
+|---|---|---|---|
+| 0 Volume | `deck-audio sink up\|down 2` | `deck-audio sink toggle` | level |
+| 1 Mix | right: `audio-mix voices 5`, left: `audio-mix music 5` | `audio-mix reset` | balance: Music, Voices |
+| 2 Mic | `deck-audio source up\|down 2` | `deck-audio source toggle` | level, with LIVE |
+| 3 Now playing | seek 5 s a tick: `playerctl --player playerctld position 5+\|5-` | play-pause | now playing |
+
+Three of its entries in full:
+
+```json
+{
+  "icon": "speaker",
+  "label": "Speakers",
+  "press": ["audio-switch", "Speakers"],
+  "status": ["audio-switch", "--current"],
+  "states": {
+    "Speakers": { "sub": "Active", "tone": "active" },
+    "default": { "sub": "Ready" }
+  },
+  "refresh": ["audio"]
+}
+```
+
+```json
+{
+  "icon": "play",
+  "label": "Media",
+  "press": ["playerctl", "--player", "playerctld", "play-pause"],
+  "status": ["playerctl", "--player", "playerctld", "metadata", "--format", "{{status}}\n{{playerName}}"],
+  "states": {
+    "Playing": { "icon": "pause", "label": "{1}", "sub": "Playing" },
+    "Paused": { "label": "{1}", "sub": "Paused" },
+    "Stopped": { "label": "{1}", "sub": "Stopped" },
+    "default": { "sub": "No player", "tone": "dim" }
+  },
+  "refresh": ["player"]
+}
+```
+
+```json
+{
+  "turn": ["playerctl", "--player", "playerctld", "position", "{step}{direction}"],
+  "directions": { "left": "-", "right": "+" },
+  "step": 5,
+  "press": ["playerctl", "--player", "playerctld", "play-pause"],
+  "status": ["playerctl", "--player", "playerctld", "metadata", "--format",
+             "{{status}}\t{{playerName}}\t{{xesam:url}}\t{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}"],
+  "refresh": ["player", { "interval": 10 }],
+  "panel": { "kind": "now-playing" }
+}
+```
+
+## The design
+
+The tokens are in [`src/render/theme.ts`](src/render/theme.ts). The approved mockup drew a key at 182 px. A real key is 120 px, so the sizes are scaled by 120/182. The label and the state word are larger than that scale gives, so they are easy to read on the 14 mm key.
+
+- Font: Barlow Condensed, 500, 600 and 700. Labels in capitals, letter spacing 0.04 em.
+- Icons: 24-unit stroke icons, stroke 2.25, round caps and joins. Play, previous and next are filled.
+- The LCD: background `#050506`, separators `#1E1F22`, text `#F4F4F5`, muted `#A5A8AE`, track `#26282C`.
+
+tally draws each face as SVG and makes pixels with [resvg](https://github.com/RazrFalcon/resvg). It loads only the fonts in the binary, so a face looks the same on every machine.
+
+## Development
+
+[mise](https://mise.jdx.dev) pins the toolchain: Bun.
+
+```sh
+mise install
+./run check     # typecheck, lint, format, and the release.json test
+./run test      # the unit tests
+./run render    # draw examples/dan-desktop.json to dist/render
+./run build     # one binary for this machine, in dist/tally
+./run release   # the release binaries, unit and checksums, in dist/release
+```
+
+To run from the source, use `bun src/main.ts --config FILE`. On NixOS, node-hid needs `libudev`, `libusb` and `libstdc++` on `LD_LIBRARY_PATH`.
+
+The binary is a Bun executable, made by [`scripts/compile.ts`](scripts/compile.ts). It holds the native code of node-hid and resvg for its architecture. The Nix package sets the binary's interpreter and wraps it with the libraries. It changes nothing else, so Nix runs the binary that CI tested.
+
+Every green push to trunk is a release. Its version is `MAJOR.COMMITS.RUN`: the major from [`MAJOR`](MAJOR), the commit count, and the CI run number.
+
+## Licence
+
+MIT. The Barlow fonts in [`fonts/`](fonts/) are by The Barlow Project Authors, under the [SIL Open Font License 1.1](fonts/OFL.txt).

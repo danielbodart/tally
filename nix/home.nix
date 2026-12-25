@@ -1,0 +1,132 @@
+# tally as a home-manager user service.
+#
+# It belongs to a login session rather than the system: the deck is the
+# seat's (uaccess gives it to the user at the seat), and the commands it
+# runs talk to that user's sound server and media players.
+self:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.services.tally;
+  json = pkgs.formats.json { };
+  raw = json.generate "tally.json" cfg.settings;
+
+  # The config, checked by the same binary that reads it, so a mistake
+  # fails the switch and not the service.
+  configFile =
+    if cfg.checkConfig then
+      pkgs.runCommand "tally-config.json" { } ''
+        ${lib.getExe cfg.package} check --config ${raw}
+        cp ${raw} $out
+      ''
+    else
+      raw;
+
+  # The service's PATH is the user manager's, which has the user's own
+  # commands. This adds the tools of the built-in triggers in front.
+  start = pkgs.writeShellScript "tally-start" ''
+    export PATH=${lib.makeBinPath cfg.path}''${PATH:+:$PATH}
+    exec ${lib.getExe cfg.package} --config ${configFile}
+  '';
+in
+{
+  options.services.tally = {
+    enable = lib.mkEnableOption "tally, a Stream Deck + daemon";
+
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      defaultText = lib.literalExpression "tally.packages.\${system}.default";
+      description = "The tally package to run.";
+    };
+
+    settings = lib.mkOption {
+      inherit (json) type;
+      default = { };
+      example = lib.literalExpression ''
+        {
+          brightness = 70;
+          keys = [
+            {
+              icon = "speaker";
+              label = "Speakers";
+              press = [ "audio-switch" "Speakers" ];
+              status = [ "audio-switch" "--current" ];
+              states.Speakers = { sub = "Active"; tone = "active"; };
+              states.default.sub = "Ready";
+              refresh = [ "audio" ];
+            }
+          ];
+        }
+      '';
+      description = ''
+        The layout, as the README describes it. It becomes the JSON file
+        that tally reads.
+      '';
+    };
+
+    checkConfig = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Check the settings with `tally check` when the configuration is built.";
+    };
+
+    path = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      default = [
+        pkgs.pulseaudio
+        pkgs.playerctl
+      ];
+      defaultText = lib.literalExpression "[ pkgs.pulseaudio pkgs.playerctl ]";
+      description = ''
+        Packages put on the service's PATH, in front of the user's own.
+        The "audio" trigger runs `pactl subscribe`; the "player" trigger
+        runs `playerctl`.
+      '';
+    };
+
+    playerctld = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Run playerctld, which follows the most recently active media
+        player, so `playerctl --player playerctld` controls the player that
+        played last, as GNOME's media keys do.
+      '';
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    home.packages = [ cfg.package ];
+
+    services.playerctld.enable = lib.mkIf cfg.playerctld true;
+
+    systemd.user.services.tally = {
+      Unit = {
+        Description = "tally: a Stream Deck + daemon";
+        Documentation = "https://github.com/danielbodart/tally";
+        After = [
+          "graphical-session.target"
+          "pipewire-pulse.service"
+        ];
+        PartOf = [ "graphical-session.target" ];
+        X-Restart-Triggers = [ "${configFile}" ];
+      };
+
+      Service = {
+        ExecStart = "${start}";
+        # A config error or a lost sound server. A missing deck never ends
+        # the process; tally waits for it.
+        Restart = "always";
+        RestartSec = 5;
+      };
+
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
+  };
+}
