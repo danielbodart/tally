@@ -194,23 +194,3 @@ type Config struct {
 	// Dials, left to right. nil is a dial with a blank panel.
 	Dials [DialCount]*Dial
 }
-
-// Load reads and checks the config file at path.
-//
-// Errors: "<path>: cannot read: <reason>", "<path>: not JSON: <reason>",
-// or a check's *Error.
-func Load(path string) (*Config, error) {
-	panic("config.Load: not implemented yet (unit U4)")
-}
-
-// Parse checks the JSON text of a config.
-func Parse(data []byte) (*Config, error) {
-	panic("config.Parse: not implemented yet (unit U4)")
-}
-
-// CheckKeyArea checks a key area as `tally calibrate` gives it from its
-// flags (JavaScript Number() of each flag), with the messages of the
-// keyArea field under path (for example "calibrate").
-func CheckKeyArea(inset, x, y float64, path string) (view.KeyArea, error) {
-	panic("config.CheckKeyArea: not implemented yet (unit U4)")
-}

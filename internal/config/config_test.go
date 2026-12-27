@@ -1,0 +1,497 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/danielbodart/tally/internal/golden"
+	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+// readGolden decodes a golden JSON file with this package's reader, so
+// that the key order of "parsed" is kept.
+func readGolden(t *testing.T, name string) any {
+	t.Helper()
+	v, err := parseJSON(string(golden.Read(t, name)))
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return v
+}
+
+func TestGoldenCases(t *testing.T) {
+	cases := readGolden(t, "config/cases.json").([]any)
+	if len(cases) < 4000 {
+		t.Fatalf("only %d cases", len(cases))
+	}
+	var bad int
+	for _, c := range cases {
+		o := c.(*object)
+		name := o.get("name").(string)
+		text := o.get("json").(string)
+		cfg, err := Parse([]byte(text))
+		if want, ok := o.get("error").(string); ok {
+			if err == nil || err.Error() != want {
+				bad++
+				if bad < 20 {
+					t.Errorf("%s: %s\n got  %v\n want %s", name, text, err, want)
+				}
+			}
+			continue
+		}
+		if err != nil {
+			bad++
+			t.Errorf("%s: %s\n got %v, want a config", name, text, err)
+			continue
+		}
+		want := o.get("parsed")
+		if name == "proto key" {
+			// The TS lost the state "__proto__". Go keeps it: the one
+			// planned difference.
+			want = patchProto(want)
+		}
+		if d := diff(toJS(cfg), want, "parsed"); d != "" {
+			bad++
+			if bad < 20 {
+				t.Errorf("%s: %s\n %s", name, text, d)
+			}
+		}
+	}
+	if bad > 0 {
+		t.Errorf("%d of %d cases differ", bad, len(cases))
+	}
+}
+
+// patchProto adds the state that the TS lost to the "proto key" case.
+func patchProto(v any) any {
+	key := v.(*object).get("keys").([]any)[0].(*object)
+	st := &object{values: map[string]any{}}
+	f := &object{values: map[string]any{}}
+	f.set("label", "P")
+	st.set("__proto__", f)
+	key.set("states", st)
+	return v
+}
+
+func TestLoadErrors(t *testing.T) {
+	dir := t.TempDir()
+	cases := readGolden(t, "config/load-errors.json").([]any)
+	for _, c := range cases {
+		o := c.(*object)
+		name := o.get("name").(string)
+		want := o.get("error").(string)
+		var path string
+		if text, ok := o.get("json").(string); ok {
+			path = filepath.Join(dir, "c.json")
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			path = filepath.Join(dir, "missing.json")
+		}
+		_, err := Load(path)
+		// Only the start is the same: the reason is the runtime's own.
+		w := strings.ReplaceAll(want, "<dir>", dir)
+		start := ""
+		for _, kind := range []string{": cannot read: ", ": not JSON: "} {
+			if i := strings.Index(w, kind); i >= 0 {
+				start = w[:i+len(kind)]
+			}
+		}
+		var ce *Error
+		if start == "" || !errors.As(err, &ce) || !strings.HasPrefix(err.Error(), start) {
+			t.Errorf("%s: got %v, want the start %q", name, err, start)
+		}
+		t.Logf("%s: %v", name, err)
+	}
+}
+
+func TestLoad(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "c.json")
+	// A byte order mark goes, as with Bun.
+	if err := os.WriteFile(path, []byte("\uFEFF{\"brightness\": 5}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil || cfg.Brightness != 5 {
+		t.Fatalf("got %v %v", cfg, err)
+	}
+	// Bad UTF-8 becomes U+FFFD, as with Bun.
+	if err := os.WriteFile(path, []byte("{\"keys\":[{\"label\":\"a\xffb\"}]}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil || *cfg.Keys[0].(*CommandKey).Face.Label != "a\uFFFDb" {
+		t.Fatalf("got %v %v", cfg, err)
+	}
+	cfg, err = Load(golden.Path("configs/dan-live.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.KeyArea != (view.KeyArea{Inset: 3, X: -3, Y: -3}) {
+		t.Errorf("key area %v", cfg.KeyArea)
+	}
+}
+
+func TestCalibrate(t *testing.T) {
+	cases := readGolden(t, "config/calibrate.json").([]any)
+	// The offsets of each case, as scripts/golden.ts gives them.
+	offsets := map[string][2]float64{"nan": {0, 0}, "fraction": {0, 0}, "ok": {-3, 0}, "out": {3, 0}}
+	for _, c := range cases {
+		o := c.(*object)
+		name := o.get("name").(string)
+		off := offsets[name]
+		a, err := CheckKeyArea(jsfmt.Number(o.get("value").(string)), off[0], off[1], "calibrate")
+		if want, ok := o.get("error").(string); ok {
+			if err == nil || err.Error() != want {
+				t.Errorf("%s: got %v, want %s", name, err, want)
+			}
+			continue
+		}
+		w := o.get("area").(*object)
+		if err != nil || a != (view.KeyArea{Inset: int(w.get("inset").(float64)), X: int(w.get("x").(float64)), Y: int(w.get("y").(float64))}) {
+			t.Errorf("%s: got %v %v", name, a, err)
+		}
+	}
+}
+
+// The tests of test/config.test.ts and test/keyarea.test.ts.
+
+func mustParse(t *testing.T, text string) *Config {
+	t.Helper()
+	cfg, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestDanLayout(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(golden.Dir(), "..", "..", "examples", "dan-desktop.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := mustParse(t, string(data))
+	if cfg.KeyArea != (view.KeyArea{Inset: 3, X: -3, Y: -3}) {
+		t.Errorf("key area %v", cfg.KeyArea)
+	}
+	if a, ok := cfg.Keys[7].(*AtemKey); !ok || a.Host != "10.0.0.227" {
+		t.Errorf("key 7 %#v", cfg.Keys[7])
+	}
+	m, ok := cfg.Keys[5].(*MediaKey)
+	if !ok || !m.Art || m.ArtOverlay != 0.55 || !m.Status.Media || len(m.Refresh) != 1 || m.Refresh[0].Kind != TriggerPlayer {
+		t.Errorf("key 5 %#v", cfg.Keys[5])
+	}
+	if d := cfg.Dials[2].Directions; d != (Directions{"voices", "music"}) {
+		t.Errorf("dial 2 directions %v", d)
+	}
+	if d := cfg.Dials[3]; !d.Status.Media || d.Panel.Kind != PanelNowPlaying {
+		t.Errorf("dial 3 %#v", d)
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	cfg := mustParse(t, `{"dials": [{"turn": ["x"]}]}`)
+	if cfg.Brightness != 70 || cfg.Keys != [KeyCount]Key{} {
+		t.Errorf("got %#v", cfg)
+	}
+	d := cfg.Dials[0]
+	if d.Directions != (Directions{"down", "up"}) || d.Step != 1 || d.Panel.Kind != PanelBlank || cfg.Dials[1] != nil {
+		t.Errorf("dial %#v", d)
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{`{"keys": [{"pres": ["a"]}]}`, "config.keys[0].pres: unknown field"},
+		{`{"keys": [null,null,null,null,null,null,null,null,null]}`, "config.keys: has 9 entries"},
+		{`{"keys": [{"press": []}]}`, "config.keys[0].press: must be a non-empty list"},
+		{`{"keys": [{"icon": "rocket"}]}`, `config.keys[0].icon: unknown icon "rocket"`},
+		{`{"keys": [{"status": ["s"], "states": {"a": {"tone": "blue"}}}]}`, `config.keys[0].states.a.tone: unknown tone "blue"`},
+		{`{"keys": [{"states": {"a": {}}}]}`, "config.keys[0].states: needs a status command"},
+		{`{"keys": [{"status": ["s"], "refresh": ["loud"]}]}`, "config.keys[0].refresh[0]: must be"},
+		{`{"brightness": 101}`, "config.brightness: must be from 0 to 100"},
+		{`{"dials": [{"panel": {"kind": "x"}}]}`, "config.dials[0].panel.kind"},
+		{`{"dials": [{"panel": {"kind": "level", "label": "a", "color": "red"}}]}`, "config.dials[0].panel.color"},
+		{`{"keys": [{"kind": "atem-fade-to-black"}]}`, "config.keys[0].host: must be a string"},
+		{`{"keyArea": {"inset": 3, "offset": {"x": -4}}}`, "config.keyArea.offset.x: -4 moves the face out of the key"},
+		{`{"keyArea": {"offset": {"y": 1}}}`, "config.keyArea.offset.y: 1 moves the face out of the key"},
+		{`{"keyArea": {"inset": 2.5}}`, "config.keyArea.inset: must be a whole number"},
+		{`{"keyArea": {"inset": -1}}`, "config.keyArea.inset: must be from 0 to 40"},
+		{`{"keyArea": {"inset": 41}}`, "config.keyArea.inset: must be from 0 to 40"},
+		{`{"keyArea": {"margin": 1}}`, "config.keyArea.margin: unknown field"},
+		{`{"keys": [{"kind": "media", "artOverlay": 2}]}`, "config.keys[0].artOverlay: must be from 0 to 1"},
+		{`{"keys": [{"kind": "media", "art": "yes"}]}`, "config.keys[0].art: must be true or false"},
+		{`{"keys": [{"kind": "media", "status": "spotify"}]}`, `must be a command (a list of strings) or "media"`},
+		{`{"keys": [`, "config: not JSON: "},
+	} {
+		_, err := Parse([]byte(c.text))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.text, err, c.want)
+		}
+	}
+}
+
+func TestOrder(t *testing.T) {
+	// JavaScript puts array index keys first.
+	cfg := mustParse(t, `{"keys": [{"status": ["s"], "states": {"b": {}, "10": {}, "a": {}, "2": {}, "02": {}}}]}`)
+	var names []string
+	for _, s := range cfg.Keys[0].(*CommandKey).States {
+		names = append(names, s.Name)
+	}
+	if got := strings.Join(names, " "); got != "2 10 b a 02" {
+		t.Errorf("order %q", got)
+	}
+	_, err := Parse([]byte(`{"zzz": 1, "0": 2}`))
+	if err == nil || !strings.HasPrefix(err.Error(), "config.0: unknown field") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func FuzzParse(f *testing.F) {
+	f.Add([]byte(`{"keys": [{"status": ["s"], "states": {"a": {"icon": {"d": "M0 0"}}}}], "dials": [{"panel": {"kind": "level", "label": "x"}}]}`))
+	f.Add([]byte(`{"keyArea": {"inset": 3, "offset": {"x": -3}}}`))
+	f.Add([]byte(`[1, "\ud800", {"a": -0e-5}]`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		cfg, err := Parse(data)
+		if (cfg == nil) == (err == nil) {
+			t.Fatalf("got %v and %v", cfg, err)
+		}
+	})
+}
+
+// toJS gives the config as the TS JSON.stringify wrote it.
+func toJS(c *Config) any {
+	o := newObj()
+	o.set("brightness", c.Brightness)
+	a := newObj()
+	a.set("inset", float64(c.KeyArea.Inset))
+	a.set("x", float64(c.KeyArea.X))
+	a.set("y", float64(c.KeyArea.Y))
+	o.set("keyArea", a)
+	keys := []any{}
+	for _, k := range c.Keys {
+		keys = append(keys, keyJS(k))
+	}
+	o.set("keys", keys)
+	dials := []any{}
+	for _, d := range c.Dials {
+		dials = append(dials, dialJS(d))
+	}
+	o.set("dials", dials)
+	return o
+}
+
+func newObj() *object { return &object{values: map[string]any{}} }
+
+func argvJS(a Argv) any {
+	out := []any{}
+	for _, s := range a {
+		out = append(out, s)
+	}
+	return out
+}
+
+func setArgv(o *object, k string, a Argv) {
+	if a != nil {
+		o.set(k, argvJS(a))
+	}
+}
+
+func setStatus(o *object, s Status) {
+	if s.Media {
+		o.set("status", "media")
+	} else if s.Argv != nil {
+		o.set("status", argvJS(s.Argv))
+	}
+}
+
+func faceJS(f Face) any {
+	o := newObj()
+	if f.Icon != nil {
+		if f.IconName != "" {
+			o.set("icon", f.IconName)
+		} else {
+			i := newObj()
+			i.set("d", f.Icon.D)
+			i.set("filled", f.Icon.Filled)
+			if f.Icon.Solid != "" {
+				i.set("solid", f.Icon.Solid)
+			}
+			o.set("icon", i)
+		}
+	}
+	if f.Label != nil {
+		o.set("label", *f.Label)
+	}
+	if f.Sub != nil {
+		o.set("sub", *f.Sub)
+	}
+	if f.Tone != "" {
+		o.set("tone", f.Tone)
+	}
+	return o
+}
+
+func statesJS(s States) any {
+	o := newObj()
+	for _, st := range s {
+		o.set(st.Name, faceJS(st.Face))
+	}
+	return o
+}
+
+func triggersJS(ts []Trigger) any {
+	out := []any{}
+	for _, t := range ts {
+		o := newObj()
+		switch t.Kind {
+		case TriggerAudio:
+			o.set("kind", "audio")
+		case TriggerPlayer:
+			o.set("kind", "player")
+		case TriggerInterval:
+			o.set("kind", "interval")
+			o.set("seconds", t.Seconds)
+		case TriggerFollow:
+			o.set("kind", "follow")
+			o.set("argv", argvJS(t.Argv))
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+func hostsJS(h map[string]string) any {
+	o := newObj()
+	for k, v := range h {
+		o.set(k, v)
+	}
+	return o
+}
+
+func keyJS(k Key) any {
+	o := newObj()
+	switch k := k.(type) {
+	case nil:
+		return nil
+	case *CommandKey:
+		o.set("kind", "command")
+		setArgv(o, "press", k.Press)
+		setStatus(o, k.Status)
+		o.set("face", faceJS(k.Face))
+		o.set("states", statesJS(k.States))
+		o.set("refresh", triggersJS(k.Refresh))
+	case *MediaKey:
+		o.set("kind", "media")
+		setArgv(o, "press", k.Press)
+		setStatus(o, k.Status)
+		o.set("face", faceJS(k.Face))
+		o.set("states", statesJS(k.States))
+		o.set("refresh", triggersJS(k.Refresh))
+		o.set("art", k.Art)
+		o.set("artOverlay", k.ArtOverlay)
+		o.set("hosts", hostsJS(k.Hosts))
+	case *AtemKey:
+		o.set("kind", "atem-fade-to-black")
+		o.set("host", k.Host)
+		o.set("face", faceJS(k.Face))
+		o.set("states", statesJS(k.States))
+	}
+	return o
+}
+
+func dialJS(d *Dial) any {
+	if d == nil {
+		return nil
+	}
+	o := newObj()
+	setArgv(o, "turn", d.Turn)
+	dir := newObj()
+	dir.set("left", d.Directions.Left)
+	dir.set("right", d.Directions.Right)
+	o.set("directions", dir)
+	o.set("step", d.Step)
+	setArgv(o, "press", d.Press)
+	setStatus(o, d.Status)
+	o.set("refresh", triggersJS(d.Refresh))
+	p := newObj()
+	switch d.Panel.Kind {
+	case PanelBlank:
+		p.set("kind", "blank")
+	case PanelLevel:
+		p.set("kind", "level")
+		p.set("label", d.Panel.Label)
+		p.set("badge", d.Panel.Badge)
+		if d.Panel.Color != "" {
+			p.set("color", d.Panel.Color)
+		}
+	case PanelBalance:
+		p.set("kind", "balance")
+		p.set("left", d.Panel.Left)
+		p.set("right", d.Panel.Right)
+		if d.Panel.LeftColor != "" {
+			p.set("leftColor", d.Panel.LeftColor)
+		}
+		if d.Panel.RightColor != "" {
+			p.set("rightColor", d.Panel.RightColor)
+		}
+	case PanelNowPlaying:
+		p.set("kind", "now-playing")
+		p.set("hosts", hostsJS(d.Panel.Hosts))
+	}
+	o.set("panel", p)
+	return o
+}
+
+// diff compares two decoded values. Key order counts, except in "hosts",
+// which is a lookup table. -0 and 0 are equal, as JSON.stringify writes
+// both as 0.
+func diff(got, want any, path string) string {
+	switch w := want.(type) {
+	case *object:
+		g, ok := got.(*object)
+		if !ok {
+			return fmt.Sprintf("%s: got %v, want an object", path, got)
+		}
+		if !strings.HasSuffix(path, ".hosts") && strings.Join(g.keys, ",") != strings.Join(w.keys, ",") {
+			return fmt.Sprintf("%s: keys %v, want %v", path, g.keys, w.keys)
+		}
+		if len(g.keys) != len(w.keys) {
+			return fmt.Sprintf("%s: keys %v, want %v", path, g.keys, w.keys)
+		}
+		for _, k := range w.keys {
+			if d := diff(g.get(k), w.values[k], path+"."+k); d != "" {
+				return d
+			}
+		}
+		return ""
+	case []any:
+		g, ok := got.([]any)
+		if !ok || len(g) != len(w) {
+			return fmt.Sprintf("%s: got %v, want %v", path, got, w)
+		}
+		for i := range w {
+			if d := diff(g[i], w[i], fmt.Sprintf("%s[%d]", path, i)); d != "" {
+				return d
+			}
+		}
+		return ""
+	case float64:
+		if g, ok := got.(float64); !ok || (g != w && !(math.IsNaN(g) && math.IsNaN(w))) {
+			return fmt.Sprintf("%s: got %v, want %v", path, got, w)
+		}
+		return ""
+	}
+	if got != want {
+		return fmt.Sprintf("%s: got %#v, want %#v", path, got, want)
+	}
+	return ""
+}
