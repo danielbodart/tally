@@ -6,7 +6,7 @@ The TypeScript tally and its recorder are gone since the cutover to Go.
 So these files are now fixed fixtures. Nothing can record them again.
 
 Go tests read these files. Go never writes them. Do not edit them by hand.
-A change to the default design makes some of these files wrong. Then Dan decides what replaces them.
+The files use the sizes of the TypeScript tally. In Go, these sizes are `theme.Original()`, and `examples/original-theme.json` gives them as a config theme. The tests that compare with these files draw with these sizes. So a change of `theme.Defaults()` does not make these files wrong.
 
 | Path | What it is |
 |---|---|
@@ -32,4 +32,4 @@ Notes:
 
 - The `proto key` config case shows a TS bug: a state named `__proto__` is lost. Go must not copy it.
 - The warn panels copy the border text of `DialControl.svg()` in `src/engine.ts` at that commit.
-- The docs case copies the faces of `scripts/docs-image.ts` at that commit. It is `docs/deck.png`.
+- The docs case copies the faces of `scripts/docs-image.ts` at that commit. It was `docs/deck.png`. Now `docs/deck.png` comes from `./run render`, with the defaults.

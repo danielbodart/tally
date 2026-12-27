@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/render/textwidth"
+	"github.com/danielbodart/tally/internal/theme"
 )
 
 // replay gives the widths the TS measured, and fails on a call the TS
@@ -75,9 +76,12 @@ func clip(a, b string) string {
 	return fmt.Sprintf("...%s...", a[s:e])
 }
 
+// The golden files were drawn with the layout of the TypeScript tally,
+// so these tests draw with theme.Original(), not with the defaults.
+
 // G1 with the TS's own widths.
 func TestSVGIsTheTSWithReplayedWidths(t *testing.T) {
-	checkSVG(t, Renderer{M: newReplay(t)})
+	checkSVG(t, Renderer{M: newReplay(t), Layout: theme.Original()})
 }
 
 // G1 with the Go measure.
@@ -86,7 +90,7 @@ func TestSVGIsTheTSWithTextwidth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkSVG(t, Renderer{M: m})
+	checkSVG(t, Renderer{M: m, Layout: theme.Original()})
 }
 
 func TestVectors(t *testing.T) {
@@ -126,7 +130,7 @@ func TestVectors(t *testing.T) {
 		}
 	}
 	for _, c := range v.FitLabel {
-		lines, size := FitLabel(m, c.Label, c.MaxWidth)
+		lines, size := FitLabelIn(m, theme.Original().Key, c.Label, c.MaxWidth)
 		if fmt.Sprint(lines) != fmt.Sprint(c.Fit.Lines) || size != c.Fit.Size {
 			t.Errorf("FitLabel(%q, %v) = %q %v, want %q %v", c.Label, c.MaxWidth, lines, size, c.Fit.Lines, c.Fit.Size)
 		}

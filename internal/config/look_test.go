@@ -38,7 +38,7 @@ func TestOverrideRefusals(t *testing.T) {
 		}
 	}
 	// Overrides that do not fit a base that changed since the save.
-	small := mustParse(t, `{"theme": {"key": {"padY": 18}}}`).Look()
+	small := mustParse(t, `{"theme": {"key": {"padY": 10}}}`).Look()
 	_, err := ParseOverrides([]byte(`{"theme": {"key": {"labelSize": 30}}}`), small)
 	if err == nil || err.Error()[:22] != "overrides.theme.key: d" {
 		t.Errorf("got %v", err)

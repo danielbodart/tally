@@ -249,6 +249,37 @@ func passes(t *testing.T, name string, d golden.Diff) bool {
 // configs, with and without --faces, are the files the TS wrote, and
 // each SVG and its pixels at scale 2 match the golden case of the same
 // name.
+// withOriginalTheme gives a copy of the config at path with the theme of
+// examples/original-theme.json, which is theme.Original().
+func withOriginalTheme(t *testing.T, path string) string {
+	t.Helper()
+	var example struct {
+		Theme json.RawMessage `json:"theme"`
+	}
+	if err := json.Unmarshal(readFile(t, originalTheme), &example); err != nil {
+		t.Fatal(err)
+	}
+	text := strings.TrimRight(string(readFile(t, path)), "\n")
+	body, ok := strings.CutSuffix(text, "}")
+	if !ok {
+		t.Fatalf("%s: does not end with }", path)
+	}
+	out := filepath.Join(t.TempDir(), filepath.Base(path))
+	if err := os.WriteFile(out, []byte(body+`, "theme": `+string(example.Theme)+"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func TestRenderParity(t *testing.T) {
 	var lists map[string][]string
 	if err := json.Unmarshal(golden.Read(t, "render-files.json"), &lists); err != nil {
@@ -258,7 +289,9 @@ func TestRenderParity(t *testing.T) {
 	for _, c := range golden.Cases(t) {
 		cases[c.Name] = c
 	}
-	configs := map[string]string{"dan-desktop": example, "dan-live": golden.Path("configs/dan-live.json")}
+	// The golden files were drawn with the layout of the TypeScript
+	// tally, so both configs get the theme of theme.Original().
+	configs := map[string]string{"dan-desktop": originalTheme, "dan-live": withOriginalTheme(t, golden.Path("configs/dan-live.json"))}
 	r, _, err := drawing()
 	if err != nil {
 		t.Fatal(err)

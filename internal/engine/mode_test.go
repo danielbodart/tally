@@ -224,10 +224,10 @@ func TestValueStepsAndRefusal(t *testing.T) {
 	g.chord()
 	g.pick(t, "Keys", "Label size")
 	g.turnDial(2, 1)
-	if l := g.layout(); l.Key.Label != 17.5 {
+	if l := g.layout(); l.Key.Label != 26.5 {
 		t.Fatalf("label %v", l.Key.Label)
 	}
-	if v := g.value(); v.Value != "17.5px" || v.Was != "was 17px" || !v.HasBar || v.Range != "8px – 40px" || v.Hint != "press: reset" {
+	if v := g.value(); v.Value != "26.5px" || v.Was != "was 26px" || !v.HasBar || v.Range != "8px – 40px" || v.Hint != "press: reset" {
 		t.Errorf("value %+v", v)
 	}
 	if !g.s.panel(1).Wheel.CurDot || !g.s.panel(0).Wheel.CurDot {
@@ -236,7 +236,7 @@ func TestValueStepsAndRefusal(t *testing.T) {
 	// Up to the last size that fits, then a refusal.
 	g.turnDial(2, 40)
 	got := g.layout().Key.Label
-	if got <= 17.5 || got >= 40 {
+	if got <= 26.5 || got >= 40 {
 		t.Fatalf("label %v", got)
 	}
 	if err := config.CheckLayout(g.layout()); err != nil {
@@ -258,7 +258,7 @@ func TestValueStepsAndRefusal(t *testing.T) {
 	// Reset to the base value.
 	g.pick(t, "Keys", "Label size")
 	g.pressDial(2)
-	if l := g.layout(); l.Key.Label != 17 || g.value().Was != "" {
+	if l := g.layout(); l.Key.Label != 26 || g.value().Was != "" {
 		t.Errorf("reset %v %+v", l.Key.Label, g.value())
 	}
 }
@@ -281,15 +281,20 @@ func TestZoom(t *testing.T) {
 	g := newModeRig(t)
 	g.chord()
 	g.pick(t, "Keys", "Zoom")
-	g.turnDial(2, 2)
+	g.turnDial(2, 1)
 	k := g.layout().Key
-	if k.Icon != 44 || k.Label != 18.5 || k.Sub != 14.5 || k.MinLabel != 13 || k.IconToLabel != 12 || k.LabelToSub != 9 {
-		t.Errorf("110 %%: %+v", k)
+	if k.Icon != 56.5 || k.Label != 27.5 || k.Sub != 18 || k.MinLabel != 12.5 || k.IconToLabel != 8.5 || k.LabelToSub != 8.5 {
+		t.Errorf("105 %%: %+v", k)
 	}
-	if v := g.value(); v.Value != "110%" || v.Was != "was 100%" {
+	if v := g.value(); v.Value != "105%" || v.Was != "was 100%" {
 		t.Errorf("value %+v", v)
 	}
-	if k.StrokeWidth != 2.25 || k.Radius != 7 {
+	// The defaults fill the face: 110 % does not fit.
+	g.turnDial(2, 1)
+	if v := g.value(); v.Value != "105%" || v.Refusal != "key content too tall" || g.layout().Key != k {
+		t.Errorf("110 %%: %+v", v)
+	}
+	if k.StrokeWidth != 2 || k.Radius != 12 {
 		t.Errorf("zoom changed other values: %+v", k)
 	}
 	g.pressDial(2)
@@ -299,7 +304,7 @@ func TestZoom(t *testing.T) {
 	// The zoom is not saved itself: only the values it set.
 	g.turnDial(2, -1)
 	g.chord()
-	if len(g.saved) != 1 || g.saved[0].Theme.Key.Icon != 38 {
+	if len(g.saved) != 1 || g.saved[0].Theme.Key.Icon != 51.5 {
 		t.Errorf("saved %+v", g.saved)
 	}
 }
@@ -391,14 +396,14 @@ func TestCompare(t *testing.T) {
 		t.Errorf("label %v", g.layout().Key.Label)
 	}
 	g.turnDial(2, 1)
-	if l := g.layout().Key.Label; l != 18.5 {
+	if l := g.layout().Key.Label; l != 27.5 {
 		t.Errorf("label %v", l)
 	}
 	// Leaving saves the edited values, never the compared ones.
 	g.pick(t, "Deck", "Compare")
 	g.pressDial(2)
 	g.chord()
-	if len(g.saved) != 1 || g.saved[0].Theme.Key.Label != 18.5 {
+	if len(g.saved) != 1 || g.saved[0].Theme.Key.Label != 27.5 {
 		t.Errorf("saved %+v", g.saved)
 	}
 }
@@ -432,7 +437,7 @@ func TestLeaveSavesAndRedraws(t *testing.T) {
 	if g.inMode() {
 		t.Fatal("still in the mode")
 	}
-	if len(g.saved) != 1 || g.saved[0].Theme.Panel.PadTop != 14 || g.saved[0].Brightness != 60 {
+	if len(g.saved) != 1 || g.saved[0].Theme.Panel.PadTop != 10 || g.saved[0].Brightness != 60 {
 		t.Errorf("saved %+v", g.saved)
 	}
 	if p := g.s.panel(0); p.Kind != view.PanelLevel || p.Level.Label != "Mic" {
@@ -441,7 +446,7 @@ func TestLeaveSavesAndRedraws(t *testing.T) {
 	if p := g.s.panel(3); p.Kind != view.PanelNowPlaying || !p.Last {
 		t.Errorf("panel 3 %+v", p)
 	}
-	if g.layout().Panel.PadTop != 14 {
+	if g.layout().Panel.PadTop != 10 {
 		t.Error("the new look does not show")
 	}
 	// The release of the chord ran nothing, and the dials work again.
@@ -497,7 +502,7 @@ func TestIdleSaves(t *testing.T) {
 		t.Fatal("left while in use")
 	}
 	g.advance(time.Second)
-	if g.inMode() || len(g.saved) != 1 || g.saved[0].Theme.Panel.PadTop != 16 {
+	if g.inMode() || len(g.saved) != 1 || g.saved[0].Theme.Panel.PadTop != 12 {
 		t.Errorf("saved %+v", g.saved)
 	}
 }

@@ -10,11 +10,6 @@ import (
 	"github.com/danielbodart/tally/internal/view"
 )
 
-// FitLabel is FitLabelIn with the default layout.
-func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size float64) {
-	return FitLabelIn(m, theme.Defaults().Key, label, maxWidth)
-}
-
 // FitLabelIn gives the label (upper case) in at most two lines that fit
 // maxWidth, and the size that makes them fit. It tries one line, then
 // every split into two lines, the most even first, at sizes from k.Label

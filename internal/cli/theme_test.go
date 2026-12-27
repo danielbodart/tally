@@ -6,22 +6,35 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/danielbodart/tally/internal/theme"
 )
 
-var largeText = filepath.Join("..", "..", "examples", "large-text.json")
+var originalTheme = filepath.Join("..", "..", "examples", "original-theme.json")
+
+// The example with the original theme gives theme.Original().
+func TestOriginalThemeExample(t *testing.T) {
+	c, err := loadConfig(originalTheme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Theme != theme.Original() {
+		t.Errorf("theme %+v\nwant  %+v", c.Theme, theme.Original())
+	}
+}
 
 // The example with a theme checks, and render draws the same files as
 // the example without one, with other pixels.
 func TestRenderUsesTheTheme(t *testing.T) {
 	f := newFixture(t)
-	if code := f.run("check", "--config", largeText); code != 0 {
+	if code := f.run("check", "--config", originalTheme); code != 0 {
 		t.Fatal(f.stderr.text())
 	}
 	plain, themed := t.TempDir(), t.TempDir()
 	if code := f.run("render", "--config", example, "--out", plain); code != 0 {
 		t.Fatal(f.stderr.text())
 	}
-	if code := f.run("render", "--config", largeText, "--out", themed); code != 0 {
+	if code := f.run("render", "--config", originalTheme, "--out", themed); code != 0 {
 		t.Fatal(f.stderr.text())
 	}
 	names := func(dir string) []string {

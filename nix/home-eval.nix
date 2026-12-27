@@ -54,7 +54,7 @@ let
     inherit settings;
   };
   # The free-form settings carry the optional theme object as it is.
-  themedSettings = lib.importJSON ../examples/large-text.json;
+  themedSettings = lib.importJSON ../examples/original-theme.json;
   themed = eval {
     enable = true;
     settings = themedSettings;

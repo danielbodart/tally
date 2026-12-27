@@ -45,10 +45,10 @@ func TestTestPatternShowsThePaddings(t *testing.T) {
 	l := theme.Defaults()
 	l.Panel.PadTop = 10
 	got := Renderer{M: m, Layout: l}.Panel(view.Panel{Kind: view.PanelTestPattern})
-	if !strings.Contains(got, `x="18.5" y="10.5" width="163" height="75"`) {
+	if !strings.Contains(got, `x="14.5" y="10.5" width="171" height="75"`) {
 		t.Errorf("no level box: %s", got)
 	}
-	if !strings.Contains(got, `x="16.5" y="16.5" width="167" height="69" fill="none" stroke="`+theme.LCD.Left) {
+	if !strings.Contains(got, `x="14.5" y="14.5" width="171" height="71" fill="none" stroke="`+theme.LCD.Left) {
 		t.Errorf("no now-playing box: %s", got)
 	}
 }

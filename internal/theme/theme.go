@@ -4,9 +4,10 @@
 // and the templates draw with it. The order of the names is part of the
 // contract: the config's error messages list them in this order.
 //
-// The approved mockup draws a key at 182 px; the real key is 120 px, so
-// its sizes are scaled by 120/182 and then raised where the text was too
-// small to read on the 14 mm key.
+// The approved mockup draws a key at 182 px; the real key is 120 px.
+// Original scales its sizes by 120/182 and raises the text where it was
+// too small to read on the 14 mm key. Defaults are larger again: they
+// were tuned on the deck with the configuration mode.
 package theme
 
 // FontFamily is the family name in the SVG text elements.
@@ -91,7 +92,7 @@ type KeyLayout struct {
 	// to MinIcon at the least (or Icon, if that is smaller).
 	Icon, MinIcon float64
 	// Label is the largest label size. MinLabel is the smallest size
-	// that FitLabel tries, in steps of 0.5.
+	// that FitLabelIn tries, in steps of 0.5.
 	Label, MinLabel float64
 	// Sub is the size of the state word. It is never larger than the label.
 	Sub float64
@@ -169,8 +170,36 @@ type NowLayout struct {
 	Bar float64
 }
 
-// Defaults gives the layout of the design.
+// Defaults gives the layout of the design. Dan tuned these sizes on the
+// deck with the configuration mode. They are larger than Original: the
+// text is easier to read on the 14 mm keys and the LCD strip.
 func Defaults() Layout {
+	return Layout{
+		Key: KeyLayout{
+			Icon: 54, MinIcon: 24, Label: 26, MinLabel: 12, Sub: 17, StrokeWidth: 2,
+			PadX: 8, PadY: 8, IconToLabel: 8, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 12,
+			LabelWeight: 600, SubWeight: 500,
+		},
+		Panel: PanelLayout{
+			PadTop: 14, PadRight: 14, PadBottom: 14, PadLeft: 14,
+			Caption: 15, CaptionWeight: 600, CaptionSpacing: 0.08,
+			Big: 30, Value: 22, FigureWeight: 700, CaptionToValue: 6, BadgeGap: 10,
+			Bar: 8, Marker: 16, TickWidth: 2, TickOverhang: 4,
+			Now: NowLayout{
+				PadTop: 14, PadRight: 14, PadBottom: 14, PadLeft: 14,
+				Title: 19, Artist: 16, Tag: 11, TitleWeight: 700, ArtistWeight: 500, TagWeight: 700,
+				CaptionToTitle: 10, TitleToArtist: 7,
+				TagPadX: 5, TagPadY: 4, TagRadius: 3, TagGap: 8, Bar: 8,
+			},
+		},
+	}
+}
+
+// Original gives the layout of the TypeScript tally: the first sizes of
+// the design. The golden files in testdata/golden were recorded with it,
+// so the render tests draw with it. examples/original-theme.json gives
+// the same layout as a config theme.
+func Original() Layout {
 	return Layout{
 		Key: KeyLayout{
 			Icon: 40, MinIcon: 24, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,

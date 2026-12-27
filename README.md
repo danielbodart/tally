@@ -221,12 +221,12 @@ The `theme` object changes the sizes, the spaces and the font weights of the key
 
 ```json
 "theme": {
-  "key": { "iconSize": 46, "labelSize": 20, "minLabelSize": 13, "subSize": 15 },
-  "panel": { "captionSize": 14, "bigSize": 34, "valueSize": 24, "nowPlaying": { "titleSize": 21, "artistSize": 16 } }
+  "key": { "labelSize": 22, "cornerRadius": 7 },
+  "panel": { "padY": 16, "nowPlaying": { "titleSize": 21 } }
 }
 ```
 
-[`examples/large-text.json`](examples/large-text.json) is the dan-desktop layout with this theme. Run `tally render` on it to see the result.
+[`examples/original-theme.json`](examples/original-theme.json) is the dan-desktop layout with the sizes of the first design (`theme.Original()`). These sizes were the defaults before the defaults were tuned on the deck. Run `tally render` on it to see the result.
 
 The sizes are in pixels of the design. A key is 120 px, also when the key area makes the face smaller: the face is then scaled as one. A panel is 200 × 100 px.
 
@@ -234,20 +234,20 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 
 | Field | Default | Bounds | What it does |
 |---|---|---|---|
-| `iconSize` | 40 | 8 to 100 | The size of the icon. A label on two lines makes it smaller, to `minIconSize` at the least. |
+| `iconSize` | 54 | 8 to 100 | The size of the icon. A label on two lines makes it smaller, to `minIconSize` at the least. |
 | `minIconSize` | 24 | 8 to 100 | The smallest size that a label on two lines leaves for the icon. When `iconSize` is smaller, the icon stays at `iconSize`. |
-| `labelSize` | 17 | 8 to 40 | The largest size of the label. |
+| `labelSize` | 26 | 8 to 40 | The largest size of the label. |
 | `minLabelSize` | 12 | 6 to 40 | The smallest size that tally tries for a long label, in steps of 0.5. It must not be more than `labelSize`. A word that is too wide still gets smaller. |
-| `subSize` | 13 | 6 to 40 | The size of the state word. It is never larger than the label. |
-| `strokeWidth` | 2.25 | 0.5 to 6 | The line width of the icons, in units of the 24-unit icon grid. |
+| `subSize` | 17 | 6 to 40 | The size of the state word. It is never larger than the label. |
+| `strokeWidth` | 2 | 0.5 to 6 | The line width of the icons, in units of the 24-unit icon grid. |
 | `padX` | 8 | 0 to 30 | The space from the left and right edges of the face. The label is at most 120 − 2 × `padX` wide. |
 | `padY` | 8 | 0 to 30 | The space from the top and bottom edges of the face. The icon, the label and the state word are at most 120 − 2 × `padY` high. |
 | `padding` | | 0 to 30 | A short form: it sets `padX` and `padY` to one value. |
-| `iconToLabel` | 11 | 0 to 40 | The space from the icon to the label. |
+| `iconToLabel` | 8 | 0 to 40 | The space from the icon to the label. |
 | `labelToSub` | 8 | 0 to 40 | The space from the label to the state word. |
 | `linePitch` | 1.05 | 0.8 to 2 | The distance between the two lines of a label, in em (times the label size). |
 | `letterSpacing` | 0.04 | 0 to 0.3 | The letter spacing of the label and the state word, in em. |
-| `cornerRadius` | 7 | 0 to 30 | The radius of the corners of the face. |
+| `cornerRadius` | 12 | 0 to 30 | The radius of the corners of the face. |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 
@@ -259,13 +259,13 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 
 | Field | Default | Bounds | What it does |
 |---|---|---|---|
-| `padTop` | 18 | 0 to 40 | The space from the top edge to the cap top of the first line of text, on the level and balance panels and the panels of `tally calibrate`. |
-| `padRight` | 18 | 0 to 40 | The space from the right edge of these panels. |
+| `padTop` | 14 | 0 to 40 | The space from the top edge to the cap top of the first line of text, on the level and balance panels and the panels of `tally calibrate`. |
+| `padRight` | 14 | 0 to 40 | The space from the right edge of these panels. |
 | `padBottom` | 14 | 0 to 40 | The space from the bar (or the bottom caption) to the bottom edge of these panels. |
-| `padLeft` | 18 | 0 to 40 | The space from the left edge of these panels. |
+| `padLeft` | 14 | 0 to 40 | The space from the left edge of these panels. |
 | `padX` | | 0 to 40 | A short form: it sets `padLeft` and `padRight`. |
 | `padY` | | 0 to 40 | A short form: it sets `padTop` and `padBottom`. |
-| `captionSize` | 13 | 6 to 30 | The size of the captions: the labels, the badges, the source and NO PLAYER. |
+| `captionSize` | 15 | 6 to 30 | The size of the captions: the labels, the badges, the source and NO PLAYER. |
 | `captionWeight` | 600 | 500, 600 or 700 | The font weight of the captions. |
 | `captionSpacing` | 0.08 | 0 to 0.3 | The letter spacing of the captions and of the PAUSED tag, in em. |
 | `bigSize` | 30 | 8 to 60 | The size of the level figure, for example 40%. |
@@ -273,7 +273,7 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 | `figureWeight` | 700 | 500, 600 or 700 | The font weight of the level and balance figures. |
 | `captionToValue` | 6 | 0 to 40 | The space from the balance captions to the balance figures. |
 | `badgeGap` | 10 | 0 to 40 | The space from the end of the level bar to the LIVE or MUTED badge. |
-| `barHeight` | 6 | 1 to 20 | The height of the level and balance bars. |
+| `barHeight` | 8 | 1 to 20 | The height of the level and balance bars. |
 | `markerSize` | 16 | 2 to 40 | The diameter of the balance marker. |
 | `tickWidth` | 2 | 0 to 10 | The width of the centre line of the balance bar. |
 | `tickOverhang` | 4 | 0 to 20 | How far the centre line goes above and below the balance bar. |
@@ -283,15 +283,15 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 
 | Field | Default | Bounds | What it does |
 |---|---|---|---|
-| `padTop` | 16 | 0 to 40 | The space from the top edge to the cap top of the source. |
-| `padRight` | 16 | 0 to 40 | The space from the right edge. |
+| `padTop` | 14 | 0 to 40 | The space from the top edge to the cap top of the source. |
+| `padRight` | 14 | 0 to 40 | The space from the right edge. |
 | `padBottom` | 14 | 0 to 40 | The space from the progress bar to the bottom edge. |
-| `padLeft` | 16 | 0 to 40 | The space from the left edge. |
+| `padLeft` | 14 | 0 to 40 | The space from the left edge. |
 | `padX` | | 0 to 40 | A short form: it sets `padLeft` and `padRight`. |
 | `padY` | | 0 to 40 | A short form: it sets `padTop` and `padBottom`. |
 | `titleSize` | 19 | 8 to 40 | The size of the title. |
 | `titleWeight` | 700 | 500, 600 or 700 | The font weight of the title. |
-| `artistSize` | 15 | 6 to 40 | The size of the artist. |
+| `artistSize` | 16 | 6 to 40 | The size of the artist. |
 | `artistWeight` | 500 | 500, 600 or 700 | The font weight of the artist. |
 | `captionToTitle` | 10 | 0 to 40 | The space from the source to the title. |
 | `titleToArtist` | 7 | 0 to 40 | The space from the title to the artist. |
@@ -301,7 +301,7 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 | `tagPadY` | 4 | 0 to 20 | The space inside the tag, above and below the word. |
 | `tagRadius` | 3 | 0 to 20 | The radius of the corners of the tag. |
 | `tagGap` | 8 | 0 to 40 | The least space from the source to the tag. A longer source is cut with "…". |
-| `barHeight` | 3 | 1 to 20 | The height of the progress bar. |
+| `barHeight` | 8 | 1 to 20 | The height of the progress bar. |
 
 A short form and one of its long forms cannot be in the same object. For example, `padX` with `padLeft` is an error. `padX` with `padTop` is correct.
 
@@ -455,10 +455,10 @@ On dan-desktop, the screen sits to the right and low. Its key area is `{"inset":
 
 ## The design
 
-The tokens are in [`internal/theme`](internal/theme). `theme.Defaults()` gives the sizes, and the `theme` object of the config changes them (see [Theme](#theme)). The approved mockup drew a key at 182 px. A real key is 120 px, so the sizes are scaled by 120/182. The label and the state word are larger than that scale gives, so they are easy to read on the 14 mm key.
+The tokens are in [`internal/theme`](internal/theme). `theme.Defaults()` gives the sizes, and the `theme` object of the config changes them (see [Theme](#theme)). The approved mockup drew a key at 182 px. A real key is 120 px. `theme.Original()` gives the first sizes: the mockup scaled by 120/182, with a larger label and state word. The defaults are larger again. They were tuned on the deck with the [configuration mode](#configuration-mode), so the text is easy to read on the 14 mm key and on the LCD strip.
 
 - Font: Barlow Condensed, 500, 600 and 700. Labels in capitals, letter spacing 0.04 em.
-- Icons: 24-unit stroke icons, stroke 2.25, round caps and joins. Play, previous and next are filled.
+- Icons: 24-unit stroke icons, stroke 2, round caps and joins. Play, previous and next are filled.
 - The LCD: background `#050506`, separators `#1E1F22`, text `#F4F4F5`, muted `#A5A8AE`, track `#26282C`.
 
 tally draws each face as SVG and makes pixels with its own rasterizer in pure Go ([`internal/render/raster`](internal/render/raster)). It loads only the fonts in the binary, so a face looks the same on every machine.
@@ -480,7 +480,9 @@ The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix 
 
 To run from the source, use `go run . --config FILE`.
 
-The tests compare the drawings with the files in [`testdata/golden`](testdata/golden). These files come from the TypeScript version of tally, before the port to Go. [`docs/go-port.md`](docs/go-port.md) is the record of the port and gives the pixel rule.
+The tests compare the drawings with the files in [`testdata/golden`](testdata/golden). These files come from the TypeScript version of tally, before the port to Go. They use the first sizes, so these tests draw with `theme.Original()`, not with the defaults. [`docs/go-port.md`](docs/go-port.md) is the record of the port and gives the pixel rule.
+
+[`docs/deck.png`](docs/deck.png) is the `deck.png` of `./run render`. When the design changes, run `./run render` and copy `dist/render/deck.png` to `docs/deck.png`.
 
 ### Releases
 

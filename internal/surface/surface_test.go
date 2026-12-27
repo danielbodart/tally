@@ -671,7 +671,7 @@ func TestSetLayoutDrawsAgainAndSendsOnlyWhatChanged(t *testing.T) {
 	}
 	// A new corner radius changes the key, not the blank panel.
 	l := theme.Defaults()
-	l.Key.Radius = 12
+	l.Key.Radius = 3
 	h.s.SetLayout(l)
 	if w := next(t, d.writes); w.key != 0 {
 		t.Fatalf("got key %d", w.key)
@@ -685,7 +685,7 @@ func TestSetLayoutDrawsAgainAndSendsOnlyWhatChanged(t *testing.T) {
 	h.r.mu.Lock()
 	last := h.r.svgs[len(h.r.svgs)-1]
 	h.r.mu.Unlock()
-	if !strings.Contains(last, `rx="12"`) {
+	if !strings.Contains(last, `rx="3"`) {
 		t.Errorf("the old layout: %s", last)
 	}
 }

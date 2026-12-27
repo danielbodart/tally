@@ -166,18 +166,25 @@
   ],
   "theme": {
     "key": {
-      "iconSize": 46,
-      "labelSize": 20,
-      "minLabelSize": 13,
-      "subSize": 15
+      "iconSize": 40,
+      "labelSize": 17,
+      "subSize": 13,
+      "strokeWidth": 2.25,
+      "iconToLabel": 11,
+      "cornerRadius": 7
     },
     "panel": {
-      "captionSize": 14,
-      "bigSize": 34,
-      "valueSize": 24,
+      "padTop": 18,
+      "padX": 18,
+      "padBottom": 14,
+      "captionSize": 13,
+      "barHeight": 6,
       "nowPlaying": {
-        "titleSize": 21,
-        "artistSize": 16
+        "padTop": 16,
+        "padX": 16,
+        "padBottom": 14,
+        "artistSize": 15,
+        "barHeight": 3
       }
     }
   }
