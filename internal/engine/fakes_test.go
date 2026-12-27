@@ -1,0 +1,301 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+
+// fakeSurface keeps the last view of each key and panel.
+type fakeSurface struct {
+	mu     sync.Mutex
+	keys   map[int]view.Key
+	panels map[int]view.Panel
+	draws  int
+}
+
+func newSurface() *fakeSurface {
+	return &fakeSurface{keys: map[int]view.Key{}, panels: map[int]view.Panel{}}
+}
+
+func (s *fakeSurface) DrawKey(i int, k view.Key) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.keys[i] = k
+	s.draws++
+}
+
+func (s *fakeSurface) DrawPanel(i int, p view.Panel) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.panels[i] = p
+	s.draws++
+}
+
+func (s *fakeSurface) key(i int) (view.Key, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k, ok := s.keys[i]
+	return k, ok
+}
+
+func (s *fakeSurface) panel(i int) view.Panel {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.panels[i]
+}
+
+// fakeRunner answers commands by their argv joined with spaces. An
+// unknown command gives code 127 and "not found", as the TS test runner.
+// A handler may block: it calls hold, which counts as parked.
+type fakeRunner struct {
+	mu      sync.Mutex
+	e       *Engine
+	calls   []string
+	answers map[string]func(argv []string) provider.Result
+}
+
+func (r *fakeRunner) Run(argv []string) provider.Result {
+	cmd := strings.Join(argv, " ")
+	r.mu.Lock()
+	r.calls = append(r.calls, cmd)
+	f := r.answers[cmd]
+	if f == nil {
+		f = r.answers["*"]
+	}
+	r.mu.Unlock()
+	if f == nil {
+		return provider.Result{Code: 127, Stderr: "not found"}
+	}
+	return f(argv)
+}
+
+func (r *fakeRunner) took() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.calls...)
+}
+
+// hold waits for a release, and tells the engine that this goroutine is
+// held by the test, so settle does not wait for it. release takes the
+// count back.
+func (r *fakeRunner) hold(release <-chan struct{}) {
+	r.e.mu.Lock()
+	r.e.parked++
+	r.e.quiet.Broadcast()
+	r.e.mu.Unlock()
+	<-release
+}
+
+// settle waits until the engine has no work but what the test holds.
+// It waits for a state, not for a time.
+func settle(e *Engine) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for e.busy != e.parked {
+		e.quiet.Wait()
+	}
+}
+
+// waitParked waits until n commands are held.
+func waitParked(e *Engine, n int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for e.parked < n {
+		e.quiet.Wait()
+	}
+}
+
+// release lets one held command go. The count goes first, so a settle
+// after it waits for the command to end.
+func release(e *Engine, ch chan struct{}) {
+	e.mu.Lock()
+	e.parked--
+	e.mu.Unlock()
+	ch <- struct{}{}
+}
+
+// fakeTriggers keeps the listeners and fires them by kind.
+type fakeTriggers struct {
+	mu        sync.Mutex
+	listeners []struct {
+		t  config.Trigger
+		fn func()
+	}
+}
+
+func (f *fakeTriggers) On(t config.Trigger, fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.listeners = append(f.listeners, struct {
+		t  config.Trigger
+		fn func()
+	}{t, fn})
+}
+
+func (f *fakeTriggers) Stop() {}
+
+func (f *fakeTriggers) fire(k config.TriggerKind) {
+	f.mu.Lock()
+	ls := append(f.listeners[:0:0], f.listeners...)
+	f.mu.Unlock()
+	for _, l := range ls {
+		if l.t.Kind == k {
+			l.fn()
+		}
+	}
+}
+
+// fakeFade is a switcher that the test moves.
+type fakeFade struct {
+	mu     sync.Mutex
+	state  provider.FadeState
+	states chan provider.FadeState
+	closed bool
+}
+
+func newFade() *fakeFade {
+	return &fakeFade{state: provider.FadeOffline, states: make(chan provider.FadeState, 16)}
+}
+
+func (f *fakeFade) States() <-chan provider.FadeState { return f.states }
+
+func (f *fakeFade) set(s provider.FadeState) {
+	f.mu.Lock()
+	f.state = s
+	f.mu.Unlock()
+	f.states <- s
+}
+
+func (f *fakeFade) Toggle(context.Context) error {
+	f.mu.Lock()
+	s := f.state
+	f.mu.Unlock()
+	if s == provider.FadeOffline {
+		return errors.New("atem 10.0.0.227 is offline")
+	}
+	if s == provider.FadeLive {
+		f.set(provider.FadeBlack)
+	} else {
+		f.set(provider.FadeLive)
+	}
+	return nil
+}
+
+func (f *fakeFade) Close() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.closed {
+		f.closed = true
+		close(f.states)
+	}
+	return nil
+}
+
+// fakeArt is a cover cache that the test answers.
+type fakeArt struct {
+	mu      sync.Mutex
+	covers  map[string]string
+	waiting map[string][]func(string)
+	gets    []string
+}
+
+func newArt() *fakeArt {
+	return &fakeArt{covers: map[string]string{}, waiting: map[string][]func(string){}}
+}
+
+func (a *fakeArt) Peek(url string) (string, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c, ok := a.covers[url]
+	return c, ok && c != ""
+}
+
+func (a *fakeArt) Get(url string, done func(string)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.gets = append(a.gets, url)
+	a.waiting[url] = append(a.waiting[url], done)
+}
+
+func (a *fakeArt) resolve(url, uri string) {
+	a.mu.Lock()
+	a.covers[url] = uri
+	w := a.waiting[url]
+	delete(a.waiting, url)
+	a.mu.Unlock()
+	for _, f := range w {
+		f(uri)
+	}
+}
+
+// logs keeps the log lines.
+type logs struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logs) log(s string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, s)
+}
+
+func (l *logs) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.lines...)
+}
+
+// rig is an engine with fakes.
+type rig struct {
+	e    *Engine
+	s    *fakeSurface
+	r    *fakeRunner
+	t    *fakeTriggers
+	clk  *clock.Fake
+	logs *logs
+	fade *fakeFade
+	art  *fakeArt
+}
+
+func newRig(t *testing.T, cfgText string, answers map[string]func([]string) provider.Result, opts ...func(*Deps)) *rig {
+	t.Helper()
+	cfg, err := config.Parse([]byte(cfgText))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTriggers{}, clk: clock.NewFake(t0),
+		logs: &logs{}, fade: newFade(), art: newArt()}
+	d := Deps{Surface: g.s, Runner: g.r, Triggers: g.t, Clock: g.clk, Log: g.logs.log, Art: g.art,
+		Fade: func(string) provider.Fade { return g.fade }}
+	for _, o := range opts {
+		o(&d)
+	}
+	g.e = New(cfg, d)
+	g.r.e = g.e
+	t.Cleanup(g.e.Stop)
+	return g
+}
+
+func (g *rig) settle() { settle(g.e) }
+
+// advance moves the fake time and lets the loop take what fired.
+func (g *rig) advance(d time.Duration) {
+	g.clk.Advance(d)
+	g.settle()
+}
+
+func out(stdout string) func([]string) provider.Result {
+	return func([]string) provider.Result { return provider.Result{Stdout: stdout} }
+}
