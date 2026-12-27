@@ -7,9 +7,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Font, parse } from "opentype.js";
-import bold from "../../fonts/BarlowCondensed-Bold.ttf" with { type: "file" };
-import medium from "../../fonts/BarlowCondensed-Medium.ttf" with { type: "file" };
-import semibold from "../../fonts/BarlowCondensed-SemiBold.ttf" with { type: "file" };
+import bold from "../../internal/fonts/BarlowCondensed-Bold.ttf" with { type: "file" };
+import medium from "../../internal/fonts/BarlowCondensed-Medium.ttf" with { type: "file" };
+import semibold from "../../internal/fonts/BarlowCondensed-SemiBold.ttf" with { type: "file" };
 
 const embedded: Record<number, string> = { 500: medium, 600: semibold, 700: bold };
 
@@ -53,10 +53,21 @@ function font(weight: number): Font {
   return f;
 }
 
+export type WidthHook = (text: string, size: number, weight: number, letterSpacing: number, width: number) => void;
+
+let widthHook: WidthHook | undefined;
+
+/** Sets a function that sees every width textWidth gives. scripts/golden.ts records them for the Go port. */
+export function onTextWidth(hook: WidthHook | undefined): void {
+  widthHook = hook;
+}
+
 /** The width of a line of text, as resvg lays it out, with letter spacing in em. */
 export function textWidth(text: string, size: number, weight: number, letterSpacing = 0): number {
   const chars = [...text].length;
-  return font(weight).getAdvanceWidth(text, size, { kerning: true }) + letterSpacing * size * Math.max(0, chars - 1);
+  const width = font(weight).getAdvanceWidth(text, size, { kerning: true }) + letterSpacing * size * Math.max(0, chars - 1);
+  widthHook?.(text, size, weight, letterSpacing, width);
+  return width;
 }
 
 /** The height of a capital letter: Barlow's caps are 0.7 em. */

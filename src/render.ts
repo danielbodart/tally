@@ -139,6 +139,8 @@ function livePanel(dial: Dial, stdout: string): PanelView {
 export interface RenderOptions {
   /** Also write each face alone, without the key area's black margin, as face-*.png. */
   faces?: boolean;
+  /** Sees the SVG and the scale of each file before it is written. scripts/golden.ts records them. */
+  onSvg?: (name: string, svg: string, scale: number) => void;
 }
 
 /** A stand-in cover for the media key's sample faces: a soft gradient, as a PNG would give. */
@@ -156,6 +158,7 @@ export async function renderAll(
   mkdirSync(out, { recursive: true });
   const files: string[] = [];
   const write = async (name: string, svg: string, scale: number) => {
+    options.onSvg?.(name, svg, scale);
     const file = join(out, `${name}.png`);
     await Bun.write(file, png(svg, scale));
     files.push(file);

@@ -322,4 +322,4 @@ Every green push to trunk is a release. Its version is `MAJOR.COMMITS.RUN`: the 
 
 ## Licence
 
-MIT. The Barlow fonts in [`fonts/`](fonts/) are by The Barlow Project Authors, under the [SIL Open Font License 1.1](fonts/OFL.txt).
+MIT. The Barlow fonts in [`internal/fonts/`](internal/fonts/) are by The Barlow Project Authors, under the [SIL Open Font License 1.1](internal/fonts/OFL.txt).

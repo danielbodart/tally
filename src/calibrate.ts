@@ -24,7 +24,7 @@ const DIALS = [
   ["Inset", (a: KeyArea) => a.inset],
 ] as const;
 
-function panel(index: number, area: KeyArea): string {
+export function calibrationPanel(index: number, area: KeyArea): string {
   const last = index === 3;
   const parts = [`<rect width="${LCD.segment}" height="${LCD.height}" fill="${LCD.bg}"/>`];
   const entry = DIALS[index];
@@ -67,7 +67,7 @@ export async function calibrate(config: Config | undefined, start: KeyArea): Pro
     if (!deck) return;
     const image = calibrationImage(area);
     for (let i = 0; i < 8; i++) deck.drawKey(i, image);
-    for (let i = 0; i < 4; i++) deck.drawPanel(i, panel(i, area));
+    for (let i = 0; i < 4; i++) deck.drawPanel(i, calibrationPanel(i, area));
   };
   deck = new Deck(config?.brightness ?? 70, {
     keyDown: () => {},
