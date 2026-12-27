@@ -1,0 +1,52 @@
+[
+  {
+    "Bus": "spotify",
+    "Code": 0,
+    "Stdout": "Playing\tspotify\thttps://open.spotify.com/track/1\tSong Title\tArtist One, Artist Two\t42000018\t215000000\thttps://i.scdn.co/image/ab67\n"
+  },
+  {
+    "Bus": "firefox.instance_1_42",
+    "Code": 0,
+    "Stdout": "Paused\tfirefox\thttps://www.youtube.com/watch?v=abc\tVideo — straße\tChannel\t0\t600000000\tfile:///tmp/firefox-mpris/1.png\n"
+  },
+  {
+    "Bus": "vlc",
+    "Code": 1,
+    "Stdout": ""
+  },
+  {
+    "Bus": "mpv",
+    "Code": 0,
+    "Stdout": "Playing\tmpv\t\tx\tSolo\t15\t150000000.0\t\n"
+  },
+  {
+    "Bus": "chromium.instance123",
+    "Code": 0,
+    "Stdout": "Playing\tchromium\t\tShort\t\t6\t5000000\t\n"
+  },
+  {
+    "Bus": "audacious",
+    "Code": 0,
+    "Stdout": "Stopped\taudacious\t\tStopped song\t\t0\t\t\n"
+  },
+  {
+    "Bus": "elisa",
+    "Code": 1,
+    "Stdout": ""
+  },
+  {
+    "Bus": "clementine",
+    "Code": 0,
+    "Stdout": "Paused\tclementine\t\t\t\t5\t\t\n"
+  },
+  {
+    "Bus": "kdeconnect.mpris_000001",
+    "Code": 1,
+    "Stdout": ""
+  },
+  {
+    "Bus": "rhythmbox",
+    "Code": 0,
+    "Stdout": "Playing\trhythmbox\tfile:///music/a%20b.mp3\tTab\there\t\t11\t-1\t\n"
+  }
+]

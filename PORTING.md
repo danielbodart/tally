@@ -17,7 +17,7 @@ These are Dan's decisions. They override the design documents.
    Write them so that they can become libraries: no package state, no `init` work, no reflection, a small API, own tests.
 4. Commands have no timeout, as today.
 5. Allowed third-party modules: `golang.org/x/image`, `github.com/go-text/typesetting`, `github.com/godbus/dbus/v5`, `github.com/jfreymuth/pulse`.
-   Nothing else. See "Third-party modules" for an open problem.
+   Nothing else. See "Third-party modules".
 6. The config schema, its messages, its check order, the CLI and the home-manager module stay compatible.
    nix-config only moves its pin.
 7. Native PulseAudio events and MPRIS over D-Bus. Key and dial actions still run the configured commands.
@@ -78,12 +78,12 @@ Keep the exported names and signatures. A change to a contract needs a note to e
 | `internal/status` | U4 | `SelectFace`, `ParseLevel`, `ParseBalance`, `ParseTrack`, `SiteName`, `MediaLine`, `MediaFace`, `AtemFace`. |
 | `internal/triggers` | U4 | `Hub`: audio, player, interval, follow; 50 ms debounce; shared sources. |
 | `internal/engine` | U4 | The loop, the controls, `Serial`, the tick coalescer, warn, the reporter. `Surface`, `ArtCache`, `Deps`. |
-| `internal/provider/command` | U5 | `os/exec` `Runner` and `Follower`. |
-| `internal/provider/pulse` | U5 | `AudioEvents` with `jfreymuth/pulse` (Linux only). |
-| `internal/provider/mpris` | U5 | `Media` with `godbus/dbus/v5` (Linux only). |
-| `internal/provider/atem` | U5 | `Fade` over `internal/atem`. |
-| `internal/art` | U5 | Cover cache: memory 16, disk 200, fetch limits. |
-| `internal/surface` | U5 | The deck adapter: discovery, cache, render, encode, send, events. |
+| `internal/provider/command` | U5 (done) | `os/exec` `Runner` and `Follower` (field `Clock` for tests). No timeout. A signal gives 128 + the signal, as Bun did. `ChildEnv` drops `TALLY_LIBRARY_PATH`. `Text` decodes output as `Response.text()`. |
+| `internal/provider/pulse` | U5 (done) | `AudioEvents` with `jfreymuth/pulse` `proto` (Linux only): sink, source, server and card events; one value at each connect; backoff 1 s to 30 s. Live test: `-tags live`. |
+| `internal/provider/mpris` | U5 (done) | `Media` with `godbus/dbus/v5` (Linux only). Use `&mpris.Media{Log: ...}`; `Close` ends the connection of `Now`. Follows playerctl 2.4 rules (`CanPlay`, empty metadata, position), checked against recorded playerctl output. Live test: `-tags live`. |
+| `internal/provider/atem` | U5 (done) | `Fade` over `internal/atem`: `New(host, log)`. |
+| `internal/art` | U5 (done) | Cover cache: memory 16, disk 200, fetch limits. `New(dir, log, opts...)`: no `post` argument, because the engine posts `done` itself. |
+| `internal/surface` | U5 (done) | The deck adapter: discovery, cache, render, encode, send, events. `surface.HID{}` is the `Opener` over `streamdeck`. `Deck` has `Clear`. `New(..., opts...)` with `WithClock`. The caller cuts the brightness to an int. |
 | `internal/platform` | U6 | `platform_linux.go`: the providers of Linux. The only package that knows them. |
 | `internal/cli` | U6 | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`. |
 
@@ -120,32 +120,11 @@ The engine acts on `KeyDown`, `DialDown`, `DialTurn` and `StripTap` (as `DialDow
 
 ## Third-party modules
 
-`go.mod` has no `require` yet, because no code imports a module yet.
-The unit that first imports a module adds it.
+`go.mod` requires `github.com/godbus/dbus/v5` v5.1.0 and `github.com/jfreymuth/pulse` v0.1.3 (U5).
+`go mod graph` shows no other module. Pin godbus at v5.1.0: v5.2.x requires `golang.org/x/sys`.
 
-**Open problem, for Dan.** I checked the four allowed modules with `go mod graph` and `go list -deps` (Go 1.27.5, 27 December 2026).
-Two of them bring in other modules:
-
-| Module (version) | Its requirements | Linked into the binary |
-|---|---|---|
-| `github.com/jfreymuth/pulse` v0.1.3 | none | - |
-| `github.com/godbus/dbus/v5` v5.2.4 | `golang.org/x/sys` | Nothing on linux, windows or darwin. In the graph only. |
-| `github.com/godbus/dbus/v5` v5.1.0 | none | - |
-| `golang.org/x/image` v0.49.0 | `golang.org/x/sys`, `golang.org/x/text` | `x/sys/cpu` (from `vector`) and `x/text/encoding/charmap` with 4 more `x/text` packages (from `font/sfnt`). |
-| `golang.org/x/image` v0.23.0 | `golang.org/x/text` | `x/text` as above. Every version of `x/image` requires `x/text`. |
-| `github.com/go-text/typesetting` v0.3.5 | `golang.org/x/image`, `github.com/go-text/typesetting-utils` | `x/image` packages (`math/fixed`, `tiff`, `ccitt`). `typesetting-utils` is test data: in the graph only. |
-
-The graph of `x/text` v0.45.0 also names `x/tools`, `x/mod` and `x/sync`. None of them is linked.
-
-So `x/image` and `go-text/typesetting` cannot come in without `golang.org/x/text` and `golang.org/x/sys`.
-Both are from the Go team, as `x/image` is. The rule says to stop and ask, so U3 must wait for Dan's answer before it adds them.
-Possible answers:
-
-1. Allow `golang.org/x/text` and `golang.org/x/sys` too (the smallest change).
-2. Use `go-text/typesetting` to read fonts and shape, and do not use `x/image/font/sfnt`. `x/image` still comes in through `go-text`, so `x/text` stays in the graph. Only the linked set gets smaller.
-3. Use neither: own font reader and own rasteriser. Much more work.
-
-For godbus: pin v5.1.0 (no requirements), or allow v5.2.4 with `x/sys` in the graph only.
+U3 uses neither `golang.org/x/image` nor `github.com/go-text/typesetting`: the render packages use the standard library only.
+Both of those modules require `golang.org/x/text` and `golang.org/x/sys`, so do not add them without Dan's answer.
 
 Commands to check again:
 
@@ -205,4 +184,3 @@ A change to a limit needs Dan's approval.
 - New package `golden`: one reader of the goldens and one pixel rule for every unit.
 - View optional values use `Has...` flags instead of pointers, so views compare with `==`.
 - CI is not changed yet.
-- `go.mod` has no requirements yet (see "Third-party modules").

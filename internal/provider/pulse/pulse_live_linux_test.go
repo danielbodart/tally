@@ -1,0 +1,52 @@
+//go:build live
+
+package pulse
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/jfreymuth/pulse"
+	"github.com/jfreymuth/pulse/proto"
+)
+
+// TestLive connects to the user's sound server and reads its state. It
+// changes nothing. Run it with -tags live.
+func TestLive(t *testing.T) {
+	s, err := connect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	select {
+	case <-s.lost:
+		t.Fatal("the session ended")
+	default:
+	}
+
+	// A second connection reads the state, as pactl info does.
+	c, err := pulse.NewClient(pulse.ClientApplicationName("tally live test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var info proto.GetServerInfoReply
+	if err := c.RawRequest(&proto.GetServerInfo{}, &info); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("server %s %s, default sink %q, default source %q", info.PackageName, info.PackageVersion, info.DefaultSinkName, info.DefaultSourceName)
+	var sink proto.GetSinkInfoReply
+	if err := c.RawRequest(&proto.GetSinkInfo{SinkIndex: proto.Undefined, SinkName: info.DefaultSinkName}, &sink); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("default sink volumes %v, muted %v", sink.ChannelVolumes, sink.Mute)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	select {
+	case <-Events{Log: func(s string) { t.Log(s) }}.Changes(ctx):
+	case <-time.After(5 * time.Second):
+		t.Fatal("no value at connect")
+	}
+}

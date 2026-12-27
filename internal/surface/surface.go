@@ -3,18 +3,40 @@
 // the engine. It keeps the newest image of each key and panel while no
 // deck is there, and sends all of them when one comes. Port of
 // src/deck.ts.
+//
+// DrawKey and DrawPanel only keep the newest view of the slot and wake
+// the sender. One sender goroutine renders, rasterizes, encodes and
+// writes, one image at a time. So a slow write never blocks the engine,
+// and a view that a newer one replaced before it was sent is never sent.
 package surface
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"image/color"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
 
+	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/jpeg444"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/streamdeck"
+	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
+
+// The number of keys and LCD panels of the Stream Deck +.
+const (
+	Keys   = 8
+	Panels = 4
+)
+
+// PollEvery is the time between two looks for the deck.
+const PollEvery = 2 * time.Second
 
 // Deck is the part of *streamdeck.Deck that the surface uses.
 type Deck interface {
@@ -25,6 +47,8 @@ type Deck interface {
 	SetStripJPEG(r image.Rectangle, jpeg []byte) error
 	FillStrip(c color.RGBA) error
 	SetBrightness(percent int) error
+	// Clear makes the keys and the strip black.
+	Clear() error
 	Close() error
 }
 
@@ -34,19 +58,378 @@ type Opener interface {
 	Open(path string) (Deck, error)
 }
 
+// HID is the Opener of the decks on this system, over package streamdeck.
+type HID struct{}
+
+// List gives the Elgato decks on the system.
+func (HID) List() ([]streamdeck.Info, error) { return streamdeck.List() }
+
+// Open opens a deck for this process only.
+func (HID) Open(path string) (Deck, error) {
+	d, err := streamdeck.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
 // Surface is the engine's Surface on a deck.
-type Surface struct{}
+type Surface struct {
+	o          Opener
+	r          render.Renderer
+	rs         render.Rasterizer
+	brightness int
+	feed       func(input.Event)
+	log        func(string)
+	clk        clock.Clock
+
+	dirty chan struct{} // the sender has work
+	wake  chan struct{} // the loop looks for the deck now
+
+	mu    sync.Mutex
+	slots [Keys + Panels]slot // the keys, then the panels
+	next  int                 // the slot the sender looks at first
+	deck  Deck                // nil while there is none
+	path  string
+	// told is true when "waiting" or "busy" is in the log since the last
+	// success. Only the Run goroutine uses it.
+	told bool
+}
+
+// slot is one key or panel: the newest view, and what the deck shows.
+type slot struct {
+	has   bool
+	key   view.Key
+	panel view.Panel
+	gen   uint64 // counts the views
+	sent  uint64 // the gen that the deck shows, or that the sender skipped
+	svg   string // the SVG that the deck shows; "" for none
+}
+
+// Option changes a Surface.
+type Option func(*Surface)
+
+// WithClock sets the clock of the poll. The default is the system clock.
+func WithClock(c clock.Clock) Option { return func(s *Surface) { s.clk = c } }
 
 // New makes a surface. feed gets every input event; log writes one line.
-func New(o Opener, r render.Renderer, rs render.Rasterizer, brightness int, feed func(input.Event), log func(string)) *Surface {
-	panic("surface.New: not implemented yet (unit U5)")
+// brightness is in percent; the caller cuts a fraction, as the TS did.
+func New(o Opener, r render.Renderer, rs render.Rasterizer, brightness int, feed func(input.Event), log func(string), opts ...Option) *Surface {
+	if feed == nil {
+		feed = func(input.Event) {}
+	}
+	if log == nil {
+		log = func(string) {}
+	}
+	s := &Surface{o: o, r: r, rs: rs, brightness: brightness, feed: feed, log: log, clk: clock.Real(),
+		dirty: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 // DrawKey keeps the newest view of a key and sends it. It never blocks.
-func (s *Surface) DrawKey(i int, k view.Key) { panic("surface: not implemented yet (unit U5)") }
+func (s *Surface) DrawKey(i int, k view.Key) {
+	if i < 0 || i >= Keys {
+		return
+	}
+	s.mu.Lock()
+	sl := &s.slots[i]
+	if sl.has && sl.key == k {
+		s.mu.Unlock()
+		return
+	}
+	sl.has, sl.key = true, k
+	sl.gen++
+	s.mu.Unlock()
+	signal(s.dirty)
+}
 
 // DrawPanel keeps the newest view of a panel and sends it. It never blocks.
-func (s *Surface) DrawPanel(i int, p view.Panel) { panic("surface: not implemented yet (unit U5)") }
+func (s *Surface) DrawPanel(i int, p view.Panel) {
+	if i < 0 || i >= Panels {
+		return
+	}
+	s.mu.Lock()
+	sl := &s.slots[Keys+i]
+	if sl.has && sl.panel == p {
+		s.mu.Unlock()
+		return
+	}
+	sl.has, sl.panel = true, p
+	sl.gen++
+	s.mu.Unlock()
+	signal(s.dirty)
+}
 
 // Run finds decks until ctx ends, then clears the deck and closes it.
-func (s *Surface) Run(ctx context.Context) { panic("surface: not implemented yet (unit U5)") }
+// It looks for the deck every PollEvery, and at once after a loss.
+func (s *Surface) Run(ctx context.Context) {
+	sendCtx, stopSend := context.WithCancel(context.Background())
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		s.send(sendCtx)
+	}()
+	for ctx.Err() == nil {
+		s.poll()
+		t := s.clk.AfterFunc(PollEvery, func() { signal(s.wake) })
+		select {
+		case <-ctx.Done():
+		case <-s.wake:
+		}
+		t.Stop()
+	}
+	// The sender ends its write first, so nothing comes after the clear.
+	stopSend()
+	<-sent
+	s.mu.Lock()
+	d := s.deck
+	s.deck = nil
+	s.mu.Unlock()
+	if d != nil {
+		_ = d.Clear() // it may be gone already
+		_ = d.Close()
+	}
+}
+
+// poll looks for the deck once: it connects when there is none, and
+// checks that the open one is still there.
+func (s *Surface) poll() {
+	s.mu.Lock()
+	d, path := s.deck, s.path
+	s.mu.Unlock()
+	if d == nil {
+		s.connect()
+		return
+	}
+	// An unplugged deck does not always say so: look for it.
+	found, err := s.o.List()
+	if err != nil {
+		return // try again next time
+	}
+	for _, f := range found {
+		if f.Path == path {
+			return
+		}
+	}
+	s.lost(d, "unplugged")
+}
+
+func (s *Surface) connect() {
+	found, err := s.o.List()
+	if err != nil {
+		s.log("cannot list decks: " + err.Error())
+		return
+	}
+	var info streamdeck.Info
+	ok := false
+	for _, f := range found {
+		if f.Model.ID == streamdeck.Plus.ID {
+			info, ok = f, true
+			break
+		}
+	}
+	if !ok {
+		if !s.told {
+			if len(found) > 0 {
+				models := make([]string, len(found))
+				for i, f := range found {
+					models[i] = f.Model.ID
+				}
+				s.log("no Stream Deck +; found " + strings.Join(models, ", "))
+			} else {
+				s.log("no Stream Deck + yet; waiting")
+			}
+		}
+		s.told = true
+		return
+	}
+	d, err := s.o.Open(info.Path)
+	if err != nil {
+		// Busy: another program, StreamController or Companion, holds it.
+		if !s.told {
+			s.log("cannot open the deck at " + info.Path + ": " + err.Error() + ". Is another program using it?")
+		}
+		s.told = true
+		return
+	}
+	s.told = false
+	s.log("deck " + info.Serial + " at " + info.Path)
+	err = d.Clear()
+	if err == nil {
+		err = d.SetBrightness(s.brightness)
+	}
+	if err != nil {
+		s.log("deck setup failed: " + err.Error())
+		_ = d.Close()
+		return
+	}
+	s.mu.Lock()
+	s.deck, s.path = d, info.Path
+	// The deck shows nothing yet: send every image again.
+	for i := range s.slots {
+		s.slots[i].sent, s.slots[i].svg = 0, ""
+	}
+	s.mu.Unlock()
+	go s.events(d)
+	signal(s.dirty)
+}
+
+// events gives the deck's input to the engine until the deck closes.
+func (s *Surface) events(d Deck) {
+	model := d.Info().Model
+	segment := theme.LCD.Segment
+	if model.Dials > 0 && model.Strip.X > 0 {
+		segment = model.Strip.X / model.Dials
+	}
+	for e := range d.Events() {
+		if ev, ok := Map(e, segment); ok {
+			s.feed(ev)
+		}
+	}
+	if err := d.Err(); err != nil {
+		s.lost(d, err.Error())
+	}
+}
+
+// Map gives the engine's event of a deck event, as src/deck.ts mapped
+// them. A tap is on the segment x / segment, 0..3 only. Long taps and
+// swipes are dropped, as in the TS.
+func Map(e streamdeck.Event, segment int) (input.Event, bool) {
+	out := input.Event{Index: e.Index, At: e.At}
+	switch e.Kind {
+	case streamdeck.KeyDown:
+		out.Kind = input.KeyDown
+	case streamdeck.KeyUp:
+		out.Kind = input.KeyUp
+	case streamdeck.DialDown:
+		out.Kind = input.DialDown
+	case streamdeck.DialUp:
+		out.Kind = input.DialUp
+	case streamdeck.DialTurn:
+		out.Kind, out.Ticks = input.DialTurn, e.Ticks
+	case streamdeck.Tap:
+		if e.Pos.X < 0 {
+			return input.Event{}, false
+		}
+		i := e.Pos.X / segment
+		if i >= Panels {
+			return input.Event{}, false
+		}
+		out.Kind, out.Index = input.StripTap, i
+	default:
+		return input.Event{}, false
+	}
+	return out, true
+}
+
+// lost forgets the deck, if it is still the open one, closes it and
+// looks for it again at once.
+func (s *Surface) lost(d Deck, why string) {
+	s.mu.Lock()
+	if s.deck != d {
+		s.mu.Unlock()
+		return
+	}
+	s.deck = nil
+	s.mu.Unlock()
+	s.log("deck lost: " + why)
+	_ = d.Close()
+	s.feed(input.Event{Kind: input.Lost, At: s.clk.Now()})
+	signal(s.wake)
+}
+
+// send writes the newest view of each slot to the deck until ctx ends.
+func (s *Surface) send(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.dirty:
+		}
+		for ctx.Err() == nil && s.sendOne() {
+		}
+	}
+}
+
+// sendOne sends one slot that the deck does not show yet. It is false
+// when there is nothing to send, or no deck.
+func (s *Surface) sendOne() bool {
+	s.mu.Lock()
+	d := s.deck
+	i := -1
+	for n := range len(s.slots) {
+		j := (s.next + n) % len(s.slots)
+		if sl := s.slots[j]; sl.has && sl.gen != sl.sent {
+			i = j
+			break
+		}
+	}
+	if d == nil || i < 0 {
+		s.mu.Unlock()
+		return false
+	}
+	s.next = (i + 1) % len(s.slots)
+	sl := s.slots[i]
+	s.mu.Unlock()
+
+	var svg string
+	if i < Keys {
+		svg = s.r.Key(sl.key)
+	} else {
+		svg = s.r.Panel(sl.panel)
+	}
+	shown := sl.svg
+	if svg != shown {
+		var err error
+		shown, err = s.write(d, i, svg)
+		if err != nil {
+			s.lost(d, err.Error())
+			return true
+		}
+	}
+	s.mu.Lock()
+	if s.deck == d {
+		s.slots[i].sent, s.slots[i].svg = sl.gen, shown
+	}
+	s.mu.Unlock()
+	return true
+}
+
+// write draws an SVG on slot i. It gives the SVG that the deck shows
+// after it. A drawing error is logged and the deck keeps its image; a
+// write error is the error.
+func (s *Surface) write(d Deck, i int, svg string) (string, error) {
+	img, err := s.rs.Rasterize(svg, 1)
+	var b bytes.Buffer
+	if err == nil {
+		err = jpeg444.Encode(&b, img)
+	}
+	if err != nil {
+		s.log("cannot draw " + name(i) + ": " + err.Error())
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.slots[i].svg, nil
+	}
+	if i < Keys {
+		return svg, d.SetKeyJPEG(i, b.Bytes())
+	}
+	x := (i - Keys) * theme.LCD.Segment
+	return svg, d.SetStripJPEG(image.Rect(x, 0, x+theme.LCD.Segment, theme.LCD.Height), b.Bytes())
+}
+
+func name(i int) string {
+	if i < Keys {
+		return "key " + strconv.Itoa(i)
+	}
+	return "panel " + strconv.Itoa(i-Keys)
+}

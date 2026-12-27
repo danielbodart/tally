@@ -1,0 +1,657 @@
+package surface
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/render"
+	"github.com/danielbodart/tally/internal/streamdeck"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+
+// measurer is a fake Measurer: every code point is half the size wide.
+type measurer struct{}
+
+func (measurer) Width(text string, size float64, weight int, ls float64) float64 {
+	n := float64(len([]rune(text)))
+	return n*size*0.5 + max(n-1, 0)*ls*size
+}
+
+// fakeRaster is a fake Rasterizer: an image of the SVG's size, of one colour.
+type fakeRaster struct {
+	mu   sync.Mutex
+	svgs []string
+	fail bool
+}
+
+var size = regexp.MustCompile(`width="(\d+)" height="(\d+)"`)
+
+func (r *fakeRaster) Rasterize(svg string, scale float64) (*image.NRGBA, error) {
+	r.mu.Lock()
+	r.svgs = append(r.svgs, svg)
+	fail := r.fail
+	r.mu.Unlock()
+	if fail {
+		return nil, errors.New("bad svg")
+	}
+	m := size.FindStringSubmatch(svg)
+	w, _ := strconv.Atoi(m[1])
+	h, _ := strconv.Atoi(m[2])
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := range img.Pix {
+		img.Pix[i] = 0x80
+	}
+	return img, nil
+}
+
+// write is one image that a fake deck got.
+type write struct {
+	key  int // -1 for the strip
+	rect image.Rectangle
+	jpeg []byte
+}
+
+// deck is a fake deck.
+type deck struct {
+	info   streamdeck.Info
+	events chan streamdeck.Event
+	writes chan write
+	calls  chan string // "clear", "brightness 70", "close"
+
+	mu       sync.Mutex
+	err      error // the error of Err, after the events close
+	writeErr error
+	block    chan struct{} // a write waits for it, if not nil
+	closed   bool
+}
+
+func newDeck(path string) *deck {
+	return &deck{
+		info:   streamdeck.Info{Model: streamdeck.Plus, Path: path, Serial: "A1B2"},
+		events: make(chan streamdeck.Event, 16),
+		writes: make(chan write, 64),
+		calls:  make(chan string, 64),
+	}
+}
+
+func (d *deck) Info() streamdeck.Info           { return d.info }
+func (d *deck) Events() <-chan streamdeck.Event { return d.events }
+func (d *deck) Err() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.err
+}
+func (d *deck) wait() error {
+	d.mu.Lock()
+	b, err, closed := d.block, d.writeErr, d.closed
+	d.mu.Unlock()
+	if closed {
+		return streamdeck.ErrClosed
+	}
+	if b != nil {
+		<-b
+	}
+	return err
+}
+func (d *deck) SetKeyJPEG(key int, j []byte) error {
+	err := d.wait()
+	if err == nil {
+		d.writes <- write{key: key, jpeg: j}
+	}
+	return err
+}
+func (d *deck) SetStripJPEG(r image.Rectangle, j []byte) error {
+	err := d.wait()
+	if err == nil {
+		d.writes <- write{key: -1, rect: r, jpeg: j}
+	}
+	return err
+}
+func (d *deck) FillStrip(color.RGBA) error { return nil }
+func (d *deck) SetBrightness(p int) error {
+	d.calls <- "brightness " + strconv.Itoa(p)
+	return nil
+}
+func (d *deck) Clear() error {
+	d.calls <- "clear"
+	return nil
+}
+func (d *deck) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.closed {
+		d.closed = true
+		close(d.events)
+		d.calls <- "close"
+	}
+	return nil
+}
+
+// unplug ends the events with an error, as a read error does.
+func (d *deck) unplug(err error) {
+	d.mu.Lock()
+	d.err = err
+	d.mu.Unlock()
+	d.Close()
+}
+
+// opener is a fake Opener.
+type opener struct {
+	mu      sync.Mutex
+	list    []streamdeck.Info
+	listErr error
+	decks   map[string]*deck
+	openErr error
+	lists   int
+}
+
+func (o *opener) List() ([]streamdeck.Info, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.lists++
+	return slices.Clone(o.list), o.listErr
+}
+
+func (o *opener) Open(path string) (Deck, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.openErr != nil {
+		return nil, o.openErr
+	}
+	return o.decks[path], nil
+}
+
+func (o *opener) plug(d *deck) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.decks == nil {
+		o.decks = map[string]*deck{}
+	}
+	o.decks[d.info.Path] = d
+	o.list = append(o.list, d.info)
+}
+
+func (o *opener) unplug(path string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.list = slices.DeleteFunc(o.list, func(i streamdeck.Info) bool { return i.Path == path })
+}
+
+type logs struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logs) log(s string) { l.mu.Lock(); l.lines = append(l.lines, s); l.mu.Unlock() }
+func (l *logs) get() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.lines)
+}
+
+type feed struct {
+	ch chan input.Event
+}
+
+func (f *feed) feed(e input.Event) { f.ch <- e }
+
+type harness struct {
+	t    *testing.T
+	o    *opener
+	r    *fakeRaster
+	clk  *clock.Fake
+	logs *logs
+	in   *feed
+	s    *Surface
+	stop context.CancelFunc
+	done chan struct{}
+}
+
+func newHarness(t *testing.T) *harness {
+	h := &harness{t: t, o: &opener{}, r: &fakeRaster{}, clk: clock.NewFake(t0), logs: &logs{}, in: &feed{ch: make(chan input.Event, 64)}}
+	h.s = New(h.o, render.Renderer{M: measurer{}}, h.r, 70, h.in.feed, h.logs.log, WithClock(h.clk))
+	return h
+}
+
+// run starts Run and waits for its first poll.
+func (h *harness) run() {
+	ctx, cancel := context.WithCancel(context.Background())
+	h.stop, h.done = cancel, make(chan struct{})
+	go func() {
+		defer close(h.done)
+		h.s.Run(ctx)
+	}()
+	h.waitTimer()
+}
+
+// waitTimer waits until Run waits for its next poll.
+func (h *harness) waitTimer() {
+	h.t.Helper()
+	waitFor(h.t, func() bool { return h.clk.Pending() == 1 })
+}
+
+// tick moves to the next poll and waits for it to end.
+func (h *harness) tick() {
+	h.t.Helper()
+	h.clk.Advance(PollEvery)
+	h.waitTimer()
+}
+
+func (h *harness) end() {
+	h.stop()
+	<-h.done
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		runtime.Gosched()
+	}
+}
+
+func next[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing came")
+	}
+	var zero T
+	return zero
+}
+
+func none[T any](t *testing.T, ch <-chan T) {
+	t.Helper()
+	select {
+	case v := <-ch:
+		t.Fatalf("got %v", v)
+	default:
+	}
+}
+
+func key(label string) view.Key {
+	return view.Key{Kind: view.KeyFace, Face: view.Face{Label: label, Tone: "idle"}}
+}
+
+func TestWaitsAndLogsOnce(t *testing.T) {
+	h := newHarness(t)
+	h.run()
+	h.tick()
+	h.tick()
+	h.o.mu.Lock()
+	h.o.list = []streamdeck.Info{{Model: streamdeck.Model{ID: "xl"}, Path: "/dev/hidraw9"}, {Model: streamdeck.Model{ID: "mini"}, Path: "/dev/hidraw8"}}
+	h.o.mu.Unlock()
+	h.tick()
+	h.end()
+	if got := h.logs.get(); !slices.Equal(got, []string{"no Stream Deck + yet; waiting"}) {
+		t.Errorf("logs %q", got)
+	}
+}
+
+func TestOtherModelsAreNamed(t *testing.T) {
+	h := newHarness(t)
+	h.o.list = []streamdeck.Info{{Model: streamdeck.Model{ID: "xl"}}, {Model: streamdeck.Model{ID: "mini"}}}
+	h.run()
+	h.tick()
+	h.end()
+	if got := h.logs.get(); !slices.Equal(got, []string{"no Stream Deck +; found xl, mini"}) {
+		t.Errorf("logs %q", got)
+	}
+}
+
+func TestListErrorIsLoggedEachTime(t *testing.T) {
+	h := newHarness(t)
+	h.o.listErr = errors.New("no /sys")
+	h.run()
+	h.tick()
+	h.end()
+	if got := h.logs.get(); !slices.Equal(got, []string{"cannot list decks: no /sys", "cannot list decks: no /sys"}) {
+		t.Errorf("logs %q", got)
+	}
+}
+
+func TestBusyIsLoggedOnceThenOpens(t *testing.T) {
+	h := newHarness(t)
+	d := newDeck("/dev/hidraw3")
+	h.o.plug(d)
+	h.o.openErr = streamdeck.ErrBusy
+	h.run()
+	h.tick()
+	h.o.mu.Lock()
+	h.o.openErr = nil
+	h.o.mu.Unlock()
+	h.tick()
+	h.end()
+	want := []string{
+		"cannot open the deck at /dev/hidraw3: " + streamdeck.ErrBusy.Error() + ". Is another program using it?",
+		"deck A1B2 at /dev/hidraw3",
+	}
+	if got := h.logs.get(); !slices.Equal(got, want) {
+		t.Errorf("logs %q", got)
+	}
+}
+
+func TestCachesWhileAbsentThenSendsAll(t *testing.T) {
+	h := newHarness(t)
+	for i := range Keys {
+		h.s.DrawKey(i, key("k"+strconv.Itoa(i)))
+	}
+	for i := range Panels {
+		h.s.DrawPanel(i, view.Panel{Kind: view.PanelLevel, Level: view.Level{Label: "p" + strconv.Itoa(i)}})
+	}
+	h.s.DrawKey(3, key("newer"))
+	h.run()
+	d := newDeck("/dev/hidraw3")
+	h.o.plug(d)
+	h.tick()
+
+	if c := next(t, d.calls); c != "clear" {
+		t.Fatalf("first %q", c)
+	}
+	if c := next(t, d.calls); c != "brightness 70" {
+		t.Fatalf("then %q", c)
+	}
+	keys, rects := map[int]bool{}, map[image.Rectangle]bool{}
+	for range Keys + Panels {
+		w := next(t, d.writes)
+		img, err := jpeg.Decode(bytes.NewReader(w.jpeg))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.key >= 0 {
+			keys[w.key] = true
+			if img.Bounds() != image.Rect(0, 0, 120, 120) {
+				t.Errorf("key %d: %v", w.key, img.Bounds())
+			}
+		} else {
+			rects[w.rect] = true
+			if img.Bounds().Size() != w.rect.Size() {
+				t.Errorf("strip %v: %v", w.rect, img.Bounds())
+			}
+		}
+	}
+	for i := range Keys {
+		if !keys[i] {
+			t.Errorf("key %d not sent", i)
+		}
+	}
+	for i := range Panels {
+		if r := image.Rect(i*200, 0, i*200+200, 100); !rects[r] {
+			t.Errorf("panel %d: no write at %v", i, r)
+		}
+	}
+	h.end()
+	none(t, d.writes)
+	if c := next(t, d.calls); c != "clear" {
+		t.Errorf("stop: %q", c)
+	}
+	if c := next(t, d.calls); c != "close" {
+		t.Errorf("stop: %q", c)
+	}
+	// Only the newest view of key 3 was drawn.
+	for _, svg := range h.r.svgs {
+		if regexp.MustCompile(`>K3<`).MatchString(svg) {
+			t.Error("the old view of key 3 was drawn")
+		}
+	}
+}
+
+// connected gives a harness with an open deck that has sent nothing.
+func connected(t *testing.T) (*harness, *deck) {
+	h := newHarness(t)
+	d := newDeck("/dev/hidraw3")
+	h.o.plug(d)
+	h.run()
+	next(t, d.calls)
+	next(t, d.calls)
+	return h, d
+}
+
+func TestSameImageIsNotSentAgain(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	h.s.DrawKey(0, key("a"))
+	if w := next(t, d.writes); w.key != 0 {
+		t.Fatalf("got key %d", w.key)
+	}
+	h.s.DrawKey(0, key("a")) // the same view
+	h.s.DrawKey(1, key("b"))
+	if w := next(t, d.writes); w.key != 1 {
+		t.Fatalf("got key %d, want 1", w.key)
+	}
+	h.s.DrawKey(0, key("c"))
+	if w := next(t, d.writes); w.key != 0 {
+		t.Fatalf("got key %d", w.key)
+	}
+	none(t, d.writes)
+}
+
+func TestNewestWinsWhileAWriteIsSlow(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	block := make(chan struct{})
+	d.mu.Lock()
+	d.block = block
+	d.mu.Unlock()
+	h.s.DrawKey(0, key("v1"))
+	waitFor(t, func() bool { h.r.mu.Lock(); defer h.r.mu.Unlock(); return len(h.r.svgs) == 1 })
+	// The write of v1 waits. The engine is not blocked meanwhile.
+	for i := 2; i <= 50; i++ {
+		h.s.DrawKey(0, key("v"+strconv.Itoa(i)))
+	}
+	d.mu.Lock()
+	d.block = nil
+	d.mu.Unlock()
+	close(block)
+	next(t, d.writes) // v1
+	next(t, d.writes) // v50
+	none(t, d.writes)
+	h.r.mu.Lock()
+	defer h.r.mu.Unlock()
+	if len(h.r.svgs) != 2 || !regexp.MustCompile(`>V50<`).MatchString(h.r.svgs[1]) {
+		t.Errorf("drew %d images", len(h.r.svgs))
+	}
+}
+
+func TestEventMapping(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	at := t0.Add(time.Second)
+	d.events <- streamdeck.Event{Kind: streamdeck.KeyDown, Index: 5, At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.KeyUp, Index: 5, At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.DialDown, Index: 2, At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.DialUp, Index: 2, At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.DialTurn, Index: 1, Ticks: -3, At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.LongTap, Pos: image.Pt(10, 10), At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.Swipe, Pos: image.Pt(10, 10), End: image.Pt(300, 10), At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.Tap, Pos: image.Pt(0, 50), At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.Tap, Pos: image.Pt(399, 50), At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.Tap, Pos: image.Pt(799, 50), At: at}
+	d.events <- streamdeck.Event{Kind: streamdeck.Tap, Pos: image.Pt(800, 50), At: at}
+	want := []input.Event{
+		{Kind: input.KeyDown, Index: 5, At: at},
+		{Kind: input.KeyUp, Index: 5, At: at},
+		{Kind: input.DialDown, Index: 2, At: at},
+		{Kind: input.DialUp, Index: 2, At: at},
+		{Kind: input.DialTurn, Index: 1, Ticks: -3, At: at},
+		{Kind: input.StripTap, Index: 0, At: at},
+		{Kind: input.StripTap, Index: 1, At: at},
+		{Kind: input.StripTap, Index: 3, At: at},
+	}
+	for _, w := range want {
+		if got := next(t, h.in.ch); got != w {
+			t.Errorf("got %+v, want %+v", got, w)
+		}
+	}
+	d.events <- streamdeck.Event{Kind: streamdeck.KeyDown, Index: 0, At: at}
+	if got := next(t, h.in.ch); got.Kind != input.KeyDown || got.Index != 0 {
+		t.Errorf("tap at 800 gave %+v", got)
+	}
+}
+
+func TestUnplugByPollAndResend(t *testing.T) {
+	h, d := connected(t)
+	h.s.DrawKey(2, key("a"))
+	h.s.DrawPanel(1, view.Panel{Kind: view.PanelLevel, Level: view.Level{Label: "x"}})
+	next(t, d.writes)
+	next(t, d.writes)
+
+	h.o.unplug("/dev/hidraw3")
+	h.tick()
+	if c := next(t, d.calls); c != "close" {
+		t.Fatalf("got %q", c)
+	}
+	if e := next(t, h.in.ch); e.Kind != input.Lost {
+		t.Fatalf("got %+v", e)
+	}
+	// The loss wakes the loop at once: it looks, and waits.
+	waitFor(t, func() bool { return len(h.logs.get()) == 3 })
+	h.waitTimer()
+	// The views go on while the deck is away.
+	h.s.DrawKey(2, key("b"))
+
+	d2 := newDeck("/dev/hidraw4")
+	h.o.plug(d2)
+	h.tick()
+	next(t, d2.calls)
+	next(t, d2.calls)
+	got := map[int]bool{next(t, d2.writes).key: true, next(t, d2.writes).key: true}
+	if !got[2] || !got[-1] {
+		t.Errorf("resent %v", got)
+	}
+	none(t, d.writes)
+	h.end()
+	// The loss wakes the loop at once, and the deck is not there yet.
+	want := []string{"deck A1B2 at /dev/hidraw3", "deck lost: unplugged", "no Stream Deck + yet; waiting", "deck A1B2 at /dev/hidraw4"}
+	if got := h.logs.get(); !slices.Equal(got, want) {
+		t.Errorf("logs %q", got)
+	}
+}
+
+func TestReadErrorLosesTheDeckAndLooksAtOnce(t *testing.T) {
+	h, d := connected(t)
+	lists := func() int { h.o.mu.Lock(); defer h.o.mu.Unlock(); return h.o.lists }
+	before := lists()
+	h.o.unplug("/dev/hidraw3")
+	d.unplug(errors.New("read /dev/hidraw3: input/output error"))
+	if e := next(t, h.in.ch); e.Kind != input.Lost {
+		t.Fatalf("got %+v", e)
+	}
+	// The loop looks again without waiting for the poll.
+	waitFor(t, func() bool { return lists() > before })
+	h.end()
+	if got := h.logs.get(); len(got) < 2 || got[1] != "deck lost: read /dev/hidraw3: input/output error" {
+		t.Errorf("logs %q", got)
+	}
+}
+
+func TestWriteErrorLosesTheDeck(t *testing.T) {
+	h, d := connected(t)
+	d.mu.Lock()
+	d.writeErr = errors.New("write /dev/hidraw3: no such device")
+	d.mu.Unlock()
+	h.o.unplug("/dev/hidraw3")
+	h.s.DrawKey(0, key("a"))
+	if e := next(t, h.in.ch); e.Kind != input.Lost {
+		t.Fatalf("got %+v", e)
+	}
+	h.end()
+	if got := h.logs.get(); len(got) < 2 || got[1] != "deck lost: write /dev/hidraw3: no such device" {
+		t.Errorf("logs %q", got)
+	}
+}
+
+func TestDrawErrorIsLoggedAndTheDeckStays(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	h.r.mu.Lock()
+	h.r.fail = true
+	h.r.mu.Unlock()
+	h.s.DrawKey(0, key("a"))
+	waitFor(t, func() bool { return len(h.logs.get()) == 2 })
+	h.r.mu.Lock()
+	h.r.fail = false
+	h.r.mu.Unlock()
+	h.s.DrawKey(1, key("b"))
+	if w := next(t, d.writes); w.key != 1 {
+		t.Errorf("got key %d", w.key)
+	}
+	if got := h.logs.get()[1]; got != "cannot draw key 0: bad svg" {
+		t.Errorf("log %q", got)
+	}
+}
+
+func TestSetupFailureClosesAndTriesAgain(t *testing.T) {
+	h := newHarness(t)
+	h.o.plug(newDeck("/dev/hidraw3"))
+	o := &failOpener{opener: h.o}
+	h.s.o = o
+	h.run()
+	h.tick()
+	h.end()
+	want := []string{"deck A1B2 at /dev/hidraw3", "deck setup failed: no brightness",
+		"deck A1B2 at /dev/hidraw3", "deck setup failed: no brightness"}
+	if got := h.logs.get(); !slices.Equal(got, want) {
+		t.Errorf("logs %q", got)
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, d := range o.opened {
+		d.mu.Lock()
+		closed := d.closed
+		d.mu.Unlock()
+		if !closed {
+			t.Error("a deck that failed its setup is open")
+		}
+	}
+}
+
+type failDeck struct{ *deck }
+
+func (failDeck) SetBrightness(int) error { return errors.New("no brightness") }
+
+// failOpener opens decks whose brightness fails.
+type failOpener struct {
+	*opener
+	opened []*deck
+}
+
+func (o *failOpener) Open(path string) (Deck, error) {
+	d := newDeck(path)
+	o.mu.Lock()
+	o.opened = append(o.opened, d)
+	o.mu.Unlock()
+	return failDeck{d}, nil
+}
+
+func TestBadIndexesAreIgnored(t *testing.T) {
+	s := New(&opener{}, render.Renderer{M: measurer{}}, &fakeRaster{}, 50, nil, nil)
+	s.DrawKey(-1, key("a"))
+	s.DrawKey(Keys, key("a"))
+	s.DrawPanel(Panels, view.Panel{})
+	for _, sl := range s.slots {
+		if sl.has {
+			t.Error("a slot was set")
+		}
+	}
+}
