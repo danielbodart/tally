@@ -1,0 +1,237 @@
+package render
+
+import (
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+// The space between the parts of a face, from cap top to cap bottom, as
+// the mockup has them at 120/182 of its size.
+const (
+	iconToLabel = 11.0
+	labelToSub  = 8.0
+	linePitch   = 1.05
+	minLabel    = 12.0
+)
+
+// FitLabel gives the label (upper case) in at most two lines that fit
+// maxWidth, and the size that makes them fit. It tries one line, then
+// every split into two lines, the most even first, at sizes from 17 down
+// to 12 in steps of 0.5. If none fits, it takes the last candidate at the
+// size that makes its widest line fit.
+func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size float64) {
+	base, weight, ls := theme.Key.LabelSize, theme.Key.LabelWeight, theme.Key.LetterSpacing
+	width := func(s string, size float64) float64 { return m.Width(s, size, weight, ls) }
+	words := strings.FieldsFunc(label, isSpace)
+	candidates := [][]string{{strings.Join(words, " ")}}
+	// Two lines: every split point, the most even first. The sort is
+	// stable, as JavaScript's is.
+	var splits [][]string
+	for i := 1; i < len(words); i++ {
+		splits = append(splits, []string{strings.Join(words[:i], " "), strings.Join(words[i:], " ")})
+	}
+	// JavaScript does not call the compare function for one split, so
+	// that width is not measured.
+	diff := make([]float64, len(splits))
+	if len(splits) > 1 {
+		for i, s := range splits {
+			diff[i] = math.Abs(width(s[0], base) - width(s[1], base))
+		}
+	}
+	order := make([]int, len(splits))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return diff[order[a]] < diff[order[b]] })
+	for _, i := range order {
+		candidates = append(candidates, splits[i])
+	}
+	for size := base; size >= minLabel; size -= 0.5 {
+		for _, c := range candidates {
+			fits := true
+			for _, l := range c {
+				if width(l, size) > maxWidth {
+					fits = false
+					break
+				}
+			}
+			if fits {
+				return c, size
+			}
+		}
+	}
+	lines = candidates[len(candidates)-1]
+	widest := math.Inf(-1)
+	for _, l := range lines {
+		widest = math.Max(widest, width(l, minLabel))
+	}
+	return lines, minLabel * maxWidth / widest
+}
+
+func iconSVG(icon theme.Icon, x, y, size float64, color string) string {
+	s := size / 24
+	fill := "none"
+	if icon.Filled {
+		fill = color
+	}
+	solid := ""
+	if icon.Solid != "" {
+		solid = `<path d="` + icon.Solid + `" fill="` + color + `" stroke="none"/>`
+	}
+	return `<g transform="translate(` + jsfmt.N(x) + ` ` + jsfmt.N(y) + `) scale(` + jsfmt.String(jsfmt.RoundTo(s, 10000)) + `)">` +
+		`<path d="` + icon.D + `" fill="` + fill + `" stroke="` + color + `" stroke-width="` + jsfmt.String(theme.Key.StrokeWidth) +
+		`" stroke-linecap="round" stroke-linejoin="round"/>` + solid + `</g>`
+}
+
+func faceSize(a view.KeyArea) int { return theme.Key.Size - 2*a.Inset }
+
+// keyImageSVG puts a face of faceSize(area) into the black key image the
+// deck gets. The zero area gives the face as it is.
+func keyImageSVG(faceSVG string, a view.KeyArea) string {
+	if a == (view.KeyArea{}) {
+		return faceSVG
+	}
+	size := num(faceSize(a))
+	k := num(theme.Key.Size)
+	return svg(k, k, `<rect width="`+k+`" height="`+k+`" fill="`+theme.Key.Outside+`"/>`+
+		`<svg x="`+num(a.Inset+a.X)+`" y="`+num(a.Inset+a.Y)+`" width="`+size+`" height="`+size+`" viewBox="0 0 `+size+` `+size+`">`+inner(faceSVG)+`</svg>`)
+}
+
+func blankKeySVG() string {
+	k := num(theme.Key.Size)
+	return svg(k, k, `<rect width="`+k+`" height="`+k+`" fill="`+theme.Key.Outside+`"/>`)
+}
+
+// calibrationBands are the colours of the 2 px bands from each edge of
+// the calibration pattern.
+var calibrationBands = [...]string{"#FF0000", "#FF8000", "#FFFF00", "#00FF00", "#0060FF", "#FFFFFF"}
+
+// calibrationSVG is the calibration pattern at a face size: bands from
+// each edge, dark grey inside and a 2 px white cross at the centre. It is
+// drawn at the face size, not scaled from 120.
+func calibrationSVG(size int) string {
+	var b strings.Builder
+	rect := func(x, y, w, h float64, fill string) {
+		b.WriteString(`<rect x="` + jsfmt.String(x) + `" y="` + jsfmt.String(y) + `" width="` + jsfmt.String(w) +
+			`" height="` + jsfmt.String(h) + `" fill="` + fill + `"/>`)
+	}
+	s := float64(size)
+	for i, c := range calibrationBands {
+		o := float64(i * 2)
+		rect(o, o, s-2*o, s-2*o, c)
+	}
+	o := float64(len(calibrationBands) * 2)
+	rect(o, o, s-2*o, s-2*o, "#303236")
+	c := s / 2
+	rect(c-1, o, 2, s-2*o, "#FFFFFF")
+	rect(o, c-1, s-2*o, 2, "#FFFFFF")
+	return svg(num(size), num(size), b.String())
+}
+
+// design is a face on the 120 px key.
+func (r Renderer) design(face view.Face) string {
+	const size = 120.0
+	sz := num(theme.Key.Size)
+	hasBackground := face.HasBackground && !face.Warn
+	tone := theme.OnImage
+	switch {
+	case face.Warn:
+		tone, _ = theme.ToneOf("idle")
+	case !hasBackground:
+		tone, _ = theme.ToneOf(face.Tone)
+	}
+	// On a picture, one weight heavier, so the words hold against it.
+	labelWeight, subWeight := theme.Key.LabelWeight, theme.Key.SubWeight
+	if hasBackground {
+		labelWeight, subWeight = 700, 600
+	}
+	label := jsfmt.Upper(face.Label)
+	sub := jsfmt.Upper(face.Sub)
+	subColor := tone.Sub
+	if face.Warn {
+		sub, subColor = "FAILED", theme.Warn
+	}
+	maxWidth := size - 2*float64(theme.Key.Padding)
+
+	var lines []string
+	fitSize := theme.Key.LabelSize
+	if label != "" {
+		lines, fitSize = FitLabel(r.M, label, maxWidth)
+	}
+	subSize := math.Min(theme.Key.SubSize, fitSize)
+	labelCap := capHeight(fitSize)
+	labelHeight := 0.0
+	if len(lines) > 0 {
+		labelHeight = labelCap + float64(len(lines)-1)*fitSize*linePitch
+	}
+	subCap := 0.0
+	if sub != "" {
+		subCap = capHeight(subSize)
+	}
+	textHeight := labelHeight
+	if sub != "" {
+		if labelHeight != 0 {
+			textHeight += labelToSub
+		}
+		textHeight += subCap
+	}
+
+	// Two lines of label take room from the icon, so the whole still fits.
+	iconSize := 0.0
+	if face.Icon != nil {
+		iconSize = float64(theme.Key.Icon)
+	}
+	room := size - 2*float64(theme.Key.Padding)
+	gap := 0.0
+	if face.Icon != nil && textHeight != 0 {
+		gap = iconToLabel
+	}
+	if iconSize+gap+textHeight > room {
+		iconSize = math.Max(24, room-gap-textHeight)
+	}
+	total := iconSize + gap + textHeight
+	y := (size - total) / 2
+
+	var b strings.Builder
+	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" fill="` + theme.Key.Outside + `"/>`)
+	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" rx="` + num(theme.Key.Radius) + `" fill="` + tone.BG + `"/>`)
+	if hasBackground {
+		overlay := math.Max(0, math.Min(1, face.Background.Overlay))
+		b.WriteString(`<clipPath id="face"><rect width="` + sz + `" height="` + sz + `" rx="` + num(theme.Key.Radius) + `"/></clipPath>` +
+			`<g clip-path="url(#face)"><image href="` + esc(face.Background.Image) + `" width="` + sz + `" height="` + sz +
+			`" preserveAspectRatio="xMidYMid slice"/>` +
+			`<rect width="` + sz + `" height="` + sz + `" fill="#000000" fill-opacity="` + jsfmt.String(overlay) + `"/></g>`)
+	}
+	if face.Warn {
+		b.WriteString(`<rect x="1.5" y="1.5" width="` + num(theme.Key.Size-3) + `" height="` + num(theme.Key.Size-3) +
+			`" rx="` + num(theme.Key.Radius-1) + `" fill="none" stroke="` + theme.Warn + `" stroke-width="3"/>`)
+	}
+	if face.Icon != nil {
+		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y, iconSize, tone.Icon))
+		y += iconSize + gap
+	}
+	for i, line := range lines {
+		w := r.M.Width(line, fitSize, labelWeight, theme.Key.LetterSpacing)
+		b.WriteString(textSVG(textRun{
+			text: line, x: (size - w) / 2, baseline: y + labelCap + float64(i)*fitSize*linePitch,
+			size: fitSize, weight: labelWeight, fill: tone.Label, letterSpacing: theme.Key.LetterSpacing,
+		}))
+	}
+	y += labelHeight
+	if sub != "" {
+		if labelHeight != 0 {
+			y += labelToSub
+		}
+		w := r.M.Width(sub, subSize, subWeight, theme.Key.LetterSpacing)
+		b.WriteString(textSVG(textRun{
+			text: sub, x: (size - w) / 2, baseline: y + subCap,
+			size: subSize, weight: subWeight, fill: subColor, letterSpacing: theme.Key.LetterSpacing,
+		}))
+	}
+	return svg(sz, sz, b.String())
+}
