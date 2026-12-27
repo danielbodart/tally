@@ -78,6 +78,10 @@ func fail(path, message string) {
 	panic(failure{&Error{Path: path, Message: message}})
 }
 
+func failShort(path, message, short string) {
+	panic(failure{&Error{Path: path, Message: message, Short: short}})
+}
+
 func catch(err *error) {
 	if r := recover(); r != nil {
 		f, ok := r.(failure)
@@ -104,7 +108,7 @@ func check(v any) (_ *Config, err error) {
 	for i, d := range dials {
 		cfg.Dials[i] = dial(d, "config.dials["+itoa(i)+"]")
 	}
-	cfg.Theme = layout(o.get("theme"), "config.theme")
+	cfg.Theme = layout(o.get("theme"), "config.theme", theme.Defaults())
 	return cfg, nil
 }
 

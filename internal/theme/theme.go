@@ -52,9 +52,8 @@ const Warn = "#FFB000"
 var Key = struct {
 	Size           int
 	Outside        string  // outside the rounded corners; the bezel covers most of it
-	LetterSpacing  float64 // em
 	CapHeightRatio float64 // Barlow's caps are 0.7 em
-}{Size: 120, Outside: "#000000", LetterSpacing: 0.04, CapHeightRatio: 0.7}
+}{Size: 120, Outside: "#000000", CapHeightRatio: 0.7}
 
 // LCD holds the fixed values of the LCD strip above the dials: its size
 // and colours. The sizes that a config can change are in Layout.
@@ -62,14 +61,10 @@ var LCD = struct {
 	Width, Height, Segment            int
 	BG, Separator, Text, Muted, Track string
 	Level, Alert, Left, Right         string
-	// The captions: the weight and the letter spacing in em.
-	CaptionWeight        int
-	CaptionLetterSpacing float64
 }{
 	Width: 800, Height: 100, Segment: 200,
 	BG: "#050506", Separator: "#1E1F22", Text: "#F4F4F5", Muted: "#A5A8AE", Track: "#26282C",
 	Level: "#2BD46A", Alert: "#D61F26", Left: "#4DA3FF", Right: "#FFB000",
-	CaptionWeight: 600, CaptionLetterSpacing: 0.08,
 }
 
 // Now holds the colours of the now-playing panel.
@@ -84,7 +79,7 @@ var Weights = [...]int{500, 600, 700}
 // Layout holds the sizes, spaces and weights of the faces and panels.
 // The optional "theme" object of the config changes them. Defaults gives
 // the design. The values are in px of the design space: a key is 120 px
-// and a panel is 200 x 100 px.
+// and a panel is 200 x 100 px. Letter spacings are in em.
 type Layout struct {
 	Key   KeyLayout
 	Panel PanelLayout
@@ -92,8 +87,9 @@ type Layout struct {
 
 // KeyLayout holds the sizes of a key face.
 type KeyLayout struct {
-	// Icon is the size of the icon. Two lines of label make it smaller.
-	Icon float64
+	// Icon is the size of the icon. Two lines of label make it smaller,
+	// to MinIcon at the least (or Icon, if that is smaller).
+	Icon, MinIcon float64
 	// Label is the largest label size. MinLabel is the smallest size
 	// that FitLabel tries, in steps of 0.5.
 	Label, MinLabel float64
@@ -101,13 +97,19 @@ type KeyLayout struct {
 	Sub float64
 	// StrokeWidth is in icon units: icons are 24-unit stroke icons.
 	StrokeWidth float64
-	// Padding is the space from each edge of the face to the content.
-	Padding float64
+	// PadX is the space from the left and right edges to the label: the
+	// label is at most 120 − 2 × PadX wide. PadY is the space from the
+	// top and bottom edges: the stack of icon, label and state word is at
+	// most 120 − 2 × PadY high. The stack is centred in the face.
+	PadX, PadY float64
 	// IconToLabel and LabelToSub are the spaces between the parts, from
 	// cap top to cap bottom.
 	IconToLabel, LabelToSub float64
 	// LinePitch is the distance between two label lines, in em.
 	LinePitch float64
+	// LetterSpacing is the letter spacing of the label and the state
+	// word, in em.
+	LetterSpacing float64
 	// Radius is the corner radius of the face.
 	Radius float64
 	// The weights of the label and of the state word. On a cover, each
@@ -115,27 +117,54 @@ type KeyLayout struct {
 	LabelWeight, SubWeight int
 }
 
-// PanelLayout holds the sizes of the LCD panels.
+// PanelLayout holds the sizes of the level and balance panels, and the
+// captions of all panels.
 type PanelLayout struct {
-	// PadX and PadY are the space from the panel edges to the content.
-	PadX, PadY float64
+	// The space from each panel edge to the content, as in CSS. The top
+	// is from the edge to the cap top of the first line of text; the
+	// bottom is from the bar to the edge.
+	PadTop, PadRight, PadBottom, PadLeft float64
 	// Caption is the size of the captions: the labels, the sources and
-	// the badges. Big is the size of the level figure. Value is the size
-	// of the balance figures.
-	Caption, Big, Value float64
+	// the badges. CaptionSpacing is their letter spacing, also of the
+	// now-playing tag.
+	Caption        float64
+	CaptionWeight  int
+	CaptionSpacing float64
+	// Big is the size of the level figure. Value is the size of the
+	// balance figures. FigureWeight is the weight of both.
+	Big, Value   float64
+	FigureWeight int
+	// CaptionToValue is the space from the balance captions to the
+	// figures, from baseline to cap top.
+	CaptionToValue float64
+	// BadgeGap is the space between the level bar and its badge.
+	BadgeGap float64
 	// Bar is the height of the level and balance bars. Marker is the
 	// diameter of the balance marker.
 	Bar, Marker float64
+	// TickWidth is the width of the centre line of the balance bar.
+	// TickOverhang is how far it goes above and below the bar.
+	TickWidth, TickOverhang float64
 	// Now is the now-playing panel.
 	Now NowLayout
 }
 
-// NowLayout holds the sizes of the now-playing panel.
+// NowLayout holds the sizes of the now-playing panel. Its source uses
+// the caption size of PanelLayout.
 type NowLayout struct {
-	// PadX is the space from the left and right edges.
-	PadX float64
+	// The space from each panel edge to the content, as in CSS.
+	PadTop, PadRight, PadBottom, PadLeft float64
 	// Title, Artist and Tag are the text sizes. Tag is the PAUSED tag.
-	Title, Artist, Tag float64
+	Title, Artist, Tag                   float64
+	TitleWeight, ArtistWeight, TagWeight int
+	// CaptionToTitle is the space from the source baseline to the title
+	// cap top. TitleToArtist is from the title baseline to the artist
+	// cap top.
+	CaptionToTitle, TitleToArtist float64
+	// TagPadX and TagPadY are the space inside the tag around its word.
+	// TagRadius is its corner radius. TagGap is the least space from the
+	// source to the tag.
+	TagPadX, TagPadY, TagRadius, TagGap float64
 	// Bar is the height of the progress bar.
 	Bar float64
 }
@@ -144,13 +173,21 @@ type NowLayout struct {
 func Defaults() Layout {
 	return Layout{
 		Key: KeyLayout{
-			Icon: 40, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
-			Padding: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, Radius: 7,
+			Icon: 40, MinIcon: 24, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
+			PadX: 8, PadY: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 7,
 			LabelWeight: 600, SubWeight: 500,
 		},
 		Panel: PanelLayout{
-			PadX: 18, PadY: 14, Caption: 13, Big: 30, Value: 22, Bar: 6, Marker: 16,
-			Now: NowLayout{PadX: 16, Title: 19, Artist: 15, Tag: 11, Bar: 3},
+			PadTop: 18, PadRight: 18, PadBottom: 14, PadLeft: 18,
+			Caption: 13, CaptionWeight: 600, CaptionSpacing: 0.08,
+			Big: 30, Value: 22, FigureWeight: 700, CaptionToValue: 6, BadgeGap: 10,
+			Bar: 6, Marker: 16, TickWidth: 2, TickOverhang: 4,
+			Now: NowLayout{
+				PadTop: 16, PadRight: 16, PadBottom: 14, PadLeft: 16,
+				Title: 19, Artist: 15, Tag: 11, TitleWeight: 700, ArtistWeight: 500, TagWeight: 700,
+				CaptionToTitle: 10, TitleToArtist: 7,
+				TagPadX: 5, TagPadY: 4, TagRadius: 3, TagGap: 8, Bar: 3,
+			},
 		},
 	}
 }

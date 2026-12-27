@@ -230,18 +230,24 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 
 | Field | Default | Bounds | What it does |
 |---|---|---|---|
-| `iconSize` | 40 | 8 to 100 | The size of the icon. A label on two lines makes it smaller, to 24 at the least. |
+| `iconSize` | 40 | 8 to 100 | The size of the icon. A label on two lines makes it smaller, to `minIconSize` at the least. |
+| `minIconSize` | 24 | 8 to 100 | The smallest size that a label on two lines leaves for the icon. When `iconSize` is smaller, the icon stays at `iconSize`. |
 | `labelSize` | 17 | 8 to 40 | The largest size of the label. |
 | `minLabelSize` | 12 | 6 to 40 | The smallest size that tally tries for a long label, in steps of 0.5. It must not be more than `labelSize`. A word that is too wide still gets smaller. |
 | `subSize` | 13 | 6 to 40 | The size of the state word. It is never larger than the label. |
 | `strokeWidth` | 2.25 | 0.5 to 6 | The line width of the icons, in units of the 24-unit icon grid. |
-| `padding` | 8 | 0 to 30 | The space from each edge of the face to the content. |
+| `padX` | 8 | 0 to 30 | The space from the left and right edges of the face. The label is at most 120 − 2 × `padX` wide. |
+| `padY` | 8 | 0 to 30 | The space from the top and bottom edges of the face. The icon, the label and the state word are at most 120 − 2 × `padY` high. |
+| `padding` | | 0 to 30 | A short form: it sets `padX` and `padY` to one value. |
 | `iconToLabel` | 11 | 0 to 40 | The space from the icon to the label. |
 | `labelToSub` | 8 | 0 to 40 | The space from the label to the state word. |
 | `linePitch` | 1.05 | 0.8 to 2 | The distance between the two lines of a label, in em (times the label size). |
+| `letterSpacing` | 0.04 | 0 to 0.3 | The letter spacing of the label and the state word, in em. |
 | `cornerRadius` | 7 | 0 to 30 | The radius of the corners of the face. |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
+
+The icon, the label and the state word are one stack. tally centres the stack in the face, so the key has no separate top and bottom padding. To move the face, use the [key area](#calibrate-the-key-area).
 
 The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the only weights. On a cover, the media key uses the next weight up, to 700 at the most.
 
@@ -249,30 +255,59 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 
 | Field | Default | Bounds | What it does |
 |---|---|---|---|
-| `padX` | 18 | 0 to 40 | The space from the left and right edges of the level and balance panels. |
-| `padY` | 14 | 0 to 30 | The space from the top and bottom edges of all panels. |
+| `padTop` | 18 | 0 to 40 | The space from the top edge to the cap top of the first line of text, on the level and balance panels and the panels of `tally calibrate`. |
+| `padRight` | 18 | 0 to 40 | The space from the right edge of these panels. |
+| `padBottom` | 14 | 0 to 40 | The space from the bar (or the bottom caption) to the bottom edge of these panels. |
+| `padLeft` | 18 | 0 to 40 | The space from the left edge of these panels. |
+| `padX` | | 0 to 40 | A short form: it sets `padLeft` and `padRight`. |
+| `padY` | | 0 to 40 | A short form: it sets `padTop` and `padBottom`. |
 | `captionSize` | 13 | 6 to 30 | The size of the captions: the labels, the badges, the source and NO PLAYER. |
+| `captionWeight` | 600 | 500, 600 or 700 | The font weight of the captions. |
+| `captionSpacing` | 0.08 | 0 to 0.3 | The letter spacing of the captions and of the PAUSED tag, in em. |
 | `bigSize` | 30 | 8 to 60 | The size of the level figure, for example 40%. |
 | `valueSize` | 22 | 8 to 50 | The size of the two balance figures. |
+| `figureWeight` | 700 | 500, 600 or 700 | The font weight of the level and balance figures. |
+| `captionToValue` | 6 | 0 to 40 | The space from the balance captions to the balance figures. |
+| `badgeGap` | 10 | 0 to 40 | The space from the end of the level bar to the LIVE or MUTED badge. |
 | `barHeight` | 6 | 1 to 20 | The height of the level and balance bars. |
 | `markerSize` | 16 | 2 to 40 | The diameter of the balance marker. |
+| `tickWidth` | 2 | 0 to 10 | The width of the centre line of the balance bar. |
+| `tickOverhang` | 4 | 0 to 20 | How far the centre line goes above and below the balance bar. |
 | `nowPlaying` | | | The now-playing panel. See below. |
 
 `theme.panel.nowPlaying`:
 
 | Field | Default | Bounds | What it does |
 |---|---|---|---|
-| `padX` | 16 | 0 to 40 | The space from the left and right edges. |
+| `padTop` | 16 | 0 to 40 | The space from the top edge to the cap top of the source. |
+| `padRight` | 16 | 0 to 40 | The space from the right edge. |
+| `padBottom` | 14 | 0 to 40 | The space from the progress bar to the bottom edge. |
+| `padLeft` | 16 | 0 to 40 | The space from the left edge. |
+| `padX` | | 0 to 40 | A short form: it sets `padLeft` and `padRight`. |
+| `padY` | | 0 to 40 | A short form: it sets `padTop` and `padBottom`. |
 | `titleSize` | 19 | 8 to 40 | The size of the title. |
+| `titleWeight` | 700 | 500, 600 or 700 | The font weight of the title. |
 | `artistSize` | 15 | 6 to 40 | The size of the artist. |
+| `artistWeight` | 500 | 500, 600 or 700 | The font weight of the artist. |
+| `captionToTitle` | 10 | 0 to 40 | The space from the source to the title. |
+| `titleToArtist` | 7 | 0 to 40 | The space from the title to the artist. |
 | `tagSize` | 11 | 6 to 30 | The size of the PAUSED or STOPPED tag. |
+| `tagWeight` | 700 | 500, 600 or 700 | The font weight of the tag. |
+| `tagPadX` | 5 | 0 to 20 | The space inside the tag, left and right of the word. |
+| `tagPadY` | 4 | 0 to 20 | The space inside the tag, above and below the word. |
+| `tagRadius` | 3 | 0 to 20 | The radius of the corners of the tag. |
+| `tagGap` | 8 | 0 to 40 | The least space from the source to the tag. A longer source is cut with "…". |
 | `barHeight` | 3 | 1 to 20 | The height of the progress bar. |
+
+A short form and one of its long forms cannot be in the same object. For example, `padX` with `padLeft` is an error. `padX` with `padTop` is correct.
+
+All spaces between text are from a baseline to the cap top of the next line. The level caption is on the same baseline as the level figure.
 
 The blank panel has no sizes. The colours, the tones, the key image (120 px) and the strip (800 × 100 px, 200 px for each panel) do not change: the hardware and the design set them.
 
 `tally check` also checks that the parts fit:
 
-- On a key, the icon must fit inside the padding. An icon of 24 px (or `iconSize`, if smaller), two lines of label at `labelSize` and a state word must fit in 120 − 2 × `padding` px.
+- On a key, the icon must fit inside `padX` and `padY`. An icon of `minIconSize` (or `iconSize`, if smaller), two lines of label at `labelSize` and a state word must fit in 120 − 2 × `padY` px.
 - On each panel (level, balance, now playing, and the panels of `tally calibrate`), the text must end 2 px or more above the bar or the bottom caption. No part can go out of the panel.
 
 The panels do not measure your text: a long level caption can still touch the figure. Look at the result with `tally render`.

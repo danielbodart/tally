@@ -9,69 +9,203 @@ import (
 )
 
 // The optional "theme" object: the sizes, spaces and weights of the key
-// faces and the LCD panels. An absent field keeps the value of
-// theme.Defaults(). The checks go in the order of the fields below: first
-// the unknown fields of an object, then each field, then the checks that
-// the parts fit.
+// faces and the LCD panels. An absent field keeps the value of the base
+// layout (theme.Defaults() for a config). The checks go in this order:
+// first the unknown fields of an object, then a short form that is set
+// with one of its long forms, then the short forms, then each field in
+// the order of the tables below, then the checks that the parts fit.
 
-// sizeField is a number field of the theme, with its bounds.
-type sizeField struct {
+// ThemeField is one value of the theme object. The configuration mode
+// uses the same table as the checks, so the two cannot drift apart.
+type ThemeField struct {
+	// Section is "key", "panel" or "nowPlaying": the object of the field.
+	Section string
+	// Name is the field name in the config.
+	Name string
+	// Label is the name that the configuration mode shows.
+	Label string
+	// Min and Max are the bounds. Step is the change of one dial tick in
+	// the configuration mode. Unit is "px", "em" or "".
+	Min, Max, Step float64
+	Unit           string
+	// Weight tells that the value is a font weight: one of theme.Weights.
+	Weight bool
+
+	size   func(*theme.Layout) *float64
+	weight func(*theme.Layout) *int
+}
+
+// Get gives the value of the field in a layout.
+func (f ThemeField) Get(l *theme.Layout) float64 {
+	if f.Weight {
+		return float64(*f.weight(l))
+	}
+	return *f.size(l)
+}
+
+// Set changes the value of the field in a layout. It does not check it.
+func (f ThemeField) Set(l *theme.Layout, v float64) {
+	if f.Weight {
+		*f.weight(l) = int(v)
+		return
+	}
+	*f.size(l) = v
+}
+
+func size(name, label string, min, max, step float64, unit string, v func(*theme.Layout) *float64) ThemeField {
+	return ThemeField{Name: name, Label: label, Min: min, Max: max, Step: step, Unit: unit, size: v}
+}
+
+func weightField(name, label string, v func(*theme.Layout) *int) ThemeField {
+	return ThemeField{Name: name, Label: label, Min: float64(theme.Weights[0]), Max: float64(theme.Weights[len(theme.Weights)-1]),
+		Step: 100, Weight: true, weight: v}
+}
+
+func section(s string, fields ...ThemeField) []ThemeField {
+	for i := range fields {
+		fields[i].Section = s
+	}
+	return fields
+}
+
+var keyFields = section("key",
+	size("iconSize", "Icon size", 8, 100, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.Icon }),
+	size("minIconSize", "Min icon", 8, 100, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.MinIcon }),
+	size("labelSize", "Label size", 8, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Key.Label }),
+	size("minLabelSize", "Min label", 6, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Key.MinLabel }),
+	size("subSize", "Sub size", 6, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Key.Sub }),
+	size("strokeWidth", "Stroke", 0.5, 6, 0.25, "", func(l *theme.Layout) *float64 { return &l.Key.StrokeWidth }),
+	size("padX", "Pad X", 0, 30, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.PadX }),
+	size("padY", "Pad Y", 0, 30, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.PadY }),
+	size("iconToLabel", "Icon to label", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.IconToLabel }),
+	size("labelToSub", "Label to sub", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.LabelToSub }),
+	size("linePitch", "Line pitch", 0.8, 2, 0.05, "em", func(l *theme.Layout) *float64 { return &l.Key.LinePitch }),
+	size("letterSpacing", "Letter spacing", 0, 0.3, 0.01, "em", func(l *theme.Layout) *float64 { return &l.Key.LetterSpacing }),
+	size("cornerRadius", "Corners", 0, 30, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.Radius }),
+	weightField("labelWeight", "Label weight", func(l *theme.Layout) *int { return &l.Key.LabelWeight }),
+	weightField("subWeight", "Sub weight", func(l *theme.Layout) *int { return &l.Key.SubWeight }),
+)
+
+var panelFields = section("panel",
+	size("padTop", "Pad top", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.PadTop }),
+	size("padRight", "Pad right", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.PadRight }),
+	size("padBottom", "Pad bottom", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.PadBottom }),
+	size("padLeft", "Pad left", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.PadLeft }),
+	size("captionSize", "Caption", 6, 30, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Panel.Caption }),
+	weightField("captionWeight", "Caption weight", func(l *theme.Layout) *int { return &l.Panel.CaptionWeight }),
+	size("captionSpacing", "Caption spacing", 0, 0.3, 0.01, "em", func(l *theme.Layout) *float64 { return &l.Panel.CaptionSpacing }),
+	size("bigSize", "Big value", 8, 60, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Big }),
+	size("valueSize", "Value", 8, 50, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Value }),
+	weightField("figureWeight", "Figure weight", func(l *theme.Layout) *int { return &l.Panel.FigureWeight }),
+	size("captionToValue", "Caption to value", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.CaptionToValue }),
+	size("badgeGap", "Badge gap", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.BadgeGap }),
+	size("barHeight", "Bar height", 1, 20, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Bar }),
+	size("markerSize", "Marker", 2, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Marker }),
+	size("tickWidth", "Tick width", 0, 10, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.TickWidth }),
+	size("tickOverhang", "Tick overhang", 0, 20, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.TickOverhang }),
+)
+
+var nowFields = section("nowPlaying",
+	size("padTop", "Pad top", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.PadTop }),
+	size("padRight", "Pad right", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.PadRight }),
+	size("padBottom", "Pad bottom", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.PadBottom }),
+	size("padLeft", "Pad left", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.PadLeft }),
+	size("titleSize", "Title", 8, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.Title }),
+	weightField("titleWeight", "Title weight", func(l *theme.Layout) *int { return &l.Panel.Now.TitleWeight }),
+	size("artistSize", "Artist", 6, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.Artist }),
+	weightField("artistWeight", "Artist weight", func(l *theme.Layout) *int { return &l.Panel.Now.ArtistWeight }),
+	size("captionToTitle", "Source to title", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.CaptionToTitle }),
+	size("titleToArtist", "Title to artist", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.TitleToArtist }),
+	size("tagSize", "Tag", 6, 30, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.Tag }),
+	weightField("tagWeight", "Tag weight", func(l *theme.Layout) *int { return &l.Panel.Now.TagWeight }),
+	size("tagPadX", "Tag pad X", 0, 20, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.TagPadX }),
+	size("tagPadY", "Tag pad Y", 0, 20, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.TagPadY }),
+	size("tagRadius", "Tag corners", 0, 20, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.TagRadius }),
+	size("tagGap", "Tag gap", 0, 40, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.TagGap }),
+	size("barHeight", "Bar height", 1, 20, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.Bar }),
+)
+
+// ThemeFields gives every value of the theme object: the key fields,
+// then the panel fields, then the now-playing fields, each in the order
+// of the README.
+func ThemeFields() []ThemeField {
+	out := make([]ThemeField, 0, len(keyFields)+len(panelFields)+len(nowFields))
+	out = append(out, keyFields...)
+	out = append(out, panelFields...)
+	return append(out, nowFields...)
+}
+
+// shortForm is a field that sets two long forms to one value, as a
+// short form does in CSS.
+type shortForm struct {
 	name     string
+	long     [2]string
 	min, max float64
-	value    func(*theme.Layout) *float64
 }
 
-var keyFields = []sizeField{
-	{"iconSize", 8, 100, func(l *theme.Layout) *float64 { return &l.Key.Icon }},
-	{"labelSize", 8, 40, func(l *theme.Layout) *float64 { return &l.Key.Label }},
-	{"minLabelSize", 6, 40, func(l *theme.Layout) *float64 { return &l.Key.MinLabel }},
-	{"subSize", 6, 40, func(l *theme.Layout) *float64 { return &l.Key.Sub }},
-	{"strokeWidth", 0.5, 6, func(l *theme.Layout) *float64 { return &l.Key.StrokeWidth }},
-	{"padding", 0, 30, func(l *theme.Layout) *float64 { return &l.Key.Padding }},
-	{"iconToLabel", 0, 40, func(l *theme.Layout) *float64 { return &l.Key.IconToLabel }},
-	{"labelToSub", 0, 40, func(l *theme.Layout) *float64 { return &l.Key.LabelToSub }},
-	{"linePitch", 0.8, 2, func(l *theme.Layout) *float64 { return &l.Key.LinePitch }},
-	{"cornerRadius", 0, 30, func(l *theme.Layout) *float64 { return &l.Key.Radius }},
-}
+var (
+	keyShort   = []shortForm{{name: "padding", long: [2]string{"padX", "padY"}, min: 0, max: 30}}
+	panelShort = []shortForm{
+		{name: "padX", long: [2]string{"padLeft", "padRight"}, min: 0, max: 40},
+		{name: "padY", long: [2]string{"padTop", "padBottom"}, min: 0, max: 40},
+	}
+)
 
-var panelFields = []sizeField{
-	{"padX", 0, 40, func(l *theme.Layout) *float64 { return &l.Panel.PadX }},
-	{"padY", 0, 30, func(l *theme.Layout) *float64 { return &l.Panel.PadY }},
-	{"captionSize", 6, 30, func(l *theme.Layout) *float64 { return &l.Panel.Caption }},
-	{"bigSize", 8, 60, func(l *theme.Layout) *float64 { return &l.Panel.Big }},
-	{"valueSize", 8, 50, func(l *theme.Layout) *float64 { return &l.Panel.Value }},
-	{"barHeight", 1, 20, func(l *theme.Layout) *float64 { return &l.Panel.Bar }},
-	{"markerSize", 2, 40, func(l *theme.Layout) *float64 { return &l.Panel.Marker }},
-}
-
-var nowFields = []sizeField{
-	{"padX", 0, 40, func(l *theme.Layout) *float64 { return &l.Panel.Now.PadX }},
-	{"titleSize", 8, 40, func(l *theme.Layout) *float64 { return &l.Panel.Now.Title }},
-	{"artistSize", 6, 40, func(l *theme.Layout) *float64 { return &l.Panel.Now.Artist }},
-	{"tagSize", 6, 30, func(l *theme.Layout) *float64 { return &l.Panel.Now.Tag }},
-	{"barHeight", 1, 20, func(l *theme.Layout) *float64 { return &l.Panel.Now.Bar }},
-}
-
-func names(fields []sizeField, extra ...string) []string {
-	out := make([]string, 0, len(fields)+len(extra))
+func names(fields []ThemeField, short []shortForm, extra ...string) []string {
+	out := make([]string, 0, len(fields)+len(short)+len(extra))
 	for _, f := range fields {
-		out = append(out, f.name)
+		out = append(out, f.Name)
+	}
+	for _, s := range short {
+		out = append(out, s.name)
 	}
 	return append(out, extra...)
 }
 
-func sizes(o *object, path string, fields []sizeField, l *theme.Layout) {
+func field(fields []ThemeField, name string) ThemeField {
 	for _, f := range fields {
-		if v := o.get(f.name); v != undefined {
-			*f.value(l) = num(v, path+"."+f.name, f.min, f.max)
+		if f.Name == name {
+			return f
 		}
+	}
+	panic("config: no theme field " + name)
+}
+
+// values reads the fields of one theme object into l. A short form is
+// read first; it cannot be set with one of its long forms.
+func values(o *object, path string, fields []ThemeField, short []shortForm, l *theme.Layout) {
+	for _, s := range short {
+		if !o.has(s.name) {
+			continue
+		}
+		for _, long := range s.long {
+			if o.has(long) {
+				fail(path+"."+long, "cannot be set with "+s.name+": "+s.name+" sets "+s.long[0]+" and "+s.long[1]+"; use one or the other")
+			}
+		}
+	}
+	for _, s := range short {
+		if v := o.get(s.name); v != undefined {
+			n := num(v, path+"."+s.name, s.min, s.max)
+			for _, long := range s.long {
+				field(fields, long).Set(l, n)
+			}
+		}
+	}
+	for _, f := range fields {
+		v := o.get(f.Name)
+		if v == undefined {
+			continue
+		}
+		if f.Weight {
+			weight(v, path+"."+f.Name, f.weight(l))
+			continue
+		}
+		f.Set(l, num(v, path+"."+f.Name, f.Min, f.Max))
 	}
 }
 
 func weight(v any, path string, dst *int) {
-	if v == undefined {
-		return
-	}
 	n, ok := v.(float64)
 	if ok {
 		for _, w := range theme.Weights {
@@ -88,31 +222,40 @@ func weight(v any, path string, dst *int) {
 	fail(path, "must be "+strings.Join(all[:len(all)-1], ", ")+" or "+all[len(all)-1]+": the fonts have only these weights")
 }
 
-func layout(v any, path string) theme.Layout {
-	l := theme.Defaults()
+// layout reads a theme object on top of base.
+func layout(v any, path string, base theme.Layout) theme.Layout {
+	l := base
 	if v == undefined {
 		return l
 	}
 	o := obj(v, path, "key", "panel")
 	if kv := o.get("key"); kv != undefined {
 		kp := path + ".key"
-		ko := obj(kv, kp, names(keyFields, "labelWeight", "subWeight")...)
-		sizes(ko, kp, keyFields, &l)
-		weight(ko.get("labelWeight"), kp+".labelWeight", &l.Key.LabelWeight)
-		weight(ko.get("subWeight"), kp+".subWeight", &l.Key.SubWeight)
+		ko := obj(kv, kp, names(keyFields, keyShort)...)
+		values(ko, kp, keyFields, keyShort, &l)
 		keyFits(l.Key, kp)
 	}
 	if pv := o.get("panel"); pv != undefined {
 		pp := path + ".panel"
-		po := obj(pv, pp, names(panelFields, "nowPlaying")...)
-		sizes(po, pp, panelFields, &l)
+		po := obj(pv, pp, names(panelFields, panelShort, "nowPlaying")...)
+		values(po, pp, panelFields, panelShort, &l)
 		if nv := po.get("nowPlaying"); nv != undefined {
 			np := pp + ".nowPlaying"
-			sizes(obj(nv, np, names(nowFields)...), np, nowFields, &l)
+			values(obj(nv, np, names(nowFields, panelShort)...), np, nowFields, panelShort, &l)
 		}
 		panelFits(l.Panel, pp)
 	}
 	return l
+}
+
+// CheckLayout checks that the parts of a layout fit, with the checks of
+// the theme object. It does not check the bounds of each field. The
+// error is an *Error; its Short is a reason short enough for a panel.
+func CheckLayout(l theme.Layout) (err error) {
+	defer catch(&err)
+	keyFits(l.Key, "theme.key")
+	panelFits(l.Panel, "theme.panel")
+	return nil
 }
 
 // px writes a length for a message, to 0.01 px.
@@ -126,17 +269,24 @@ func capOf(size float64) float64 { return theme.Key.CapHeightRatio * size }
 // size, and a state word.
 func keyFits(k theme.KeyLayout, path string) {
 	if k.MinLabel > k.Label {
-		fail(path, "minLabelSize ("+jsfmt.String(k.MinLabel)+") must not be more than labelSize ("+jsfmt.String(k.Label)+")")
+		failShort(path, "minLabelSize ("+jsfmt.String(k.MinLabel)+") must not be more than labelSize ("+jsfmt.String(k.Label)+")",
+			"min label above label size")
 	}
 	size := float64(theme.Key.Size)
-	room := size - 2*k.Padding
-	inside := "the face has " + px(room) + " inside the padding (" + itoa(theme.Key.Size) + " − 2 × " + jsfmt.String(k.Padding) + ")"
-	if k.Icon > room {
-		fail(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: "+inside)
+	wide := size - 2*k.PadX
+	if k.Icon > wide {
+		failShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: the face is "+px(wide)+" wide inside padX ("+
+			itoa(theme.Key.Size)+" − 2 × "+jsfmt.String(k.PadX)+")", "icon wider than the face")
 	}
-	need := math.Min(24, k.Icon) + k.IconToLabel + capOf(k.Label) + k.Label*k.LinePitch + k.LabelToSub + capOf(math.Min(k.Sub, k.Label))
+	room := size - 2*k.PadY
+	inside := "the face is " + px(room) + " high inside padY (" + itoa(theme.Key.Size) + " − 2 × " + jsfmt.String(k.PadY) + ")"
+	if k.Icon > room {
+		failShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: "+inside, "icon taller than the face")
+	}
+	need := math.Min(k.MinIcon, k.Icon) + k.IconToLabel + capOf(k.Label) + k.Label*k.LinePitch + k.LabelToSub + capOf(math.Min(k.Sub, k.Label))
 	if need > room {
-		fail(path, "does not fit: an icon, two lines of label and a state word need "+px(need)+", but "+inside)
+		failShort(path, "does not fit: an icon, two lines of label and a state word need "+px(need)+", but "+inside,
+			"key content too tall")
 	}
 }
 
@@ -144,30 +294,32 @@ func keyFits(k theme.KeyLayout, path string) {
 const gap = 2.0
 
 // panelFits checks that the parts of each panel do not overlap and stay
-// in the panel. The fixed spaces are those of the renderer.
+// in the panel.
 func panelFits(p theme.PanelLayout, path string) {
 	h := float64(theme.LCD.Height)
 	overlap := func(panel, top string, ends float64, bottom string, starts float64) {
 		if ends+gap > starts {
-			fail(path, "the "+panel+" panel does not fit: its "+top+" ends at "+px(ends)+", but its "+bottom+" starts at "+px(starts)+
-				"; it needs "+px(gap)+" between them")
+			failShort(path, "the "+panel+" panel does not fit: its "+top+" ends at "+px(ends)+", but its "+bottom+" starts at "+px(starts)+
+				"; it needs "+px(gap)+" between them", panel+" "+top+" hits the "+bottom)
 		}
 	}
 	below := func(panel, part string, ends float64) {
 		if ends > h {
-			fail(path, "the "+panel+" panel does not fit: its "+part+" ends at "+px(ends)+", below the panel ("+px(h)+")")
+			failShort(path, "the "+panel+" panel does not fit: its "+part+" ends at "+px(ends)+", below the panel ("+px(h)+")",
+				panel+" "+part+" off the bottom")
 		}
 	}
 	above := func(panel, part string, starts float64) {
 		if starts < 0 {
-			fail(path, "the "+panel+" panel does not fit: its "+part+" starts at "+px(starts)+", above the panel")
+			failShort(path, "the "+panel+" panel does not fit: its "+part+" starts at "+px(starts)+", above the panel",
+				panel+" "+part+" off the top")
 		}
 	}
-	barY := h - p.PadY - p.Bar
+	barY := h - p.PadBottom - p.Bar
 
 	// The level panel: the caption and the figure on one baseline, then
 	// the bar with the badge centred on it.
-	bigBase := p.PadY + 4 + capOf(p.Big)
+	bigBase := p.PadTop + capOf(p.Big)
 	above("level", "caption", bigBase-capOf(p.Caption))
 	badgeTop := barY + p.Bar/2 - capOf(p.Caption)/2
 	overlap("level", "text", bigBase, "bar", math.Min(barY, badgeTop))
@@ -175,21 +327,21 @@ func panelFits(p theme.PanelLayout, path string) {
 
 	// The balance panel: the captions, the figures, then the bar with
 	// the centre line and the marker.
-	valueBase := p.PadY + 4 + capOf(p.Caption) + 6 + capOf(p.Value)
-	overlap("balance", "text", valueBase, "bar", math.Min(barY-4, barY+p.Bar/2-p.Marker/2))
-	below("balance", "bar", math.Max(barY+p.Bar+4, barY+p.Bar/2+p.Marker/2))
+	valueBase := p.PadTop + capOf(p.Caption) + p.CaptionToValue + capOf(p.Value)
+	overlap("balance", "text", valueBase, "bar", math.Min(barY-p.TickOverhang, barY+p.Bar/2-p.Marker/2))
+	below("balance", "bar", math.Max(barY+p.Bar+p.TickOverhang, barY+p.Bar/2+p.Marker/2))
 
 	// The now-playing panel: the source and the tag, the title, the
 	// artist, then the progress bar.
 	n := p.Now
-	capBase := p.PadY + 2 + capOf(p.Caption)
-	tagTop := capBase - capOf(p.Caption)/2 - (capOf(n.Tag)+8)/2
+	capBase := n.PadTop + capOf(p.Caption)
+	tagTop := capBase - capOf(p.Caption)/2 - (capOf(n.Tag)+2*n.TagPadY)/2
 	above("now-playing", "tag", tagTop)
-	titleBase := capBase + 9 + capOf(n.Title) + 1
-	artistBase := titleBase + 6 + capOf(n.Artist) + 1
-	overlap("now-playing", "text", artistBase, "bar", h-p.PadY-n.Bar)
+	titleBase := capBase + n.CaptionToTitle + capOf(n.Title)
+	artistBase := titleBase + n.TitleToArtist + capOf(n.Artist)
+	overlap("now-playing", "text", artistBase, "bar", h-n.PadBottom-n.Bar)
 
 	// The panels of `tally calibrate`: a caption and a figure, and a
 	// caption at the bottom.
-	overlap("calibrate", "figure", bigBase, "caption", h-p.PadY-capOf(p.Caption))
+	overlap("calibrate", "figure", bigBase, "caption", h-p.PadBottom-capOf(p.Caption))
 }

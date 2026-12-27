@@ -17,29 +17,76 @@ func TestThemeAbsentIsTheDefault(t *testing.T) {
 func TestThemeEveryField(t *testing.T) {
 	cfg := mustParse(t, `{"theme": {
 		"key": {
-			"iconSize": 44, "labelSize": 19, "minLabelSize": 11, "subSize": 14, "strokeWidth": 2.5,
-			"padding": 6, "iconToLabel": 9, "labelToSub": 6, "linePitch": 1.1, "cornerRadius": 9,
-			"labelWeight": 700, "subWeight": 600
+			"iconSize": 44, "minIconSize": 20, "labelSize": 19, "minLabelSize": 11, "subSize": 14, "strokeWidth": 2.5,
+			"padX": 6, "padY": 5, "iconToLabel": 9, "labelToSub": 6, "linePitch": 1.1, "letterSpacing": 0.05,
+			"cornerRadius": 9, "labelWeight": 700, "subWeight": 600
 		},
 		"panel": {
-			"padX": 16, "padY": 12, "captionSize": 14, "bigSize": 32, "valueSize": 24,
-			"barHeight": 8, "markerSize": 18,
-			"nowPlaying": {"padX": 14, "titleSize": 20, "artistSize": 16, "tagSize": 12, "barHeight": 4}
+			"padTop": 15, "padRight": 17, "padBottom": 12, "padLeft": 16,
+			"captionSize": 14, "captionWeight": 700, "captionSpacing": 0.1,
+			"bigSize": 32, "valueSize": 24, "figureWeight": 600, "captionToValue": 5, "badgeGap": 8,
+			"barHeight": 8, "markerSize": 18, "tickWidth": 3, "tickOverhang": 5,
+			"nowPlaying": {
+				"padTop": 14, "padRight": 15, "padBottom": 13, "padLeft": 12,
+				"titleSize": 20, "titleWeight": 600, "artistSize": 16, "artistWeight": 600,
+				"captionToTitle": 9, "titleToArtist": 6,
+				"tagSize": 12, "tagWeight": 600, "tagPadX": 4, "tagPadY": 3, "tagRadius": 2, "tagGap": 6, "barHeight": 4
+			}
 		}
 	}}`)
 	want := theme.Layout{
 		Key: theme.KeyLayout{
-			Icon: 44, Label: 19, MinLabel: 11, Sub: 14, StrokeWidth: 2.5,
-			Padding: 6, IconToLabel: 9, LabelToSub: 6, LinePitch: 1.1, Radius: 9,
+			Icon: 44, MinIcon: 20, Label: 19, MinLabel: 11, Sub: 14, StrokeWidth: 2.5,
+			PadX: 6, PadY: 5, IconToLabel: 9, LabelToSub: 6, LinePitch: 1.1, LetterSpacing: 0.05, Radius: 9,
 			LabelWeight: 700, SubWeight: 600,
 		},
 		Panel: theme.PanelLayout{
-			PadX: 16, PadY: 12, Caption: 14, Big: 32, Value: 24, Bar: 8, Marker: 18,
-			Now: theme.NowLayout{PadX: 14, Title: 20, Artist: 16, Tag: 12, Bar: 4},
+			PadTop: 15, PadRight: 17, PadBottom: 12, PadLeft: 16,
+			Caption: 14, CaptionWeight: 700, CaptionSpacing: 0.1,
+			Big: 32, Value: 24, FigureWeight: 600, CaptionToValue: 5, BadgeGap: 8,
+			Bar: 8, Marker: 18, TickWidth: 3, TickOverhang: 5,
+			Now: theme.NowLayout{
+				PadTop: 14, PadRight: 15, PadBottom: 13, PadLeft: 12,
+				Title: 20, TitleWeight: 600, Artist: 16, ArtistWeight: 600,
+				CaptionToTitle: 9, TitleToArtist: 6,
+				Tag: 12, TagWeight: 600, TagPadX: 4, TagPadY: 3, TagRadius: 2, TagGap: 6, Bar: 4,
+			},
 		},
 	}
 	if cfg.Theme != want {
 		t.Errorf("got  %+v\nwant %+v", cfg.Theme, want)
+	}
+}
+
+// A short form sets both of its long forms.
+func TestThemeShortForms(t *testing.T) {
+	cfg := mustParse(t, `{"theme": {"key": {"padding": 6}, "panel": {"padX": 16, "padY": 12, "nowPlaying": {"padX": 14, "padY": 15}}}}`)
+	l := cfg.Theme
+	if l.Key.PadX != 6 || l.Key.PadY != 6 {
+		t.Errorf("key %+v", l.Key)
+	}
+	if p := l.Panel; p.PadLeft != 16 || p.PadRight != 16 || p.PadTop != 12 || p.PadBottom != 12 {
+		t.Errorf("panel %+v", p)
+	}
+	if n := l.Panel.Now; n.PadLeft != 14 || n.PadRight != 14 || n.PadTop != 15 || n.PadBottom != 15 {
+		t.Errorf("now playing %+v", n)
+	}
+	// A short form and a long form of another side go together.
+	cfg = mustParse(t, `{"theme": {"panel": {"padX": 16, "padTop": 10}}}`)
+	if p := cfg.Theme.Panel; p.PadLeft != 16 || p.PadRight != 16 || p.PadTop != 10 || p.PadBottom != 14 {
+		t.Errorf("mixed %+v", p)
+	}
+}
+
+func TestThemeFieldsHaveLabelsAndSteps(t *testing.T) {
+	for _, f := range ThemeFields() {
+		if f.Label == "" || f.Step <= 0 || f.Min >= f.Max {
+			t.Errorf("%s.%s: %+v", f.Section, f.Name, f)
+		}
+		d := theme.Defaults()
+		if v := f.Get(&d); v < f.Min || v > f.Max {
+			t.Errorf("%s.%s: default %v is out of %v..%v", f.Section, f.Name, v, f.Min, f.Max)
+		}
 	}
 }
 
@@ -58,9 +105,9 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": null}`, "config.theme: must be an object"},
 		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel"},
 		{`{"theme": {"key": []}}`, "config.theme.key: must be an object"},
-		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, labelSize, minLabelSize, subSize, strokeWidth, padding, iconToLabel, labelToSub, linePitch, cornerRadius, labelWeight, subWeight"},
-		{`{"theme": {"panel": {"width": 200}}}`, "config.theme.panel.width: unknown field; expected one of padX, padY, captionSize, bigSize, valueSize, barHeight, markerSize, nowPlaying"},
-		{`{"theme": {"panel": {"nowPlaying": {"fill": "#FFFFFF"}}}}`, "config.theme.panel.nowPlaying.fill: unknown field; expected one of padX, titleSize, artistSize, tagSize, barHeight"},
+		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, labelWeight, subWeight, padding"},
+		{`{"theme": {"panel": {"width": 200}}}`, "config.theme.panel.width: unknown field; expected one of padTop, padRight, padBottom, padLeft, captionSize, captionWeight, captionSpacing, bigSize, valueSize, figureWeight, captionToValue, badgeGap, barHeight, markerSize, tickWidth, tickOverhang, padX, padY, nowPlaying"},
+		{`{"theme": {"panel": {"nowPlaying": {"fill": "#FFFFFF"}}}}`, "config.theme.panel.nowPlaying.fill: unknown field; expected one of padTop, padRight, padBottom, padLeft, titleSize, titleWeight, artistSize, artistWeight, captionToTitle, titleToArtist, tagSize, tagWeight, tagPadX, tagPadY, tagRadius, tagGap, barHeight, padX, padY"},
 		{`{"theme": {"key": {"labelSize": "20"}}}`, "config.theme.key.labelSize: must be a number"},
 		{`{"theme": {"key": {"labelSize": 0}}}`, "config.theme.key.labelSize: must be from 8 to 40"},
 		{`{"theme": {"key": {"iconSize": -40}}}`, "config.theme.key.iconSize: must be from 8 to 100"},
@@ -70,18 +117,22 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": {"key": {"labelWeight": 800}}}`, "config.theme.key.labelWeight: must be 500, 600 or 700: the fonts have only these weights"},
 		{`{"theme": {"key": {"subWeight": "bold"}}}`, "config.theme.key.subWeight: must be 500, 600 or 700: the fonts have only these weights"},
 		{`{"theme": {"key": {"labelSize": 10}}}`, "config.theme.key: minLabelSize (12) must not be more than labelSize (10)"},
-		{`{"theme": {"key": {"padding": 20, "iconSize": 90}}}`, "config.theme.key: iconSize 90 does not fit: the face has 80 px inside the padding (120 − 2 × 20)"},
-		{`{"theme": {"key": {"labelSize": 40, "subSize": 30, "iconToLabel": 20}}}`, "config.theme.key: does not fit: an icon, two lines of label and a state word need 143 px, but the face has 104 px inside the padding (120 − 2 × 8)"},
-		{`{"theme": {"panel": {"bigSize": 60, "padY": 25}}}`, "config.theme.panel: the level panel does not fit: its text ends at 71 px, but its bar starts at 67.45 px; it needs 2 px between them"},
-		{`{"theme": {"panel": {"captionSize": 30, "bigSize": 8, "padY": 0}}}`, "config.theme.panel: the level panel does not fit: its caption starts at -11.4 px, above the panel"},
-		{`{"theme": {"panel": {"valueSize": 50, "padY": 20}}}`, "config.theme.panel: the balance panel does not fit: its text ends at 74.1 px, but its bar starts at 69 px; it needs 2 px between them"},
+		{`{"theme": {"key": {"padding": 20, "iconSize": 90}}}`, "config.theme.key: iconSize 90 does not fit: the face is 80 px wide inside padX (120 − 2 × 20)"},
+		{`{"theme": {"key": {"labelSize": 40, "subSize": 30, "iconToLabel": 20}}}`, "config.theme.key: does not fit: an icon, two lines of label and a state word need 143 px, but the face is 104 px high inside padY (120 − 2 × 8)"},
+		{`{"theme": {"panel": {"bigSize": 60, "padY": 25}}}`, "config.theme.panel: the level panel does not fit: its text ends at 67 px, but its bar starts at 67.45 px; it needs 2 px between them"},
+		{`{"theme": {"panel": {"captionSize": 30, "bigSize": 8, "padY": 0}}}`, "config.theme.panel: the level panel does not fit: its caption starts at -15.4 px, above the panel"},
+		{`{"theme": {"panel": {"valueSize": 50, "padY": 20}}}`, "config.theme.panel: the balance panel does not fit: its text ends at 70.1 px, but its bar starts at 69 px; it needs 2 px between them"},
 		{`{"theme": {"panel": {"padY": 0}}}`, "config.theme.panel: the level panel does not fit: its badge ends at 101.55 px, below the panel (100 px)"},
 		{`{"theme": {"panel": {"markerSize": 40, "padY": 2}}}`, "config.theme.panel: the balance panel does not fit: its bar ends at 115 px, below the panel (100 px)"},
 		{`{"theme": {"panel": {"nowPlaying": {"titleSize": 40, "artistSize": 30}}}}`, "config.theme.panel: the now-playing panel does not fit: its text ends at 91.1 px, but its bar starts at 83 px; it needs 2 px between them"},
-		{`{"theme": {"panel": {"padY": 5, "nowPlaying": {"tagSize": 30}}}}`, "config.theme.panel: the now-playing panel does not fit: its tag starts at -2.95 px, above the panel"},
-		{`{"theme": {"panel": {"padY": 30, "bigSize": 8, "captionSize": 30}}}`, "config.theme.panel: the balance panel does not fit: its text ends at 76.4 px, but its bar starts at 59 px; it needs 2 px between them"},
+		{`{"theme": {"panel": {"nowPlaying": {"padTop": 7, "tagSize": 30}}}}`, "config.theme.panel: the now-playing panel does not fit: its tag starts at -2.95 px, above the panel"},
+		{`{"theme": {"panel": {"padY": 30, "bigSize": 8, "captionSize": 30}}}`, "config.theme.panel: the balance panel does not fit: its text ends at 72.4 px, but its bar starts at 59 px; it needs 2 px between them"},
 		{`{"theme": {"panel": {"padY": 18, "barHeight": 1, "captionSize": 30, "bigSize": 60, "nowPlaying": {"titleSize": 8, "artistSize": 6}}}}`,
-			"config.theme.panel: the calibrate panel does not fit: its figure ends at 64 px, but its caption starts at 61 px; it needs 2 px between them"},
+			"config.theme.panel: the calibrate panel does not fit: its figure ends at 60 px, but its caption starts at 61 px; it needs 2 px between them"},
+		{`{"theme": {"key": {"padding": 6, "padY": 5}}}`, "config.theme.key.padY: cannot be set with padding: padding sets padX and padY; use one or the other"},
+		{`{"theme": {"panel": {"padX": 6, "padLeft": 5}}}`, "config.theme.panel.padLeft: cannot be set with padX: padX sets padLeft and padRight; use one or the other"},
+		{`{"theme": {"panel": {"nowPlaying": {"padY": 6, "padBottom": 5}}}}`, "config.theme.panel.nowPlaying.padBottom: cannot be set with padY: padY sets padTop and padBottom; use one or the other"},
+		{`{"theme": {"panel": {"padY": 41}}}`, "config.theme.panel.padY: must be from 0 to 40"},
 	} {
 		_, err := Parse([]byte(c.text))
 		if err == nil || err.Error() != c.want {

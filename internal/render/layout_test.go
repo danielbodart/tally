@@ -94,7 +94,7 @@ func TestBiggerLayoutChangesTheSVG(t *testing.T) {
 func TestFitLabelInStillWraps(t *testing.T) {
 	m := measurer(t)
 	k := bigger().Key
-	maxWidth := 120 - 2*k.Padding
+	maxWidth := 120 - 2*k.PadX
 	lines, size := FitLabelIn(m, k, "FADE TO BLACK", maxWidth)
 	if len(lines) != 2 {
 		t.Fatalf("got %q at %v, want two lines", lines, size)
@@ -103,7 +103,7 @@ func TestFitLabelInStillWraps(t *testing.T) {
 		t.Errorf("size %v, want from %v to %v", size, k.MinLabel, k.Label)
 	}
 	for _, l := range lines {
-		if w := m.Width(l, size, k.LabelWeight, theme.Key.LetterSpacing); w > maxWidth {
+		if w := m.Width(l, size, k.LabelWeight, k.LetterSpacing); w > maxWidth {
 			t.Errorf("%q is %v px, more than %v", l, w, maxWidth)
 		}
 	}
@@ -167,7 +167,7 @@ func TestBiggerFacesFitAndAreCentred(t *testing.T) {
 	}
 	l := bigger()
 	r := Renderer{M: m, Layout: l}
-	pad := int(l.Key.Padding)
+	pad := int(l.Key.PadX)
 	for _, f := range sampleFaces() {
 		img, err := rs.Rasterize(r.Face(f, 120), 1)
 		if err != nil {

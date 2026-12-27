@@ -10,10 +10,6 @@ import (
 	"github.com/danielbodart/tally/internal/view"
 )
 
-// minIcon is the smallest icon that two lines of label leave, unless the
-// layout's icon is smaller.
-const minIcon = 24.0
-
 // FitLabel is FitLabelIn with the default layout.
 func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size float64) {
 	return FitLabelIn(m, theme.Defaults().Key, label, maxWidth)
@@ -25,7 +21,7 @@ func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size 
 // down to k.MinLabel in steps of 0.5. If none fits, it takes the last
 // candidate at the size that makes its widest line fit.
 func FitLabelIn(m Measurer, k theme.KeyLayout, label string, maxWidth float64) (lines []string, size float64) {
-	base, weight, ls := k.Label, k.LabelWeight, theme.Key.LetterSpacing
+	base, weight, ls := k.Label, k.LabelWeight, k.LetterSpacing
 	minLabel := k.MinLabel
 	width := func(s string, size float64) float64 { return m.Width(s, size, weight, ls) }
 	words := strings.FieldsFunc(label, jsfmt.IsSpace)
@@ -162,7 +158,7 @@ func (r Renderer) design(face view.Face) string {
 	if face.Warn {
 		sub, subColor = "FAILED", theme.Warn
 	}
-	maxWidth := size - 2*k.Padding
+	maxWidth := size - 2*k.PadX
 
 	var lines []string
 	fitSize := k.Label
@@ -192,13 +188,13 @@ func (r Renderer) design(face view.Face) string {
 	if face.Icon != nil {
 		iconSize = k.Icon
 	}
-	room := size - 2*k.Padding
+	room := size - 2*k.PadY
 	gap := 0.0
 	if face.Icon != nil && textHeight != 0 {
 		gap = k.IconToLabel
 	}
 	if iconSize+gap+textHeight > room {
-		iconSize = math.Max(math.Min(minIcon, k.Icon), room-gap-textHeight)
+		iconSize = math.Max(math.Min(k.MinIcon, k.Icon), room-gap-textHeight)
 	}
 	total := iconSize + gap + textHeight
 	y := (size - total) / 2
@@ -222,10 +218,10 @@ func (r Renderer) design(face view.Face) string {
 		y += iconSize + gap
 	}
 	for i, line := range lines {
-		w := r.M.Width(line, fitSize, labelWeight, theme.Key.LetterSpacing)
+		w := r.M.Width(line, fitSize, labelWeight, k.LetterSpacing)
 		b.WriteString(textSVG(textRun{
 			text: line, x: (size - w) / 2, baseline: y + labelCap + float64(i)*fitSize*k.LinePitch,
-			size: fitSize, weight: labelWeight, fill: tone.Label, letterSpacing: theme.Key.LetterSpacing,
+			size: fitSize, weight: labelWeight, fill: tone.Label, letterSpacing: k.LetterSpacing,
 		}))
 	}
 	y += labelHeight
@@ -233,10 +229,10 @@ func (r Renderer) design(face view.Face) string {
 		if labelHeight != 0 {
 			y += k.LabelToSub
 		}
-		w := r.M.Width(sub, subSize, subWeight, theme.Key.LetterSpacing)
+		w := r.M.Width(sub, subSize, subWeight, k.LetterSpacing)
 		b.WriteString(textSVG(textRun{
 			text: sub, x: (size - w) / 2, baseline: y + subCap,
-			size: subSize, weight: subWeight, fill: subColor, letterSpacing: theme.Key.LetterSpacing,
+			size: subSize, weight: subWeight, fill: subColor, letterSpacing: k.LetterSpacing,
 		}))
 	}
 	return svg(sz, sz, b.String())

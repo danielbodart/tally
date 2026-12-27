@@ -27,6 +27,9 @@ const (
 // cannot be read or parsed, Path is the file's path.
 type Error struct {
 	Path, Message string
+	// Short is the reason in a few words, for a 200 px panel of the
+	// configuration mode. It is "" for most errors.
+	Short string
 }
 
 func (e *Error) Error() string { return e.Path + ": " + e.Message }
