@@ -11,6 +11,7 @@ import (
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -18,10 +19,13 @@ var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 
 // fakeSurface keeps the last view of each key and panel.
 type fakeSurface struct {
-	mu     sync.Mutex
-	keys   map[int]view.Key
-	panels map[int]view.Panel
-	draws  int
+	mu         sync.Mutex
+	keys       map[int]view.Key
+	panels     map[int]view.Panel
+	draws      int
+	layout     theme.Layout
+	layouts    int
+	brightness int
 }
 
 func newSurface() *fakeSurface {
@@ -40,6 +44,27 @@ func (s *fakeSurface) DrawPanel(i int, p view.Panel) {
 	defer s.mu.Unlock()
 	s.panels[i] = p
 	s.draws++
+}
+
+func (s *fakeSurface) SetLayout(l theme.Layout) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.layout != l {
+		s.layouts++
+	}
+	s.layout = l
+}
+
+func (s *fakeSurface) SetBrightness(p int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.brightness = p
+}
+
+func (s *fakeSurface) look() (theme.Layout, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.layout, s.brightness
 }
 
 func (s *fakeSurface) key(i int) (view.Key, bool) {

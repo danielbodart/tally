@@ -260,6 +260,10 @@ func (r Renderer) panel(p view.Panel) string {
 		b.WriteString(r.balance(p.Balance))
 	case view.PanelNowPlaying:
 		b.WriteString(r.nowPlaying(p.NowPlaying))
+	case view.PanelWheel:
+		b.WriteString(r.wheel(p.Wheel))
+	case view.PanelValue:
+		b.WriteString(r.value(p.Value))
 	}
 	if !p.Last {
 		b.WriteString(separator())

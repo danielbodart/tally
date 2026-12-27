@@ -88,6 +88,7 @@ func newFixture(t *testing.T) *fixture {
 	f.env.clock = clock.NewFake(time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC))
 	dir := t.TempDir()
 	f.env.artDir = func() string { return dir }
+	f.env.stateFile = func() string { return filepath.Join(dir, "state", "tally", "theme.json") }
 	return f
 }
 

@@ -79,11 +79,15 @@ type Surface struct {
 	dirty chan struct{} // the sender has work
 	wake  chan struct{} // the loop looks for the deck now
 
-	mu    sync.Mutex
-	slots [config.KeyCount + config.DialCount]slot // the keys, then the panels
-	next  int                                      // the slot the sender looks at first
-	deck  Deck                                     // nil while there is none
-	path  string
+	mu sync.Mutex
+	// r and brightness may change at run time (SetLayout, SetBrightness),
+	// so they are read under mu. setBrightness tells the sender to send
+	// the brightness to the deck.
+	setBrightness bool
+	slots         [config.KeyCount + config.DialCount]slot // the keys, then the panels
+	next          int                                      // the slot the sender looks at first
+	deck          Deck                                     // nil while there is none
+	path          string
 	// told is true when "waiting" or "busy" is in the log since the last
 	// success. Only the Run goroutine uses it.
 	told bool
@@ -159,6 +163,38 @@ func (s *Surface) DrawPanel(i int, p view.Panel) {
 	}
 	sl.has, sl.panel = true, p
 	sl.gen++
+	s.mu.Unlock()
+	signal(s.dirty)
+}
+
+// SetLayout changes the layout that the views are drawn with, and draws
+// every view again. A view whose SVG does not change is not sent again.
+// It never blocks.
+func (s *Surface) SetLayout(l theme.Layout) {
+	s.mu.Lock()
+	if s.r.Layout == l {
+		s.mu.Unlock()
+		return
+	}
+	s.r.Layout = l
+	for i := range s.slots {
+		if s.slots[i].has {
+			s.slots[i].gen++
+		}
+	}
+	s.mu.Unlock()
+	signal(s.dirty)
+}
+
+// SetBrightness changes the brightness of the deck, in percent. The
+// sender sends it before the next image. It never blocks.
+func (s *Surface) SetBrightness(percent int) {
+	s.mu.Lock()
+	if s.brightness == percent {
+		s.mu.Unlock()
+		return
+	}
+	s.brightness, s.setBrightness = percent, true
 	s.mu.Unlock()
 	signal(s.dirty)
 }
@@ -257,9 +293,12 @@ func (s *Surface) connect() {
 	}
 	s.told = false
 	s.log("deck " + info.Serial + " at " + info.Path)
+	s.mu.Lock()
+	brightness := s.brightness
+	s.mu.Unlock()
 	err = d.Clear()
 	if err == nil {
-		err = d.SetBrightness(s.brightness)
+		err = d.SetBrightness(brightness)
 	}
 	if err != nil {
 		s.log("deck setup failed: " + err.Error())
@@ -354,6 +393,15 @@ func (s *Surface) send(ctx context.Context) {
 func (s *Surface) sendOne() bool {
 	s.mu.Lock()
 	d := s.deck
+	if d != nil && s.setBrightness {
+		s.setBrightness = false
+		b := s.brightness
+		s.mu.Unlock()
+		if err := d.SetBrightness(b); err != nil {
+			s.lost(d, err.Error())
+		}
+		return true
+	}
 	i := -1
 	for n := range len(s.slots) {
 		j := (s.next + n) % len(s.slots)
@@ -368,13 +416,14 @@ func (s *Surface) sendOne() bool {
 	}
 	s.next = (i + 1) % len(s.slots)
 	sl := s.slots[i]
+	r := s.r
 	s.mu.Unlock()
 
 	var svg string
 	if i < config.KeyCount {
-		svg = s.r.Key(sl.key)
+		svg = r.Key(sl.key)
 	} else {
-		svg = s.r.Panel(sl.panel)
+		svg = r.Panel(sl.panel)
 	}
 	shown := sl.svg
 	if svg != shown {

@@ -14,6 +14,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/triggers"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -29,6 +30,10 @@ const tickEvery = time.Second
 type Surface interface {
 	DrawKey(i int, k view.Key)
 	DrawPanel(i int, p view.Panel)
+	// SetLayout draws every view again with another layout.
+	SetLayout(l theme.Layout)
+	// SetBrightness sets the brightness of the deck, in percent.
+	SetBrightness(percent int)
 }
 
 // ArtCache gives album covers as data URIs.
@@ -57,6 +62,13 @@ type Deps struct {
 	Clock    clock.Clock
 	// Log writes one line to the log.
 	Log func(string)
+	// Base is the look of the config before the saved overrides: the
+	// values that the configuration mode resets to. nil is the look of
+	// the config.
+	Base *config.Look
+	// Save keeps the look when the configuration mode ends. It runs on
+	// the loop, so it must be quick. nil saves nothing.
+	Save func(config.Look) error
 }
 
 // Engine runs the controls of one config.
@@ -82,6 +94,18 @@ type Engine struct {
 
 	keys  [config.KeyCount]control
 	dials [config.DialCount]*dialControl
+
+	// look is what the deck shows outside the configuration mode; base
+	// is the look of the config without the saved overrides.
+	look, base config.Look
+	// keyViews and panelViews are the newest views of the controls. The
+	// configuration mode draws over them; they show again when it ends.
+	keyViews   [config.KeyCount]view.Key
+	panelViews [config.DialCount]view.Panel
+	// holds is the state of each dial's push, for the chord.
+	holds [config.DialCount]hold
+	// mode is the configuration mode, or nil.
+	mode *mode
 }
 
 type control interface {
@@ -100,6 +124,10 @@ func New(cfg *config.Config, d Deps) *Engine {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &Engine{cfg: cfg, d: d, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	e.look, e.base = cfg.Look(), cfg.Look()
+	if d.Base != nil {
+		e.base = *d.Base
+	}
 	e.quiet = sync.NewCond(&e.mu)
 	for i, k := range cfg.Keys {
 		switch k := k.(type) {
@@ -163,8 +191,21 @@ func (e *Engine) Stop() {
 	<-e.done
 }
 
+// Settle waits until the engine has no work left: no queued item and no
+// running command. `tally render --config-mode` uses it between inputs.
+func (e *Engine) Settle() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for e.busy != e.parked {
+		e.quiet.Wait()
+	}
+}
+
 func (e *Engine) stopControls() {
 	e.cancel()
+	if e.mode != nil {
+		e.mode.stop()
+	}
 	for _, d := range e.dials {
 		if d != nil {
 			d.stop()
@@ -251,21 +292,68 @@ func (e *Engine) after(d time.Duration, f func()) clock.Timer {
 func (e *Engine) log(msg string) { e.d.Log(msg) }
 
 func (e *Engine) start() {
+	e.drawAll()
+	for _, k := range e.keys {
+		if k != nil {
+			k.start()
+		}
+	}
+	for _, d := range e.dials {
+		if d != nil {
+			d.start()
+		}
+	}
+}
+
+// drawAll draws every key and panel from the state of its control.
+func (e *Engine) drawAll() {
 	for i, k := range e.keys {
 		if k == nil {
-			e.d.Surface.DrawKey(i, view.Key{Kind: view.KeyBlank})
+			e.drawKey(i, view.Key{Kind: view.KeyBlank})
 			continue
 		}
 		k.draw()
-		k.start()
 	}
 	for i, d := range e.dials {
 		if d == nil {
-			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelBlank, Last: i == config.DialCount-1})
+			e.drawPanel(i, view.Panel{Kind: view.PanelBlank, Last: i == config.DialCount-1})
 			continue
 		}
 		d.draw()
-		d.start()
+	}
+}
+
+// drawKey keeps the view of a control's key and shows it. A face gets
+// the key area of the look that shows; the test pattern of the
+// configuration mode replaces every key.
+func (e *Engine) drawKey(i int, k view.Key) {
+	e.keyViews[i] = k
+	e.showKey(i)
+}
+
+func (e *Engine) showKey(i int) {
+	k := e.keyViews[i]
+	area, pattern := e.look.KeyArea, false
+	if e.mode != nil {
+		var l config.Look
+		l, pattern = e.mode.shown()
+		area = l.KeyArea
+	}
+	switch {
+	case pattern:
+		k = view.Key{Kind: view.KeyCalibration, Area: area}
+	case k.Kind == view.KeyFace:
+		k.Area = area
+	}
+	e.d.Surface.DrawKey(i, k)
+}
+
+// drawPanel keeps the view of a dial's panel and shows it, unless the
+// configuration mode shows.
+func (e *Engine) drawPanel(i int, p view.Panel) {
+	e.panelViews[i] = p
+	if e.mode == nil {
+		e.d.Surface.DrawPanel(i, p)
 	}
 }
 
@@ -283,21 +371,69 @@ func (e *Engine) follow(refresh *serial, s config.Status, ts []config.Trigger) {
 	}
 }
 
-// input acts on key down, dial down, dial turn and a strip tap (the press
-// of the dial below it). It ignores the rest, as the TS did.
+// input acts on key down, dial down (dial up for the chord dials), dial
+// turn and a strip tap (the press of the dial below it). In the
+// configuration mode all input goes to the mode.
 func (e *Engine) input(ev input.Event) {
+	if ev.Kind == input.Lost {
+		e.holds = [config.DialCount]hold{}
+		if e.mode != nil {
+			e.leave(true, "the deck is gone")
+		}
+		return
+	}
+	if e.mode != nil {
+		e.mode.touch()
+	}
 	switch ev.Kind {
-	case input.KeyDown:
-		if ev.Index >= 0 && ev.Index < len(e.keys) && e.keys[ev.Index] != nil {
+	case input.KeyDown, input.KeyUp:
+		if ev.Index < 0 || ev.Index >= len(e.keys) {
+			return
+		}
+		if e.mode != nil {
+			e.mode.key(ev.Kind == input.KeyDown)
+			return
+		}
+		if ev.Kind == input.KeyDown && e.keys[ev.Index] != nil {
 			e.keys[ev.Index].press()
 		}
-	case input.DialDown, input.StripTap:
-		if ev.Index >= 0 && ev.Index < len(e.dials) && e.dials[ev.Index] != nil {
-			e.dials[ev.Index].press()
+	case input.DialDown, input.DialUp:
+		if ev.Index < 0 || ev.Index >= len(e.dials) {
+			return
+		}
+		if isChordDial(ev.Index) {
+			e.chord(ev.Index, ev.Kind == input.DialDown)
+			return
+		}
+		if ev.Kind == input.DialDown {
+			e.press(ev.Index)
+		}
+	case input.StripTap:
+		if ev.Index >= 0 && ev.Index < len(e.dials) {
+			e.press(ev.Index)
 		}
 	case input.DialTurn:
-		if ev.Index >= 0 && ev.Index < len(e.dials) && e.dials[ev.Index] != nil {
+		if ev.Index < 0 || ev.Index >= len(e.dials) {
+			return
+		}
+		if e.mode != nil {
+			e.mode.turn(ev.Index, ev.Ticks)
+			return
+		}
+		if e.dials[ev.Index] != nil {
 			e.dials[ev.Index].turns.add(ev.Ticks)
 		}
+	}
+}
+
+// press is the press of a dial: its command, or in the configuration
+// mode the mode's action.
+func (e *Engine) press(i int) {
+	if e.mode != nil {
+		e.mode.press(i)
+		return
+	}
+	if e.dials[i] != nil {
+		e.dials[i].press()
 	}
 }

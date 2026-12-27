@@ -68,8 +68,11 @@ func (r Renderer) Face(f view.Face, size int) string {
 
 // Panel gives an LCD panel, 200 x 100, with the warn border if set.
 func (r Renderer) Panel(p view.Panel) string {
-	if p.Kind == view.PanelCalibration {
+	switch p.Kind {
+	case view.PanelCalibration:
 		return r.calibrationPanel(p.Calibration.Index, p.Calibration.Area)
+	case view.PanelTestPattern:
+		return r.testPattern()
 	}
 	s := r.panel(p)
 	if p.Warn {

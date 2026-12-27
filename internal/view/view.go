@@ -64,6 +64,11 @@ const (
 	PanelBalance
 	PanelNowPlaying
 	PanelCalibration
+	// PanelWheel, PanelValue and PanelTestPattern are the panels of the
+	// configuration mode.
+	PanelWheel
+	PanelValue
+	PanelTestPattern
 )
 
 // Level is a level panel: a caption, a figure and a bar.
@@ -106,11 +111,50 @@ type NowPlaying struct {
 	Track    Track
 }
 
+// A PanelTestPattern panel has no data: it shows coloured bands from the
+// panel edges and the content boxes of the layout's paddings.
+
 // Calibration is a panel of `tally calibrate`: index 0..2 show the
 // offset x, the offset y and the inset of Area; index 3 shows how to end.
 type Calibration struct {
 	Index int
 	Area  KeyArea
+}
+
+// Wheel is a list of the configuration mode: the selected item large,
+// with the items before and after it small. An empty Prev or Next shows
+// nothing. A dot marks an item that holds a change.
+type Wheel struct {
+	Caption string
+	// Index is the selected item, from 0; Count is the number of items.
+	Index, Count             int
+	Prev, Cur, Next          string
+	PrevDot, CurDot, NextDot bool
+	// Nix shows the NIX tag: the deck shows the values of the config,
+	// not the edited values.
+	Nix bool
+}
+
+// Value is the value of one setting in the configuration mode.
+type Value struct {
+	Caption string
+	// Value is the value with its unit, for example "17px". Amber draws
+	// it in amber, not white.
+	Value string
+	Amber bool
+	// Was is the base value, for example "was 13px", or "" when the value
+	// is the base value.
+	Was string
+	// HasBar shows a bar: the value at Fraction (0..1) of the range, and
+	// a tick at the base value, at Base (0..1).
+	HasBar         bool
+	Fraction, Base float64
+	// Hint and Range are the bottom line, left and right.
+	Hint, Range string
+	// Refusal is why the last change was refused, or "". It shows in
+	// place of the bottom line.
+	Refusal string
+	Nix     bool
 }
 
 // Panel is one 200 x 100 segment of the LCD strip. Only the field of the
@@ -125,4 +169,6 @@ type Panel struct {
 	Balance     Balance
 	NowPlaying  NowPlaying
 	Calibration Calibration
+	Wheel       Wheel
+	Value       Value
 }

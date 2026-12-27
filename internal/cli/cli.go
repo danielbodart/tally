@@ -26,10 +26,12 @@ import (
 const Usage = `usage:
   tally --config FILE                       run the daemon
   tally check --config FILE                 check the config and exit
-  tally render --config FILE --out DIR [--live] [--faces]
+  tally render --config FILE --out DIR [--live] [--faces] [--config-mode]
                                             draw every face as PNG files
   tally calibrate [--config FILE] [--inset N] [--offset-x N] [--offset-y N] [--out DIR]
                                             show the test pattern on every key
+  tally theme [--config FILE] [--reset]     print the saved overrides of the
+                                            configuration mode, or remove them
   tally --version`
 
 // Main runs tally with the arguments (without the program name) and
@@ -53,6 +55,8 @@ type env struct {
 	clock   clock.Clock
 	// artDir is the directory of the cover cache.
 	artDir func() string
+	// stateFile is the overrides file of the configuration mode.
+	stateFile func() string
 }
 
 func newEnv(version string, stdout, stderr io.Writer) *env {
@@ -66,8 +70,9 @@ func newEnv(version string, stdout, stderr io.Writer) *env {
 			signal.Notify(c, syscall.SIGINT, syscall.SIGTERM)
 			return c, func() { signal.Stop(c) }
 		},
-		clock:  clock.Real(),
-		artDir: artDir,
+		clock:     clock.Real(),
+		artDir:    artDir,
+		stateFile: stateFile,
 	}
 }
 
@@ -109,8 +114,8 @@ func (e *env) main(args []string) int {
 }
 
 // dispatch handles the arguments in the order of the TS: --version, then
-// --help, then the command. Every command but calibrate needs --config,
-// and that check comes before the check of the command's name.
+// --help, then the command. Every command but calibrate and theme needs
+// --config, and that check comes before the check of the command's name.
 func (e *env) dispatch(args []string) error {
 	if slices.Contains(args, "--version") {
 		e.print(e.version)
@@ -126,8 +131,11 @@ func (e *env) dispatch(args []string) error {
 	if len(args) > 0 && args[0] != "" && !strings.HasPrefix(args[0], "--") {
 		command = args[0]
 	}
-	if command == "calibrate" {
+	switch command {
+	case "calibrate":
 		return e.calibrate(args)
+	case "theme":
+		return e.theme(args)
 	}
 	path, ok, err := flag(args, "--config")
 	if err != nil {

@@ -61,7 +61,7 @@ func (e *Engine) showStatus(s config.Status) []string { return status.Show(s, e.
 
 func (e *Engine) drawFace(i int, f view.Face, warn bool) {
 	f.Warn = warn
-	e.d.Surface.DrawKey(i, view.Key{Kind: view.KeyFace, Face: f, Area: e.cfg.KeyArea})
+	e.drawKey(i, view.Key{Kind: view.KeyFace, Face: f})
 }
 
 // pressThenRefresh runs a key's press command, if any, warns if it
@@ -371,7 +371,7 @@ func (c *dialControl) view() view.Panel {
 	return p
 }
 
-func (c *dialControl) draw()  { c.e.d.Surface.DrawPanel(c.i, c.view()) }
+func (c *dialControl) draw()  { c.e.drawPanel(c.i, c.view()) }
 func (c *dialControl) start() { c.e.follow(c.refresh, c.d.Status, c.d.Refresh) }
 
 func (c *dialControl) stop() {

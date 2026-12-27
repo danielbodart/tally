@@ -224,13 +224,15 @@ func TestNowPlayingTicker(t *testing.T) {
 		t.Errorf("paused: %+v", p)
 	}
 	// No length: no ticker, no progress.
+	// Dial 0 is a chord dial: it presses on release.
 	line = "Playing\tspotify\t\tSong\tBand\t5000000\t0\n"
 	g.e.Feed(input.Event{Kind: input.DialDown, Index: 0})
+	g.e.Feed(input.Event{Kind: input.DialUp, Index: 0})
 	g.settle()
 	if g.clk.Pending() != 0 || g.s.panel(0).NowPlaying.Track.HasProgress {
 		t.Errorf("no length: %+v", g.s.panel(0))
 	}
-	// A dial up and a strip tap on no dial do nothing.
+	// A dial up with no push and a strip tap on no dial do nothing.
 	n := len(g.r.took())
 	g.e.Feed(input.Event{Kind: input.DialUp, Index: 0})
 	g.e.Feed(input.Event{Kind: input.StripTap, Index: 2})
@@ -435,6 +437,7 @@ func TestDialPressFailureWarnsAndAcceptsOutput(t *testing.T) {
 	g.e.Start()
 	g.settle()
 	g.e.Feed(input.Event{Kind: input.DialDown, Index: 0})
+	g.e.Feed(input.Event{Kind: input.DialUp, Index: 0})
 	g.settle()
 	p := g.s.panel(0)
 	if !p.Warn || p.Balance.Position != -30 || !p.Balance.HasPosition || p.Balance.Left != "L" {

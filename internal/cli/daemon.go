@@ -20,6 +20,9 @@ func (e *env) daemon(path string) error {
 		return err
 	}
 	e.log("tally " + e.version)
+	base := cfg.Look()
+	cfg = e.withOverrides(cfg)
+	file := e.stateFile()
 	sigs, stopSignals := e.signals()
 	defer stopSignals()
 	r, rs, err := drawing()
@@ -47,6 +50,8 @@ func (e *env) daemon(path string) error {
 		Triggers: hub,
 		Clock:    e.clock,
 		Log:      e.log,
+		Base:     &base,
+		Save:     func(l config.Look) error { return saveOverrides(file, base, l) },
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

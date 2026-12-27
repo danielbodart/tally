@@ -21,7 +21,8 @@ import (
 
 // `tally render`: every face of a layout as PNG files, to review the
 // design without the deck. With --live it also runs the status commands
-// once (they only read) and draws what the deck would show now.
+// once (they only read) and draws what the deck would show now. With
+// --config-mode it also draws the configuration mode.
 
 var artDir = art.Dir
 
@@ -41,7 +42,7 @@ func (e *env) render(args []string, path string) error {
 	if err != nil {
 		return err
 	}
-	o := renderOptions{faces: slices.Contains(args, "--faces")}
+	o := renderOptions{faces: slices.Contains(args, "--faces"), configMode: slices.Contains(args, "--config-mode")}
 	if slices.Contains(args, "--live") {
 		set := e.platform(e.log)
 		if set.Close != nil {
@@ -70,6 +71,9 @@ type renderOptions struct {
 	// faces also writes each face alone, without the black margin of
 	// the key area, as face-*.png.
 	faces bool
+	// configMode also writes the panels of the configuration mode, as
+	// config-mode-*.png.
+	configMode bool
 	// live is nil for the sample faces only.
 	live *live
 	// onSVG sees the SVG and the scale of each file before it is written.
@@ -184,6 +188,11 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 	}
 	if err := write("deck", r.Deck(keys, panels), 2); err != nil {
 		return nil, err
+	}
+	if o.configMode {
+		if err := renderConfigMode(cfg, r, write); err != nil {
+			return nil, err
+		}
 	}
 	return files, nil
 }

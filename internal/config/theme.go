@@ -300,19 +300,19 @@ func panelFits(p theme.PanelLayout, path string) {
 	overlap := func(panel, top string, ends float64, bottom string, starts float64) {
 		if ends+gap > starts {
 			failShort(path, "the "+panel+" panel does not fit: its "+top+" ends at "+px(ends)+", but its "+bottom+" starts at "+px(starts)+
-				"; it needs "+px(gap)+" between them", panel+" "+top+" hits the "+bottom)
+				"; it needs "+px(gap)+" between them", panel+": "+top+" hits "+bottom)
 		}
 	}
 	below := func(panel, part string, ends float64) {
 		if ends > h {
 			failShort(path, "the "+panel+" panel does not fit: its "+part+" ends at "+px(ends)+", below the panel ("+px(h)+")",
-				panel+" "+part+" off the bottom")
+				panel+": "+part+" off the bottom")
 		}
 	}
 	above := func(panel, part string, starts float64) {
 		if starts < 0 {
 			failShort(path, "the "+panel+" panel does not fit: its "+part+" starts at "+px(starts)+", above the panel",
-				panel+" "+part+" off the top")
+				panel+": "+part+" off the top")
 		}
 	}
 	barY := h - p.PadBottom - p.Bar
