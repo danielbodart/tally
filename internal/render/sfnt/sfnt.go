@@ -26,6 +26,9 @@ type Font struct {
 	kern       []pairSubtable
 	glyf, loca []byte
 	longLoca   bool
+	ascender   int16
+	descender  int16
+	gsub, gpos int // table offsets in data, or -1
 }
 
 type pairSubtable struct {
@@ -103,6 +106,14 @@ func Parse(data []byte) (*Font, error) {
 		f.kern = f.kernSubtables(off)
 	}
 	f.glyf, f.loca = tables["glyf"], tables["loca"]
+	f.ascender, f.descender = i16(tables["hhea"], 4), i16(tables["hhea"], 6)
+	f.gsub, f.gpos = -1, -1
+	if off, ok := offsets["GSUB"]; ok {
+		f.gsub = off
+	}
+	if off, ok := offsets["GPOS"]; ok {
+		f.gpos = off
+	}
 	return f, nil
 }
 
