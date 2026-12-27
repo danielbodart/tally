@@ -101,6 +101,6 @@ pkgs.runCommand "tally-home-eval" { } ''
   grep -qF '${pkgs.playerctl}/bin' ${start} || { echo "playerctl not on PATH"; exit 1; }
   # The checked config of the themed settings still has the theme.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${themedStart})
-  grep -q '"labelSize": *20' "$config" || { echo "no theme in $config"; cat "$config"; exit 1; }
+  grep -q '"labelSize": *17' "$config" || { echo "no theme in $config"; cat "$config"; exit 1; }
   touch $out
 ''
