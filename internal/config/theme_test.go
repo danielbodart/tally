@@ -127,8 +127,6 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": {"panel": {"nowPlaying": {"titleSize": 40, "artistSize": 30}}}}`, "config.theme.panel: the now-playing panel does not fit: its text ends at 90.5 px, but its bar starts at 78 px; it needs 2 px between them"},
 		{`{"theme": {"panel": {"nowPlaying": {"padTop": 7, "tagSize": 30}}}}`, "config.theme.panel: the now-playing panel does not fit: its tag starts at -2.25 px, above the panel"},
 		{`{"theme": {"panel": {"padY": 30, "bigSize": 8, "captionSize": 30}}}`, "config.theme.panel: the balance panel does not fit: its text ends at 72.4 px, but its bar starts at 58 px; it needs 2 px between them"},
-		{`{"theme": {"panel": {"padY": 18, "barHeight": 1, "captionSize": 30, "bigSize": 60, "nowPlaying": {"titleSize": 8, "artistSize": 6}}}}`,
-			"config.theme.panel: the calibrate panel does not fit: its figure ends at 60 px, but its caption starts at 61 px; it needs 2 px between them"},
 		{`{"theme": {"key": {"padding": 6, "padY": 5}}}`, "config.theme.key.padY: cannot be set with padding: padding sets padX and padY; use one or the other"},
 		{`{"theme": {"panel": {"padX": 6, "padLeft": 5}}}`, "config.theme.panel.padLeft: cannot be set with padX: padX sets padLeft and padRight; use one or the other"},
 		{`{"theme": {"panel": {"nowPlaying": {"padY": 6, "padBottom": 5}}}}`, "config.theme.panel.nowPlaying.padBottom: cannot be set with padY: padY sets padTop and padBottom; use one or the other"},
@@ -138,6 +136,15 @@ func TestThemeRefusals(t *testing.T) {
 		if err == nil || err.Error() != c.want {
 			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
 		}
+	}
+}
+
+// The panels of `tally calibrate` do not limit the theme: only that tool
+// shows them.
+func TestCalibratePanelDoesNotLimitTheTheme(t *testing.T) {
+	text := `{"theme": {"panel": {"padY": 18, "barHeight": 1, "captionSize": 30, "bigSize": 60, "nowPlaying": {"titleSize": 8, "artistSize": 6}}}}`
+	if _, err := Parse([]byte(text)); err != nil {
+		t.Fatalf("%s: %v", text, err)
 	}
 }
 

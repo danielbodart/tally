@@ -341,7 +341,6 @@ func panelFits(p theme.PanelLayout, path string) {
 	artistBase := titleBase + n.TitleToArtist + capOf(n.Artist)
 	overlap("now-playing", "text", artistBase, "bar", h-n.PadBottom-n.Bar)
 
-	// The panels of `tally calibrate`: a caption and a figure, and a
-	// caption at the bottom.
-	overlap("calibrate", "figure", bigBase, "caption", h-p.PadBottom-capOf(p.Caption))
+	// The panels of `tally calibrate` are not checked. Only that tool shows
+	// them, so they must not limit the panels that the deck shows each day.
 }
