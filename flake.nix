@@ -14,7 +14,7 @@
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # THE PACKAGE IS THE RELEASE BINARY, not a build from source, as in
-      # consonos: the binaries are built once, by mise's Bun in CI (./run
+      # consonos: the binaries are built once, by mise's Go in CI (./run
       # release), tested and published. A release's tag is a commit of its
       # own, a child of the released trunk commit, that adds
       # nix/release.json: the version, and for each system the asset's URL
@@ -27,27 +27,13 @@
       releaseFile = ./nix/release.json;
       release = if builtins.pathExists releaseFile then lib.importJSON releaseFile else null;
 
-      # The release's binary is a Bun executable with tally and its native
-      # code inside. Two things make it run on NixOS, and neither changes a
-      # byte that Bun reads:
-      #
-      # - Its interpreter is set to the store's dynamic linker. Only the
-      #   interpreter: patchelf --set-rpath, or the strip and shrink-rpath
-      #   of the usual fixup, break the executable, so there is no fixup.
-      # - node-hid's native code, which Bun writes out and loads at run
-      #   time, needs libudev, libusb and libstdc++. The wrapper puts them
-      #   on LD_LIBRARY_PATH, and names them in TALLY_LIBRARY_PATH too, so
-      #   tally takes them out again for the commands it runs.
+      # One static Go binary (CGO off: the deck is read over hidraw, the
+      # sound server and D-Bus are spoken natively, and the fonts are
+      # inside), installed as bin/tally, byte for byte the release's: no
+      # patching, no wrapper and no library path.
       mkTally =
         pkgs:
         { version, binary }:
-        let
-          libs = lib.makeLibraryPath [
-            pkgs.udev
-            pkgs.libusb1
-            pkgs.stdenv.cc.cc.lib
-          ];
-        in
         pkgs.stdenvNoCC.mkDerivation {
           pname = "tally";
           inherit version;
@@ -55,17 +41,9 @@
           dontUnpack = true;
           dontConfigure = true;
           dontBuild = true;
-          nativeBuildInputs = [
-            pkgs.patchelf
-            pkgs.makeBinaryWrapper
-          ];
           installPhase = ''
             runHook preInstall
-            install -Dm0755 $src $out/libexec/tally
-            patchelf --set-interpreter ${pkgs.stdenv.cc.bintools.dynamicLinker} $out/libexec/tally
-            makeBinaryWrapper $out/libexec/tally $out/bin/tally \
-              --prefix LD_LIBRARY_PATH : ${libs} \
-              --set TALLY_LIBRARY_PATH ${libs}
+            install -Dm0755 $src $out/bin/tally
             runHook postInstall
           '';
           dontFixup = true;
@@ -116,7 +94,7 @@
             [ "$got" = ${lib.escapeShellArg release.version} ] || { echo "the binary says $got, the release ${release.version}"; exit 1; }
             touch $out
           '';
-          # The installed binary draws: resvg and the fonts inside it work.
+          # The installed binary draws: the rasterizer and the fonts inside it work.
           render = pkgs.runCommand "tally-render" { } ''
             ${lib.getExe package} check --config ${./examples/dan-desktop.json}
             ${lib.getExe package} render --config ${./examples/dan-desktop.json} --out $out

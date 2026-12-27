@@ -1,6 +1,6 @@
 # The home-manager module, evaluated against just the options it sets, so the
 # check needs no home-manager input: the service runs this flake's binary
-# on the settings, checked, with the triggers' tools on PATH; playerctld is
+# on the settings, checked, with the tools of the commands on PATH; playerctld is
 # on unless turned off, tally starts after it, and its D-Bus activation
 # starts the unit; and nothing is set when it is off.
 {

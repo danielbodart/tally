@@ -54,14 +54,14 @@ The module options:
 | `package` | the flake's package | The tally package to run. |
 | `settings` | `{}` | The layout. It becomes the JSON file that tally reads. |
 | `checkConfig` | `true` | Runs `tally check` on the settings when you build the configuration. A bad layout fails the switch, not the service. |
-| `path` | `[ pulseaudio playerctl systemd ]` | Packages put in front of the service's PATH. The `audio` trigger needs `pactl`. The `player` trigger needs `playerctl`. The `media` status needs `playerctl` and `busctl`. |
+| `path` | `[ pulseaudio playerctl systemd ]` | Packages put in front of the service's PATH, for the commands of your layout, for example `playerctl` and `pactl`. tally itself needs none of them. |
 | `playerctld` | `true` | Turns on `services.playerctld`. Then `playerctl --player playerctld` controls the player that played last, as GNOME's media keys do. tally starts after it. A D-Bus file in your data directory makes a D-Bus call start the same systemd unit, so there is only one playerctld. |
 
 The deck must be readable by your user. On NixOS, the `uaccess` udev tag does this for the user at the seat. Elgato's vendor ID is `0fd9`.
 
 ### Without Nix
 
-Each green build of trunk is a [release](https://github.com/danielbodart/tally/releases/latest). It has a binary for x64 and arm64, and a systemd user unit. The binary needs `libudev` and `libusb-1.0`, which most distributions have.
+Each green build of trunk is a [release](https://github.com/danielbodart/tally/releases/latest). It has a binary for x64 and arm64, and a systemd user unit. The binary is static: it needs no libraries.
 
 ```sh
 base=https://github.com/danielbodart/tally/releases/latest/download
@@ -177,16 +177,16 @@ tally gets each cover in the background, with a timeout of 10 s. It keeps 16 cov
 
 ### The `media` status
 
-Use `"status": "media"` in place of a command, on any key or dial. tally then runs `playerctl --player playerctld metadata` and writes one line of eight fields, separated by tabs: status, player, URL, title, artist, position (µs), length (µs) and cover URL. This is the line that the now-playing panel and the media key read.
+Use `"status": "media"` in place of a command, on any key or dial. tally then reads the player over MPRIS on the session bus, and makes one line of eight fields, separated by tabs: status, player, URL, title, artist, position (µs), length (µs) and cover URL. This is the line that the now-playing panel and the media key read. It is the line that `playerctl --player playerctld metadata` gives with the same fields.
 
-playerctld follows the player that was active last, but its metadata gives "playerctld" as the player's name. So tally asks playerctld for its list of players over D-Bus (`busctl`), and uses the first. "playerctld" never shows.
+playerctld follows the player that was active last. tally asks playerctld for its list of players, and reads the first. "playerctld" never shows.
 
 ### Triggers
 
 | Trigger | When it fires |
 |---|---|
-| `"audio"` | A sink, source, card or default changes in PulseAudio or PipeWire. tally runs one `pactl subscribe` for all keys. Bursts count as one event, 50 ms after the last. |
-| `"player"` | The last active media player starts, pauses, stops or changes track, through `playerctl --player playerctld --follow`. |
+| `"audio"` | A sink, source, card or default changes in PulseAudio or PipeWire. tally keeps one connection to the sound server for all keys, over the PulseAudio protocol. Bursts count as one event, 50 ms after the last. |
+| `"player"` | The last active media player starts, pauses, stops or changes track. tally gets the MPRIS signals of playerctld on the session bus. |
 | `{"interval": 30}` | Every 30 seconds. |
 | `{"follow": ["cmd", "arg"]}` | Each line the command prints. tally starts it again if it ends. |
 
@@ -293,30 +293,33 @@ On dan-desktop, the screen sits to the right and low. Its key area is `{"inset":
 
 ## The design
 
-The tokens are in [`src/render/theme.ts`](src/render/theme.ts). The approved mockup drew a key at 182 px. A real key is 120 px, so the sizes are scaled by 120/182. The label and the state word are larger than that scale gives, so they are easy to read on the 14 mm key.
+The tokens are in [`internal/theme`](internal/theme). The approved mockup drew a key at 182 px. A real key is 120 px, so the sizes are scaled by 120/182. The label and the state word are larger than that scale gives, so they are easy to read on the 14 mm key.
 
 - Font: Barlow Condensed, 500, 600 and 700. Labels in capitals, letter spacing 0.04 em.
 - Icons: 24-unit stroke icons, stroke 2.25, round caps and joins. Play, previous and next are filled.
 - The LCD: background `#050506`, separators `#1E1F22`, text `#F4F4F5`, muted `#A5A8AE`, track `#26282C`.
 
-tally draws each face as SVG and makes pixels with [resvg](https://github.com/RazrFalcon/resvg). It loads only the fonts in the binary, so a face looks the same on every machine.
+tally draws each face as SVG and makes pixels with its own rasterizer in pure Go ([`internal/render/raster`](internal/render/raster)). It loads only the fonts in the binary, so a face looks the same on every machine.
 
 ## Development
 
-[mise](https://mise.jdx.dev) pins the toolchain: Bun.
+tally is written in Go. [mise](https://mise.jdx.dev) pins the toolchain: Go, and Bun for the TypeScript tally. The TypeScript tally in `src/` is the reference of the Go port until the cutover ([`PORTING.md`](PORTING.md)).
 
 ```sh
 mise install
-./run check     # typecheck, lint, format, and the release.json test
-./run test      # the unit tests
+./run check     # gofmt, go vet, the allowed modules, the TS checks, and the release.json test
+./run test      # the Go tests with -race, and the TS tests
+./run parity    # draw both layouts with the TS and with Go, and compare the pixels
 ./run render    # draw examples/dan-desktop.json to dist/render
 ./run build     # one binary for this machine, in dist/tally
 ./run release   # the release binaries, unit and checksums, in dist/release
 ```
 
-To run from the source, use `bun src/main.ts --config FILE`. On NixOS, node-hid needs `libudev`, `libusb` and `libstdc++` on `LD_LIBRARY_PATH`.
+The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix shell nixpkgs#gcc`.
 
-The binary is a Bun executable, made by [`scripts/compile.ts`](scripts/compile.ts). It holds the native code of node-hid and resvg for its architecture. The Nix package sets the binary's interpreter and wraps it with the libraries. It changes nothing else, so Nix runs the binary that CI tested.
+To run from the source, use `go run . --config FILE`.
+
+The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speaks the PulseAudio protocol and D-Bus itself. The fonts are in the binary. The only modules outside the standard library are `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. The Nix package installs the release binary as it is, so Nix runs the binary that CI tested.
 
 Every green push to trunk is a release. Its version is `MAJOR.COMMITS.RUN`: the major from [`MAJOR`](MAJOR), the commit count, and the CI run number.
 

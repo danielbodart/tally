@@ -70,16 +70,8 @@ func rasterizeAll(t *testing.T) []result {
 
 // strict makes TestPixelsAreTheTS fail on any case that misses the pixel
 // rule of PORTING.md. Without it, the test logs those cases and fails
-// only on a case that is worse than the known residual (see residual).
+// only on a case that is worse than the known residual (golden.Diff.Residual).
 var strict = flag.Bool("g3strict", false, "fail on every case that misses the PORTING.md pixel rule")
-
-// residual is the known distance of the stroked icons from resvg: this
-// stroker is not Skia's, so a few edge pixels of curved strokes differ.
-// It guards against regressions until the Skia stroker is ported.
-func residual(d golden.Diff) bool {
-	return d.SizeOK && d.FlatWorst <= 32 && d.EdgeWorst <= golden.EdgeMax &&
-		d.EdgeNearShare >= 0.98 && d.MeanDifference <= golden.MeanMax
-}
 
 // TestPixelsAreTheTS is the G3 gate: every golden case at every scale
 // against the pixel rule of PORTING.md.
@@ -102,7 +94,7 @@ func TestPixelsAreTheTS(t *testing.T) {
 		}
 		if !d.Pass() {
 			fails++
-			if *strict || !residual(d) {
+			if *strict || !d.Residual() {
 				t.Errorf("%s@%s: %s", r.name, r.scale, d)
 			} else if testing.Verbose() {
 				t.Logf("residual %s@%s: %s", r.name, r.scale, d)

@@ -28,7 +28,8 @@ let
       raw;
 
   # The service's PATH is the user manager's, which has the user's own
-  # commands. This adds the tools of the built-in triggers in front.
+  # commands. This adds the tools of cfg.path in front, for the commands
+  # of the config.
   start = pkgs.writeShellScript "tally-start" ''
     export PATH=${lib.makeBinPath cfg.path}''${PATH:+:$PATH}
     exec ${lib.getExe cfg.package} --config ${configFile}
@@ -85,9 +86,11 @@ in
       ];
       defaultText = lib.literalExpression "[ pkgs.pulseaudio pkgs.playerctl pkgs.systemd ]";
       description = ''
-        Packages put on the service's PATH, in front of the user's own.
-        The "audio" trigger runs `pactl subscribe`; the "player" trigger
-        runs `playerctl`; the "media" status runs `playerctl` and `busctl`.
+        Packages put on the service's PATH, in front of the user's own,
+        for the commands of the config: for example `playerctl` for the
+        media keys, and `pactl` for the scripts that set the volume.
+        tally itself needs none of them: it reads the sound server, the
+        media players and the deck natively.
       '';
     };
 
@@ -108,7 +111,8 @@ in
     services.playerctld.enable = lib.mkIf cfg.playerctld true;
 
     # playerctl's D-Bus file starts playerctld itself, outside systemd, when
-    # something calls it first, and tally does at start. The unit then
+    # something calls it first, and tally does at start (the "media" status
+    # asks playerctld for the active player). The unit then
     # fails: "playerctld is already running". This file, in the user's own
     # data directory, comes before the package's and gives the same name
     # the unit, so both ways start the one systemd service.

@@ -45,6 +45,17 @@ func (d Diff) Pass() bool {
 		d.EdgeNearShare >= EdgeNearShare && d.MeanDifference <= MeanMax
 }
 
+// Residual tells if a difference that misses the rule is still within the
+// known residual of the stroked icons: the stroker of package raster is
+// not Skia's, so a few edge pixels of curved strokes differ, and a flat
+// pixel next to a stroke can differ by up to 32. The tests log such a
+// case and fail only on a case that is worse. A change needs Dan's
+// approval, as for the rule.
+func (d Diff) Residual() bool {
+	return d.SizeOK && d.FlatWorst <= 32 && d.EdgeWorst <= EdgeMax &&
+		d.EdgeNearShare >= 0.98 && d.MeanDifference <= MeanMax
+}
+
 func (d Diff) String() string {
 	if !d.SizeOK {
 		return "the sizes differ"
@@ -122,19 +133,28 @@ func flat(img *image.NRGBA, x, y int) bool {
 // PNG reads a golden PNG as straight RGBA.
 func PNG(t testing.TB, path string) *image.NRGBA {
 	t.Helper()
-	f, err := os.Open(path)
+	n, err := ReadPNG(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return n
+}
+
+// ReadPNG reads a PNG file as straight RGBA.
+func ReadPNG(path string) (*image.NRGBA, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close()
 	img, err := png.Decode(f)
 	if err != nil {
-		t.Fatalf("%s: %v", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if n, ok := img.(*image.NRGBA); ok {
-		return n
+		return n, nil
 	}
 	n := image.NewNRGBA(img.Bounds())
 	draw.Draw(n, n.Bounds(), img, img.Bounds().Min, draw.Src)
-	return n
+	return n, nil
 }

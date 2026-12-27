@@ -16,18 +16,23 @@ permissions:
   contents: read
 
 jobs:
+  # Go and, until the cutover of the Go port (PORTING.md), the TS too:
+  # check and test run both, and parity compares their drawings (gate G5).
+  # At the cutover the TS steps go from ./run, and the parity step from here.
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v4
-      - name: Typecheck, lint and format
+      - name: Format, vet, typecheck and lint
         run: ./run check
       - name: Test
         run: ./run test
+      - name: Parity of the Go and the TS drawings
+        run: ./run parity
 
-  # Every architecture's binary, the unit and their checksums, into
-  # dist/release, once: the nix job tests these and the release job
+  # Every architecture's static Go binary, the unit and their checksums,
+  # into dist/release, once: the nix job tests these and the release job
   # publishes these, so what Nix installs is what was tested.
   build:
     runs-on: ubuntu-latest
