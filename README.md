@@ -79,8 +79,12 @@ tally check --config FILE                    # check the layout, and exit
 tally render --config FILE --out DIR         # draw every face as PNG files
 tally render --config FILE --out DIR --live  # also run each status once, and draw the deck as it is now
 tally render --config FILE --out DIR --faces # also write each key face alone, without the key area's margin
+tally render --config FILE --out DIR --config-mode
+                                             # also draw the configuration mode, as config-mode-*.png
 tally calibrate [--config FILE] [--inset N] [--offset-x N] [--offset-y N]
                                              # show the test pattern on every key
+tally theme [--config FILE]                  # print the values that the configuration mode saved
+tally theme --reset                          # remove the values that the configuration mode saved
 tally --version
 ```
 
@@ -199,7 +203,7 @@ playerctld follows the player that was active last. tally asks playerctld for it
 | `turn` | The command for a turn. `{direction}` becomes a word from `directions`. `{step}` becomes `step` × the number of ticks. |
 | `directions` | The words for `{direction}`. The default is `{"left": "down", "right": "up"}`. |
 | `step` | The amount for one tick. The default is 1. |
-| `press` | The command for a press of the dial, or a tap on its panel. |
+| `press` | The command for a press of the dial, or a tap on its panel. Dial 1 and dial 4 run it when you release the dial, so that their [chord](#configuration-mode) runs no command. The other dials run it when you push. A tap runs it at once. |
 | `status` | The command that tells the state. Its output feeds the panel. |
 | `refresh` | Triggers, as for keys. |
 | `panel` | What the LCD segment shows. |
@@ -311,6 +315,61 @@ The blank panel has no sizes. The colours, the tones, the key image (120 px) and
 - On each panel (level, balance, now playing, and the panels of `tally calibrate`), the text must end 2 px or more above the bar or the bottom caption. No part can go out of the panel.
 
 The panels do not measure your text: a long level caption can still touch the figure. Look at the result with `tally render`.
+
+## Configuration mode
+
+The configuration mode lets you tune the theme, the key area and the brightness on the deck. The keys show your real faces, and they change as you turn a dial.
+
+### Enter and leave
+
+- To enter, push dial 1 and dial 4 together. Push the second dial less than 0.4 s after the first.
+- To save and leave, push dial 1 and dial 4 together again, and release them.
+- To discard the changes of this session and leave, hold dial 1 and dial 4 for 2 s.
+- With no input for 2 minutes, tally saves and leaves.
+- When the deck goes away, or tally stops, tally saves and leaves.
+
+Dial 1 and dial 4 run their `press` command when you release them, not when you push them. So the chord does not mute the mic or pause the music. A tap on the panel still acts at once.
+
+In the mode, no command of the config runs. The keys do not run their commands.
+
+### The controls
+
+The LCD strip shows one level of the menu above each dial:
+
+| Dial | Panel | Turn | Press |
+|---|---|---|---|
+| 1 | SETTINGS: the sections | Selects the section | Goes to the next section |
+| 2 | The settings of the section | Selects the setting | Goes to the next setting |
+| 3 | The value | Changes the value | Resets a number to the config's value; selects the next value of a choice |
+| 4 | A sample panel | Selects Level, Mix or Now playing | Goes to the next sample |
+
+- A turn stops at the first and the last item, and at the bounds of a value. It does not wrap. A press goes to the next item, and wraps from the last to the first.
+- An amber dot marks a setting, or a section, with a value that is not the config's value.
+- Panel 3 shows "was" and the config's value when the value is different. The tick on the bar is the config's value.
+- tally refuses a value that is out of bounds, or that makes the parts not fit. The value stays at the last good value, and panel 3 shows the reason in amber for 1.5 s.
+- A tap on a panel is the same as a press of its dial.
+
+The sections:
+
+- **Keys**: Zoom, then every value of `theme.key`. Zoom changes the icon size, the label sizes, the state word size and the spaces between them together, from 70 % to 140 %. It starts at 100 % each time. tally saves the values that it sets, not the zoom.
+- **Panels**: every value of `theme.panel`.
+- **Now playing**: every value of `theme.panel.nowPlaying`.
+- **Key area**: the inset, offset x and offset y, and Test pattern. With Test pattern on, the keys show the test pattern of `tally calibrate` in the key area, and panel 4 shows the panel test pattern: the bands at the edges, the level and balance padding in white, and the now-playing padding in blue.
+- **Deck**: Brightness, Compare and Reset all. Compare shows the config's values (Nix) or your edited values. Reset all sets every value back to the config's value.
+
+### Compare with the config
+
+To compare your edits with the config, hold any key. While a key is down, the deck shows the config's values: the faces, the key area, the brightness and the sample panel. Release the key to see your edits again. For hands-free compare, use Compare in the Deck section. While the deck shows the config's values, the panels show an amber NIX tag. A change of another setting first goes back to your edits. Compare never changes a value.
+
+### Where tally saves the values
+
+tally saves only the values that are not the config's values. It writes them to `$XDG_STATE_HOME/tally/theme.json` (by default `~/.local/state/tally/theme.json`), in the shape of the config. At start, tally reads this file on top of the config, with the same checks. If the file is not correct, tally writes one line to the log and ignores the file.
+
+To keep the values in your config:
+
+1. Run `tally theme --config FILE`. It prints the saved values as JSON.
+2. Copy the values into your config. With Nix, copy them into `services.tally.settings`.
+3. Run `tally theme --reset` to remove the file.
 
 ## Example: dan-desktop
 
@@ -435,9 +494,9 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 
 | Package | What it does |
 |---|---|
-| `internal/cli` | The commands: the daemon, `check`, `render` and `calibrate`. |
+| `internal/cli` | The commands: the daemon, `check`, `render`, `calibrate` and `theme`. It reads and writes the saved values of the configuration mode. |
 | `internal/config` | Reads and checks the layout. |
-| `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials. Commands and timers post their results to it. |
+| `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials, and of the configuration mode. Commands and timers post their results to it. |
 | `internal/triggers` | The refresh triggers: audio, player, interval and follow. |
 | `internal/status` | Makes faces and panels from status output. |
 | `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |

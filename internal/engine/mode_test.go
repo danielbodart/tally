@@ -1,0 +1,555 @@
+package engine
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+const modeConfig = `{"brightness": 60, "keyArea": {"inset": 3, "offset": {"x": -1}},
+	"keys": [{"label": "Mic", "press": ["k"], "status": ["ks"], "refresh": ["audio"]}],
+	"dials": [
+		{"press": ["mic"], "status": ["ms"], "refresh": ["audio"], "panel": {"kind": "level", "label": "Mic"}},
+		{"press": ["d1"], "panel": {"kind": "level", "label": "Volume"}},
+		null,
+		{"press": ["pause"], "panel": {"kind": "now-playing"}}]}`
+
+func modeAnswers() map[string]func([]string) provider.Result {
+	return map[string]func([]string) provider.Result{"*": out("")}
+}
+
+// modeRig is a rig with the mode's config, started, and the looks that
+// Save got.
+type modeRig struct {
+	*rig
+	saved []config.Look
+}
+
+func newModeRig(t *testing.T) *modeRig {
+	t.Helper()
+	m := &modeRig{}
+	m.rig = newRig(t, modeConfig, modeAnswers(), func(d *Deps) {
+		d.Save = func(l config.Look) error { m.saved = append(m.saved, l); return nil }
+	})
+	m.e.Start()
+	m.settle()
+	return m
+}
+
+func (g *rig) feed(evs ...input.Event) {
+	for _, ev := range evs {
+		g.e.Feed(ev)
+	}
+	g.settle()
+}
+
+func (g *rig) down(i int) { g.feed(input.Event{Kind: input.DialDown, Index: i}) }
+func (g *rig) up(i int)   { g.feed(input.Event{Kind: input.DialUp, Index: i}) }
+func (g *rig) pressDial(i int) {
+	g.down(i)
+	g.up(i)
+}
+func (g *rig) turnDial(i, ticks int) {
+	g.feed(input.Event{Kind: input.DialTurn, Index: i, Ticks: ticks})
+}
+
+// chord pushes dial 1 and dial 4 together and lets go.
+func (g *rig) chord() {
+	g.down(0)
+	g.down(3)
+	g.up(0)
+	g.up(3)
+}
+
+func (g *rig) inMode() bool { return g.s.panel(0).Kind == view.PanelWheel }
+
+func (g *rig) calls(cmd string) int {
+	n := 0
+	for _, c := range g.r.took() {
+		if c == cmd {
+			n++
+		}
+	}
+	return n
+}
+
+// pick turns dial 1 and dial 2 to a section and a setting by name.
+func (g *rig) pick(t *testing.T, section, setting string) {
+	t.Helper()
+	g.turnDial(0, -10)
+	for i := 0; g.s.panel(0).Wheel.Cur != section; i++ {
+		if i > 10 {
+			t.Fatalf("no section %q", section)
+		}
+		g.turnDial(0, 1)
+	}
+	g.turnDial(1, -100)
+	for i := 0; g.s.panel(1).Wheel.Cur != setting; i++ {
+		if i > 100 {
+			t.Fatalf("no setting %q in %q", setting, section)
+		}
+		g.turnDial(1, 1)
+	}
+}
+
+func (g *rig) value() view.Value { return g.s.panel(2).Value }
+
+func (g *rig) layout() theme.Layout {
+	l, _ := g.s.look()
+	return l
+}
+
+func TestChordDialPressesOnReleaseOnce(t *testing.T) {
+	g := newModeRig(t)
+	g.down(0)
+	if g.calls("mic") != 0 {
+		t.Fatal("dial 1 acted on push")
+	}
+	g.up(0)
+	g.up(0) // a second release does nothing
+	if g.calls("mic") != 1 {
+		t.Errorf("mic %d times", g.calls("mic"))
+	}
+	g.pressDial(3)
+	if g.calls("pause") != 1 {
+		t.Errorf("pause %d times", g.calls("pause"))
+	}
+	// A strip tap acts at once; the other dials act on push.
+	g.feed(input.Event{Kind: input.StripTap, Index: 0})
+	g.down(1)
+	if g.calls("mic") != 2 || g.calls("d1") != 1 {
+		t.Errorf("calls %q", g.r.took())
+	}
+	if g.inMode() {
+		t.Error("in the mode")
+	}
+}
+
+func TestChordEntersInBothOrders(t *testing.T) {
+	for _, order := range [][2]int{{0, 3}, {3, 0}} {
+		g := newModeRig(t)
+		g.down(order[0])
+		g.advance(ChordWindow)
+		g.down(order[1])
+		if !g.inMode() {
+			t.Fatalf("%v: not in the mode", order)
+		}
+		g.up(order[0])
+		g.up(order[1])
+		if g.calls("mic")+g.calls("pause") != 0 {
+			t.Errorf("%v: the chord ran %q", order, g.r.took())
+		}
+		if !g.inMode() {
+			t.Errorf("%v: the release left the mode", order)
+		}
+	}
+}
+
+func TestSlowChordIsTwoPresses(t *testing.T) {
+	g := newModeRig(t)
+	g.down(0)
+	g.advance(ChordWindow + time.Millisecond)
+	g.down(3)
+	if g.inMode() {
+		t.Fatal("in the mode")
+	}
+	g.up(0)
+	g.up(3)
+	if g.calls("mic") != 1 || g.calls("pause") != 1 {
+		t.Errorf("calls %q", g.r.took())
+	}
+}
+
+func TestModeTakesAllInput(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	before := len(g.r.took())
+	g.feed(input.Event{Kind: input.KeyDown, Index: 0}, input.Event{Kind: input.KeyUp, Index: 0})
+	g.pressDial(1)
+	g.pressDial(2)
+	g.feed(input.Event{Kind: input.StripTap, Index: 1})
+	g.turnDial(1, 1)
+	if n := len(g.r.took()); n != before {
+		t.Errorf("commands ran: %q", g.r.took()[before:])
+	}
+	// A status that refreshes updates the control, not the panel.
+	g.t.fire(config.TriggerAudio)
+	g.settle()
+	if len(g.r.took()) == before {
+		t.Fatal("no refresh ran")
+	}
+	if !g.inMode() || g.s.panel(1).Kind != view.PanelWheel {
+		t.Errorf("a control drew over the mode: %+v", g.s.panel(0))
+	}
+	// The keys still show the faces.
+	if k, _ := g.s.key(0); k.Kind != view.KeyFace || k.Face.Label != "Mic" || k.Area != (view.KeyArea{Inset: 3, X: -1}) {
+		t.Errorf("key %+v", k)
+	}
+}
+
+func TestTurnsStopAndPressesWrap(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.turnDial(0, -3)
+	if w := g.s.panel(0).Wheel; w.Index != 0 || w.Cur != "Keys" || w.Count != 5 || w.Prev != "" || w.Next != "Panels" {
+		t.Errorf("first %+v", w)
+	}
+	g.turnDial(0, 10)
+	if w := g.s.panel(0).Wheel; w.Cur != "Deck" || w.Next != "" {
+		t.Errorf("last %+v", w)
+	}
+	g.pressDial(0)
+	if w := g.s.panel(0).Wheel; w.Cur != "Keys" {
+		t.Errorf("press did not wrap: %+v", w)
+	}
+	g.turnDial(1, -1)
+	if w := g.s.panel(1).Wheel; w.Cur != "Zoom" || w.Caption != "Keys" {
+		t.Errorf("settings %+v", w)
+	}
+	g.turnDial(1, 100)
+	g.pressDial(1)
+	if w := g.s.panel(1).Wheel; w.Cur != "Zoom" {
+		t.Errorf("setting press did not wrap: %+v", w)
+	}
+}
+
+func TestValueStepsAndRefusal(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Keys", "Label size")
+	g.turnDial(2, 1)
+	if l := g.layout(); l.Key.Label != 17.5 {
+		t.Fatalf("label %v", l.Key.Label)
+	}
+	if v := g.value(); v.Value != "17.5px" || v.Was != "was 17px" || !v.HasBar || v.Range != "8px – 40px" || v.Hint != "press: reset" {
+		t.Errorf("value %+v", v)
+	}
+	if !g.s.panel(1).Wheel.CurDot || !g.s.panel(0).Wheel.CurDot {
+		t.Error("no change dot")
+	}
+	// Up to the last size that fits, then a refusal.
+	g.turnDial(2, 40)
+	got := g.layout().Key.Label
+	if got <= 17.5 || got >= 40 {
+		t.Fatalf("label %v", got)
+	}
+	if err := config.CheckLayout(g.layout()); err != nil {
+		t.Errorf("the deck shows a layout that does not fit: %v", err)
+	}
+	if r := g.value().Refusal; r != "key content too tall" {
+		t.Errorf("refusal %q", r)
+	}
+	g.advance(WarnFor * time.Millisecond)
+	if r := g.value().Refusal; r != "" {
+		t.Errorf("refusal still shows: %q", r)
+	}
+	// At a bound, the reason is the bound.
+	g.pick(t, "Keys", "Corners")
+	g.turnDial(2, -100)
+	if v := g.value(); v.Value != "0px" || v.Refusal != "min 0px" {
+		t.Errorf("min %+v", v)
+	}
+	// Reset to the base value.
+	g.pick(t, "Keys", "Label size")
+	g.pressDial(2)
+	if l := g.layout(); l.Key.Label != 17 || g.value().Was != "" {
+		t.Errorf("reset %v %+v", l.Key.Label, g.value())
+	}
+}
+
+func TestWeightsAreChoices(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Keys", "Label weight")
+	g.turnDial(2, 5)
+	if v := g.value(); v.Value != "700" || v.Was != "was 600" || v.HasBar || v.Range != "500 / 600 / 700" {
+		t.Errorf("turn %+v", v)
+	}
+	g.pressDial(2)
+	if l := g.layout(); l.Key.LabelWeight != 500 {
+		t.Errorf("press did not wrap: %v", l.Key.LabelWeight)
+	}
+}
+
+func TestZoom(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Keys", "Zoom")
+	g.turnDial(2, 2)
+	k := g.layout().Key
+	if k.Icon != 44 || k.Label != 18.5 || k.Sub != 14.5 || k.MinLabel != 13 || k.IconToLabel != 12 || k.LabelToSub != 9 {
+		t.Errorf("110 %%: %+v", k)
+	}
+	if v := g.value(); v.Value != "110%" || v.Was != "was 100%" {
+		t.Errorf("value %+v", v)
+	}
+	if k.StrokeWidth != 2.25 || k.Radius != 7 {
+		t.Errorf("zoom changed other values: %+v", k)
+	}
+	g.pressDial(2)
+	if k := g.layout().Key; k != theme.Defaults().Key {
+		t.Errorf("reset %+v", k)
+	}
+	// The zoom is not saved itself: only the values it set.
+	g.turnDial(2, -1)
+	g.chord()
+	if len(g.saved) != 1 || g.saved[0].Theme.Key.Icon != 38 {
+		t.Errorf("saved %+v", g.saved)
+	}
+}
+
+func TestKeyAreaAndTestPattern(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Key area", "Inset")
+	g.turnDial(2, -2)
+	// A smaller inset pulls the offset in.
+	if k, _ := g.s.key(0); k.Area != (view.KeyArea{Inset: 1, X: -1}) {
+		t.Errorf("area %+v", k.Area)
+	}
+	g.turnDial(2, -1)
+	if k, _ := g.s.key(0); k.Area != (view.KeyArea{}) {
+		t.Errorf("area %+v", k.Area)
+	}
+	g.pick(t, "Key area", "Offset X")
+	g.turnDial(2, 1)
+	if r := g.value().Refusal; r != "offset is at most the inset" {
+		t.Errorf("refusal %q", r)
+	}
+	g.pick(t, "Key area", "Test pattern")
+	g.pressDial(2)
+	if k, _ := g.s.key(0); k.Kind != view.KeyCalibration {
+		t.Errorf("key %+v", k)
+	}
+	if k, _ := g.s.key(5); k.Kind != view.KeyCalibration {
+		t.Errorf("blank key %+v", k)
+	}
+	if p := g.s.panel(3); p.Kind != view.PanelTestPattern || !p.Last {
+		t.Errorf("panel 4 %+v", p)
+	}
+	if v := g.value(); v.Value != "On" || v.Was != "" {
+		t.Errorf("value %+v", v)
+	}
+	g.turnDial(2, -1)
+	if k, _ := g.s.key(0); k.Kind != view.KeyFace {
+		t.Errorf("key %+v", k)
+	}
+}
+
+func TestBrightnessIsLive(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Deck", "Brightness")
+	g.turnDial(2, 2)
+	if _, b := g.s.look(); b != 70 {
+		t.Errorf("brightness %d", b)
+	}
+	g.feed(input.Event{Kind: input.DialDown, Index: 0}, input.Event{Kind: input.DialDown, Index: 3})
+	g.advance(DiscardAfter)
+	if _, b := g.s.look(); b != 60 {
+		t.Errorf("discard: brightness %d", b)
+	}
+}
+
+func TestCompare(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Keys", "Label size")
+	g.turnDial(2, 2)
+	edited := g.layout()
+	// A held key shows the config's values.
+	g.feed(input.Event{Kind: input.KeyDown, Index: 4})
+	if g.layout() != theme.Defaults() || !g.s.panel(0).Wheel.Nix || !g.value().Nix {
+		t.Errorf("held: %+v", g.layout().Key)
+	}
+	g.feed(input.Event{Kind: input.KeyUp, Index: 4})
+	if g.layout() != edited || g.value().Nix {
+		t.Error("release did not go back")
+	}
+	// The Compare setting does the same, hands free.
+	g.pick(t, "Deck", "Compare")
+	g.turnDial(2, 1)
+	if v := g.value(); g.layout() != theme.Defaults() || v.Value != "Nix" || !v.Amber || !v.Nix {
+		t.Errorf("compare %+v", v)
+	}
+	g.pressDial(2)
+	if g.layout() != edited {
+		t.Error("press did not go back")
+	}
+	g.pressDial(2)
+	// A change of another setting first goes back to Edited, and does
+	// nothing else.
+	g.pick(t, "Keys", "Label size")
+	g.turnDial(2, 1)
+	if g.layout() != edited {
+		t.Errorf("label %v", g.layout().Key.Label)
+	}
+	g.turnDial(2, 1)
+	if l := g.layout().Key.Label; l != 18.5 {
+		t.Errorf("label %v", l)
+	}
+	// Leaving saves the edited values, never the compared ones.
+	g.pick(t, "Deck", "Compare")
+	g.pressDial(2)
+	g.chord()
+	if len(g.saved) != 1 || g.saved[0].Theme.Key.Label != 18.5 {
+		t.Errorf("saved %+v", g.saved)
+	}
+}
+
+func TestResetAll(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Panels", "Pad top")
+	g.turnDial(2, -3)
+	g.pick(t, "Deck", "Brightness")
+	g.turnDial(2, 1)
+	g.pick(t, "Deck", "Reset all")
+	if v := g.value(); v.Value != "2 changes" {
+		t.Errorf("value %+v", v)
+	}
+	g.pressDial(2)
+	if l, b := g.s.look(); l != theme.Defaults() || b != 60 {
+		t.Errorf("look %+v %d", l, b)
+	}
+	if g.s.panel(0).Wheel.PrevDot || g.s.panel(0).Wheel.CurDot {
+		t.Error("dots after reset")
+	}
+}
+
+func TestLeaveSavesAndRedraws(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Panels", "Pad top")
+	g.turnDial(2, -4)
+	g.chord()
+	if g.inMode() {
+		t.Fatal("still in the mode")
+	}
+	if len(g.saved) != 1 || g.saved[0].Theme.Panel.PadTop != 14 || g.saved[0].Brightness != 60 {
+		t.Errorf("saved %+v", g.saved)
+	}
+	if p := g.s.panel(0); p.Kind != view.PanelLevel || p.Level.Label != "Mic" {
+		t.Errorf("panel 0 %+v", p)
+	}
+	if p := g.s.panel(3); p.Kind != view.PanelNowPlaying || !p.Last {
+		t.Errorf("panel 3 %+v", p)
+	}
+	if g.layout().Panel.PadTop != 14 {
+		t.Error("the new look does not show")
+	}
+	// The release of the chord ran nothing, and the dials work again.
+	if g.calls("mic")+g.calls("pause") != 0 {
+		t.Errorf("calls %q", g.r.took())
+	}
+	g.pressDial(0)
+	if g.calls("mic") != 1 {
+		t.Error("dial 1 does not work after the mode")
+	}
+	// Nothing changed in a second session: nothing to save.
+	g.chord()
+	g.chord()
+	if len(g.saved) != 1 {
+		t.Errorf("saved %d times", len(g.saved))
+	}
+}
+
+func TestHeldChordDiscards(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Panels", "Pad top")
+	g.turnDial(2, -4)
+	g.down(0)
+	g.down(3)
+	g.advance(DiscardAfter - time.Millisecond)
+	if !g.inMode() {
+		t.Fatal("left early")
+	}
+	g.advance(time.Millisecond)
+	if g.inMode() {
+		t.Fatal("still in the mode")
+	}
+	g.up(0)
+	g.up(3)
+	if len(g.saved) != 0 || g.layout() != theme.Defaults() || g.calls("mic")+g.calls("pause") != 0 {
+		t.Errorf("saved %+v, layout %+v, calls %q", g.saved, g.layout().Panel, g.r.took())
+	}
+	if g.inMode() {
+		t.Error("the release entered the mode")
+	}
+}
+
+func TestIdleSaves(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Panels", "Pad top")
+	g.turnDial(2, -1)
+	g.advance(IdleFor - time.Second)
+	g.turnDial(2, -1) // input starts the time again
+	g.advance(IdleFor - time.Second)
+	if !g.inMode() {
+		t.Fatal("left while in use")
+	}
+	g.advance(time.Second)
+	if g.inMode() || len(g.saved) != 1 || g.saved[0].Theme.Panel.PadTop != 16 {
+		t.Errorf("saved %+v", g.saved)
+	}
+}
+
+func TestLostSaves(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Panels", "Pad top")
+	g.turnDial(2, -1)
+	g.down(0) // held when the deck goes
+	g.feed(input.Event{Kind: input.Lost})
+	if g.inMode() || len(g.saved) != 1 {
+		t.Errorf("saved %+v", g.saved)
+	}
+	g.up(0) // the deck forgot the push
+	if g.calls("mic") != 0 {
+		t.Error("a release after the loss pressed")
+	}
+}
+
+func TestStopInModeSaves(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Panels", "Pad top")
+	g.turnDial(2, -1)
+	g.e.Stop()
+	if len(g.saved) != 1 {
+		t.Errorf("saved %+v", g.saved)
+	}
+}
+
+func TestSampleFollowsTheSection(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Now playing", "Title")
+	if p := g.s.panel(3); p.Kind != view.PanelNowPlaying || !p.NowPlaying.HasTrack {
+		t.Errorf("sample %+v", p)
+	}
+	g.turnDial(3, -5)
+	if p := g.s.panel(3); p.Kind != view.PanelLevel || !p.Level.HasValue {
+		t.Errorf("sample %+v", p)
+	}
+	g.pressDial(3)
+	if p := g.s.panel(3); p.Kind != view.PanelBalance {
+		t.Errorf("sample %+v", p)
+	}
+	kinds := []view.PanelKind{}
+	for range 3 {
+		g.pressDial(3)
+		kinds = append(kinds, g.s.panel(3).Kind)
+	}
+	if !slices.Equal(kinds, []view.PanelKind{view.PanelNowPlaying, view.PanelLevel, view.PanelBalance}) {
+		t.Errorf("press does not wrap: %v", kinds)
+	}
+}

@@ -165,7 +165,8 @@ func (e *Engine) Start() {
 // any goroutine.
 func (e *Engine) Feed(ev input.Event) { e.post(func() { e.input(ev) }) }
 
-// Stop stops the timers and closes the ATEM connections. It waits for the
+// Stop stops the timers and closes the ATEM connections. In the
+// configuration mode it saves the edited values first. It waits for the
 // loop to end. Commands that still run are not killed; their results are
 // dropped.
 func (e *Engine) Stop() {
@@ -180,6 +181,8 @@ func (e *Engine) Stop() {
 		return
 	}
 	e.post(func() {
+		// A stop in the configuration mode keeps the session's values.
+		e.leave(true, "stop")
 		e.stopControls()
 		e.mu.Lock()
 		e.stopped = true

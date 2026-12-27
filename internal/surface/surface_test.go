@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/streamdeck"
+	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -652,5 +654,63 @@ func TestBadIndexesAreIgnored(t *testing.T) {
 		if sl.has {
 			t.Error("a slot was set")
 		}
+	}
+}
+
+func TestSetLayoutDrawsAgainAndSendsOnlyWhatChanged(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	h.s.DrawKey(0, key("a"))
+	h.s.DrawPanel(0, view.Panel{Kind: view.PanelBlank})
+	got := map[int]bool{}
+	for range 2 {
+		got[next(t, d.writes).key] = true
+	}
+	if !got[0] || !got[-1] {
+		t.Fatalf("writes %v", got)
+	}
+	// A new corner radius changes the key, not the blank panel.
+	l := theme.Defaults()
+	l.Key.Radius = 12
+	h.s.SetLayout(l)
+	if w := next(t, d.writes); w.key != 0 {
+		t.Fatalf("got key %d", w.key)
+	}
+	none(t, d.writes)
+	h.s.SetLayout(l) // the same layout
+	none(t, d.writes)
+	// A view drawn after the change uses the new layout.
+	h.s.DrawKey(1, key("b"))
+	next(t, d.writes)
+	h.r.mu.Lock()
+	last := h.r.svgs[len(h.r.svgs)-1]
+	h.r.mu.Unlock()
+	if !strings.Contains(last, `rx="12"`) {
+		t.Errorf("the old layout: %s", last)
+	}
+}
+
+func TestSetBrightness(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	h.s.SetBrightness(40)
+	if c := next(t, d.calls); c != "brightness 40" {
+		t.Fatalf("got %q", c)
+	}
+	h.s.SetBrightness(40)
+	none(t, d.calls)
+	// A new deck gets the brightness of now.
+	h.s.SetBrightness(55)
+	next(t, d.calls)
+	h.o.unplug(d.info.Path)
+	h.tick()
+	d2 := newDeck("/dev/hidraw4")
+	h.o.plug(d2)
+	h.tick()
+	if c := next(t, d2.calls); c != "clear" {
+		t.Fatalf("got %q", c)
+	}
+	if c := next(t, d2.calls); c != "brightness 55" {
+		t.Errorf("got %q", c)
 	}
 }

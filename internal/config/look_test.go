@@ -1,0 +1,86 @@
+package config
+
+import (
+	"testing"
+
+	"github.com/danielbodart/tally/internal/view"
+)
+
+func TestOverridesGoOnTopOfTheConfig(t *testing.T) {
+	cfg := mustParse(t, `{"brightness": 60, "keyArea": {"inset": 3, "offset": {"x": -2}}, "theme": {"panel": {"padX": 20}}}`)
+	l, err := ParseOverrides([]byte(`{"keyArea": {"inset": 4}, "theme": {"panel": {"padLeft": 16}, "key": {"labelSize": 18}}}`), cfg.Look())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The config's padX and the override's padLeft are in other objects,
+	// so they go together. The key area is replaced as a whole.
+	if l.Brightness != 60 || l.KeyArea != (view.KeyArea{Inset: 4}) || l.Theme.Panel.PadLeft != 16 || l.Theme.Panel.PadRight != 20 || l.Theme.Key.Label != 18 {
+		t.Errorf("look %+v", l)
+	}
+	if got := cfg.WithLook(l); got.Theme != l.Theme || got.Keys != cfg.Keys {
+		t.Errorf("with look %+v", got)
+	}
+}
+
+func TestOverrideRefusals(t *testing.T) {
+	base := mustParse(t, `{}`).Look()
+	for _, c := range []struct{ text, want string }{
+		{`[]`, "overrides: must be an object"},
+		{`{"keys": []}`, "overrides.keys: unknown field; expected one of brightness, keyArea, theme"},
+		{`{"brightness": 101}`, "overrides.brightness: must be from 0 to 100"},
+		{`{"theme": {"panel": {"padY": 5, "padTop": 4}}}`, "overrides.theme.panel.padTop: cannot be set with padY: padY sets padTop and padBottom; use one or the other"},
+		{`{"keyArea": {"inset": 1, "offset": {"x": 2}}}`, "overrides.keyArea.offset.x: 2 moves the face out of the key: with an inset of 1, the offset must be from -1 to 1"},
+		{`not json`, "overrides: not JSON: "},
+	} {
+		_, err := ParseOverrides([]byte(c.text), base)
+		if err == nil || len(err.Error()) < len(c.want) || err.Error()[:len(c.want)] != c.want {
+			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
+		}
+	}
+	// Overrides that do not fit a base that changed since the save.
+	small := mustParse(t, `{"theme": {"key": {"padY": 18}}}`).Look()
+	_, err := ParseOverrides([]byte(`{"theme": {"key": {"labelSize": 30}}}`), small)
+	if err == nil || err.Error()[:22] != "overrides.theme.key: d" {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestOverridesJSON(t *testing.T) {
+	base := mustParse(t, `{}`).Look()
+	if got := string(OverridesJSON(base, base)); got != "{}\n" {
+		t.Errorf("none: %q", got)
+	}
+	l := base
+	l.Brightness = 55
+	l.KeyArea = view.KeyArea{Inset: 2, X: 1}
+	l.Theme.Key.LabelWeight = 700
+	l.Theme.Panel.Now.PadTop = 12
+	want := `{
+  "brightness": 55,
+  "keyArea": {
+    "inset": 2,
+    "offset": {
+      "x": 1,
+      "y": 0
+    }
+  },
+  "theme": {
+    "key": {
+      "labelWeight": 700
+    },
+    "panel": {
+      "nowPlaying": {
+        "padTop": 12
+      }
+    }
+  }
+}
+`
+	if got := string(OverridesJSON(base, l)); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	back, err := ParseOverrides(OverridesJSON(base, l), base)
+	if err != nil || back != l {
+		t.Errorf("round trip %+v %v", back, err)
+	}
+}
