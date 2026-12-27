@@ -27,7 +27,7 @@ const (
 func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size float64) {
 	base, weight, ls := theme.Key.LabelSize, theme.Key.LabelWeight, theme.Key.LetterSpacing
 	width := func(s string, size float64) float64 { return m.Width(s, size, weight, ls) }
-	words := strings.FieldsFunc(label, isSpace)
+	words := strings.FieldsFunc(label, jsfmt.IsSpace)
 	candidates := [][]string{{strings.Join(words, " ")}}
 	// Two lines: every split point, the most even first. The sort is
 	// stable, as JavaScript's is.
@@ -88,15 +88,16 @@ func iconSVG(icon theme.Icon, x, y, size float64, color string) string {
 		`" stroke-linecap="round" stroke-linejoin="round"/>` + solid + `</g>`
 }
 
-func faceSize(a view.KeyArea) int { return theme.Key.Size - 2*a.Inset }
+// FaceSize gives the size in pixels of a face in the key area given.
+func FaceSize(a view.KeyArea) int { return theme.Key.Size - 2*a.Inset }
 
-// keyImageSVG puts a face of faceSize(area) into the black key image the
+// keyImageSVG puts a face of FaceSize(area) into the black key image the
 // deck gets. The zero area gives the face as it is.
 func keyImageSVG(faceSVG string, a view.KeyArea) string {
 	if a == (view.KeyArea{}) {
 		return faceSVG
 	}
-	size := num(faceSize(a))
+	size := num(FaceSize(a))
 	k := num(theme.Key.Size)
 	return svg(k, k, `<rect width="`+k+`" height="`+k+`" fill="`+theme.Key.Outside+`"/>`+
 		`<svg x="`+num(a.Inset+a.X)+`" y="`+num(a.Inset+a.Y)+`" width="`+size+`" height="`+size+`" viewBox="0 0 `+size+` `+size+`">`+inner(faceSVG)+`</svg>`)

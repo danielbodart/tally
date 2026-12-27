@@ -131,7 +131,7 @@ func goldenCases(t testing.TB) []svgCase {
 	}
 	for _, a := range areas {
 		key("area-"+a.name, view.Face{Icon: icon("speaker"), Label: "Speakers", Sub: "Active", Tone: "active"}, a.a)
-		size := faceSize(a.a)
+		size := FaceSize(a.a)
 		cs = append(cs, svgCase{"keys/face-" + a.name, func(r Renderer) string {
 			return r.Face(view.Face{Icon: icon("mic"), Label: "Mic", Sub: "Live", Tone: "live"}, size)
 		}})

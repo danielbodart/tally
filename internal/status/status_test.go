@@ -183,7 +183,7 @@ func TestSiteName(t *testing.T) {
 			t.Errorf("%q (%s): got %q %v, want %v (host %q %v)", c.URL, c.Hosts, got, ok, str(c.Site), h, hok)
 		}
 	}
-	if d := DefaultHosts(); len(d) != len(v.Hosts["default"]) {
+	if d := config.DefaultHosts(); len(d) != len(v.Hosts["default"]) {
 		t.Errorf("default hosts %v", d)
 	}
 }
@@ -295,7 +295,7 @@ func TestNativeMedia(t *testing.T) {
 	if r.Code != 0 || r.Stdout != "Playing\tspotify\thttps://open.spotify.com/x\tA B\tC, D\t30000000\t120000000\thttps://i/x\n" {
 		t.Errorf("got %+v", r)
 	}
-	track, ok := ParseTrack(r.Stdout, DefaultHosts())
+	track, ok := ParseTrack(r.Stdout, config.DefaultHosts())
 	if !ok || track.Source != "Spotify" || track.Position != 30 || track.Length != 120 || track.Title != "A B" {
 		t.Errorf("track %+v", track)
 	}

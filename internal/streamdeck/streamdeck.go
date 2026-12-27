@@ -37,14 +37,20 @@ type Model struct {
 	Strip image.Point
 }
 
-// Plus is the Stream Deck + (USB 0fd9:0084).
-var Plus = Model{
-	ID: "plus", Name: "Stream Deck +", VendorID: VendorElgato, ProductID: 0x0084,
-	Keys: 8, Columns: 4, KeySize: 120, Dials: 4, Strip: image.Pt(800, 100),
+// productPlus is the USB product ID of the Stream Deck +.
+const productPlus = 0x0084
+
+// Plus gives the Stream Deck + (USB 0fd9:0084).
+func Plus() Model {
+	return Model{
+		ID: "plus", Name: "Stream Deck +", VendorID: VendorElgato, ProductID: productPlus,
+		Keys: 8, Columns: 4, KeySize: 120, Dials: 4, Strip: image.Pt(800, 100),
+	}
 }
 
-// Supported tells if this package can drive the model.
-func (m Model) Supported() bool { return m == Plus }
+// Supported tells if this package can drive the model: its USB vendor
+// and product ID are those of the Stream Deck +.
+func (m Model) Supported() bool { return m.VendorID == VendorElgato && m.ProductID == productPlus }
 
 // ModelByUSB gives the model of a USB vendor and product ID. The table is
 // the one of @elgato-stream-deck/core 7.9.0, without the Corsair Galleon.
@@ -52,8 +58,8 @@ func ModelByUSB(vendor, product uint16) (Model, bool) {
 	if vendor != VendorElgato {
 		return Model{}, false
 	}
-	if product == Plus.ProductID {
-		return Plus, true
+	if product == productPlus {
+		return Plus(), true
 	}
 	var id, name string
 	switch product {

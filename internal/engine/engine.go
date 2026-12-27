@@ -86,6 +86,9 @@ type Engine struct {
 
 type control interface {
 	draw()
+	// start begins to follow the control's state: its status triggers,
+	// or the ATEM.
+	start()
 	press()
 	stop()
 }
@@ -254,14 +257,7 @@ func (e *Engine) start() {
 			continue
 		}
 		k.draw()
-		switch k := k.(type) {
-		case *atemKey:
-			k.start()
-		case *commandKey:
-			e.follow(k.refresh, k.k.Status, k.k.Refresh)
-		case *mediaKey:
-			e.follow(k.refresh, k.k.Status, k.k.Refresh)
-		}
+		k.start()
 	}
 	for i, d := range e.dials {
 		if d == nil {
@@ -269,7 +265,7 @@ func (e *Engine) start() {
 			continue
 		}
 		d.draw()
-		e.follow(d.refresh, d.d.Status, d.d.Refresh)
+		d.start()
 	}
 }
 

@@ -54,7 +54,7 @@ func checkReport(t *testing.T, r []byte, header string, data []byte) {
 // data bytes in each 1024-byte report.
 func TestKeyReports(t *testing.T) {
 	data := payload(2500) // 1016 + 1016 + 468
-	rs, err := keyReports(Plus, 5, data)
+	rs, err := keyReports(Plus(), 5, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestKeyReports(t *testing.T) {
 
 func TestKeyReportsExactFit(t *testing.T) {
 	data := payload(1016)
-	rs, err := keyReports(Plus, 0, data)
+	rs, err := keyReports(Plus(), 0, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestKeyReportsExactFit(t *testing.T) {
 	}
 	checkReport(t, rs[0], "02 07 00 01 f8 03 00 00", data)
 
-	rs, err = keyReports(Plus, 7, payload(1017))
+	rs, err = keyReports(Plus(), 7, payload(1017))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestKeyReportsExactFit(t *testing.T) {
 // <part16> <size16> <reserved> <data>, 1008 data bytes in each report.
 func TestStripReports(t *testing.T) {
 	data := payload(1020) // 1008 + 12
-	rs, err := stripReports(Plus, image.Rect(600, 0, 800, 100), data)
+	rs, err := stripReports(Plus(), image.Rect(600, 0, 800, 100), data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +104,11 @@ func TestStripReports(t *testing.T) {
 
 func TestImageRefusals(t *testing.T) {
 	for _, key := range []int{-1, 8} {
-		if _, err := keyReports(Plus, key, payload(10)); err == nil {
+		if _, err := keyReports(Plus(), key, payload(10)); err == nil {
 			t.Errorf("key %d: no error", key)
 		}
 	}
-	if _, err := keyReports(Plus, 0, nil); err == nil {
+	if _, err := keyReports(Plus(), 0, nil); err == nil {
 		t.Error("empty image: no error")
 	}
 	for _, r := range []image.Rectangle{
@@ -117,11 +117,11 @@ func TestImageRefusals(t *testing.T) {
 		image.Rect(0, 0, 200, 101),
 		image.Rect(-1, 0, 199, 100),
 	} {
-		if _, err := stripReports(Plus, r, payload(10)); err == nil {
+		if _, err := stripReports(Plus(), r, payload(10)); err == nil {
 			t.Errorf("region %v: no error", r)
 		}
 	}
-	if _, err := stripReports(Plus, image.Rect(0, 0, 800, 100), payload(10)); err != nil {
+	if _, err := stripReports(Plus(), image.Rect(0, 0, 800, 100), payload(10)); err != nil {
 		t.Errorf("whole strip: %v", err)
 	}
 }
@@ -155,11 +155,11 @@ func TestFeatureReports(t *testing.T) {
 	if b := fillKeysReport(color.RGBA{R: 1, G: 2, B: 3}); !bytes.Equal(b, unhex(t, "03 05 01 02 03 00")) {
 		t.Errorf("fill keys: % x", b)
 	}
-	b, err = fillKeyReport(Plus, 3, color.RGBA{R: 0xff, G: 0x10, B: 0x20})
+	b, err = fillKeyReport(Plus(), 3, color.RGBA{R: 0xff, G: 0x10, B: 0x20})
 	if err != nil || !bytes.Equal(b, unhex(t, "03 06 03 ff 10 20")) {
 		t.Errorf("fill key: % x, %v", b, err)
 	}
-	if _, err := fillKeyReport(Plus, 8, color.RGBA{}); err == nil {
+	if _, err := fillKeyReport(Plus(), 8, color.RGBA{}); err == nil {
 		t.Error("fill key 8: no error")
 	}
 }
@@ -188,7 +188,7 @@ func TestParseString(t *testing.T) {
 
 func TestModelByUSB(t *testing.T) {
 	m, ok := ModelByUSB(0x0fd9, 0x0084)
-	if !ok || m != Plus || !m.Supported() {
+	if !ok || m != Plus() || !m.Supported() {
 		t.Errorf("plus: %+v %v", m, ok)
 	}
 	m, ok = ModelByUSB(0x0fd9, 0x0080)

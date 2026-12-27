@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"image"
-	"image/color"
 	"image/jpeg"
 	"regexp"
 	"runtime"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/streamdeck"
@@ -82,7 +82,7 @@ type deck struct {
 
 func newDeck(path string) *deck {
 	return &deck{
-		info:   streamdeck.Info{Model: streamdeck.Plus, Path: path, Serial: "A1B2"},
+		info:   streamdeck.Info{Model: streamdeck.Plus(), Path: path, Serial: "A1B2"},
 		events: make(chan streamdeck.Event, 16),
 		writes: make(chan write, 64),
 		calls:  make(chan string, 64),
@@ -122,7 +122,6 @@ func (d *deck) SetStripJPEG(r image.Rectangle, j []byte) error {
 	}
 	return err
 }
-func (d *deck) FillStrip(color.RGBA) error { return nil }
 func (d *deck) SetBrightness(p int) error {
 	d.calls <- "brightness " + strconv.Itoa(p)
 	return nil
@@ -353,10 +352,10 @@ func TestBusyIsLoggedOnceThenOpens(t *testing.T) {
 
 func TestCachesWhileAbsentThenSendsAll(t *testing.T) {
 	h := newHarness(t)
-	for i := range Keys {
+	for i := range config.KeyCount {
 		h.s.DrawKey(i, key("k"+strconv.Itoa(i)))
 	}
-	for i := range Panels {
+	for i := range config.DialCount {
 		h.s.DrawPanel(i, view.Panel{Kind: view.PanelLevel, Level: view.Level{Label: "p" + strconv.Itoa(i)}})
 	}
 	h.s.DrawKey(3, key("newer"))
@@ -372,7 +371,7 @@ func TestCachesWhileAbsentThenSendsAll(t *testing.T) {
 		t.Fatalf("then %q", c)
 	}
 	keys, rects := map[int]bool{}, map[image.Rectangle]bool{}
-	for range Keys + Panels {
+	for range config.KeyCount + config.DialCount {
 		w := next(t, d.writes)
 		img, err := jpeg.Decode(bytes.NewReader(w.jpeg))
 		if err != nil {
@@ -390,12 +389,12 @@ func TestCachesWhileAbsentThenSendsAll(t *testing.T) {
 			}
 		}
 	}
-	for i := range Keys {
+	for i := range config.KeyCount {
 		if !keys[i] {
 			t.Errorf("key %d not sent", i)
 		}
 	}
-	for i := range Panels {
+	for i := range config.DialCount {
 		if r := image.Rect(i*200, 0, i*200+200, 100); !rects[r] {
 			t.Errorf("panel %d: no write at %v", i, r)
 		}
@@ -647,8 +646,8 @@ func (o *failOpener) Open(path string) (Deck, error) {
 func TestBadIndexesAreIgnored(t *testing.T) {
 	s := New(&opener{}, render.Renderer{M: measurer{}}, &fakeRaster{}, 50, nil, nil)
 	s.DrawKey(-1, key("a"))
-	s.DrawKey(Keys, key("a"))
-	s.DrawPanel(Panels, view.Panel{})
+	s.DrawKey(config.KeyCount, key("a"))
+	s.DrawPanel(config.DialCount, view.Panel{})
 	for _, sl := range s.slots {
 		if sl.has {
 			t.Error("a slot was set")

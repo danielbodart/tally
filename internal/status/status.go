@@ -29,15 +29,6 @@ type Track struct {
 	Art string
 }
 
-// isSpace tells JavaScript's white space and line ends (\s, trim).
-func isSpace(r rune) bool {
-	switch r {
-	case '\t', '\n', '\v', '\f', '\r', ' ', 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
-		return true
-	}
-	return r >= 0x2000 && r <= 0x200a
-}
-
 // OutputLines gives the output's non-empty lines, trimmed. Line 0 picks
 // the state; the rest fill {1}, {2}...
 func OutputLines(stdout string) []string {
@@ -89,7 +80,7 @@ func SelectFace(base config.Face, states config.States, stdout string) view.Face
 		state, found = states.Lookup(name)
 		if !found {
 			word := name
-			if i := strings.IndexFunc(name, isSpace); i >= 0 {
+			if i := strings.IndexFunc(name, jsfmt.IsSpace); i >= 0 {
 				word = name[:i]
 			}
 			state, found = states.Lookup(word)
@@ -255,6 +246,3 @@ func SiteName(url string, hosts map[string]string) (string, bool) {
 	}
 	return "", false
 }
-
-// DefaultHosts gives a new copy of the default host map.
-func DefaultHosts() map[string]string { return config.DefaultHosts() }

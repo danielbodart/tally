@@ -120,6 +120,8 @@ func (e *env) dispatch(args []string) error {
 		e.print(Usage)
 		return nil
 	}
+	// As the TS "args[0] && ...": an empty first argument is not a
+	// command name, so it gives "run".
 	command := "run"
 	if len(args) > 0 && args[0] != "" && !strings.HasPrefix(args[0], "--") {
 		command = args[0]

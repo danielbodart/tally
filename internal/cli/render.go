@@ -16,7 +16,6 @@ import (
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/status"
-	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -119,7 +118,7 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 			return "", err
 		}
 		if o.faces {
-			if err := write("face-"+name, r.Face(f, theme.Key.Size-2*area.Inset), 2); err != nil {
+			if err := write("face-"+name, r.Face(f, render.FaceSize(area)), 2); err != nil {
 				return "", err
 			}
 		}
@@ -209,12 +208,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				return "", err
 			}
 		}
-		base := status.Merge(config.Face{
-			Icon:     config.BuiltinIcon("fade-to-black"),
-			IconName: "fade-to-black",
-			Label:    ptr("Fade to black"),
-		}, k.Face)
-		failed := status.SelectFace(base, nil, "")
+		failed := status.SelectFace(status.AtemBase(k), nil, "")
 		failed.Warn = true
 		if err := draw("failed", failed); err != nil {
 			return "", err
@@ -312,30 +306,22 @@ type samplePanel struct {
 // samplePanels are the sample views of a dial's panel.
 func samplePanels(d *config.Dial) []samplePanel {
 	p := d.Panel
+	out := func(stdout string) view.Panel { return status.PanelView(p, stdout, nil, 0) }
+	track := func(t status.Track) view.Panel { return status.PanelView(p, "", &t, 0) }
 	switch p.Kind {
 	case config.PanelLevel:
-		level := func(value float64, has, muted bool) view.Panel {
-			return view.Panel{Kind: view.PanelLevel, Level: view.Level{Label: p.Label, Value: value, HasValue: has,
-				Muted: muted, Badge: p.Badge, Color: p.Color}}
-		}
-		return []samplePanel{{"live", level(40, true, false)}, {"muted", level(40, true, true)}, {"unknown", level(0, false, false)}}
+		return []samplePanel{{"live", out("live 40")}, {"muted", out("muted 40")}, {"unknown", out("")}}
 	case config.PanelBalance:
-		balance := func(position float64, has bool) view.Panel {
-			return view.Panel{Kind: view.PanelBalance, Balance: view.Balance{Left: p.Left, Right: p.Right,
-				Position: position, HasPosition: has, LeftColor: p.LeftColor, RightColor: p.RightColor}}
-		}
-		return []samplePanel{{"centre", balance(0, true)}, {"right-louder", balance(-30, true)},
-			{"left-louder", balance(60, true)}, {"unknown", balance(0, false)}}
+		return []samplePanel{{"centre", out("0")}, {"right-louder", out("-30")},
+			{"left-louder", out("60")}, {"unknown", out("")}}
 	case config.PanelNowPlaying:
-		playing := func(t view.Track) view.Panel {
-			return view.Panel{Kind: view.PanelNowPlaying, NowPlaying: view.NowPlaying{HasTrack: true, Track: t}}
-		}
 		return []samplePanel{
-			{"playing", playing(view.Track{Status: "playing", Source: "Spotify",
-				Title: "Everything In Its Right Place (Remastered)", Artist: "Radiohead", Progress: 0.35, HasProgress: true})},
-			{"paused", playing(view.Track{Status: "paused", Source: "YouTube", Title: "Live at the BBC",
-				Artist: "Radiohead", Progress: 0.7, HasProgress: true})},
-			{"no-player", view.Panel{Kind: view.PanelNowPlaying}},
+			{"playing", track(status.Track{Status: "playing", Source: "Spotify",
+				Title: "Everything In Its Right Place (Remastered)", Artist: "Radiohead",
+				Position: 35, Length: 100, HasPosition: true, HasLength: true})},
+			{"paused", track(status.Track{Status: "paused", Source: "YouTube", Title: "Live at the BBC",
+				Artist: "Radiohead", Position: 70, Length: 100, HasPosition: true, HasLength: true})},
+			{"no-player", status.PanelView(p, "", nil, 0)},
 		}
 	}
 	return []samplePanel{{"blank", view.Panel{Kind: view.PanelBlank}}}
@@ -343,28 +329,11 @@ func samplePanels(d *config.Dial) []samplePanel {
 
 // livePanel is a dial's panel for a status output.
 func livePanel(d *config.Dial, stdout string) view.Panel {
-	p := d.Panel
-	switch p.Kind {
-	case config.PanelLevel:
-		v, muted, ok := status.ParseLevel(stdout)
-		return view.Panel{Kind: view.PanelLevel, Level: view.Level{Label: p.Label, Value: v, HasValue: ok,
-			Muted: ok && muted, Badge: p.Badge, Color: p.Color}}
-	case config.PanelBalance:
-		pos, ok := status.ParseBalance(stdout)
-		return view.Panel{Kind: view.PanelBalance, Balance: view.Balance{Left: p.Left, Right: p.Right,
-			Position: pos, HasPosition: ok, LeftColor: p.LeftColor, RightColor: p.RightColor}}
-	case config.PanelNowPlaying:
-		t, ok := status.ParseTrack(stdout, p.Hosts)
-		if !ok {
-			return view.Panel{Kind: view.PanelNowPlaying}
-		}
-		track := view.Track{Status: t.Status, Source: t.Source, Title: t.Title, Artist: t.Artist}
-		if t.HasPosition && t.HasLength {
-			track.Progress, track.HasProgress = t.Position/t.Length, true
-		}
-		return view.Panel{Kind: view.PanelNowPlaying, NowPlaying: view.NowPlaying{HasTrack: true, Track: track}}
+	var track *status.Track
+	if t, ok := status.ParseTrack(stdout, d.Panel.Hosts); ok {
+		track = &t
 	}
-	return view.Panel{Kind: view.PanelBlank}
+	return status.PanelView(d.Panel, stdout, track, 0)
 }
 
 // slug gives a file name part of a state name, as the TS did: lower
@@ -392,5 +361,3 @@ func slug(s string) string {
 	}
 	return b.String()
 }
-
-func ptr(s string) *string { return &s }

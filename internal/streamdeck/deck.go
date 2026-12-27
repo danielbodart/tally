@@ -37,13 +37,15 @@ type Deck struct {
 }
 
 // New makes a Deck on a transport (for tests and other systems). The deck
-// owns the transport: Close closes it.
+// owns the transport: Close closes it. If the model is not supported, New
+// closes the transport and gives an error.
 func New(t Transport, info Info) (*Deck, error) {
 	return newDeck(t, info, time.Now)
 }
 
 func newDeck(t Transport, info Info, now func() time.Time) (*Deck, error) {
 	if !info.Model.Supported() {
+		_ = t.Close()
 		return nil, fmt.Errorf("streamdeck: %s is not supported", modelName(info.Model))
 	}
 	d := &Deck{
@@ -123,34 +125,39 @@ func (d *Deck) Close() error {
 	return d.closeErr
 }
 
-// write sends output reports, all or until the first error.
-func (d *Deck) write(reports [][]byte) error {
+// locked runs f under the write lock, if the deck is not closed. So the
+// reports of two calls never mix, and none goes after Close.
+func (d *Deck) locked(f func() error) error {
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
 	if d.closed {
 		return ErrClosed
 	}
-	for _, r := range reports {
-		if err := d.t.Write(r); err != nil {
-			return err
+	return f()
+}
+
+// write sends output reports, all or until the first error.
+func (d *Deck) write(reports [][]byte) error {
+	return d.locked(func() error {
+		for _, r := range reports {
+			if err := d.t.Write(r); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // setFeature sends feature reports, in the same order as the writes.
 func (d *Deck) setFeature(reports ...[]byte) error {
-	d.wmu.Lock()
-	defer d.wmu.Unlock()
-	if d.closed {
-		return ErrClosed
-	}
-	for _, r := range reports {
-		if err := d.t.SetFeature(r); err != nil {
-			return err
+	return d.locked(func() error {
+		for _, r := range reports {
+			if err := d.t.SetFeature(r); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // SetKeyJPEG shows a JPEG of KeySize x KeySize on a key. The deck shows
@@ -239,14 +246,11 @@ func (d *Deck) Serial() (string, error) {
 }
 
 func (d *Deck) getString(id byte, from int) (string, error) {
-	d.wmu.Lock()
-	closed := d.closed
-	d.wmu.Unlock()
-	if closed {
-		return "", ErrClosed
-	}
-	r, err := d.t.GetFeature(id)
-	if err != nil {
+	var r []byte
+	if err := d.locked(func() (err error) {
+		r, err = d.t.GetFeature(id)
+		return err
+	}); err != nil {
 		return "", err
 	}
 	return parseString(r, from)

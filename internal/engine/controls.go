@@ -73,14 +73,12 @@ func (e *Engine) pressThenRefresh(i int, press config.Argv, w *warner, refresh *
 	}
 	e.run(press, func(r provider.Result) {
 		if r.Code != 0 {
-			e.log(failure("key "+itoa(i)+" press", press, r))
+			e.log(failure("key "+strconv.Itoa(i)+" press", press, r))
 			w.warn()
 		}
 		refresh.run(nil)
 	})
 }
-
-func itoa(i int) string { return strconv.Itoa(i) }
 
 // commandKey shows the state its status command prints.
 type commandKey struct {
@@ -102,11 +100,7 @@ func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 			return
 		}
 		e.runStatus(k.Status, func(r provider.Result) {
-			if r.Code != 0 {
-				c.status.report(e.log, "key "+itoa(i)+" status", e.showStatus(k.Status), r)
-			} else {
-				c.status.ok()
-			}
+			c.status.result(e.log, "key "+strconv.Itoa(i)+" status", e.showStatus(k.Status), r)
 			// Also on a failure: empty output shows the default state.
 			c.stdout = r.Stdout
 			c.draw()
@@ -120,6 +114,7 @@ func (c *commandKey) draw() {
 	c.e.drawFace(c.i, status.SelectFace(c.k.Face, c.k.States, c.stdout), c.w.on)
 }
 
+func (c *commandKey) start() { c.e.follow(c.refresh, c.k.Status, c.k.Refresh) }
 func (c *commandKey) press() { c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.refresh) }
 func (c *commandKey) stop()  { c.w.stop() }
 
@@ -139,11 +134,7 @@ func newMediaKey(e *Engine, i int, k *config.MediaKey) *mediaKey {
 	m.w = warner{e: e, redraw: m.draw}
 	m.refresh = newSerial(func(done func()) {
 		e.runStatus(k.Status, func(r provider.Result) {
-			if r.Code != 0 {
-				m.status.report(e.log, "key "+itoa(i)+" status", e.showStatus(k.Status), r)
-			} else {
-				m.status.ok()
-			}
+			m.status.result(e.log, "key "+strconv.Itoa(i)+" status", e.showStatus(k.Status), r)
 			m.track = nil
 			if t, ok := status.ParseTrack(r.Stdout, k.Hosts); ok {
 				m.track = &t
@@ -182,6 +173,7 @@ func (m *mediaKey) draw() {
 	m.e.drawFace(m.i, status.MediaFace(m.k, m.track, cover), m.w.on)
 }
 
+func (m *mediaKey) start() { m.e.follow(m.refresh, m.k.Status, m.k.Refresh) }
 func (m *mediaKey) press() { m.e.pressThenRefresh(m.i, m.k.Press, &m.w, m.refresh) }
 func (m *mediaKey) stop()  { m.w.stop() }
 
@@ -225,7 +217,7 @@ func (a *atemKey) draw() { a.e.drawFace(a.i, status.AtemFace(a.k, a.state), a.w.
 // from the switcher.
 func (a *atemKey) press() {
 	failed := func(msg string) {
-		a.e.log("key " + itoa(a.i) + ": " + msg)
+		a.e.log("key " + strconv.Itoa(a.i) + ": " + msg)
 		a.w.warn()
 	}
 	if a.fade == nil {
@@ -256,7 +248,7 @@ type dialControl struct {
 	stdout  string
 	track   *status.Track
 	trackAt time.Time
-	ticker  *repeat
+	ticker  *clock.Ticker
 	status  reporter
 	refresh *serial
 	turns   *coalescer
@@ -272,11 +264,7 @@ func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
 			return
 		}
 		e.runStatus(d.Status, func(r provider.Result) {
-			if r.Code != 0 {
-				c.status.report(e.log, "dial "+itoa(i)+" status", e.showStatus(d.Status), r)
-			} else {
-				c.status.ok()
-			}
+			c.status.result(e.log, "dial "+strconv.Itoa(i)+" status", e.showStatus(d.Status), r)
 			c.accept(r.Stdout, true)
 			done()
 		})
@@ -330,8 +318,8 @@ func (c *dialControl) accept(stdout string, always bool) bool {
 func (c *dialControl) tick() {
 	playing := c.track != nil && c.track.Status == "playing" && c.track.HasLength
 	if playing && c.ticker == nil {
-		var r *repeat
-		r = every(c.e.d.Clock, tickEvery, func() {
+		var r *clock.Ticker
+		r = clock.Every(c.e.d.Clock, tickEvery, func() {
 			c.e.post(func() {
 				if c.ticker == r {
 					c.draw()
@@ -341,7 +329,7 @@ func (c *dialControl) tick() {
 		c.ticker = r
 	}
 	if !playing && c.ticker != nil {
-		c.ticker.stop()
+		c.ticker.Stop()
 		c.ticker = nil
 	}
 }
@@ -352,7 +340,7 @@ func (c *dialControl) tick() {
 func (c *dialControl) act(argv []string, what string, done func()) {
 	c.e.run(argv, func(r provider.Result) {
 		if r.Code != 0 {
-			c.e.log(failure("dial "+itoa(c.i)+" "+what, argv, r))
+			c.e.log(failure("dial "+strconv.Itoa(c.i)+" "+what, argv, r))
 			c.w.warn()
 		}
 		if !c.accept(r.Stdout, false) {
@@ -373,45 +361,23 @@ func (c *dialControl) press() {
 }
 
 func (c *dialControl) view() view.Panel {
-	p := view.Panel{Last: c.i == config.DialCount-1, Warn: c.w.on}
-	cp := c.d.Panel
-	switch cp.Kind {
-	case config.PanelBlank:
-		p.Kind = view.PanelBlank
-	case config.PanelLevel:
-		v, muted, ok := status.ParseLevel(c.stdout)
-		p.Kind = view.PanelLevel
-		p.Level = view.Level{Label: cp.Label, Value: v, HasValue: ok, Muted: muted, Badge: cp.Badge, Color: cp.Color}
-	case config.PanelBalance:
-		pos, ok := status.ParseBalance(c.stdout)
-		p.Kind = view.PanelBalance
-		p.Balance = view.Balance{Left: cp.Left, Right: cp.Right, Position: pos, HasPosition: ok,
-			LeftColor: cp.LeftColor, RightColor: cp.RightColor}
-	case config.PanelNowPlaying:
-		p.Kind = view.PanelNowPlaying
-		if t := c.track; t != nil {
-			p.NowPlaying.HasTrack = true
-			p.NowPlaying.Track = view.Track{Status: t.Status, Source: t.Source, Title: t.Title, Artist: t.Artist}
-			if t.HasLength && t.HasPosition {
-				elapsed := 0.0
-				if t.Status == "playing" {
-					// Whole milliseconds, as Date.now() gave them.
-					elapsed = float64(c.e.d.Clock.Now().UnixMilli()-c.trackAt.UnixMilli()) / 1000
-				}
-				p.NowPlaying.Track.Progress = min(1, (t.Position+elapsed)/t.Length)
-				p.NowPlaying.Track.HasProgress = true
-			}
-		}
+	elapsed := 0.0
+	if c.track != nil {
+		// Whole milliseconds, as Date.now() gave them.
+		elapsed = float64(c.e.d.Clock.Now().UnixMilli()-c.trackAt.UnixMilli()) / 1000
 	}
+	p := status.PanelView(c.d.Panel, c.stdout, c.track, elapsed)
+	p.Last, p.Warn = c.i == config.DialCount-1, c.w.on
 	return p
 }
 
-func (c *dialControl) draw() { c.e.d.Surface.DrawPanel(c.i, c.view()) }
+func (c *dialControl) draw()  { c.e.d.Surface.DrawPanel(c.i, c.view()) }
+func (c *dialControl) start() { c.e.follow(c.refresh, c.d.Status, c.d.Refresh) }
 
 func (c *dialControl) stop() {
 	c.w.stop()
 	if c.ticker != nil {
-		c.ticker.stop()
+		c.ticker.Stop()
 		c.ticker = nil
 	}
 }

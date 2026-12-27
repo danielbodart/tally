@@ -16,13 +16,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/godbus/dbus/v5"
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/provider"
-	"github.com/danielbodart/tally/internal/triggers"
+	"github.com/danielbodart/tally/internal/retry"
 )
 
 // The D-Bus names that the package uses.
@@ -272,9 +271,7 @@ func (m *Media) Changes(ctx context.Context) <-chan struct{} {
 	}
 	go func() {
 		defer close(out)
-		var backoff triggers.Backoff
-		for ctx.Err() == nil {
-			began := clk.Now()
+		retry.Loop(ctx, clk, func() bool {
 			conn, err := m.open()
 			if err != nil {
 				log("mpris: cannot connect to the session bus: " + err.Error())
@@ -283,12 +280,10 @@ func (m *Media) Changes(ctx context.Context) <-chan struct{} {
 			} else if lost {
 				log("mpris: the session bus went; connecting again")
 			} else {
-				return
+				return false
 			}
-			if !sleep(ctx, clk, backoff.Next(clk.Now().Sub(began))) {
-				return
-			}
-		}
+			return true
+		})
 	}()
 	return out
 }
@@ -377,19 +372,6 @@ func Counts(s *dbus.Signal) bool {
 		}
 	}
 	return false
-}
-
-// sleep waits for d or the end of ctx. It is false when ctx ended.
-func sleep(ctx context.Context, clk clock.Clock, d time.Duration) bool {
-	done := make(chan struct{})
-	t := clk.AfterFunc(d, func() { close(done) })
-	select {
-	case <-done:
-		return true
-	case <-ctx.Done():
-		t.Stop()
-		return false
-	}
 }
 
 var _ provider.Media = (*Media)(nil)

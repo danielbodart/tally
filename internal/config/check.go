@@ -26,7 +26,7 @@ func Load(path string) (*Config, error) {
 		}
 		return nil, &Error{Path: path, Message: "cannot read: " + err.Error()}
 	}
-	v, err := parseJSON(decodeText(data))
+	v, err := parseJSON(jsfmt.DecodeText(data))
 	if err != nil {
 		return nil, &Error{Path: path, Message: "not JSON: " + err.Error()}
 	}
@@ -36,7 +36,7 @@ func Load(path string) (*Config, error) {
 // Parse checks the JSON text of a config. Text that is not JSON gives an
 // *Error with the path "config".
 func Parse(data []byte) (*Config, error) {
-	v, err := parseJSON(decodeText(data))
+	v, err := parseJSON(jsfmt.DecodeText(data))
 	if err != nil {
 		return nil, &Error{Path: "config", Message: "not JSON: " + err.Error()}
 	}

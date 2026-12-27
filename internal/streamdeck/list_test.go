@@ -26,9 +26,9 @@ func TestListHidraw(t *testing.T) {
 	}
 	mk2, _ := ModelByUSB(VendorElgato, 0x0080)
 	want := []Info{
-		{Model: Plus, Path: "/dev/hidraw2", Serial: "A00SA1"},
+		{Model: Plus(), Path: "/dev/hidraw2", Serial: "A00SA1"},
 		{Model: mk2, Path: "/dev/hidraw3", Serial: "MK2"},
-		{Model: Plus, Path: "/dev/hidraw10", Serial: "A00SA2"},
+		{Model: Plus(), Path: "/dev/hidraw10", Serial: "A00SA2"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)

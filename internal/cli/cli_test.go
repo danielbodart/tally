@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"image"
-	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
@@ -472,13 +471,12 @@ type deck struct {
 }
 
 func (d *deck) Info() streamdeck.Info {
-	return streamdeck.Info{Model: streamdeck.Plus, Path: "/dev/hidraw9", Serial: "S"}
+	return streamdeck.Info{Model: streamdeck.Plus(), Path: "/dev/hidraw9", Serial: "S"}
 }
 func (d *deck) Events() <-chan streamdeck.Event            { return d.events }
 func (d *deck) Err() error                                 { return nil }
 func (d *deck) SetKeyJPEG(int, []byte) error               { return nil }
 func (d *deck) SetStripJPEG(image.Rectangle, []byte) error { return nil }
-func (d *deck) FillStrip(color.RGBA) error                 { return nil }
 func (d *deck) SetBrightness(p int) error                  { d.calls <- "brightness " + itoa(p); return nil }
 func (d *deck) Clear() error                               { d.calls <- "clear"; return nil }
 func (d *deck) Close() error {

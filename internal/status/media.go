@@ -200,11 +200,17 @@ func MediaFace(key *config.MediaKey, track *Track, cover string) view.Face {
 	return face
 }
 
+// AtemBase gives the ATEM key's base face: the fade-to-black icon and
+// label, with the key's own face over them.
+func AtemBase(key *config.AtemKey) config.Face {
+	base := config.Face{Icon: config.BuiltinIcon("fade-to-black"), IconName: "fade-to-black", Label: ptr("Fade to black")}
+	return Merge(base, key.Face)
+}
+
 // AtemFace gives the ATEM key's face for a fade state. A "default" state
 // in the config is not used.
 func AtemFace(key *config.AtemKey, state provider.FadeState) view.Face {
-	base := config.Face{Icon: config.BuiltinIcon("fade-to-black"), IconName: "fade-to-black", Label: ptr("Fade to black")}
-	base = Merge(base, key.Face)
+	base := AtemBase(key)
 	s := atemFaces[state]
 	if own, ok := key.States.Lookup(string(state)); ok {
 		s = Merge(s, own)

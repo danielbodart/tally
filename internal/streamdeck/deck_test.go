@@ -15,7 +15,7 @@ import (
 func open(t *testing.T) (*Deck, *fake) {
 	t.Helper()
 	f := newFake()
-	d, err := newDeck(f, Info{Model: Plus, Path: "/dev/hidraw9", Serial: "S"}, ticker())
+	d, err := newDeck(f, Info{Model: Plus(), Path: "/dev/hidraw9", Serial: "S"}, ticker())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,13 +23,30 @@ func open(t *testing.T) (*Deck, *fake) {
 	return d, f
 }
 
-func TestNewRefusesOtherModels(t *testing.T) {
+func TestNewRefusesOtherModelsAndClosesTheTransport(t *testing.T) {
 	m, _ := ModelByUSB(VendorElgato, 0x0080)
-	if _, err := New(newFake(), Info{Model: m}); err == nil {
-		t.Error("MK.2: no error")
+	for name, info := range map[string]Info{"MK.2": {Model: m}, "no model": {}} {
+		f := newFake()
+		if _, err := New(f, info); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		select {
+		case <-f.closed:
+		default:
+			t.Errorf("%s: the transport is open", name)
+		}
 	}
-	if _, err := New(newFake(), Info{}); err == nil {
-		t.Error("no model: no error")
+}
+
+func TestSupportedComparesTheUSBIDs(t *testing.T) {
+	m := Plus()
+	m.Name = "renamed"
+	if !m.Supported() {
+		t.Error("a Plus with another name is not supported")
+	}
+	m.ProductID = 0x0080
+	if m.Supported() {
+		t.Error("another product ID is supported")
 	}
 }
 
@@ -187,7 +204,7 @@ func TestWritesDoNotMix(t *testing.T) {
 	d, f := open(t)
 	const each = 20
 	var wg sync.WaitGroup
-	for key := 0; key < Plus.Keys; key++ {
+	for key := 0; key < Plus().Keys; key++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -212,7 +229,7 @@ func TestWritesDoNotMix(t *testing.T) {
 	}()
 	wg.Wait()
 	writes, _, log := f.snapshot()
-	if len(writes) != (Plus.Keys*3+3)*each {
+	if len(writes) != (Plus().Keys*3+3)*each {
 		t.Fatalf("%d writes", len(writes))
 	}
 	// Each write group starts at part 0, and its parts follow in order.

@@ -81,9 +81,10 @@ func String(v float64) string {
 	return sign + out + "e-" + strconv.Itoa(1-n)
 }
 
-// isJSSpace tells the characters that JavaScript's String.prototype.trim
-// and Number(string) take as white space or line ends.
-func isJSSpace(r rune) bool {
+// IsSpace tells the characters that JavaScript's String.prototype.trim,
+// Number(string) and the regular expression \s take as white space or
+// line ends.
+func IsSpace(r rune) bool {
 	switch r {
 	case '\t', '\n', '\v', '\f', '\r', ' ', 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
 		return true
@@ -92,10 +93,10 @@ func isJSSpace(r rune) bool {
 }
 
 // Trim is JavaScript's String.prototype.trim.
-func Trim(s string) string { return strings.TrimFunc(s, isJSSpace) }
+func Trim(s string) string { return strings.TrimFunc(s, IsSpace) }
 
 // TrimEnd is JavaScript's String.prototype.trimEnd.
-func TrimEnd(s string) string { return strings.TrimRightFunc(s, isJSSpace) }
+func TrimEnd(s string) string { return strings.TrimRightFunc(s, IsSpace) }
 
 // Number is JavaScript's Number(string). White space round the text is
 // dropped; empty text gives 0. It reads decimals ("3", "-3.5", ".5",

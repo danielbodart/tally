@@ -14,25 +14,19 @@ import (
 	"bytes"
 	"context"
 	"image"
-	"image/color"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/jpeg444"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
-)
-
-// The number of keys and LCD panels of the Stream Deck +.
-const (
-	Keys   = 8
-	Panels = 4
 )
 
 // PollEvery is the time between two looks for the deck.
@@ -45,7 +39,6 @@ type Deck interface {
 	Err() error
 	SetKeyJPEG(key int, jpeg []byte) error
 	SetStripJPEG(r image.Rectangle, jpeg []byte) error
-	FillStrip(c color.RGBA) error
 	SetBrightness(percent int) error
 	// Clear makes the keys and the strip black.
 	Clear() error
@@ -87,9 +80,9 @@ type Surface struct {
 	wake  chan struct{} // the loop looks for the deck now
 
 	mu    sync.Mutex
-	slots [Keys + Panels]slot // the keys, then the panels
-	next  int                 // the slot the sender looks at first
-	deck  Deck                // nil while there is none
+	slots [config.KeyCount + config.DialCount]slot // the keys, then the panels
+	next  int                                      // the slot the sender looks at first
+	deck  Deck                                     // nil while there is none
 	path  string
 	// told is true when "waiting" or "busy" is in the log since the last
 	// success. Only the Run goroutine uses it.
@@ -138,7 +131,7 @@ func signal(ch chan struct{}) {
 
 // DrawKey keeps the newest view of a key and sends it. It never blocks.
 func (s *Surface) DrawKey(i int, k view.Key) {
-	if i < 0 || i >= Keys {
+	if i < 0 || i >= config.KeyCount {
 		return
 	}
 	s.mu.Lock()
@@ -155,11 +148,11 @@ func (s *Surface) DrawKey(i int, k view.Key) {
 
 // DrawPanel keeps the newest view of a panel and sends it. It never blocks.
 func (s *Surface) DrawPanel(i int, p view.Panel) {
-	if i < 0 || i >= Panels {
+	if i < 0 || i >= config.DialCount {
 		return
 	}
 	s.mu.Lock()
-	sl := &s.slots[Keys+i]
+	sl := &s.slots[config.KeyCount+i]
 	if sl.has && sl.panel == p {
 		s.mu.Unlock()
 		return
@@ -233,7 +226,7 @@ func (s *Surface) connect() {
 	var info streamdeck.Info
 	ok := false
 	for _, f := range found {
-		if f.Model.ID == streamdeck.Plus.ID {
+		if f.Model.ID == streamdeck.Plus().ID {
 			info, ok = f, true
 			break
 		}
@@ -286,13 +279,8 @@ func (s *Surface) connect() {
 
 // events gives the deck's input to the engine until the deck closes.
 func (s *Surface) events(d Deck) {
-	model := d.Info().Model
-	segment := theme.LCD.Segment
-	if model.Dials > 0 && model.Strip.X > 0 {
-		segment = model.Strip.X / model.Dials
-	}
 	for e := range d.Events() {
-		if ev, ok := Map(e, segment); ok {
+		if ev, ok := Map(e); ok {
 			s.feed(ev)
 		}
 	}
@@ -302,9 +290,9 @@ func (s *Surface) events(d Deck) {
 }
 
 // Map gives the engine's event of a deck event, as src/deck.ts mapped
-// them. A tap is on the segment x / segment, 0..3 only. Long taps and
-// swipes are dropped, as in the TS.
-func Map(e streamdeck.Event, segment int) (input.Event, bool) {
+// them. A tap is on the panel x / theme.LCD.Segment, 0..3 only: write
+// uses the same width. Long taps and swipes are dropped, as in the TS.
+func Map(e streamdeck.Event) (input.Event, bool) {
 	out := input.Event{Index: e.Index, At: e.At}
 	switch e.Kind {
 	case streamdeck.KeyDown:
@@ -321,8 +309,8 @@ func Map(e streamdeck.Event, segment int) (input.Event, bool) {
 		if e.Pos.X < 0 {
 			return input.Event{}, false
 		}
-		i := e.Pos.X / segment
-		if i >= Panels {
+		i := e.Pos.X / theme.LCD.Segment
+		if i >= config.DialCount {
 			return input.Event{}, false
 		}
 		out.Kind, out.Index = input.StripTap, i
@@ -383,7 +371,7 @@ func (s *Surface) sendOne() bool {
 	s.mu.Unlock()
 
 	var svg string
-	if i < Keys {
+	if i < config.KeyCount {
 		svg = s.r.Key(sl.key)
 	} else {
 		svg = s.r.Panel(sl.panel)
@@ -420,16 +408,16 @@ func (s *Surface) write(d Deck, i int, svg string) (string, error) {
 		defer s.mu.Unlock()
 		return s.slots[i].svg, nil
 	}
-	if i < Keys {
+	if i < config.KeyCount {
 		return svg, d.SetKeyJPEG(i, b.Bytes())
 	}
-	x := (i - Keys) * theme.LCD.Segment
+	x := (i - config.KeyCount) * theme.LCD.Segment
 	return svg, d.SetStripJPEG(image.Rect(x, 0, x+theme.LCD.Segment, theme.LCD.Height), b.Bytes())
 }
 
 func name(i int) string {
-	if i < Keys {
+	if i < config.KeyCount {
 		return "key " + strconv.Itoa(i)
 	}
-	return "panel " + strconv.Itoa(i-Keys)
+	return "panel " + strconv.Itoa(i-config.KeyCount)
 }

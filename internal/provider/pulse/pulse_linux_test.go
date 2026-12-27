@@ -1,8 +1,11 @@
 package pulse
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
@@ -225,5 +228,52 @@ func TestConnectWithNoServer(t *testing.T) {
 	t.Setenv("PULSE_SERVER", "unix:"+t.TempDir()+"/none")
 	if _, err := connect(context.Background()); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func TestCookiePaths(t *testing.T) {
+	env := func(vars map[string]string) func(string) (string, bool) {
+		return func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
+	}
+	cases := []struct {
+		name string
+		vars map[string]string
+		want []string
+	}{
+		{"PULSE_COOKIE only", map[string]string{"PULSE_COOKIE": "/c", "XDG_CONFIG_HOME": "/x", "HOME": "/h"}, []string{"/c"}},
+		{"empty PULSE_COOKIE", map[string]string{"PULSE_COOKIE": "", "HOME": "/h"}, []string{""}},
+		{"XDG_CONFIG_HOME first", map[string]string{"XDG_CONFIG_HOME": "/x", "HOME": "/h"},
+			[]string{"/x/pulse/cookie", "/h/.config/pulse/cookie", "/h/.pulse-cookie"}},
+		{"empty XDG_CONFIG_HOME", map[string]string{"XDG_CONFIG_HOME": "", "HOME": "/h"},
+			[]string{"/h/.config/pulse/cookie", "/h/.pulse-cookie"}},
+		{"HOME only", map[string]string{"HOME": "/h"}, []string{"/h/.config/pulse/cookie", "/h/.pulse-cookie"}},
+	}
+	for _, c := range cases {
+		if got := cookiePaths(env(c.vars)); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestReadCookieFromTakesTheFirstFileThere(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing")
+	second := filepath.Join(dir, "second")
+	third := filepath.Join(dir, "third")
+	for path, data := range map[string]string{second: "two", third: "three"} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := readCookieFrom([]string{missing, second, third})
+	if err != nil || string(got) != "two" {
+		t.Errorf("got %q, %v; want two", got, err)
+	}
+	got, err = readCookieFrom([]string{missing})
+	if err != nil || !bytes.Equal(got, make([]byte, 256)) {
+		t.Errorf("no file: got %d bytes, %v; want 256 zero bytes", len(got), err)
+	}
+	if _, err := readCookieFrom([]string{dir}); err == nil {
+		t.Error("a directory: no error")
 	}
 }

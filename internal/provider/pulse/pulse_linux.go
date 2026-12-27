@@ -19,7 +19,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/provider"
-	"github.com/danielbodart/tally/internal/triggers"
+	"github.com/danielbodart/tally/internal/retry"
 )
 
 // Events is the AudioEvents of the user's sound server.
@@ -95,24 +95,21 @@ func (e Events) Changes(ctx context.Context) <-chan struct{} {
 	}
 	go func() {
 		defer close(out)
-		var backoff triggers.Backoff
-		for ctx.Err() == nil {
-			began := clk.Now()
+		retry.Loop(ctx, clk, func() bool {
 			s, err := dial(ctx)
 			if err != nil {
 				if ctx.Err() != nil {
-					return
+					return false
 				}
 				log("pulse: cannot connect: " + err.Error())
-			} else if follow(ctx, s, signal) {
+				return true
+			}
+			if follow(ctx, s, signal) {
 				log("pulse: the sound server went; connecting again")
-			} else {
-				return
+				return true
 			}
-			if !sleep(ctx, clk, backoff.Next(clk.Now().Sub(began))) {
-				return
-			}
-		}
+			return false
+		})
 	}()
 	return out
 }
@@ -132,19 +129,6 @@ func follow(ctx context.Context, s *session, signal func()) bool {
 		case <-s.changed:
 			signal()
 		}
-	}
-}
-
-// sleep waits for d or the end of ctx. It is false when ctx ended.
-func sleep(ctx context.Context, clk clock.Clock, d time.Duration) bool {
-	done := make(chan struct{})
-	t := clk.AfterFunc(d, func() { close(done) })
-	select {
-	case <-done:
-		return true
-	case <-ctx.Done():
-		t.Stop()
-		return false
 	}
 }
 
@@ -268,18 +252,36 @@ func withPort(hostport string) string {
 	return net.JoinHostPort(strings.Trim(hostport, "[]"), "4713")
 }
 
-// readCookie reads the auth cookie. With no cookie file, 256 zero bytes
-// do: the local server takes any cookie.
-func readCookie() ([]byte, error) {
-	path, ok := os.LookupEnv("PULSE_COOKIE")
-	if !ok {
-		path = filepath.Join(os.Getenv("HOME"), ".config", "pulse", "cookie")
+// readCookie reads the auth cookie of the user's server.
+func readCookie() ([]byte, error) { return readCookieFrom(cookiePaths(os.LookupEnv)) }
+
+// cookiePaths gives the files that can hold the cookie, in the order of
+// libpulse: $PULSE_COOKIE only, if it is set. Else
+// $XDG_CONFIG_HOME/pulse/cookie (if it is set and not empty),
+// ~/.config/pulse/cookie and ~/.pulse-cookie.
+func cookiePaths(lookup func(string) (string, bool)) []string {
+	if path, ok := lookup("PULSE_COOKIE"); ok {
+		return []string{path}
 	}
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return make([]byte, 256), nil
+	var paths []string
+	if dir, _ := lookup("XDG_CONFIG_HOME"); dir != "" {
+		paths = append(paths, filepath.Join(dir, "pulse", "cookie"))
 	}
-	return b, err
+	home, _ := lookup("HOME")
+	return append(paths, filepath.Join(home, ".config", "pulse", "cookie"), filepath.Join(home, ".pulse-cookie"))
+}
+
+// readCookieFrom reads the first of the files that is there. With none,
+// 256 zero bytes do: the local server takes any cookie.
+func readCookieFrom(paths []string) ([]byte, error) {
+	for _, path := range paths {
+		b, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		return b, err
+	}
+	return make([]byte, 256), nil
 }
 
 var _ provider.AudioEvents = Events{}

@@ -12,12 +12,11 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
-	"unicode/utf8"
 
 	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/provider"
-	"github.com/danielbodart/tally/internal/triggers"
+	"github.com/danielbodart/tally/internal/retry"
 )
 
 // Runner runs commands with the daemon's environment.
@@ -40,7 +39,7 @@ func (Runner) Run(argv []string) provider.Result {
 		return provider.Result{Code: 127, Stderr: startError(argv[0], err)}
 	}
 	_ = cmd.Wait()
-	return provider.Result{Code: exitCode(cmd.ProcessState), Stdout: Text(stdout.Bytes()), Stderr: Text(stderr.Bytes())}
+	return provider.Result{Code: exitCode(cmd.ProcessState), Stdout: jsfmt.DecodeText(stdout.Bytes()), Stderr: jsfmt.DecodeText(stderr.Bytes())}
 }
 
 // startError gives the reason that a command did not start. A command
@@ -109,67 +108,6 @@ func lookup(env []string, name string) (string, bool) {
 	return v, ok
 }
 
-// Text turns output bytes into text as the TS did (Response.text()): a
-// UTF-8 byte order mark at the start goes, and each bad UTF-8 sequence
-// becomes U+FFFD, as the WHATWG decoder does.
-func Text(data []byte) string {
-	data = bytes.TrimPrefix(data, []byte("\uFEFF"))
-	if utf8.Valid(data) {
-		return string(data)
-	}
-	var b strings.Builder
-	for len(data) > 0 {
-		r, size := utf8.DecodeRune(data)
-		if r == utf8.RuneError && size <= 1 {
-			b.WriteRune(utf8.RuneError)
-			data = data[badPrefix(data):]
-			continue
-		}
-		b.WriteRune(r)
-		data = data[size:]
-	}
-	return b.String()
-}
-
-// badPrefix gives the length of the maximal bad part at the start of
-// data, as the WHATWG UTF-8 decoder takes it: a lead byte with the
-// continuation bytes that may follow it, up to the first that may not.
-func badPrefix(data []byte) int {
-	c := data[0]
-	var need int
-	lo, hi := byte(0x80), byte(0xBF)
-	switch {
-	case c >= 0xC2 && c <= 0xDF:
-		need = 1
-	case c >= 0xE0 && c <= 0xEF:
-		need = 2
-		if c == 0xE0 {
-			lo = 0xA0
-		} else if c == 0xED {
-			hi = 0x9F
-		}
-	case c >= 0xF0 && c <= 0xF4:
-		need = 3
-		if c == 0xF0 {
-			lo = 0x90
-		} else if c == 0xF4 {
-			hi = 0x8F
-		}
-	default:
-		return 1
-	}
-	n := 1
-	for n <= need && n < len(data) {
-		b := data[n]
-		if b < lo || b > hi {
-			break
-		}
-		lo, hi = 0x80, 0xBF
-		n++
-	}
-	return n
-}
-
 // Follower runs long-lived commands, and starts them again when they end.
 // Its stdout tells of changes; its stderr goes to the daemon's stderr
 // (the journal).
@@ -209,43 +147,23 @@ func (f Follower) Lines(ctx context.Context, argv []string) <-chan struct{} {
 	}
 	go func() {
 		defer close(out)
-		var backoff triggers.Backoff
 		show := provider.Show(argv)
-		for ctx.Err() == nil {
-			began := clk.Now()
+		retry.Loop(ctx, clk, func() bool {
 			wait, err := start(ctx, argv, &lineWriter{line: signal})
 			if err != nil {
 				log(show + ": " + err.Error())
-			} else {
-				// Whatever changed while it was not running.
-				signal()
-				code := wait()
-				if ctx.Err() == nil {
-					log(show + " ended (exit " + strconv.Itoa(code) + "); starting it again")
-				}
+				return true
 			}
-			if ctx.Err() != nil {
-				return
+			// Whatever changed while it was not running.
+			signal()
+			code := wait()
+			if ctx.Err() == nil {
+				log(show + " ended (exit " + strconv.Itoa(code) + "); starting it again")
 			}
-			if !sleep(ctx, clk, backoff.Next(clk.Now().Sub(began))) {
-				return
-			}
-		}
+			return true
+		})
 	}()
 	return out
-}
-
-// sleep waits for d or the end of ctx. It is false when ctx ended.
-func sleep(ctx context.Context, clk clock.Clock, d time.Duration) bool {
-	done := make(chan struct{})
-	t := clk.AfterFunc(d, func() { close(done) })
-	select {
-	case <-done:
-		return true
-	case <-ctx.Done():
-		t.Stop()
-		return false
-	}
 }
 
 // startProcess starts argv with stdout to w and stderr to the daemon's.

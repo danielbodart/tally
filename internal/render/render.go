@@ -37,9 +37,9 @@ type Renderer struct {
 func (r Renderer) Key(k view.Key) string {
 	switch k.Kind {
 	case view.KeyFace:
-		return keyImageSVG(r.Face(k.Face, faceSize(k.Area)), k.Area)
+		return keyImageSVG(r.Face(k.Face, FaceSize(k.Area)), k.Area)
 	case view.KeyCalibration:
-		return keyImageSVG(calibrationSVG(faceSize(k.Area)), k.Area)
+		return keyImageSVG(calibrationSVG(FaceSize(k.Area)), k.Area)
 	}
 	return blankKeySVG()
 }
@@ -159,6 +159,3 @@ func inner(s string) string {
 
 // capHeight is the height of a capital letter: Barlow's caps are 0.7 em.
 func capHeight(size float64) float64 { return 0.7 * size }
-
-// isSpace tells if r is white space for a JavaScript regular expression \s.
-func isSpace(r rune) bool { return jsfmt.Trim(string(r)) == "" }

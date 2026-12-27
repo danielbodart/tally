@@ -30,19 +30,12 @@ func Open(path string) (*Deck, error) {
 	if info.Path == "" {
 		return nil, fmt.Errorf("streamdeck: %s is not a Stream Deck", path)
 	}
-	if !info.Model.Supported() {
-		return nil, fmt.Errorf("streamdeck: %s is not supported", modelName(info.Model))
-	}
 	t, err := OpenHidraw(path)
 	if err != nil {
 		return nil, err
 	}
-	d, err := New(t, info)
-	if err != nil {
-		t.Close()
-		return nil, err
-	}
-	return d, nil
+	// New closes t if the model is not supported.
+	return New(t, info)
 }
 
 // Hidraw is the Linux Transport on a /dev/hidraw node. Go's poller

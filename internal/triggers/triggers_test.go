@@ -48,27 +48,6 @@ func TestDebounceVectors(t *testing.T) {
 	}
 }
 
-func TestBackoff(t *testing.T) {
-	var b Backoff
-	var got []time.Duration
-	for range 7 {
-		got = append(got, b.Next(time.Second))
-	}
-	want := []time.Duration{1, 2, 4, 8, 16, 30, 30}
-	for i := range want {
-		want[i] *= time.Second
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %v", got)
-	}
-	if w := b.Next(31 * time.Second); w != time.Second {
-		t.Errorf("after a long run: %v", w)
-	}
-	if w := b.Next(30 * time.Second); w != 2*time.Second {
-		t.Errorf("a run of exactly 30 s does not reset: %v", w)
-	}
-}
-
 // events is a fake source: a channel for each open, and the argv it was
 // opened with.
 type events struct {

@@ -5,7 +5,6 @@ import (
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/jsfmt"
-	"github.com/danielbodart/tally/internal/provider"
 )
 
 // These types run on the engine loop only. A task gets a done function
@@ -98,27 +97,3 @@ func TurnArgv(template config.Argv, d config.Directions, step float64, ticks int
 	}
 	return out
 }
-
-// reporter logs a failed command: once, and again only when it says
-// something new.
-type reporter struct {
-	last string
-}
-
-func failure(what string, argv []string, r provider.Result) string {
-	msg := what + ": " + provider.Show(argv) + " exited " + jsfmt.String(float64(r.Code))
-	if s := jsfmt.Trim(r.Stderr); s != "" {
-		msg += ": " + s[strings.LastIndexByte(s, '\n')+1:]
-	}
-	return msg
-}
-
-func (p *reporter) report(log func(string), what string, argv []string, r provider.Result) {
-	msg := failure(what, argv, r)
-	if msg != p.last {
-		log(msg)
-	}
-	p.last = msg
-}
-
-func (p *reporter) ok() { p.last = "" }

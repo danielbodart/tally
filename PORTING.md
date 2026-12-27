@@ -11,12 +11,13 @@ These are Dan's decisions. They override the design documents.
 1. Parity only. Do not add long press, double press, long tap, swipe or new config fields.
    A strip tap is the dial press, as in the TS.
    The input events keep down, up and a time, so gestures can come later.
-2. Rendering is pure Go: `golang.org/x/image` and `github.com/go-text/typesetting`.
+2. Rendering is pure Go with the standard library only: own font, shaping and raster code (`render/sfnt`, `render/raster`).
+   Do not use `golang.org/x/image` or `github.com/go-text/typesetting`: they bring in `golang.org/x/text` and `golang.org/x/sys`.
    No wasm, no resvg, no Rust, no cgo.
 3. `internal/streamdeck` and `internal/atem` use the standard library only.
    Write them so that they can become libraries: no package state, no `init` work, no reflection, a small API, own tests.
 4. Commands have no timeout, as today.
-5. Allowed third-party modules: `golang.org/x/image`, `github.com/go-text/typesetting`, `github.com/godbus/dbus/v5`, `github.com/jfreymuth/pulse`.
+5. Allowed third-party modules: `github.com/godbus/dbus/v5`, `github.com/jfreymuth/pulse`.
    Nothing else. See "Third-party modules".
 6. The config schema, its messages, its check order, the CLI and the home-manager module stay compatible.
    nix-config only moves its pin.
@@ -65,28 +66,30 @@ Keep the exported names and signatures. A change to a contract needs a note to e
 | `main.go` | U6 (done) | Calls `cli.Main`. `-ldflags "-X main.version=..."` sets the version. |
 | `internal/fonts` | U0 (done) | The three Barlow Condensed TTFs and OFL, embedded. `TTF(weight)`. |
 | `internal/theme` | U0 (done) | Tones, icons, KEY, LCD and NOW tokens. The name order is the order of the error messages. |
-| `internal/jsfmt` | U0 (done) | JS `String(number)`, `Math.round`, `n()`, `Number(string)`, `toUpperCase`, `trim`. Passes `vectors/jsfmt.json` and `vectors/upper.json`. |
-| `internal/clock` | U0 (done) | `Clock`, `Timer`, `Real()`, `Fake` (`Advance` fires timers in time order). |
+| `internal/jsfmt` | U0 (done) | JS `String(number)`, `Math.round`, `n()`, `Number(string)`, `toUpperCase`, `trim`, `IsSpace` (JS white space and `\s`), `DecodeText` (the WHATWG UTF-8 decoder of `file.text()` and `Response.text()`). Passes `vectors/jsfmt.json` and `vectors/upper.json`. |
+| `internal/clock` | U0 (done) | `Clock`, `Timer`, `Real()`, `Fake` (`Advance` fires timers in time order). `Sleep(ctx, clk, d)`. `Every(clk, period, f)` gives a `*Ticker` with `Stop`, as `setInterval`. |
+| `internal/retry` | (done) | `Backoff` (1 s, doubling to 30 s; a run of more than 30 s resets it) and `Loop(ctx, clk, run)`: the restart loop of the providers. Each provider gives only the body of one run and its log lines. |
 | `internal/view` | U0 (done) | Plain data from the engine to the renderer: `Key`, `Face`, `Panel` and the panel kinds. Comparable with `==`. |
 | `internal/input` | U0 (done) | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
 | `internal/provider` | U0 (done) | Interfaces: `Runner`, `Follower`, `AudioEvents`, `Media`, `Fade`; `Result`, `MediaTrack`, `FadeState`; `Show(argv)`. |
 | `internal/golden` | U0 (done) | Test helper: reads `testdata/golden`; `ComparePixels` is the parity rule; `Diff.Residual` is the known residual (below); `ReadPNG`. `golden/pixeldiff` is the G5 command of `scripts/parity.sh`. |
-| `internal/streamdeck` | U1 (done) | Stream Deck + over hidraw. `New(Transport, Info)`, `List`, `Open`, the `Deck` methods, `Event`, `Parser`, `ModelByUSB`. `List` also gives other Elgato models (`Model.ID`, `Model.Supported`), for the "found <models>" log. `Clear` is the TS `clearPanel`. |
+| `internal/streamdeck` | U1 (done) | Stream Deck + over hidraw. `New(Transport, Info)`, `List`, `Open`, the `Deck` methods, `Event`, `Parser`, `ModelByUSB`, `Plus()`. `List` also gives other Elgato models (`Model.ID`, `Model.Supported`), for the "found <models>" log. `Supported` compares the USB vendor and product ID. `New` checks the model and closes the transport if it is not supported. `Clear` is the TS `clearPanel`. |
 | `internal/atem` | U2 | ATEM session layer and the fade to black commands. `Dial`, `Client`, `FadeAuto`, `ParseFadeState`. |
 | `internal/render` | U3 | View to SVG, byte for byte as the TS. `Measurer`, `Rasterizer`, `Renderer`, `FitLabel`, `Ellipsize`. |
-| `internal/render/textwidth` | U3 | The opentype.js width, in pure Go. |
-| `internal/render/raster` | U3 | Pure Go rasteriser of the SVG that `render` writes. |
+| `internal/render/sfnt` | U3 | TrueType reader and shaper, standard library only. Tables: `head`, `hhea`, `hmtx`, `maxp`, `cmap` (format 4 and 12), `loca` and `glyf` (simple and composite glyphs), `GSUB` and `GPOS` (with extension lookups). Features: GSUB `liga` (lookup type 4) and GPOS `kern` (lookup type 2, pair format 1 and 2). `Shape` applies them as rustybuzz does, for resvg. The kern subtables read as opentype.js reads them, for the widths. Only for the embedded, trusted fonts. |
+| `internal/render/textwidth` | U3 | The opentype.js width, in pure Go, over `sfnt`. |
+| `internal/render/raster` | U3 | Pure Go rasteriser of the SVG that `render` writes, over `sfnt`. |
 | `internal/jpeg444` | U3 | 4:4:4 baseline JPEG at quality 100. |
 | `internal/config` | U4 | Ordered JSON reader, types, checks, `Error`. Types are fixed now; `Load`, `Parse`, `CheckKeyArea` are stubs. |
-| `internal/status` | U4 | `SelectFace`, `ParseLevel`, `ParseBalance`, `ParseTrack`, `SiteName`, `MediaLine`, `MediaFace`, `AtemFace`. |
+| `internal/status` | U4 | `SelectFace`, `ParseLevel`, `ParseBalance`, `ParseTrack`, `SiteName`, `MediaLine`, `MediaFace`, `AtemBase`, `AtemFace`, `PanelView` (the panel view of the engine and of `render`). |
 | `internal/triggers` | U4 | `Hub`: audio, player, interval, follow; 50 ms debounce; shared sources. |
 | `internal/engine` | U4 | The loop, the controls, `Serial`, the tick coalescer, warn, the reporter. `Surface`, `ArtCache`, `Deps`. |
-| `internal/provider/command` | U5 (done) | `os/exec` `Runner` and `Follower` (field `Clock` for tests). No timeout. A signal gives 128 + the signal, as Bun did. `ChildEnv` drops `TALLY_LIBRARY_PATH`. `Text` decodes output as `Response.text()`. |
-| `internal/provider/pulse` | U5 (done) | `AudioEvents` with `jfreymuth/pulse` `proto` (Linux only): sink, source, server and card events; one value at each connect; backoff 1 s to 30 s. Live test: `-tags live`. |
+| `internal/provider/command` | U5 (done) | `os/exec` `Runner` and `Follower` (field `Clock` for tests). No timeout. A signal gives 128 + the signal, as Bun did. `ChildEnv` drops `TALLY_LIBRARY_PATH`. Output decodes with `jsfmt.DecodeText`, as `Response.text()`. |
+| `internal/provider/pulse` | U5 (done) | `AudioEvents` with `jfreymuth/pulse` `proto` (Linux only): sink, source, server and card events; one value at each connect; backoff 1 s to 30 s. The cookie: `$PULSE_COOKIE`, else `$XDG_CONFIG_HOME/pulse/cookie`, `~/.config/pulse/cookie`, `~/.pulse-cookie`, else 256 zero bytes. Live test: `-tags live`. |
 | `internal/provider/mpris` | U5 (done) | `Media` with `godbus/dbus/v5` (Linux only). Use `&mpris.Media{Log: ...}`; `Close` ends the connection of `Now`. Follows playerctl 2.4 rules (`CanPlay`, empty metadata, position), checked against recorded playerctl output. Live test: `-tags live`. |
 | `internal/provider/atem` | U5 (done) | `Fade` over `internal/atem`: `New(host, log)`. |
 | `internal/art` | U5 (done) | Cover cache: memory 16, disk 200, fetch limits. `New(dir, log, opts...)`: no `post` argument, because the engine posts `done` itself. |
-| `internal/surface` | U5 (done) | The deck adapter: discovery, cache, render, encode, send, events. `surface.HID{}` is the `Opener` over `streamdeck`. `Deck` has `Clear`. `New(..., opts...)` with `WithClock`. The caller cuts the brightness to an int. |
+| `internal/surface` | U5 (done) | The deck adapter: discovery, cache, render, encode, send, events. `surface.HID{}` is the `Opener` over `streamdeck`. `Deck` has `Clear`. `New(..., opts...)` with `WithClock`. The caller cuts the brightness to an int. The slot counts are `config.KeyCount` and `config.DialCount`. `Map` and the strip writes use `theme.LCD.Segment`. |
 | `internal/platform` | U6 (done) | `platform_linux.go`: the providers of Linux. The only package that knows them. `Set.Close` ends the MPRIS connection. |
 | `internal/cli` | U6 (done) | Arguments, USAGE, the daemon, `check`, `render` (the files of `renderAll`), `calibrate`. Output and exit codes as the TS. Tests: the command lines, G5 against `render-files.json` and the golden SVGs and pixels, calibrate on a fake deck, the daemon stop. |
 
@@ -98,7 +101,8 @@ U6 also owns the final `./run`, `mise.toml`, CI, `flake.nix`, `nix/` and the cut
 - `engine` does not import `render`. It sends views.
 - Only `surface` imports `streamdeck`. Only `provider/atem` imports `atem`.
 - Only `platform` and `cli` know the concrete providers.
-- Only `render/textwidth` and `render/raster` import `x/image` or `go-text`.
+- No package imports `x/image` or `go-text` (rule 2). Only `render/textwidth` and `render/raster` import `render/sfnt`.
+- Providers do not import `triggers`. The restart loop is in `retry`.
 
 ### Concurrency rules
 
@@ -126,8 +130,8 @@ The engine acts on `KeyDown`, `DialDown`, `DialTurn` and `StripTap` (as `DialDow
 `go.mod` requires `github.com/godbus/dbus/v5` v5.1.0 and `github.com/jfreymuth/pulse` v0.1.3 (U5).
 `go mod graph` shows no other module. Pin godbus at v5.1.0: v5.2.x requires `golang.org/x/sys`.
 
-U3 uses neither `golang.org/x/image` nor `github.com/go-text/typesetting`: the render packages use the standard library only.
-Both of those modules require `golang.org/x/text` and `golang.org/x/sys`, so do not add them without Dan's answer.
+The render packages use the standard library only (rule 2). Dan chose this over `golang.org/x/image` and `github.com/go-text/typesetting`.
+Both of those modules require `golang.org/x/text` and `golang.org/x/sys`.
 
 Commands to check again:
 
@@ -189,5 +193,6 @@ Known residual: the stroker of `render/raster` is not Skia's. So some faces with
 - New package `golden`: one reader of the goldens and one pixel rule for every unit.
 - View optional values use `Has...` flags instead of pointers, so views compare with `==`.
 - CI (U6): the test job runs `./run check`, `./run test` (Go and TS) and `./run parity`. The build job makes the static Go binaries with the same asset names. The flake installs the static binary with no wrapper and no library path. The nix and release jobs did not change. CI runs only on trunk, so the branch has not run it.
+- A drawing error on the deck (rasterise or JPEG encode) logs "cannot draw <slot>: <reason>" and keeps the deck; the slot keeps its old image. The TS called `lost()` and opened the deck again. A bad image is not a lost deck, so Go keeps it. A write error still loses the deck, as in the TS.
 - `./run render` uses Go. `./run ts-build` keeps the Bun binary buildable until the cutover.
 - The home-manager module keeps all options. Only the text of `path` changed: tally itself needs no tool on the PATH now; the defaults stay for the commands of the config.

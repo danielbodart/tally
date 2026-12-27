@@ -5,7 +5,7 @@
 //
 // The sources themselves (package provider) send one event at each
 // (re)start or (re)connect, and start again after a failure with a
-// Backoff. So at daemon start every listener of a source fires once more,
+// retry.Backoff. So at daemon start every listener of a source fires once more,
 // about 50 ms after the source starts: "whatever changed while it was
 // not running".
 package triggers
@@ -60,7 +60,7 @@ type hub struct {
 	mu        sync.Mutex
 	stopped   bool
 	sources   map[string]*source
-	intervals []*repeat
+	intervals []*clock.Ticker
 }
 
 func (h *hub) On(t config.Trigger, fn func()) {
@@ -86,7 +86,7 @@ func (h *hub) On(t config.Trigger, fn func()) {
 		}
 	case config.TriggerInterval:
 		d := time.Duration(t.Seconds * float64(time.Second))
-		h.intervals = append(h.intervals, every(h.clk, d, func() { h.run(fn) }))
+		h.intervals = append(h.intervals, clock.Every(h.clk, d, func() { h.run(fn) }))
 	}
 }
 
@@ -130,7 +130,7 @@ func (h *hub) Stop() {
 		s.d.stop()
 	}
 	for _, r := range h.intervals {
-		r.stop()
+		r.Stop()
 	}
 }
 
@@ -205,59 +205,4 @@ func (d *debouncer) stop() {
 	if d.timer != nil {
 		d.timer.Stop()
 	}
-}
-
-// repeat calls a function every period, as setInterval does: at start +
-// period, start + 2 periods, and so on.
-type repeat struct {
-	mu      sync.Mutex
-	timer   clock.Timer
-	stopped bool
-}
-
-func every(clk clock.Clock, period time.Duration, f func()) *repeat {
-	r := &repeat{}
-	var tick func()
-	tick = func() {
-		r.mu.Lock()
-		if r.stopped {
-			r.mu.Unlock()
-			return
-		}
-		r.timer = clk.AfterFunc(period, tick)
-		r.mu.Unlock()
-		f()
-	}
-	r.timer = clk.AfterFunc(period, tick)
-	return r
-}
-
-func (r *repeat) stop() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.stopped = true
-	r.timer.Stop()
-}
-
-// Backoff is the wait before a source starts again after it ended: 1 s
-// at first, then twice the last wait, up to 30 s. A run of more than 30 s
-// takes the wait back to 1 s. The zero Backoff is ready to use.
-type Backoff struct {
-	next time.Duration
-}
-
-// The limits of Backoff.
-const (
-	BackoffFirst = time.Second
-	BackoffMax   = 30 * time.Second
-)
-
-// Next gives the wait after a run of the length given.
-func (b *Backoff) Next(ran time.Duration) time.Duration {
-	if b.next == 0 || ran > BackoffMax {
-		b.next = BackoffFirst
-	}
-	w := b.next
-	b.next = min(2*b.next, BackoffMax)
-	return w
 }
