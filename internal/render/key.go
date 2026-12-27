@@ -10,22 +10,23 @@ import (
 	"github.com/danielbodart/tally/internal/view"
 )
 
-// The space between the parts of a face, from cap top to cap bottom, as
-// the mockup has them at 120/182 of its size.
-const (
-	iconToLabel = 11.0
-	labelToSub  = 8.0
-	linePitch   = 1.05
-	minLabel    = 12.0
-)
+// minIcon is the smallest icon that two lines of label leave, unless the
+// layout's icon is smaller.
+const minIcon = 24.0
 
-// FitLabel gives the label (upper case) in at most two lines that fit
-// maxWidth, and the size that makes them fit. It tries one line, then
-// every split into two lines, the most even first, at sizes from 17 down
-// to 12 in steps of 0.5. If none fits, it takes the last candidate at the
-// size that makes its widest line fit.
+// FitLabel is FitLabelIn with the default layout.
 func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size float64) {
-	base, weight, ls := theme.Key.LabelSize, theme.Key.LabelWeight, theme.Key.LetterSpacing
+	return FitLabelIn(m, theme.Defaults().Key, label, maxWidth)
+}
+
+// FitLabelIn gives the label (upper case) in at most two lines that fit
+// maxWidth, and the size that makes them fit. It tries one line, then
+// every split into two lines, the most even first, at sizes from k.Label
+// down to k.MinLabel in steps of 0.5. If none fits, it takes the last
+// candidate at the size that makes its widest line fit.
+func FitLabelIn(m Measurer, k theme.KeyLayout, label string, maxWidth float64) (lines []string, size float64) {
+	base, weight, ls := k.Label, k.LabelWeight, theme.Key.LetterSpacing
+	minLabel := k.MinLabel
 	width := func(s string, size float64) float64 { return m.Width(s, size, weight, ls) }
 	words := strings.FieldsFunc(label, jsfmt.IsSpace)
 	candidates := [][]string{{strings.Join(words, " ")}}
@@ -51,7 +52,9 @@ func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size 
 	for _, i := range order {
 		candidates = append(candidates, splits[i])
 	}
-	for size := base; size >= minLabel; size -= 0.5 {
+	// base - i*0.5, not a sum, so no error adds up over the steps.
+	for i := 0; base-float64(i)*0.5 >= minLabel; i++ {
+		size := base - float64(i)*0.5
 		for _, c := range candidates {
 			fits := true
 			for _, l := range c {
@@ -73,7 +76,7 @@ func FitLabel(m Measurer, label string, maxWidth float64) (lines []string, size 
 	return lines, minLabel * maxWidth / widest
 }
 
-func iconSVG(icon theme.Icon, x, y, size float64, color string) string {
+func iconSVG(icon theme.Icon, x, y, size, strokeWidth float64, color string) string {
 	s := size / 24
 	fill := "none"
 	if icon.Filled {
@@ -84,7 +87,7 @@ func iconSVG(icon theme.Icon, x, y, size float64, color string) string {
 		solid = `<path d="` + icon.Solid + `" fill="` + color + `" stroke="none"/>`
 	}
 	return `<g transform="translate(` + jsfmt.N(x) + ` ` + jsfmt.N(y) + `) scale(` + jsfmt.String(jsfmt.RoundTo(s, 10000)) + `)">` +
-		`<path d="` + icon.D + `" fill="` + fill + `" stroke="` + color + `" stroke-width="` + jsfmt.String(theme.Key.StrokeWidth) +
+		`<path d="` + icon.D + `" fill="` + fill + `" stroke="` + color + `" stroke-width="` + jsfmt.String(strokeWidth) +
 		`" stroke-linecap="round" stroke-linejoin="round"/>` + solid + `</g>`
 }
 
@@ -138,6 +141,7 @@ func calibrationSVG(size int) string {
 func (r Renderer) design(face view.Face) string {
 	const size = 120.0
 	sz := num(theme.Key.Size)
+	k := r.layout().Key
 	hasBackground := face.HasBackground && !face.Warn
 	tone := theme.OnImage
 	switch {
@@ -146,10 +150,11 @@ func (r Renderer) design(face view.Face) string {
 	case !hasBackground:
 		tone, _ = theme.ToneOf(face.Tone)
 	}
-	// On a picture, one weight heavier, so the words hold against it.
-	labelWeight, subWeight := theme.Key.LabelWeight, theme.Key.SubWeight
+	// On a picture, one weight heavier (to 700 at most), so the words hold
+	// against it.
+	labelWeight, subWeight := k.LabelWeight, k.SubWeight
 	if hasBackground {
-		labelWeight, subWeight = 700, 600
+		labelWeight, subWeight = min(labelWeight+100, 700), min(subWeight+100, 700)
 	}
 	label := jsfmt.Upper(face.Label)
 	sub := jsfmt.Upper(face.Sub)
@@ -157,18 +162,18 @@ func (r Renderer) design(face view.Face) string {
 	if face.Warn {
 		sub, subColor = "FAILED", theme.Warn
 	}
-	maxWidth := size - 2*float64(theme.Key.Padding)
+	maxWidth := size - 2*k.Padding
 
 	var lines []string
-	fitSize := theme.Key.LabelSize
+	fitSize := k.Label
 	if label != "" {
-		lines, fitSize = FitLabel(r.M, label, maxWidth)
+		lines, fitSize = FitLabelIn(r.M, k, label, maxWidth)
 	}
-	subSize := math.Min(theme.Key.SubSize, fitSize)
+	subSize := math.Min(k.Sub, fitSize)
 	labelCap := capHeight(fitSize)
 	labelHeight := 0.0
 	if len(lines) > 0 {
-		labelHeight = labelCap + float64(len(lines)-1)*fitSize*linePitch
+		labelHeight = labelCap + float64(len(lines)-1)*fitSize*k.LinePitch
 	}
 	subCap := 0.0
 	if sub != "" {
@@ -177,7 +182,7 @@ func (r Renderer) design(face view.Face) string {
 	textHeight := labelHeight
 	if sub != "" {
 		if labelHeight != 0 {
-			textHeight += labelToSub
+			textHeight += k.LabelToSub
 		}
 		textHeight += subCap
 	}
@@ -185,48 +190,48 @@ func (r Renderer) design(face view.Face) string {
 	// Two lines of label take room from the icon, so the whole still fits.
 	iconSize := 0.0
 	if face.Icon != nil {
-		iconSize = float64(theme.Key.Icon)
+		iconSize = k.Icon
 	}
-	room := size - 2*float64(theme.Key.Padding)
+	room := size - 2*k.Padding
 	gap := 0.0
 	if face.Icon != nil && textHeight != 0 {
-		gap = iconToLabel
+		gap = k.IconToLabel
 	}
 	if iconSize+gap+textHeight > room {
-		iconSize = math.Max(24, room-gap-textHeight)
+		iconSize = math.Max(math.Min(minIcon, k.Icon), room-gap-textHeight)
 	}
 	total := iconSize + gap + textHeight
 	y := (size - total) / 2
 
 	var b strings.Builder
 	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" fill="` + theme.Key.Outside + `"/>`)
-	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" rx="` + num(theme.Key.Radius) + `" fill="` + tone.BG + `"/>`)
+	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `" fill="` + tone.BG + `"/>`)
 	if hasBackground {
 		overlay := math.Max(0, math.Min(1, face.Background.Overlay))
-		b.WriteString(`<clipPath id="face"><rect width="` + sz + `" height="` + sz + `" rx="` + num(theme.Key.Radius) + `"/></clipPath>` +
+		b.WriteString(`<clipPath id="face"><rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `"/></clipPath>` +
 			`<g clip-path="url(#face)"><image href="` + esc(face.Background.Image) + `" width="` + sz + `" height="` + sz +
 			`" preserveAspectRatio="xMidYMid slice"/>` +
 			`<rect width="` + sz + `" height="` + sz + `" fill="#000000" fill-opacity="` + jsfmt.String(overlay) + `"/></g>`)
 	}
 	if face.Warn {
 		b.WriteString(`<rect x="1.5" y="1.5" width="` + num(theme.Key.Size-3) + `" height="` + num(theme.Key.Size-3) +
-			`" rx="` + num(theme.Key.Radius-1) + `" fill="none" stroke="` + theme.Warn + `" stroke-width="3"/>`)
+			`" rx="` + jsfmt.String(math.Max(0, k.Radius-1)) + `" fill="none" stroke="` + theme.Warn + `" stroke-width="3"/>`)
 	}
 	if face.Icon != nil {
-		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y, iconSize, tone.Icon))
+		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y, iconSize, k.StrokeWidth, tone.Icon))
 		y += iconSize + gap
 	}
 	for i, line := range lines {
 		w := r.M.Width(line, fitSize, labelWeight, theme.Key.LetterSpacing)
 		b.WriteString(textSVG(textRun{
-			text: line, x: (size - w) / 2, baseline: y + labelCap + float64(i)*fitSize*linePitch,
+			text: line, x: (size - w) / 2, baseline: y + labelCap + float64(i)*fitSize*k.LinePitch,
 			size: fitSize, weight: labelWeight, fill: tone.Label, letterSpacing: theme.Key.LetterSpacing,
 		}))
 	}
 	y += labelHeight
 	if sub != "" {
 		if labelHeight != 0 {
-			y += labelToSub
+			y += k.LabelToSub
 		}
 		w := r.M.Width(sub, subSize, subWeight, theme.Key.LetterSpacing)
 		b.WriteString(textSVG(textRun{

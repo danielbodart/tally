@@ -31,6 +31,17 @@ type Rasterizer interface {
 // Renderer writes the SVG of views.
 type Renderer struct {
 	M Measurer
+	// Layout gives the sizes of the faces and panels. The zero Layout is
+	// theme.Defaults().
+	Layout theme.Layout
+}
+
+// layout gives the Layout to draw with.
+func (r Renderer) layout() theme.Layout {
+	if r.Layout == (theme.Layout{}) {
+		return theme.Defaults()
+	}
+	return r.Layout
 }
 
 // Key gives a key's image: the face in the key area of a 120 x 120 image.

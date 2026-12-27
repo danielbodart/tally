@@ -13,6 +13,7 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/surface"
+	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -66,11 +67,11 @@ func (e *env) calibrate(args []string) error {
 	if hasOut {
 		return e.calibrationFile(out, area)
 	}
-	brightness := 70
+	brightness, layout := 70, theme.Defaults()
 	if cfg != nil {
-		brightness = int(cfg.Brightness)
+		brightness, layout = int(cfg.Brightness), cfg.Theme
 	}
-	return e.calibrateDeck(brightness, area)
+	return e.calibrateDeck(brightness, layout, area)
 }
 
 // calibrationFile writes DIR/calibrate.png at scale 4, with no deck.
@@ -101,11 +102,12 @@ func (e *env) calibrationFile(out string, area view.KeyArea) error {
 
 // calibrateDeck shows the pattern on the deck until SIGINT or SIGTERM.
 // Key and dial presses do nothing.
-func (e *env) calibrateDeck(brightness int, start view.KeyArea) error {
+func (e *env) calibrateDeck(brightness int, layout theme.Layout, start view.KeyArea) error {
 	r, rs, err := drawing()
 	if err != nil {
 		return err
 	}
+	r.Layout = layout
 	sigs, stopSignals := e.signals()
 	defer stopSignals()
 	set := e.platform(e.log)

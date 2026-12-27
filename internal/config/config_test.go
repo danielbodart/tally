@@ -37,6 +37,7 @@ func TestGoldenCases(t *testing.T) {
 		text := o.get("json").(string)
 		cfg, err := Parse([]byte(text))
 		if want, ok := o.get("error").(string); ok {
+			want = withTheme(want)
 			if err == nil || err.Error() != want {
 				bad++
 				if bad < 20 {
@@ -66,6 +67,17 @@ func TestGoldenCases(t *testing.T) {
 	if bad > 0 {
 		t.Errorf("%d of %d cases differ", bad, len(cases))
 	}
+}
+
+// withTheme adds the "theme" field to the list of the top-level fields
+// in a TS message. The theme came after the port: the one planned
+// change of a message.
+func withTheme(msg string) string {
+	const fields = "expected one of $schema, brightness, keyArea, keys, dials"
+	if strings.HasPrefix(msg, "config.") && strings.HasSuffix(msg, fields) && strings.Count(msg, ".") == 1 {
+		return msg + ", theme"
+	}
+	return msg
 }
 
 // patchProto adds the state that the TS lost to the "proto key" case.
@@ -150,6 +162,7 @@ func TestCalibrate(t *testing.T) {
 		off := offsets[name]
 		a, err := CheckKeyArea(jsfmt.Number(o.get("value").(string)), off[0], off[1], "calibrate")
 		if want, ok := o.get("error").(string); ok {
+			want = withTheme(want)
 			if err == nil || err.Error() != want {
 				t.Errorf("%s: got %v, want %s", name, err, want)
 			}
@@ -258,6 +271,7 @@ func TestOrder(t *testing.T) {
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(`{"keys": [{"status": ["s"], "states": {"a": {"icon": {"d": "M0 0"}}}}], "dials": [{"panel": {"kind": "level", "label": "x"}}]}`))
 	f.Add([]byte(`{"keyArea": {"inset": 3, "offset": {"x": -3}}}`))
+	f.Add([]byte(`{"theme": {"key": {"labelSize": 20, "labelWeight": 700}, "panel": {"bigSize": 34, "nowPlaying": {"tagSize": 12}}}}`))
 	f.Add([]byte(`[1, "\ud800", {"a": -0e-5}]`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		cfg, err := Parse(data)

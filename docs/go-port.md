@@ -56,7 +56,7 @@ The units U0 to U6 made the packages. The owner column shows the unit that made 
 |---|---|---|
 | `main.go` | U6 (done) | Calls `cli.Main`. `-ldflags "-X main.version=..."` sets the version. |
 | `internal/fonts` | U0 (done) | The three Barlow Condensed TTFs and OFL, embedded. `TTF(weight)`. |
-| `internal/theme` | U0 (done) | Tones, icons, KEY, LCD and NOW tokens. The name order is the order of the error messages. |
+| `internal/theme` | U0 (done) | Tones, icons, the fixed `Key`, `LCD` and `Now` tokens, and `Layout` with `Defaults()`: the sizes that the config's `theme` object changes. The name order is the order of the error messages. |
 | `internal/jsfmt` | U0 (done) | JS `String(number)`, `Math.round`, `n()`, `Number(string)`, `toUpperCase`, `trim`, `IsSpace` (JS white space and `\s`), `DecodeText` (the WHATWG UTF-8 decoder of `file.text()` and `Response.text()`). Passes `vectors/jsfmt.json` and `vectors/upper.json`. |
 | `internal/clock` | U0 (done) | `Clock`, `Timer`, `Real()`, `Fake` (`Advance` fires timers in time order). `Sleep(ctx, clk, d)`. `Every(clk, period, f)` gives a `*Ticker` with `Stop`, as `setInterval`. |
 | `internal/retry` | (done) | `Backoff` (1 s, doubling to 30 s; a run of more than 30 s resets it) and `Loop(ctx, clk, run)`: the restart loop of the providers. Each provider gives only the body of one run and its log lines. |
@@ -173,7 +173,8 @@ Known residual: the stroker of `render/raster` is not Skia's. So some faces with
 
 - `config/cases.json.gz`: each case has JSON text, and either `error` (the exact message) or `parsed` (the TS config as `JSON.stringify` wrote it: absent fields are left out).
 - `config/load-errors.json`: the reason text comes from Bun. Go keeps `<path>: cannot read: ` and `<path>: not JSON: ` and gives its own reason.
-- A state named `__proto__` is lost in the TS (a bug). Go keeps it. This is the only planned difference.
+- A state named `__proto__` is lost in the TS (a bug). Go keeps it. This is a planned difference.
+- The `theme` field came after the port. So the message for an unknown top-level field lists `theme` at the end. The test adds it to the TS message (`withTheme` in `config_test.go`).
 
 ## Deviations from the recommended design
 

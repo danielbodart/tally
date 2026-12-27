@@ -30,21 +30,37 @@ func Balance(position float64) BalanceLevels {
 	return b
 }
 
-// The panel layout, as panel.ts computes it.
+// The panel size, as panel.ts has it.
 var (
-	panelW  = float64(theme.LCD.Segment)
-	panelH  = float64(theme.LCD.Height)
-	content = panelW - 2*theme.LCD.PadX
-	barY    = panelH - theme.LCD.PadY - theme.LCD.Bar
+	panelW = float64(theme.LCD.Segment)
+	panelH = float64(theme.LCD.Height)
 )
 
-func (r Renderer) caption(label string, x, baseline float64, fill string, right bool) string {
+// panelBox is the layout of a level or balance panel.
+type panelBox struct {
+	theme.PanelLayout
+	content, barY float64
+}
+
+func box(p theme.PanelLayout) panelBox {
+	return panelBox{PanelLayout: p, content: panelW - 2*p.PadX, barY: panelH - p.PadY - p.Bar}
+}
+
+// captionRun is a caption in the layout's caption style.
+func captionRun(p theme.PanelLayout, text string, x, baseline float64, fill string) textRun {
+	return textRun{text: text, x: x, baseline: baseline, size: p.Caption, weight: theme.LCD.CaptionWeight, fill: fill, letterSpacing: theme.LCD.CaptionLetterSpacing}
+}
+
+func (r Renderer) captionWidth(p theme.PanelLayout, text string) float64 {
+	return r.M.Width(text, p.Caption, theme.LCD.CaptionWeight, theme.LCD.CaptionLetterSpacing)
+}
+
+func (r Renderer) caption(p theme.PanelLayout, label string, x, baseline float64, fill string, right bool) string {
 	t := jsfmt.Upper(label)
-	c := theme.LCD.Caption
 	if right {
-		x -= r.M.Width(t, c.Size, c.Weight, c.LetterSpacing)
+		x -= r.captionWidth(p, t)
 	}
-	return textSVG(textRun{text: t, x: x, baseline: baseline, size: c.Size, weight: c.Weight, fill: fill, letterSpacing: c.LetterSpacing})
+	return textSVG(captionRun(p, t, x, baseline, fill))
 }
 
 func (r Renderer) figure(value string, right, baseline, size float64, fill string) string {
@@ -52,9 +68,9 @@ func (r Renderer) figure(value string, right, baseline, size float64, fill strin
 	return textSVG(textRun{text: value, x: right - w, baseline: baseline, size: size, weight: 700, fill: fill})
 }
 
-func barRect(x, width float64, color string) string {
-	return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.String(barY) + `" width="` + jsfmt.N(width) + `" height="` +
-		jsfmt.String(theme.LCD.Bar) + `" rx="` + jsfmt.String(theme.LCD.Bar/2) + `" fill="` + color + `"/>`
+func barRect(p panelBox, x, width float64, color string) string {
+	return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.String(p.barY) + `" width="` + jsfmt.N(width) + `" height="` +
+		jsfmt.String(p.Bar) + `" rx="` + jsfmt.String(p.Bar/2) + `" fill="` + color + `"/>`
 }
 
 func percent(v float64, known bool) string {
@@ -65,15 +81,15 @@ func percent(v float64, known bool) string {
 }
 
 func (r Renderer) level(p view.Level) string {
-	lcd := theme.LCD
-	bigBase := lcd.PadY + 4 + capHeight(lcd.Big.Size)
+	lcd, l := theme.LCD, box(r.layout().Panel)
+	bigBase := l.PadY + 4 + capHeight(l.Big)
 	var b strings.Builder
-	b.WriteString(r.caption(p.Label, lcd.PadX, bigBase, lcd.Muted, false))
+	b.WriteString(r.caption(l.PanelLayout, p.Label, l.PadX, bigBase, lcd.Muted, false))
 	fig := lcd.Text
 	if p.Muted {
 		fig = lcd.Muted
 	}
-	b.WriteString(r.figure(percent(p.Value, p.HasValue), panelW-lcd.PadX, bigBase, lcd.Big.Size, fig))
+	b.WriteString(r.figure(percent(p.Value, p.HasValue), panelW-l.PadX, bigBase, l.Big, fig))
 	badge := ""
 	switch {
 	case p.Muted:
@@ -88,25 +104,25 @@ func (r Renderer) level(p view.Level) string {
 	case p.Color != "":
 		color = p.Color
 	}
-	width := content
+	width := l.content
 	if badge != "" {
-		c := lcd.Caption
-		bw := r.M.Width(badge, c.Size, c.Weight, c.LetterSpacing)
-		width = content - bw - 10
-		base := barY + lcd.Bar/2 + capHeight(c.Size)/2
-		b.WriteString(textSVG(textRun{text: badge, x: panelW - lcd.PadX - bw, baseline: base, size: c.Size, weight: c.Weight, fill: color, letterSpacing: c.LetterSpacing}))
+		bw := r.captionWidth(l.PanelLayout, badge)
+		width = l.content - bw - 10
+		base := l.barY + l.Bar/2 + capHeight(l.Caption)/2
+		b.WriteString(textSVG(captionRun(l.PanelLayout, badge, panelW-l.PadX-bw, base, color)))
 	}
-	b.WriteString(barRect(lcd.PadX, width, lcd.Track))
+	b.WriteString(barRect(l, l.PadX, width, lcd.Track))
 	if p.HasValue {
 		if w := width * math.Max(0, math.Min(100, p.Value)) / 100; w > 0 {
-			b.WriteString(barRect(lcd.PadX, w, color))
+			b.WriteString(barRect(l, l.PadX, w, color))
 		}
 	}
 	return b.String()
 }
 
 func (r Renderer) balance(p view.Balance) string {
-	lcd := theme.LCD
+	lcd, l := theme.LCD, box(r.layout().Panel)
+	content, barY := l.content, l.barY
 	leftColor, rightColor := lcd.Left, lcd.Right
 	if p.LeftColor != "" {
 		leftColor = p.LeftColor
@@ -118,19 +134,19 @@ func (r Renderer) balance(p view.Balance) string {
 	if p.HasPosition {
 		bl = Balance(p.Position)
 	}
-	capBase := lcd.PadY + 4 + capHeight(lcd.Caption.Size)
-	valueBase := capBase + 6 + capHeight(lcd.Value.Size)
+	capBase := l.PadY + 4 + capHeight(l.Caption)
+	valueBase := capBase + 6 + capHeight(l.Value)
 	var b strings.Builder
-	b.WriteString(r.caption(p.Left, lcd.PadX, capBase, leftColor, false))
-	b.WriteString(r.caption(p.Right, panelW-lcd.PadX, capBase, rightColor, true))
-	b.WriteString(textSVG(textRun{text: percent(bl.Left, p.HasPosition), x: lcd.PadX, baseline: valueBase, size: lcd.Value.Size, weight: 700, fill: lcd.Text}))
-	b.WriteString(r.figure(percent(bl.Right, p.HasPosition), panelW-lcd.PadX, valueBase, lcd.Value.Size, lcd.Text))
-	b.WriteString(barRect(lcd.PadX, content, lcd.Track))
-	centre := lcd.PadX + content/2
+	b.WriteString(r.caption(l.PanelLayout, p.Left, l.PadX, capBase, leftColor, false))
+	b.WriteString(r.caption(l.PanelLayout, p.Right, panelW-l.PadX, capBase, rightColor, true))
+	b.WriteString(textSVG(textRun{text: percent(bl.Left, p.HasPosition), x: l.PadX, baseline: valueBase, size: l.Value, weight: 700, fill: lcd.Text}))
+	b.WriteString(r.figure(percent(bl.Right, p.HasPosition), panelW-l.PadX, valueBase, l.Value, lcd.Text))
+	b.WriteString(barRect(l, l.PadX, content, lcd.Track))
+	centre := l.PadX + content/2
 	plain := func(x, w float64, color string) string {
-		return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.String(barY) + `" width="` + jsfmt.N(w) + `" height="` + jsfmt.String(lcd.Bar) + `" fill="` + color + `"/>`
+		return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.String(barY) + `" width="` + jsfmt.N(w) + `" height="` + jsfmt.String(l.Bar) + `" fill="` + color + `"/>`
 	}
-	x := lcd.PadX + content*bl.Marker
+	x := l.PadX + content*bl.Marker
 	if p.HasPosition {
 		// From the centre to the marker, in the colour of the louder side.
 		if x > centre {
@@ -140,9 +156,9 @@ func (r Renderer) balance(p view.Balance) string {
 			b.WriteString(plain(x, centre-x, leftColor))
 		}
 	}
-	b.WriteString(`<rect x="` + jsfmt.N(centre-1) + `" y="` + jsfmt.String(barY-4) + `" width="2" height="` + jsfmt.String(lcd.Bar+8) + `" fill="` + lcd.Muted + `"/>`)
+	b.WriteString(`<rect x="` + jsfmt.N(centre-1) + `" y="` + jsfmt.String(barY-4) + `" width="2" height="` + jsfmt.String(l.Bar+8) + `" fill="` + lcd.Muted + `"/>`)
 	if p.HasPosition {
-		b.WriteString(`<circle cx="` + jsfmt.N(x) + `" cy="` + jsfmt.String(barY+lcd.Bar/2) + `" r="` + jsfmt.String(lcd.Marker/2) + `" fill="` + lcd.Text + `"/>`)
+		b.WriteString(`<circle cx="` + jsfmt.N(x) + `" cy="` + jsfmt.String(barY+l.Bar/2) + `" r="` + jsfmt.String(l.Marker/2) + `" fill="` + lcd.Text + `"/>`)
 	}
 	return b.String()
 }
@@ -170,22 +186,23 @@ func Ellipsize(m Measurer, text string, size float64, weight int, maxWidth, lett
 
 func (r Renderer) nowPlaying(p view.NowPlaying) string {
 	lcd, now := theme.LCD, theme.Now
-	width := panelW - 2*now.PadX
-	c := lcd.Caption
-	capBase := lcd.PadY + 2 + capHeight(c.Size)
-	barTop := panelH - lcd.PadY - now.Bar
+	pl := r.layout().Panel
+	nl := pl.Now
+	width := panelW - 2*nl.PadX
+	capBase := pl.PadY + 2 + capHeight(pl.Caption)
+	barTop := panelH - pl.PadY - nl.Bar
 	var b strings.Builder
 	bar := func(fraction float64, known bool, color string) {
-		b.WriteString(`<rect x="` + jsfmt.String(now.PadX) + `" y="` + jsfmt.String(barTop) + `" width="` + jsfmt.String(width) +
-			`" height="` + jsfmt.String(now.Bar) + `" rx="` + jsfmt.String(now.Bar/2) + `" fill="` + lcd.Track + `"/>`)
+		b.WriteString(`<rect x="` + jsfmt.String(nl.PadX) + `" y="` + jsfmt.String(barTop) + `" width="` + jsfmt.String(width) +
+			`" height="` + jsfmt.String(nl.Bar) + `" rx="` + jsfmt.String(nl.Bar/2) + `" fill="` + lcd.Track + `"/>`)
 		if known && fraction > 0 {
-			w := math.Max(now.Bar, width*math.Min(1, fraction))
-			b.WriteString(`<rect x="` + jsfmt.String(now.PadX) + `" y="` + jsfmt.String(barTop) + `" width="` + jsfmt.N(w) +
-				`" height="` + jsfmt.String(now.Bar) + `" rx="` + jsfmt.String(now.Bar/2) + `" fill="` + color + `"/>`)
+			w := math.Max(nl.Bar, width*math.Min(1, fraction))
+			b.WriteString(`<rect x="` + jsfmt.String(nl.PadX) + `" y="` + jsfmt.String(barTop) + `" width="` + jsfmt.N(w) +
+				`" height="` + jsfmt.String(nl.Bar) + `" rx="` + jsfmt.String(nl.Bar/2) + `" fill="` + color + `"/>`)
 		}
 	}
 	if !p.HasTrack {
-		b.WriteString(textSVG(textRun{text: "NO PLAYER", x: now.PadX, baseline: capBase, size: c.Size, weight: c.Weight, fill: now.Dim, letterSpacing: c.LetterSpacing}))
+		b.WriteString(textSVG(captionRun(pl, "NO PLAYER", nl.PadX, capBase, now.Dim)))
 		bar(0, false, now.Fill)
 		return b.String()
 	}
@@ -198,19 +215,19 @@ func (r Renderer) nowPlaying(p view.NowPlaying) string {
 		if t.Status == "paused" {
 			word = "PAUSED"
 		}
-		tw := r.M.Width(word, now.Tag, 700, 0.08)
+		tw := r.M.Width(word, nl.Tag, 700, 0.08)
 		const padX = 5.0
-		h := capHeight(now.Tag) + 8
-		x := panelW - now.PadX - tw - 2*padX
-		y := capBase - capHeight(c.Size)/2 - h/2
+		h := capHeight(nl.Tag) + 8
+		x := panelW - nl.PadX - tw - 2*padX
+		y := capBase - capHeight(pl.Caption)/2 - h/2
 		b.WriteString(`<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(tw+2*padX) + `" height="` + jsfmt.N(h) +
 			`" rx="3" fill="` + lcd.Muted + `"/>`)
-		b.WriteString(textSVG(textRun{text: word, x: x + padX, baseline: y + 4 + capHeight(now.Tag), size: now.Tag, weight: 700, fill: lcd.BG, letterSpacing: 0.08}))
-		sourceWidth = x - now.PadX - 8
+		b.WriteString(textSVG(textRun{text: word, x: x + padX, baseline: y + 4 + capHeight(nl.Tag), size: nl.Tag, weight: 700, fill: lcd.BG, letterSpacing: 0.08}))
+		sourceWidth = x - nl.PadX - 8
 	}
-	source := Ellipsize(r.M, jsfmt.Upper(t.Source), c.Size, c.Weight, sourceWidth, c.LetterSpacing)
-	b.WriteString(textSVG(textRun{text: source, x: now.PadX, baseline: capBase, size: c.Size, weight: c.Weight, fill: lcd.Muted, letterSpacing: c.LetterSpacing}))
-	titleBase := capBase + 9 + capHeight(now.Title) + 1
+	source := Ellipsize(r.M, jsfmt.Upper(t.Source), pl.Caption, theme.LCD.CaptionWeight, sourceWidth, theme.LCD.CaptionLetterSpacing)
+	b.WriteString(textSVG(captionRun(pl, source, nl.PadX, capBase, lcd.Muted)))
+	titleBase := capBase + 9 + capHeight(nl.Title) + 1
 	title := t.Title
 	if title == "" {
 		title = "Unknown"
@@ -219,10 +236,10 @@ func (r Renderer) nowPlaying(p view.NowPlaying) string {
 	if playing {
 		titleFill = lcd.Text
 	}
-	b.WriteString(textSVG(textRun{text: Ellipsize(r.M, title, now.Title, 700, width, 0), x: now.PadX, baseline: titleBase, size: now.Title, weight: 700, fill: titleFill}))
+	b.WriteString(textSVG(textRun{text: Ellipsize(r.M, title, nl.Title, 700, width, 0), x: nl.PadX, baseline: titleBase, size: nl.Title, weight: 700, fill: titleFill}))
 	if t.Artist != "" {
-		artistBase := titleBase + 6 + capHeight(now.Artist) + 1
-		b.WriteString(textSVG(textRun{text: Ellipsize(r.M, t.Artist, now.Artist, 500, width, 0), x: now.PadX, baseline: artistBase, size: now.Artist, weight: 500, fill: lcd.Muted}))
+		artistBase := titleBase + 6 + capHeight(nl.Artist) + 1
+		b.WriteString(textSVG(textRun{text: Ellipsize(r.M, t.Artist, nl.Artist, 500, width, 0), x: nl.PadX, baseline: artistBase, size: nl.Artist, weight: 500, fill: lcd.Muted}))
 	}
 	barColor := lcd.Muted
 	if playing {
@@ -268,20 +285,19 @@ var calibrationDials = [...]struct {
 // calibrationPanel is panel index of `tally calibrate`: a dial's caption
 // and value, or how to end on the last panel.
 func (r Renderer) calibrationPanel(index int, a view.KeyArea) string {
-	lcd := theme.LCD
-	c := lcd.Caption
+	lcd, l := theme.LCD, r.layout().Panel
 	var b strings.Builder
 	b.WriteString(`<rect width="` + jsfmt.String(panelW) + `" height="` + jsfmt.String(panelH) + `" fill="` + lcd.BG + `"/>`)
 	if index >= 0 && index < len(calibrationDials) {
 		d := calibrationDials[index]
-		base := lcd.PadY + 4 + capHeight(lcd.Big.Size)
-		b.WriteString(textSVG(textRun{text: jsfmt.Upper(d.label), x: lcd.PadX, baseline: base, size: c.Size, weight: c.Weight, fill: lcd.Muted, letterSpacing: c.LetterSpacing}))
+		base := l.PadY + 4 + capHeight(l.Big)
+		b.WriteString(textSVG(captionRun(l, jsfmt.Upper(d.label), l.PadX, base, lcd.Muted)))
 		v := num(d.value(a))
-		w := r.M.Width(v, lcd.Big.Size, 700, 0)
-		b.WriteString(textSVG(textRun{text: v, x: panelW - lcd.PadX - w, baseline: base, size: lcd.Big.Size, weight: 700, fill: lcd.Text}))
-		b.WriteString(textSVG(textRun{text: "TURN TO CHANGE", x: lcd.PadX, baseline: panelH - lcd.PadY, size: c.Size, weight: c.Weight, fill: lcd.Muted, letterSpacing: c.LetterSpacing}))
+		w := r.M.Width(v, l.Big, 700, 0)
+		b.WriteString(textSVG(textRun{text: v, x: panelW - l.PadX - w, baseline: base, size: l.Big, weight: 700, fill: lcd.Text}))
+		b.WriteString(textSVG(captionRun(l, "TURN TO CHANGE", l.PadX, panelH-l.PadY, lcd.Muted)))
 	} else {
-		b.WriteString(textSVG(textRun{text: "CTRL-C TO END", x: lcd.PadX, baseline: panelH - lcd.PadY, size: c.Size, weight: c.Weight, fill: lcd.Muted, letterSpacing: c.LetterSpacing}))
+		b.WriteString(textSVG(captionRun(l, "CTRL-C TO END", l.PadX, panelH-l.PadY, lcd.Muted)))
 	}
 	if index != 3 {
 		b.WriteString(separator())

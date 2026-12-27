@@ -87,7 +87,9 @@ var atemStates = []provider.FadeState{provider.FadeLive, provider.FadeBlack, pro
 // renderAll writes the PNG files of every face of cfg into out, and the
 // deck overview as deck.png, and gives the paths in the order written.
 // key-*.png is the 120 px image the deck gets; face-*.png the face alone.
+// The faces use the theme of cfg.
 func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rasterizer, o renderOptions) ([]string, error) {
+	r.Layout = cfg.Theme
 	if err := os.MkdirAll(out, 0o777); err != nil {
 		return nil, err
 	}

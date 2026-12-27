@@ -47,62 +47,113 @@ var OnImage = Tone{BG: "#000000", Icon: "#F4F4F5", Label: "#F4F4F5", Sub: "#D5D7
 // Warn is the colour of the short warning a failed command shows.
 const Warn = "#FFB000"
 
-// Key holds the sizes of a key face, in the 120 px design space.
+// Key holds the fixed values of a key face, in the 120 px design space.
+// The sizes that a config can change are in Layout.
 var Key = struct {
-	Size, Radius   int
-	Outside        string // outside the rounded corners; the bezel covers most of it
-	Icon           int
-	StrokeWidth    float64 // icon units: icons are 24-unit stroke icons
-	LabelSize      float64
-	LabelWeight    int
-	SubSize        float64
-	SubWeight      int
+	Size           int
+	Outside        string  // outside the rounded corners; the bezel covers most of it
 	LetterSpacing  float64 // em
-	Padding        int
-	IconToLabel    float64
-	LabelToSub     float64
-	LinePitch      float64
-	MinLabel       float64
 	CapHeightRatio float64 // Barlow's caps are 0.7 em
-}{
-	Size: 120, Radius: 7, Outside: "#000000", Icon: 40, StrokeWidth: 2.25,
-	LabelSize: 17, LabelWeight: 600, SubSize: 13, SubWeight: 500,
-	LetterSpacing: 0.04, Padding: 8,
-	IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, MinLabel: 12,
-	CapHeightRatio: 0.7,
-}
+}{Size: 120, Outside: "#000000", LetterSpacing: 0.04, CapHeightRatio: 0.7}
 
-// TextStyle is a size, a weight and a letter spacing in em.
-type TextStyle struct {
-	Size          float64
-	Weight        int
-	LetterSpacing float64
-}
-
-// LCD holds the tokens of the LCD strip above the dials.
+// LCD holds the fixed values of the LCD strip above the dials: its size
+// and colours. The sizes that a config can change are in Layout.
 var LCD = struct {
 	Width, Height, Segment            int
 	BG, Separator, Text, Muted, Track string
 	Level, Alert, Left, Right         string
-	PadX, PadY                        float64
-	Caption, Big, Value               TextStyle
-	Bar, Marker                       float64
+	// The captions: the weight and the letter spacing in em.
+	CaptionWeight        int
+	CaptionLetterSpacing float64
 }{
 	Width: 800, Height: 100, Segment: 200,
 	BG: "#050506", Separator: "#1E1F22", Text: "#F4F4F5", Muted: "#A5A8AE", Track: "#26282C",
 	Level: "#2BD46A", Alert: "#D61F26", Left: "#4DA3FF", Right: "#FFB000",
-	PadX: 18, PadY: 14,
-	Caption: TextStyle{Size: 13, Weight: 600, LetterSpacing: 0.08},
-	Big:     TextStyle{Size: 30, Weight: 700},
-	Value:   TextStyle{Size: 22, Weight: 700},
-	Bar:     6, Marker: 16,
+	CaptionWeight: 600, CaptionLetterSpacing: 0.08,
 }
 
-// Now holds the tokens of the now-playing panel.
+// Now holds the colours of the now-playing panel.
 var Now = struct {
-	PadX, Title, Artist, Bar, Tag float64
-	Dim, Fill                     string
-}{PadX: 16, Title: 19, Artist: 15, Bar: 3, Tag: 11, Dim: "#5C5F66", Fill: "#4DA3FF"}
+	Dim, Fill string
+}{Dim: "#5C5F66", Fill: "#4DA3FF"}
+
+// Weights are the font weights in the binary: Barlow Condensed 500, 600
+// and 700.
+var Weights = [...]int{500, 600, 700}
+
+// Layout holds the sizes, spaces and weights of the faces and panels.
+// The optional "theme" object of the config changes them. Defaults gives
+// the design. The values are in px of the design space: a key is 120 px
+// and a panel is 200 x 100 px.
+type Layout struct {
+	Key   KeyLayout
+	Panel PanelLayout
+}
+
+// KeyLayout holds the sizes of a key face.
+type KeyLayout struct {
+	// Icon is the size of the icon. Two lines of label make it smaller.
+	Icon float64
+	// Label is the largest label size. MinLabel is the smallest size
+	// that FitLabel tries, in steps of 0.5.
+	Label, MinLabel float64
+	// Sub is the size of the state word. It is never larger than the label.
+	Sub float64
+	// StrokeWidth is in icon units: icons are 24-unit stroke icons.
+	StrokeWidth float64
+	// Padding is the space from each edge of the face to the content.
+	Padding float64
+	// IconToLabel and LabelToSub are the spaces between the parts, from
+	// cap top to cap bottom.
+	IconToLabel, LabelToSub float64
+	// LinePitch is the distance between two label lines, in em.
+	LinePitch float64
+	// Radius is the corner radius of the face.
+	Radius float64
+	// The weights of the label and of the state word. On a cover, each
+	// is one step heavier, up to 700.
+	LabelWeight, SubWeight int
+}
+
+// PanelLayout holds the sizes of the LCD panels.
+type PanelLayout struct {
+	// PadX and PadY are the space from the panel edges to the content.
+	PadX, PadY float64
+	// Caption is the size of the captions: the labels, the sources and
+	// the badges. Big is the size of the level figure. Value is the size
+	// of the balance figures.
+	Caption, Big, Value float64
+	// Bar is the height of the level and balance bars. Marker is the
+	// diameter of the balance marker.
+	Bar, Marker float64
+	// Now is the now-playing panel.
+	Now NowLayout
+}
+
+// NowLayout holds the sizes of the now-playing panel.
+type NowLayout struct {
+	// PadX is the space from the left and right edges.
+	PadX float64
+	// Title, Artist and Tag are the text sizes. Tag is the PAUSED tag.
+	Title, Artist, Tag float64
+	// Bar is the height of the progress bar.
+	Bar float64
+}
+
+// Defaults gives the layout of the design.
+func Defaults() Layout {
+	return Layout{
+		Key: KeyLayout{
+			Icon: 40, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
+			Padding: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, Radius: 7,
+			LabelWeight: 600, SubWeight: 500,
+		},
+		Panel: PanelLayout{
+			PadX: 18, PadY: 14, Caption: 13, Big: 30, Value: 22, Bar: 6, Marker: 16,
+			Now: NowLayout{PadX: 16, Title: 19, Artist: 15, Tag: 11, Bar: 3},
+		},
+	}
+}
 
 // Icon is a path on a 24-unit grid. Stroke icons get round caps and
 // joins. A filled icon is filled and stroked. Solid is a second path that

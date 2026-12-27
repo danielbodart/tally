@@ -90,7 +90,7 @@ func catch(err *error) {
 
 func check(v any) (_ *Config, err error) {
 	defer catch(&err)
-	o := obj(v, "config", "$schema", "brightness", "keyArea", "keys", "dials")
+	o := obj(v, "config", "$schema", "brightness", "keyArea", "keys", "dials", "theme")
 	cfg := &Config{Brightness: 70}
 	if b := o.get("brightness"); b != undefined {
 		cfg.Brightness = num(b, "config.brightness", 0, 100)
@@ -104,6 +104,7 @@ func check(v any) (_ *Config, err error) {
 	for i, d := range dials {
 		cfg.Dials[i] = dial(d, "config.dials["+itoa(i)+"]")
 	}
+	cfg.Theme = layout(o.get("theme"), "config.theme")
 	return cfg, nil
 }
 

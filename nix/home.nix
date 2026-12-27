@@ -63,6 +63,9 @@ in
               refresh = [ "audio" ];
             }
           ];
+          # Optional: larger text and icons on every key and panel.
+          theme.key = { iconSize = 46; labelSize = 20; };
+          theme.panel.bigSize = 34;
         }
       '';
       description = ''

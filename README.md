@@ -10,7 +10,7 @@ A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key
 - Dials run a command for each turn and for a press. Their LCD segment shows a level, a balance or what plays now.
 - A built-in key fades a Blackmagic ATEM to black and shows its state.
 - A built-in media key shows what the last active player plays, with its cover.
-- The design is in the binary, with its fonts. No theme to install.
+- The design is in the binary, with its fonts. There is nothing to install. The config can change the sizes and the font weights.
 
 ## How it works
 
@@ -88,14 +88,15 @@ Use `render` to see a layout without the deck. It writes each state of each key 
 
 ## The layout
 
-The file has four fields. All are optional.
+The file has five fields. All are optional.
 
 ```json
 {
   "brightness": 70,
   "keyArea": { "inset": 3, "offset": { "x": -3, "y": 0 } },
   "keys": [ ... ],
-  "dials": [ ... ]
+  "dials": [ ... ],
+  "theme": { ... }
 }
 ```
 
@@ -103,6 +104,7 @@ The file has four fields. All are optional.
 - `keyArea`: the part of each key's screen that shows under the key cap. See [Calibrate the key area](#calibrate-the-key-area).
 - `keys`: up to 8. Keys 0 to 3 are the top row, left to right. Keys 4 to 7 are the bottom row. Use `null` for a blank key.
 - `dials`: up to 4, left to right. Use `null` for a dial that does nothing and a blank panel.
+- `theme`: the sizes, spaces and font weights of all keys and panels. See [Theme](#theme).
 
 A command is always a list of strings, for example `["playerctl", "next"]`. tally does not use a shell. To use one, write `["sh", "-c", "..."]`.
 
@@ -209,6 +211,72 @@ The panels:
 - `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while it plays. Paused shows a PAUSED tag. Use `"status": "media"`. A command of your own must print the same line of fields, separated by tabs: status, player name, URL, title, artist, position (µs), length (µs), and the cover URL if you like. If the URL is on a known site, the source is the site's name, for example YOUTUBE for a video in Firefox. Else it is the player's name. Add `"hosts": {"example.org": "Example"}` to name more sites.
 - `{"kind": "blank"}`, or no panel: nothing.
 
+### Theme
+
+The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
+
+```json
+"theme": {
+  "key": { "iconSize": 46, "labelSize": 20, "minLabelSize": 13, "subSize": 15 },
+  "panel": { "captionSize": 14, "bigSize": 34, "valueSize": 24, "nowPlaying": { "titleSize": 21, "artistSize": 16 } }
+}
+```
+
+[`examples/large-text.json`](examples/large-text.json) is the dan-desktop layout with this theme. Run `tally render` on it to see the result.
+
+The sizes are in pixels of the design. A key is 120 px, also when the key area makes the face smaller: the face is then scaled as one. A panel is 200 × 100 px.
+
+`theme.key`:
+
+| Field | Default | Bounds | What it does |
+|---|---|---|---|
+| `iconSize` | 40 | 8 to 100 | The size of the icon. A label on two lines makes it smaller, to 24 at the least. |
+| `labelSize` | 17 | 8 to 40 | The largest size of the label. |
+| `minLabelSize` | 12 | 6 to 40 | The smallest size that tally tries for a long label, in steps of 0.5. It must not be more than `labelSize`. A word that is too wide still gets smaller. |
+| `subSize` | 13 | 6 to 40 | The size of the state word. It is never larger than the label. |
+| `strokeWidth` | 2.25 | 0.5 to 6 | The line width of the icons, in units of the 24-unit icon grid. |
+| `padding` | 8 | 0 to 30 | The space from each edge of the face to the content. |
+| `iconToLabel` | 11 | 0 to 40 | The space from the icon to the label. |
+| `labelToSub` | 8 | 0 to 40 | The space from the label to the state word. |
+| `linePitch` | 1.05 | 0.8 to 2 | The distance between the two lines of a label, in em (times the label size). |
+| `cornerRadius` | 7 | 0 to 30 | The radius of the corners of the face. |
+| `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
+| `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
+
+The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the only weights. On a cover, the media key uses the next weight up, to 700 at the most.
+
+`theme.panel`:
+
+| Field | Default | Bounds | What it does |
+|---|---|---|---|
+| `padX` | 18 | 0 to 40 | The space from the left and right edges of the level and balance panels. |
+| `padY` | 14 | 0 to 30 | The space from the top and bottom edges of all panels. |
+| `captionSize` | 13 | 6 to 30 | The size of the captions: the labels, the badges, the source and NO PLAYER. |
+| `bigSize` | 30 | 8 to 60 | The size of the level figure, for example 40%. |
+| `valueSize` | 22 | 8 to 50 | The size of the two balance figures. |
+| `barHeight` | 6 | 1 to 20 | The height of the level and balance bars. |
+| `markerSize` | 16 | 2 to 40 | The diameter of the balance marker. |
+| `nowPlaying` | | | The now-playing panel. See below. |
+
+`theme.panel.nowPlaying`:
+
+| Field | Default | Bounds | What it does |
+|---|---|---|---|
+| `padX` | 16 | 0 to 40 | The space from the left and right edges. |
+| `titleSize` | 19 | 8 to 40 | The size of the title. |
+| `artistSize` | 15 | 6 to 40 | The size of the artist. |
+| `tagSize` | 11 | 6 to 30 | The size of the PAUSED or STOPPED tag. |
+| `barHeight` | 3 | 1 to 20 | The height of the progress bar. |
+
+The blank panel has no sizes. The colours, the tones, the key image (120 px) and the strip (800 × 100 px, 200 px for each panel) do not change: the hardware and the design set them.
+
+`tally check` also checks that the parts fit:
+
+- On a key, the icon must fit inside the padding. An icon of 24 px (or `iconSize`, if smaller), two lines of label at `labelSize` and a state word must fit in 120 − 2 × `padding` px.
+- On each panel (level, balance, now playing, and the panels of `tally calibrate`), the text must end 2 px or more above the bar or the bottom caption. No part can go out of the panel.
+
+The panels do not measure your text: a long level caption can still touch the figure. Look at the result with `tally render`.
+
 ## Example: dan-desktop
 
 This is the layout of the deck on dan-desktop, in [`examples/dan-desktop.json`](examples/dan-desktop.json). Its commands are small scripts on that machine. The top row is the sound and the camera. The bottom row is the media keys, and fade to black under the camera. Below, the dials go from the mic to the music, so the mix's music side is next to what plays.
@@ -293,7 +361,7 @@ On dan-desktop, the screen sits to the right and low. Its key area is `{"inset":
 
 ## The design
 
-The tokens are in [`internal/theme`](internal/theme). The approved mockup drew a key at 182 px. A real key is 120 px, so the sizes are scaled by 120/182. The label and the state word are larger than that scale gives, so they are easy to read on the 14 mm key.
+The tokens are in [`internal/theme`](internal/theme). `theme.Defaults()` gives the sizes, and the `theme` object of the config changes them (see [Theme](#theme)). The approved mockup drew a key at 182 px. A real key is 120 px, so the sizes are scaled by 120/182. The label and the state word are larger than that scale gives, so they are easy to read on the 14 mm key.
 
 - Font: Barlow Condensed, 500, 600 and 700. Labels in capitals, letter spacing 0.04 em.
 - Icons: 24-unit stroke icons, stroke 2.25, round caps and joins. Play, previous and next are filled.

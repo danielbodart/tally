@@ -2,7 +2,8 @@
 # check needs no home-manager input: the service runs this flake's binary
 # on the settings, checked, with the tools of the commands on PATH; playerctld is
 # on unless turned off, tally starts after it, and its D-Bus activation
-# starts the unit; and nothing is set when it is off.
+# starts the unit; a theme block in the settings passes through to the
+# checked config; and nothing is set when it is off.
 {
   pkgs,
   lib,
@@ -52,6 +53,12 @@ let
     enable = true;
     inherit settings;
   };
+  # The free-form settings carry the optional theme object as it is.
+  themedSettings = lib.importJSON ../examples/large-text.json;
+  themed = eval {
+    enable = true;
+    settings = themedSettings;
+  };
   noPlayerctld = eval {
     enable = true;
     playerctld = false;
@@ -61,6 +68,7 @@ let
   package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
   unit = on.systemd.user.services.tally;
   start = unit.Service.ExecStart;
+  themedStart = themed.systemd.user.services.tally.Service.ExecStart;
 in
 assert lib.assertMsg (unit.Service.Restart == "always") "not restarted";
 assert lib.assertMsg (
@@ -81,6 +89,9 @@ assert lib.assertMsg (
 ) "playerctld on when asked not to be";
 assert lib.assertMsg (on.home.packages == [ package ]) "packages ${toString on.home.packages}";
 assert lib.assertMsg (
+  themedSettings.theme.key.labelSize == 20
+) "the example has no theme";
+assert lib.assertMsg (
   off.systemd.user.services == { } && off.home.packages == [ ]
 ) "disabled but configured";
 # The start script, read when the check is built rather than when it is
@@ -88,5 +99,8 @@ assert lib.assertMsg (
 pkgs.runCommand "tally-home-eval" { } ''
   grep -qF '${package}/bin/tally --config /nix/store/' ${start} || { cat ${start}; exit 1; }
   grep -qF '${pkgs.playerctl}/bin' ${start} || { echo "playerctl not on PATH"; exit 1; }
+  # The checked config of the themed settings still has the theme.
+  config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${themedStart})
+  grep -q '"labelSize": *20' "$config" || { echo "no theme in $config"; cat "$config"; exit 1; }
   touch $out
 ''

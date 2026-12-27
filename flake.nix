@@ -99,6 +99,8 @@
             ${lib.getExe package} check --config ${./examples/dan-desktop.json}
             ${lib.getExe package} render --config ${./examples/dan-desktop.json} --out $out
             [ -s $out/deck.png ] || { echo "no deck.png"; exit 1; }
+            # The same layout with a theme block.
+            ${lib.getExe package} check --config ${./examples/large-text.json}
           '';
           home = import ./nix/home-eval.nix { inherit pkgs lib self; };
         }

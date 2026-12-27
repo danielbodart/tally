@@ -26,6 +26,7 @@ func (e *env) daemon(path string) error {
 	if err != nil {
 		return err
 	}
+	r.Layout = cfg.Theme
 	set := e.platform(e.log)
 	if set.Close != nil {
 		defer set.Close()

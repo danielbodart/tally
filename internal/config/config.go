@@ -193,4 +193,7 @@ type Config struct {
 	Keys [KeyCount]Key
 	// Dials, left to right. nil is a dial with a blank panel.
 	Dials [DialCount]*Dial
+	// Theme is the layout of the faces and panels: theme.Defaults() with
+	// the fields of the "theme" object.
+	Theme theme.Layout
 }
