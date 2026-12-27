@@ -1,0 +1,216 @@
+// Package config reads the layout from one JSON file. It checks every
+// field and says where a mistake is, so a bad file fails at start and not
+// on a press. The schema, the messages and the order of the checks are
+// those of the TypeScript tally (src/config.ts): only the first error is
+// told, so the order decides which one shows.
+//
+// The JSON reader keeps the order of object keys: the order of the
+// states decides the files of `tally render`, and the first unknown
+// field decides the error.
+package config
+
+import (
+	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+// The deck has 8 keys and 4 dials.
+const (
+	KeyCount  = 8
+	DialCount = 4
+	// MaxInset is the largest key area inset: it leaves a face of 40 px.
+	MaxInset = 40
+)
+
+// Error is a mistake in the config: "<path>: <message>", where the path
+// starts at "config", as config.keys[0].states.a.tone. For a file that
+// cannot be read or parsed, Path is the file's path.
+type Error struct {
+	Path, Message string
+}
+
+func (e *Error) Error() string { return e.Path + ": " + e.Message }
+
+// Argv is a command: a program and its arguments, with no shell.
+type Argv []string
+
+// TriggerKind tells what makes a status run again.
+type TriggerKind int
+
+const (
+	TriggerAudio TriggerKind = iota
+	TriggerPlayer
+	TriggerInterval
+	TriggerFollow
+)
+
+// Trigger is one entry of a refresh list.
+type Trigger struct {
+	Kind TriggerKind
+	// Seconds is the period of an interval trigger: 0.1..86400.
+	Seconds float64
+	// Argv is the command of a follow trigger.
+	Argv Argv
+}
+
+// Status is a status command, or the built-in "media" status. The zero
+// Status is no status.
+type Status struct {
+	Media bool
+	Argv  Argv
+}
+
+// IsSet tells if there is a status.
+func (s Status) IsSet() bool { return s.Media || len(s.Argv) > 0 }
+
+// Face is a face as the config gives it: each field may be absent. A
+// state's face replaces the key's own face field by field.
+type Face struct {
+	// Icon is nil when absent. IconName is the built-in name, or "" for a
+	// custom icon ({"d": ..., "filled": ..., "solid": ...}).
+	Icon     *theme.Icon
+	IconName string
+	// Label and Sub are nil when absent. An empty string is present.
+	Label, Sub *string
+	// Tone is "" when absent, else a theme tone name.
+	Tone string
+}
+
+// State is one named state of a key.
+type State struct {
+	Name string
+	Face Face
+}
+
+// States are a key's states in the order of the file. A name that is
+// twice in the file keeps its first place and its last face, as
+// JavaScript's JSON.parse does.
+type States []State
+
+// Lookup gives the face of a state.
+func (s States) Lookup(name string) (Face, bool) {
+	for _, st := range s {
+		if st.Name == name {
+			return st.Face, true
+		}
+	}
+	return Face{}, false
+}
+
+// Key is one of *CommandKey, *MediaKey or *AtemKey.
+type Key interface{ isKey() }
+
+// CommandKey runs a command on a press and shows the state its status
+// command prints.
+type CommandKey struct {
+	Press   Argv
+	Status  Status
+	Face    Face
+	States  States
+	Refresh []Trigger
+}
+
+// MediaKey shows the last active player: its source, its state and its
+// cover.
+type MediaKey struct {
+	Press Argv
+	// Status is "media" when not given.
+	Status Status
+	Face   Face
+	// States by name: "playing", "paused", "stopped" and "none".
+	States States
+	// Refresh is [player] when not given.
+	Refresh []Trigger
+	// Art shows the cover behind the face (default true).
+	Art bool
+	// ArtOverlay is the opacity of the black over the cover, 0..1 (default 0.55).
+	ArtOverlay float64
+	// Hosts maps a host name (lower case) to a site name: the defaults
+	// with the config's entries added or replaced.
+	Hosts map[string]string
+}
+
+// AtemKey toggles the fade to black of a Blackmagic ATEM switcher.
+type AtemKey struct {
+	Host   string
+	Face   Face
+	States States
+}
+
+func (*CommandKey) isKey() {}
+func (*MediaKey) isKey()   {}
+func (*AtemKey) isKey()    {}
+
+// PanelKind tells what a dial's LCD panel shows.
+type PanelKind int
+
+const (
+	PanelBlank PanelKind = iota
+	PanelLevel
+	PanelBalance
+	PanelNowPlaying
+)
+
+// Panel is a dial's LCD panel. Only the fields of the Kind are set.
+type Panel struct {
+	Kind PanelKind
+	// Level: Label, Badge, Color ("" = the theme's).
+	Label string
+	Badge bool
+	Color string
+	// Balance: Left, Right, LeftColor, RightColor ("" = the theme's).
+	Left, Right, LeftColor, RightColor string
+	// NowPlaying: host name to site name, the defaults with the config's.
+	Hosts map[string]string
+}
+
+// Directions are the words that replace {direction} in a turn command.
+type Directions struct {
+	Left, Right string
+}
+
+// Dial is one dial with its LCD panel.
+type Dial struct {
+	// Turn may hold {direction} and {step}.
+	Turn Argv
+	// Directions default to down and up.
+	Directions Directions
+	// Step is 0..1000 (default 1).
+	Step    float64
+	Press   Argv
+	Status  Status
+	Refresh []Trigger
+	Panel   Panel
+}
+
+// Config is the whole layout.
+type Config struct {
+	// Brightness is 0..100 (default 70); a fraction is allowed.
+	Brightness float64
+	KeyArea    view.KeyArea
+	// Keys: 0..3 is the top row, left to right; 4..7 the bottom row. nil
+	// is a key with nothing on it.
+	Keys [KeyCount]Key
+	// Dials, left to right. nil is a dial with a blank panel.
+	Dials [DialCount]*Dial
+}
+
+// Load reads and checks the config file at path.
+//
+// Errors: "<path>: cannot read: <reason>", "<path>: not JSON: <reason>",
+// or a check's *Error.
+func Load(path string) (*Config, error) {
+	panic("config.Load: not implemented yet (unit U4)")
+}
+
+// Parse checks the JSON text of a config.
+func Parse(data []byte) (*Config, error) {
+	panic("config.Parse: not implemented yet (unit U4)")
+}
+
+// CheckKeyArea checks a key area as `tally calibrate` gives it from its
+// flags (JavaScript Number() of each flag), with the messages of the
+// keyArea field under path (for example "calibrate").
+func CheckKeyArea(inset, x, y float64, path string) (view.KeyArea, error) {
+	panic("config.CheckKeyArea: not implemented yet (unit U4)")
+}
