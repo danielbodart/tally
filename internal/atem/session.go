@@ -7,15 +7,16 @@ import (
 
 // Timings, from atem-connection.
 const (
-	ackDelay         = 5 * time.Millisecond  // an ack waits this long for more packets
-	maxPacketsPerAck = 16                    // or this many packets
-	resendCheck      = 10 * time.Millisecond // how often to look for packets to send again
-	resendAfter      = 60 * time.Millisecond // a packet without an ack goes again after this
-	maxResends       = 10                    // a packet goes again at most this many times + 1
-	silenceLimit     = 5 * time.Second       // no packet, or a gap, for this long restarts the session
-	maxOutOfOrder    = 256                   // packets kept that come before a gap is filled
-	receiveBuffer    = 1 << 20               // the socket's receive buffer
-	maxBackoffSteps  = 30                    // keeps the backoff maths finite
+	ackDelay         = 5 * time.Millisecond    // an ack waits this long for more packets
+	maxPacketsPerAck = 16                      // or this many packets
+	resendCheck      = 10 * time.Millisecond   // how often to look for packets to send again
+	resendAfter      = 60 * time.Millisecond   // a packet without an ack goes again after this
+	maxResends       = 10                      // a packet goes again at most this many times + 1
+	silenceLimit     = 1500 * time.Millisecond // no packet, or a gap, for this long restarts the session: 3 keepalives of 0.52 s
+	checkEvery       = 250 * time.Millisecond  // how often the loop checks the silence and the next attempt
+	maxOutOfOrder    = 256                     // packets kept that come before a gap is filled
+	receiveBuffer    = 1 << 20                 // the socket's receive buffer
+	maxBackoffSteps  = 30                      // keeps the backoff maths finite
 )
 
 // phase is the state of the session.
@@ -217,7 +218,7 @@ func (l *loop) attempt() {
 	}
 	l.attempts = min(l.attempts+1, maxBackoffSteps)
 	l.nextAttemptAt = l.clock.Now().Add(delay)
-	l.startTimer(timerTick, opts.reconnectMin)
+	l.startTimer(timerTick, checkEvery)
 	if l.ip != nil {
 		l.openSocket()
 		l.write([]byte(hello))
@@ -537,7 +538,7 @@ func (l *loop) fire(kind timerKind) {
 			return
 		}
 	case timerTick:
-		l.startTimer(timerTick, l.c.opts.reconnectMin)
+		l.startTimer(timerTick, checkEvery)
 		if l.phase != phaseEstablished {
 			if now.Before(l.nextAttemptAt) {
 				return

@@ -548,16 +548,16 @@ func TestRetransmitRequestOfAnUnknownPacketRestarts(t *testing.T) {
 func TestSilenceRestartsTheSession(t *testing.T) {
 	h := newHarness(t)
 	h.connect()
-	// The switcher sends a keepalive at 3 s.
-	h.clk.Advance(3 * time.Second)
+	// The switcher sends a keepalive at 1 s.
+	h.clk.Advance(time.Second)
 	h.deliver(header{flags: flagAckRequest, session: session, packetID: 2}, nil)
 	h.clk.Advance(ackDelay)
 	h.expectAck(2)
-	// 5 s after the keepalive, the session restarts.
-	// The ticks come each second, so the first one after 8.005 s is at 9 s.
-	h.clk.Advance(5*time.Second - ackDelay)
+	// 1.5 s after the keepalive, the session restarts. The ticks come
+	// each 0.25 s, so the restart comes after 2.25 s and by 2.75 s.
+	h.clk.Advance(1250*time.Millisecond - ackDelay)
 	h.sw.quiet()
-	h.clk.Advance(time.Second)
+	h.clk.Advance(500 * time.Millisecond)
 	if e := h.event(); e.Kind != Disconnected {
 		t.Fatalf("got %+v", e)
 	}
@@ -575,10 +575,10 @@ func TestStalledGapRestartsTheSession(t *testing.T) {
 	h.connect()
 	// Packet 2 never comes. The switcher keeps the session alive with
 	// later packets, but the client cannot go on.
-	// The gap starts at 0.005 s, so the tick at 6 s restarts.
-	for i := range 6 {
+	// The gap starts at 0.005 s, so the tick at 1.75 s restarts.
+	for i := range 7 {
 		h.deliver(header{flags: flagAckRequest, session: session, packetID: uint16(3 + i)}, nil)
-		h.clk.Advance(time.Second)
+		h.clk.Advance(250 * time.Millisecond)
 	}
 	if e := h.event(); e.Kind != Disconnected {
 		t.Fatalf("got %+v", e)
@@ -611,19 +611,19 @@ func TestReconnectBacksOff(t *testing.T) {
 	h.handshake(0)
 	h.deliver(header{flags: flagAckRequest, session: session, packetID: 1}, payload(cmdVer, cmdInCm))
 	h.events(3)
-	// Silence from 39 s: the restart comes at 44 s, after the ack of the dump.
-	h.clk.Advance(5 * time.Second)
+	// Silence from 39 s: the restart comes at 40.5 s, after the ack of the dump.
+	h.clk.Advance(1500 * time.Millisecond)
 	if e := h.event(); e.Kind != Disconnected {
 		t.Fatalf("got %+v", e)
 	}
 	if ps := h.sw.drain(); len(ps) != 2 || ps[0].flags != flagAckReply || !ps[1].isHello() {
 		t.Fatalf("want the ack and a hello, got %+v", ps)
 	}
-	// The backoff starts again at 1 s: hellos at 45 s and 47 s.
+	// The backoff starts again at 1 s: hellos at 41.5 s and 43.5 s.
 	for s, want := range []int{1, 0, 1} {
 		h.clk.Advance(time.Second)
 		if ps := h.sw.drain(); len(ps) != want {
-			t.Fatalf("at %d s: %d packets, want %d", 45+s, len(ps), want)
+			t.Fatalf("at %d.5 s: %d packets, want %d", 41+s, len(ps), want)
 		}
 	}
 }
