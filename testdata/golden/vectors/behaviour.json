@@ -1,0 +1,1118 @@
+{
+ "show": [
+  {
+   "argv": [
+    "audio-switch",
+    "Arctis Nova 3X"
+   ],
+   "shown": "audio-switch 'Arctis Nova 3X'"
+  },
+  {
+   "argv": [
+    "a'b"
+   ],
+   "shown": "'a'\\''b'"
+  },
+  {
+   "argv": [
+    ""
+   ],
+   "shown": "''"
+  },
+  {
+   "argv": [
+    "x=y",
+    "a@b%c+d:e,f.g/h-i_j"
+   ],
+   "shown": "x=y a@b%c+d:e,f.g/h-i_j"
+  },
+  {
+   "argv": [
+    "$HOME"
+   ],
+   "shown": "'$HOME'"
+  },
+  {
+   "argv": [
+    "{{status}}\t{{x}}"
+   ],
+   "shown": "'{{status}}\t{{x}}'"
+  },
+  {
+   "argv": [
+    "playerctl",
+    "--player",
+    "playerctld",
+    "metadata",
+    "--format",
+    "{{status}}\t{{playerName}}\t{{xesam:url}}\t{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}\t{{mpris:artUrl}}"
+   ],
+   "shown": "playerctl --player playerctld metadata --format '{{status}}\t{{playerName}}\t{{xesam:url}}\t{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}\t{{mpris:artUrl}}'"
+  }
+ ],
+ "turnArgv": [
+  {
+   "template": [
+    "deck-audio",
+    "sink",
+    "{direction}",
+    "{step}"
+   ],
+   "directions": {
+    "left": "down",
+    "right": "up"
+   },
+   "step": 2,
+   "ticks": 3,
+   "argv": [
+    "deck-audio",
+    "sink",
+    "up",
+    "6"
+   ]
+  },
+  {
+   "template": [
+    "deck-audio",
+    "sink",
+    "{direction}",
+    "{step}"
+   ],
+   "directions": {
+    "left": "down",
+    "right": "up"
+   },
+   "step": 2,
+   "ticks": -1,
+   "argv": [
+    "deck-audio",
+    "sink",
+    "down",
+    "2"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{step}{direction}"
+   ],
+   "directions": {
+    "left": "-",
+    "right": "+"
+   },
+   "step": 5,
+   "ticks": -2,
+   "argv": [
+    "p",
+    "10-"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{step}{step}",
+    "{direction}{direction}"
+   ],
+   "directions": {
+    "left": "l",
+    "right": "r"
+   },
+   "step": 0.1,
+   "ticks": 3,
+   "argv": [
+    "p",
+    "0.30.3",
+    "rr"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{step}"
+   ],
+   "directions": {
+    "left": "l",
+    "right": "r"
+   },
+   "step": 0.3333333333333333,
+   "ticks": 1,
+   "argv": [
+    "p",
+    "0.333"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{step}"
+   ],
+   "directions": {
+    "left": "l",
+    "right": "r"
+   },
+   "step": 0.0005,
+   "ticks": 1,
+   "argv": [
+    "p",
+    "0.001"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{step}"
+   ],
+   "directions": {
+    "left": "l",
+    "right": "r"
+   },
+   "step": 0.0015,
+   "ticks": 1,
+   "argv": [
+    "p",
+    "0.002"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{step}"
+   ],
+   "directions": {
+    "left": "l",
+    "right": "r"
+   },
+   "step": 1000,
+   "ticks": 127,
+   "argv": [
+    "p",
+    "127000"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{step}"
+   ],
+   "directions": {
+    "left": "l",
+    "right": "r"
+   },
+   "step": 0,
+   "ticks": 5,
+   "argv": [
+    "p",
+    "0"
+   ]
+  },
+  {
+   "template": [
+    "p",
+    "{Direction}"
+   ],
+   "directions": {
+    "left": "l",
+    "right": "r"
+   },
+   "step": 1,
+   "ticks": 0,
+   "argv": [
+    "p",
+    "{Direction}"
+   ]
+  }
+ ],
+ "slug": [
+  {
+   "name": "live",
+   "slug": "live"
+  },
+  {
+   "name": "Speakers live",
+   "slug": "speakers-live"
+  },
+  {
+   "name": "Arctis Nova 3X muted",
+   "slug": "arctis-nova-3x-muted"
+  },
+  {
+   "name": "default",
+   "slug": "default"
+  },
+  {
+   "name": "",
+   "slug": "state"
+  },
+  {
+   "name": "---",
+   "slug": "state"
+  },
+  {
+   "name": "Ünïcode",
+   "slug": "n-code"
+  },
+  {
+   "name": "a__b",
+   "slug": "a-b"
+  },
+  {
+   "name": "-a-",
+   "slug": "a"
+  }
+ ],
+ "keyAreaJson": [
+  {
+   "area": {
+    "inset": 0,
+    "x": 0,
+    "y": 0
+   },
+   "json": "{\"keyArea\":{\"inset\":0,\"offset\":{\"x\":0,\"y\":0}}}"
+  },
+  {
+   "area": {
+    "inset": 3,
+    "x": -3,
+    "y": -3
+   },
+   "json": "{\"keyArea\":{\"inset\":3,\"offset\":{\"x\":-3,\"y\":-3}}}"
+  },
+  {
+   "area": {
+    "inset": 3,
+    "x": -3,
+    "y": 0
+   },
+   "json": "{\"keyArea\":{\"inset\":3,\"offset\":{\"x\":-3,\"y\":0}}}"
+  },
+  {
+   "area": {
+    "inset": 5,
+    "x": 2,
+    "y": -5
+   },
+   "json": "{\"keyArea\":{\"inset\":5,\"offset\":{\"x\":2,\"y\":-5}}}"
+  },
+  {
+   "area": {
+    "inset": 7,
+    "x": 0,
+    "y": 0
+   },
+   "json": "{\"keyArea\":{\"inset\":7,\"offset\":{\"x\":0,\"y\":0}}}"
+  },
+  {
+   "area": {
+    "inset": 40,
+    "x": 0,
+    "y": 0
+   },
+   "json": "{\"keyArea\":{\"inset\":40,\"offset\":{\"x\":0,\"y\":0}}}"
+  },
+  {
+   "area": {
+    "inset": 40,
+    "x": 40,
+    "y": -40
+   },
+   "json": "{\"keyArea\":{\"inset\":40,\"offset\":{\"x\":40,\"y\":-40}}}"
+  }
+ ],
+ "turnArea": [
+  {
+   "area": {
+    "inset": 3,
+    "x": 0,
+    "y": 0
+   },
+   "dial": 0,
+   "ticks": 1,
+   "result": {
+    "inset": 3,
+    "x": 1,
+    "y": 0
+   },
+   "same": false
+  },
+  {
+   "area": {
+    "inset": 3,
+    "x": -3,
+    "y": 0
+   },
+   "dial": 0,
+   "ticks": -1,
+   "result": {
+    "inset": 3,
+    "x": -3,
+    "y": 0
+   },
+   "same": true
+  },
+  {
+   "area": {
+    "inset": 3,
+    "x": 0,
+    "y": 1
+   },
+   "dial": 1,
+   "ticks": 2,
+   "result": {
+    "inset": 3,
+    "x": 0,
+    "y": 3
+   },
+   "same": false
+  },
+  {
+   "area": {
+    "inset": 3,
+    "x": 3,
+    "y": 0
+   },
+   "dial": 2,
+   "ticks": -1,
+   "result": {
+    "inset": 3,
+    "x": 3,
+    "y": 0
+   },
+   "same": true
+  },
+  {
+   "area": {
+    "inset": 3,
+    "x": 0,
+    "y": 0
+   },
+   "dial": 2,
+   "ticks": 1,
+   "result": {
+    "inset": 4,
+    "x": 0,
+    "y": 0
+   },
+   "same": false
+  },
+  {
+   "area": {
+    "inset": 3,
+    "x": 0,
+    "y": 0
+   },
+   "dial": 3,
+   "ticks": 5,
+   "result": {
+    "inset": 3,
+    "x": 0,
+    "y": 0
+   },
+   "same": true
+  },
+  {
+   "area": {
+    "inset": 40,
+    "x": 0,
+    "y": 0
+   },
+   "dial": 2,
+   "ticks": 1,
+   "result": {
+    "inset": 40,
+    "x": 0,
+    "y": 0
+   },
+   "same": true
+  },
+  {
+   "area": {
+    "inset": 0,
+    "x": 0,
+    "y": 0
+   },
+   "dial": 2,
+   "ticks": -1,
+   "result": {
+    "inset": 0,
+    "x": 0,
+    "y": 0
+   },
+   "same": true
+  },
+  {
+   "area": {
+    "inset": 0,
+    "x": 0,
+    "y": 0
+   },
+   "dial": 0,
+   "ticks": 1,
+   "result": {
+    "inset": 0,
+    "x": 0,
+    "y": 0
+   },
+   "same": true
+  }
+ ],
+ "childEnv": [
+  {
+   "env": {
+    "PATH": "/bin",
+    "LD_LIBRARY_PATH": "/a:/b:/c",
+    "TALLY_LIBRARY_PATH": "/a:/c"
+   },
+   "child": {
+    "PATH": "/bin",
+    "LD_LIBRARY_PATH": "/b"
+   }
+  },
+  {
+   "env": {
+    "PATH": "/bin",
+    "LD_LIBRARY_PATH": "/a",
+    "TALLY_LIBRARY_PATH": "/a"
+   },
+   "child": {
+    "PATH": "/bin"
+   }
+  },
+  {
+   "env": {
+    "PATH": "/bin",
+    "LD_LIBRARY_PATH": "/x::/a",
+    "TALLY_LIBRARY_PATH": "/a"
+   },
+   "child": {
+    "PATH": "/bin",
+    "LD_LIBRARY_PATH": "/x"
+   }
+  },
+  {
+   "env": {
+    "PATH": "/bin",
+    "TALLY_LIBRARY_PATH": "/a"
+   },
+   "child": {
+    "PATH": "/bin"
+   }
+  },
+  {
+   "env": {
+    "PATH": "/bin",
+    "LD_LIBRARY_PATH": "/a"
+   },
+   "child": {
+    "PATH": "/bin",
+    "LD_LIBRARY_PATH": "/a"
+   }
+  }
+ ],
+ "mediaStatus": [
+  {
+   "name": "playerctld",
+   "metadata": {
+    "code": 0,
+    "stdout": "Playing\tplayerctld\t\tT\tA\t1\t2\t\n",
+    "stderr": ""
+   },
+   "names": {
+    "code": 0,
+    "stdout": "as 1 \"org.mpris.MediaPlayer2.vlc\"",
+    "stderr": ""
+   },
+   "result": {
+    "code": 0,
+    "stdout": "Playing\tvlc\t\tT\tA\t1\t2\t\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "playerctld, busctl fails",
+   "metadata": {
+    "code": 0,
+    "stdout": "Playing\tplayerctld\t\tT\tA",
+    "stderr": ""
+   },
+   "names": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "no"
+   },
+   "result": {
+    "code": 0,
+    "stdout": "Playing\t\t\tT\tA",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "playerctld, no names",
+   "metadata": {
+    "code": 0,
+    "stdout": "Playing\tplayerctld\t\tT\tA",
+    "stderr": ""
+   },
+   "names": {
+    "code": 0,
+    "stdout": "as 0",
+    "stderr": ""
+   },
+   "result": {
+    "code": 0,
+    "stdout": "Playing\t\t\tT\tA",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "real player",
+   "metadata": {
+    "code": 0,
+    "stdout": "Paused\tspotify\thttps://open.spotify.com/x\tT\tA",
+    "stderr": ""
+   },
+   "names": {
+    "code": 0,
+    "stdout": "unused",
+    "stderr": ""
+   },
+   "result": {
+    "code": 0,
+    "stdout": "Paused\tspotify\thttps://open.spotify.com/x\tT\tA",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "no player",
+   "metadata": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "No players found\n"
+   },
+   "names": {
+    "code": 0,
+    "stdout": "unused",
+    "stderr": ""
+   },
+   "result": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "No players found\n"
+   }
+  }
+ ],
+ "tickCoalescer": [
+  {
+   "script": [
+    "+1",
+    "ok"
+   ],
+   "sends": [
+    [
+     1
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "script": [
+    "+1",
+    "+1",
+    "+1",
+    "-1",
+    "+2",
+    "ok",
+    "ok"
+   ],
+   "sends": [
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ]
+  },
+  {
+   "script": [
+    "-1",
+    "+2",
+    "-2",
+    "ok"
+   ],
+   "sends": [
+    [
+     -1
+    ],
+    [
+     -1
+    ],
+    [
+     -1
+    ],
+    [
+     -1
+    ]
+   ]
+  },
+  {
+   "script": [
+    "+1",
+    "fail",
+    "+3",
+    "ok"
+   ],
+   "sends": [
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ]
+  },
+  {
+   "script": [
+    "+1",
+    "+1",
+    "fail",
+    "+1",
+    "ok",
+    "ok"
+   ],
+   "sends": [
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "script": [
+    "+5",
+    "-5",
+    "ok",
+    "+5",
+    "-5"
+   ],
+   "sends": [
+    [
+     5
+    ],
+    [
+     5
+    ],
+    [
+     5,
+     -5
+    ],
+    [
+     5,
+     -5
+    ],
+    [
+     5,
+     -5
+    ]
+   ]
+  },
+  {
+   "script": [
+    "+1",
+    "ok",
+    "+1",
+    "ok",
+    "+1",
+    "ok"
+   ],
+   "sends": [
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "script": [
+    "+127",
+    "+127",
+    "+127",
+    "ok",
+    "ok"
+   ],
+   "sends": [
+    [
+     127
+    ],
+    [
+     127
+    ],
+    [
+     127
+    ],
+    [
+     127,
+     254
+    ],
+    [
+     127,
+     254
+    ]
+   ]
+  }
+ ],
+ "serial": [
+  {
+   "script": [
+    "run",
+    "ok"
+   ],
+   "steps": [
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": [
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "script": [
+    "run",
+    "run",
+    "run",
+    "run",
+    "ok",
+    "ok"
+   ],
+   "steps": [
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 2,
+     "resolved": []
+    },
+    {
+     "started": 2,
+     "resolved": [
+      0,
+      1,
+      2,
+      3
+     ]
+    }
+   ]
+  },
+  {
+   "script": [
+    "run",
+    "fail",
+    "run",
+    "ok"
+   ],
+   "steps": [
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": [
+      0
+     ]
+    },
+    {
+     "started": 2,
+     "resolved": [
+      0
+     ]
+    },
+    {
+     "started": 2,
+     "resolved": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "script": [
+    "run",
+    "ok",
+    "run",
+    "ok"
+   ],
+   "steps": [
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": [
+      0
+     ]
+    },
+    {
+     "started": 2,
+     "resolved": [
+      0
+     ]
+    },
+    {
+     "started": 2,
+     "resolved": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "script": [
+    "run",
+    "run",
+    "fail",
+    "ok",
+    "run",
+    "ok"
+   ],
+   "steps": [
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 2,
+     "resolved": []
+    },
+    {
+     "started": 2,
+     "resolved": [
+      0,
+      1
+     ]
+    },
+    {
+     "started": 3,
+     "resolved": [
+      0,
+      1
+     ]
+    },
+    {
+     "started": 3,
+     "resolved": [
+      0,
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "script": [
+    "run",
+    "run",
+    "ok",
+    "run",
+    "ok",
+    "ok"
+   ],
+   "steps": [
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 1,
+     "resolved": []
+    },
+    {
+     "started": 2,
+     "resolved": []
+    },
+    {
+     "started": 2,
+     "resolved": []
+    },
+    {
+     "started": 3,
+     "resolved": []
+    },
+    {
+     "started": 3,
+     "resolved": [
+      0,
+      1,
+      2
+     ]
+    }
+   ]
+  }
+ ],
+ "debounce": [
+  {
+   "window": 50,
+   "calls": [
+    0
+   ],
+   "fires": [
+    50
+   ]
+  },
+  {
+   "window": 50,
+   "calls": [
+    0,
+    10,
+    20
+   ],
+   "fires": [
+    70
+   ]
+  },
+  {
+   "window": 50,
+   "calls": [
+    0,
+    49,
+    98,
+    200
+   ],
+   "fires": [
+    148,
+    250
+   ]
+  },
+  {
+   "window": 50,
+   "calls": [
+    0,
+    50,
+    100
+   ],
+   "fires": [
+    50,
+    100,
+    150
+   ]
+  },
+  {
+   "window": 50,
+   "calls": [
+    0,
+    51
+   ],
+   "fires": [
+    50,
+    101
+   ]
+  },
+  {
+   "window": 50,
+   "calls": [
+    0,
+    100,
+    101,
+    300,
+    349,
+    351
+   ],
+   "fires": [
+    50,
+    151,
+    401
+   ]
+  }
+ ]
+}

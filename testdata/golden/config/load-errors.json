@@ -1,0 +1,31 @@
+[
+ {
+  "name": "missing",
+  "error": "<dir>/missing.json: cannot read: ENOENT: no such file or directory, open '<dir>/missing.json'"
+ },
+ {
+  "name": "empty",
+  "json": "",
+  "error": "<dir>/c.json: not JSON: JSON Parse error: Unexpected EOF"
+ },
+ {
+  "name": "truncated",
+  "json": "{\"keys\": [",
+  "error": "<dir>/c.json: not JSON: JSON Parse error: Unexpected EOF"
+ },
+ {
+  "name": "trailing comma",
+  "json": "{\"brightness\": 1,}",
+  "error": "<dir>/c.json: not JSON: JSON Parse error: Property name must be a string literal"
+ },
+ {
+  "name": "comment",
+  "json": "// x\n{}",
+  "error": "<dir>/c.json: not JSON: JSON Parse error: Unrecognized token '/'"
+ },
+ {
+  "name": "single quotes",
+  "json": "{'a': 1}",
+  "error": "<dir>/c.json: not JSON: JSON Parse error: Single quotes (') are not allowed in JSON"
+ }
+]

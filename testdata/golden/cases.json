@@ -1,0 +1,6137 @@
+[
+ {
+  "name": "keys/tone-idle-speaker",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-speaker-off",
+  "what": "keyImage({\"icon\":\"speaker-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-headset",
+  "what": "keyImage({\"icon\":\"headset\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-headset-off",
+  "what": "keyImage({\"icon\":\"headset-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-camera",
+  "what": "keyImage({\"icon\":\"camera\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-camera-off",
+  "what": "keyImage({\"icon\":\"camera-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-pause",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-play",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-previous",
+  "what": "keyImage({\"icon\":\"previous\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-next",
+  "what": "keyImage({\"icon\":\"next\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-fade-to-black",
+  "what": "keyImage({\"icon\":\"fade-to-black\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-mic",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-idle-mic-off",
+  "what": "keyImage({\"icon\":\"mic-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-speaker",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-speaker-off",
+  "what": "keyImage({\"icon\":\"speaker-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-headset",
+  "what": "keyImage({\"icon\":\"headset\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-headset-off",
+  "what": "keyImage({\"icon\":\"headset-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-camera",
+  "what": "keyImage({\"icon\":\"camera\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-camera-off",
+  "what": "keyImage({\"icon\":\"camera-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-pause",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-play",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-previous",
+  "what": "keyImage({\"icon\":\"previous\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-next",
+  "what": "keyImage({\"icon\":\"next\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-fade-to-black",
+  "what": "keyImage({\"icon\":\"fade-to-black\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-mic",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-active-mic-off",
+  "what": "keyImage({\"icon\":\"mic-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-speaker",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-speaker-off",
+  "what": "keyImage({\"icon\":\"speaker-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-headset",
+  "what": "keyImage({\"icon\":\"headset\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-headset-off",
+  "what": "keyImage({\"icon\":\"headset-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-camera",
+  "what": "keyImage({\"icon\":\"camera\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-camera-off",
+  "what": "keyImage({\"icon\":\"camera-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-pause",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-play",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-previous",
+  "what": "keyImage({\"icon\":\"previous\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-next",
+  "what": "keyImage({\"icon\":\"next\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-fade-to-black",
+  "what": "keyImage({\"icon\":\"fade-to-black\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-mic",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-on-mic-off",
+  "what": "keyImage({\"icon\":\"mic-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-speaker",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-speaker-off",
+  "what": "keyImage({\"icon\":\"speaker-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-headset",
+  "what": "keyImage({\"icon\":\"headset\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-headset-off",
+  "what": "keyImage({\"icon\":\"headset-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-camera",
+  "what": "keyImage({\"icon\":\"camera\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-camera-off",
+  "what": "keyImage({\"icon\":\"camera-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-pause",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-play",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-previous",
+  "what": "keyImage({\"icon\":\"previous\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-next",
+  "what": "keyImage({\"icon\":\"next\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-fade-to-black",
+  "what": "keyImage({\"icon\":\"fade-to-black\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-mic",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-live-mic-off",
+  "what": "keyImage({\"icon\":\"mic-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-speaker",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-speaker-off",
+  "what": "keyImage({\"icon\":\"speaker-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-headset",
+  "what": "keyImage({\"icon\":\"headset\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-headset-off",
+  "what": "keyImage({\"icon\":\"headset-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-camera",
+  "what": "keyImage({\"icon\":\"camera\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-camera-off",
+  "what": "keyImage({\"icon\":\"camera-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-pause",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-play",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-previous",
+  "what": "keyImage({\"icon\":\"previous\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-next",
+  "what": "keyImage({\"icon\":\"next\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-fade-to-black",
+  "what": "keyImage({\"icon\":\"fade-to-black\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-mic",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-alert-mic-off",
+  "what": "keyImage({\"icon\":\"mic-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-speaker",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-speaker-off",
+  "what": "keyImage({\"icon\":\"speaker-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-headset",
+  "what": "keyImage({\"icon\":\"headset\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-headset-off",
+  "what": "keyImage({\"icon\":\"headset-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-camera",
+  "what": "keyImage({\"icon\":\"camera\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-camera-off",
+  "what": "keyImage({\"icon\":\"camera-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-pause",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-play",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-previous",
+  "what": "keyImage({\"icon\":\"previous\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-next",
+  "what": "keyImage({\"icon\":\"next\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-fade-to-black",
+  "what": "keyImage({\"icon\":\"fade-to-black\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-mic",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-dim-mic-off",
+  "what": "keyImage({\"icon\":\"mic-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"dim\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-speaker",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-speaker-off",
+  "what": "keyImage({\"icon\":\"speaker-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-headset",
+  "what": "keyImage({\"icon\":\"headset\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-headset-off",
+  "what": "keyImage({\"icon\":\"headset-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-camera",
+  "what": "keyImage({\"icon\":\"camera\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-camera-off",
+  "what": "keyImage({\"icon\":\"camera-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-pause",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-play",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-previous",
+  "what": "keyImage({\"icon\":\"previous\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-next",
+  "what": "keyImage({\"icon\":\"next\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-fade-to-black",
+  "what": "keyImage({\"icon\":\"fade-to-black\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-mic",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/tone-pending-mic-off",
+  "what": "keyImage({\"icon\":\"mic-off\",\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"pending\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/blank",
+  "what": "keyImage({\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/blank-key",
+  "what": "blankKeySvg()",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-mic",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Mic\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-mic-noicon",
+  "what": "keyImage({\"label\":\"Mic\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-mic-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Mic\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJlY3Q, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-speakers",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-speakers-noicon",
+  "what": "keyImage({\"label\":\"Speakers\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-speakers-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Speakers\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PH, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-fade",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Fade to black\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-fade-noicon",
+  "what": "keyImage({\"label\":\"Fade to black\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-fade-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Fade to black\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxM, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-fox",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"The quick brown fox jumps\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-fox-noicon",
+  "what": "keyImage({\"label\":\"The quick brown fox jumps\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-fox-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"The quick brown fox jumps\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIga, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-one-word-overflow",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Supercalifragilisticexpialidocious\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-one-word-overflow-noicon",
+  "what": "keyImage({\"label\":\"Supercalifragilisticexpialidocious\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-one-word-overflow-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Supercalifragilisticexpialidocious\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRo, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-many-words-overflow",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Alpha Bravo Charlie Delta Echo Foxtrot Golf\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-many-words-overflow-noicon",
+  "what": "keyImage({\"label\":\"Alpha Bravo Charlie Delta Echo Foxtrot Golf\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-many-words-overflow-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Alpha Bravo Charlie Delta Echo Foxtrot Golf\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmc, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-arctis",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Arctis Nova 3X\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-arctis-noicon",
+  "what": "keyImage({\"label\":\"Arctis Nova 3X\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-arctis-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Arctis Nova 3X\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIx, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-wide",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"WWWW MMMM WWWW\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-wide-noicon",
+  "what": "keyImage({\"label\":\"WWWW MMMM WWWW\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-wide-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"WWWW MMMM WWWW\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIx, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-even-split",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Left side Right side\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-even-split-noicon",
+  "what": "keyImage({\"label\":\"Left side Right side\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-even-split-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Left side Right side\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-spaces",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"  Spaced   out  \",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-spaces-noicon",
+  "what": "keyImage({\"label\":\"  Spaced   out  \",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-spaces-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"  Spaced   out  \",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PS, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-kern",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"AVATAR To Ya\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-kern-noicon",
+  "what": "keyImage({\"label\":\"AVATAR To Ya\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-kern-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"AVATAR To Ya\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMC, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-ligatures",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Office fluff\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-ligatures-noicon",
+  "what": "keyImage({\"label\":\"Office fluff\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-ligatures-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Office fluff\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMC, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-digits",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"0123456789\",\"sub\":\"Sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-digits-noicon",
+  "what": "keyImage({\"label\":\"0123456789\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/label-digits-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"0123456789\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/parts-icon-only",
+  "what": "keyImage({\"icon\":\"mic\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/parts-label-only",
+  "what": "keyImage({\"label\":\"Label\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/parts-sub-only",
+  "what": "keyImage({\"sub\":\"Only sub\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/parts-icon-sub",
+  "what": "keyImage({\"icon\":\"camera\",\"sub\":\"On\",\"tone\":\"on\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/parts-label-sub",
+  "what": "keyImage({\"label\":\"Label\",\"sub\":\"Sub\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/parts-long-sub",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Mic\",\"sub\":\"A long state word here\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/custom-icon",
+  "what": "keyImage({\"icon\":{\"d\":\"M4 4h16v16H4z M8 8l8 8\"},\"label\":\"Custom\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/custom-icon-filled",
+  "what": "keyImage({\"icon\":{\"d\":\"M12 2l10 20H2z\",\"filled\":true},\"label\":\"Filled\",\"tone\":\"alert\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/custom-icon-solid",
+  "what": "keyImage({\"icon\":{\"d\":\"M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z\",\"solid\":\"M12 3a9 9 0 0 1 0 18z\"},\"label\":\"Solid\",\"tone\":\"live\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/text-escape",
+  "what": "keyImage({\"label\":\"R&B <live>\",\"sub\":\"Say \\\"hi\\\" it's\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/text-sharp-s",
+  "what": "keyImage({\"label\":\"Straße\",\"sub\":\"ß\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/text-accents",
+  "what": "keyImage({\"label\":\"Café crème\",\"sub\":\"Éé\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/text-ellipsis-char",
+  "what": "keyImage({\"label\":\"Wait…\",\"sub\":\"–\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/text-not-in-font",
+  "what": "keyImage({\"label\":\"日本 OK\",\"tone\":\"idle\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/warn-command",
+  "what": "keyImage({\"icon\":\"mic\",\"label\":\"Mic\",\"sub\":\"Live\",\"tone\":\"live\",\"warn\":true}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/warn-active",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\",\"warn\":true}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/warn-cover",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"warn\":true,\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-sample-0",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj4, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-sample-0.5",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj4, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-sample-0.55",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj4, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-sample-1",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj4, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-red-0",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJ, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-red-0.5",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJ, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-red-0.55",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJ, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-red-1",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJ, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-png-0",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAKACAYAAAAMzckjAAAqs0lEQVR42uzWoU7s+h6A0epmZAVqFGIkGV2DaUgwFWB, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-png-0.5",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAKACAYAAAAMzckjAAAqs0lEQVR42uzWoU7s+h6A0epmZAVqFGIkGV2DaUgwFWB, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-png-0.55",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAKACAYAAAAMzckjAAAqs0lEQVR42uzWoU7s+h6A0epmZAVqFGIkGV2DaUgwFWB, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-png-1",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAKACAYAAAAMzckjAAAqs0lEQVR42uzWoU7s+h6A0epmZAVqFGIkGV2DaUgwFWB, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-jpeg-0",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDg, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-jpeg-0.5",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDg, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-jpeg-0.55",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDg, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-jpeg-1",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDg, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-overlay-2",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Clamp\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJlY3Qgd2lkdGg9IjEwIi, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-overlay-neg",
+  "what": "keyImage({\"icon\":\"play\",\"label\":\"Clamp\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJlY3Qgd2lkdGg9IjEwIi, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/cover-zero-area",
+  "what": "keyImage({\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"tone\":\"idle\",\"background\":{\"image\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDg, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/area-zero",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\"}, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/face-zero",
+  "what": "keySvg(face, faceSize({\"inset\":0,\"x\":0,\"y\":0}))",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/area-dan",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/face-dan",
+  "what": "keySvg(face, faceSize({\"inset\":3,\"x\":-3,\"y\":-3}))",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "keys/area-test",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\"}, {\"inset\":3,\"x\":-3,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/face-test",
+  "what": "keySvg(face, faceSize({\"inset\":3,\"x\":-3,\"y\":0}))",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "keys/area-i5x2y-5",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\"}, {\"inset\":5,\"x\":2,\"y\":-5})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/face-i5x2y-5",
+  "what": "keySvg(face, faceSize({\"inset\":5,\"x\":2,\"y\":-5}))",
+  "sizes": {
+   "1": [
+    110,
+    110
+   ],
+   "2": [
+    220,
+    220
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "keys/area-i7",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\"}, {\"inset\":7,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/face-i7",
+  "what": "keySvg(face, faceSize({\"inset\":7,\"x\":0,\"y\":0}))",
+  "sizes": {
+   "1": [
+    106,
+    106
+   ],
+   "2": [
+    212,
+    212
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "keys/area-i40",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\"}, {\"inset\":40,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/face-i40",
+  "what": "keySvg(face, faceSize({\"inset\":40,\"x\":0,\"y\":0}))",
+  "sizes": {
+   "1": [
+    40,
+    40
+   ],
+   "2": [
+    80,
+    80
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "keys/area-i40x40y-40",
+  "what": "keyImage({\"icon\":\"speaker\",\"label\":\"Speakers\",\"sub\":\"Active\",\"tone\":\"active\"}, {\"inset\":40,\"x\":40,\"y\":-40})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/face-i40x40y-40",
+  "what": "keySvg(face, faceSize({\"inset\":40,\"x\":40,\"y\":-40}))",
+  "sizes": {
+   "1": [
+    40,
+    40
+   ],
+   "2": [
+    80,
+    80
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "keys/media-default-playing",
+  "what": "keyImage({\"tone\":\"idle\",\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-default-playing-art",
+  "what": "keyImage({\"tone\":\"idle\",\"icon\":\"pause\",\"label\":\"Spotify\",\"sub\":\"Playing\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj4, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-default-paused",
+  "what": "keyImage({\"tone\":\"idle\",\"icon\":\"play\",\"label\":\"Spotify\",\"sub\":\"Paused\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-default-paused-art",
+  "what": "keyImage({\"tone\":\"idle\",\"icon\":\"play\",\"label\":\"Spotify\",\"sub\":\"Paused\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48Z, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-default-stopped",
+  "what": "keyImage({\"tone\":\"idle\",\"icon\":\"play\",\"label\":\"Spotify\",\"sub\":\"Stopped\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-default-stopped-art",
+  "what": "keyImage({\"tone\":\"idle\",\"icon\":\"play\",\"label\":\"Spotify\",\"sub\":\"Stopped\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-default-none",
+  "what": "keyImage({\"tone\":\"dim\",\"icon\":\"play\",\"label\":\"Media\",\"sub\":\"No player\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-tuned-playing",
+  "what": "keyImage({\"tone\":\"on\",\"icon\":\"pause\",\"label\":\"Music\",\"sub\":\"Playing\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-tuned-playing-art",
+  "what": "keyImage({\"tone\":\"on\",\"icon\":\"pause\",\"label\":\"Music\",\"sub\":\"Playing\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48ZGV, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-tuned-paused",
+  "what": "keyImage({\"tone\":\"on\",\"icon\":\"play\",\"label\":\"Music\",\"sub\":\"Hold\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-tuned-paused-art",
+  "what": "keyImage({\"tone\":\"on\",\"icon\":\"play\",\"label\":\"Music\",\"sub\":\"Hold\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48ZGVmcz4, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-tuned-stopped",
+  "what": "keyImage({\"tone\":\"on\",\"icon\":\"play\",\"label\":\"Music\",\"sub\":\"Stopped\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-tuned-stopped-art",
+  "what": "keyImage({\"tone\":\"on\",\"icon\":\"play\",\"label\":\"Music\",\"sub\":\"Stopped\",\"background\":{\"image\":\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48ZGVm, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/media-tuned-none",
+  "what": "keyImage({\"tone\":\"dim\",\"icon\":\"play\",\"label\":\"Media\",\"sub\":\"No player\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/atem-live",
+  "what": "keyImage({\"tone\":\"idle\",\"icon\":\"fade-to-black\",\"label\":\"Fade to black\",\"sub\":\"Live\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/atem-black",
+  "what": "keyImage({\"tone\":\"alert\",\"icon\":\"fade-to-black\",\"label\":\"Fade to black\",\"sub\":\"Black\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/atem-transition",
+  "what": "keyImage({\"tone\":\"pending\",\"icon\":\"fade-to-black\",\"label\":\"Fade to black\",\"sub\":\"Fading\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "keys/atem-offline",
+  "what": "keyImage({\"tone\":\"dim\",\"icon\":\"fade-to-black\",\"label\":\"Fade to black\",\"sub\":\"Offline\"}, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/blank",
+  "what": "panelSvg({\"kind\":\"blank\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/blank-last",
+  "what": "panelSvg({\"kind\":\"blank\"}, true)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-0",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":0}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-16",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":16}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-40",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":40}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-99.5",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":99.5}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-100",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":100}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-150",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":150}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level--5",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":-5}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-0.4",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":0.4}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-unknown",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-muted",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Mic\",\"value\":100,\"muted\":true,\"badge\":true}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-muted-nobadge",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Mic\",\"value\":40,\"muted\":true}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-badge",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Mic\",\"value\":100,\"badge\":true}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-badge-unknown",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Mic\",\"badge\":true}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-colour",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Music\",\"value\":70,\"color\":\"#4dA3ff\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-long-label",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"A very long caption for a level\",\"value\":55}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-last",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":16}, true)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-warn",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":16}, false) + warn",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/level-warn-last",
+  "what": "panelSvg({\"kind\":\"level\",\"label\":\"Volume\",\"value\":16}, true) + warn",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance--100",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":-100,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance--30",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":-30,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance--0.5",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":-0.5,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance-0",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":0,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance-0.5",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":0.5,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance-30",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":30,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance-60",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":60,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance-100",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\",\"position\":100,\"leftColor\":\"#FFB000\",\"rightColor\":\"#4DA3FF\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance-unknown",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Voices\",\"right\":\"Music\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/balance-default-colours",
+  "what": "panelSvg({\"kind\":\"balance\",\"left\":\"Music\",\"right\":\"Voices\",\"position\":-30}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-playing",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Spotify\",\"title\":\"Everything In Its Right Place (Remastered)\",\"artist\":\"Radiohead\",\"progress\":0.35}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-paused",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"paused\",\"source\":\"YouTube\",\"title\":\"Live at the BBC\",\"artist\":\"Radiohead\",\"progress\":0.7}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-stopped",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"stopped\",\"source\":\"vlc\",\"title\":\"\",\"artist\":\"\",\"progress\":0}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-no-player",
+  "what": "panelSvg({\"kind\":\"now-playing\"}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-no-progress",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Firefox\",\"title\":\"Short\",\"artist\":\"Someone\"}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-progress-tiny",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Spotify\",\"title\":\"T\",\"artist\":\"A\",\"progress\":0.001}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-progress-full",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Spotify\",\"title\":\"T\",\"artist\":\"A\",\"progress\":1}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-progress-over",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Spotify\",\"title\":\"T\",\"artist\":\"A\",\"progress\":2.5}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-long-source-paused",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"paused\",\"source\":\"A very long source name for the tag\",\"title\":\"Everything In Its Right Place (Remastered)\",\"artist\":\"Radiohead and friends and more friends\",\"progress\":0.5}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-escape",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"R&B <fm>\",\"title\":\"\\\"Quotes\\\" & 'apostrophes'\",\"artist\":\"<b>\",\"progress\":0.2}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-unicode",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Straße\",\"title\":\"Café Straße …\",\"artist\":\"Björk\",\"progress\":0.2}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-spaces-cut",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Spotify\",\"title\":\"Word word word word word word word word\",\"artist\":\"x\",\"progress\":0.2}}, false)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-playing-last",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Spotify\",\"title\":\"Everything In Its Right Place (Remastered)\",\"artist\":\"Radiohead\",\"progress\":0.35}}, true)",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "panels/now-playing-warn-last",
+  "what": "panelSvg({\"kind\":\"now-playing\",\"track\":{\"status\":\"playing\",\"source\":\"Spotify\",\"title\":\"Everything In Its Right Place (Remastered)\",\"artist\":\"Radiohead\",\"progress\":0.35}}, true) + warn",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/key-zero",
+  "what": "calibrationImage({\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "4": [
+    480,
+    480
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-zero-0",
+  "what": "calibrationPanel(0, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-zero-1",
+  "what": "calibrationPanel(1, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-zero-2",
+  "what": "calibrationPanel(2, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-zero-3",
+  "what": "calibrationPanel(3, {\"inset\":0,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/key-dan",
+  "what": "calibrationImage({\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "4": [
+    480,
+    480
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-dan-0",
+  "what": "calibrationPanel(0, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-dan-1",
+  "what": "calibrationPanel(1, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-dan-2",
+  "what": "calibrationPanel(2, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-dan-3",
+  "what": "calibrationPanel(3, {\"inset\":3,\"x\":-3,\"y\":-3})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/key-i7",
+  "what": "calibrationImage({\"inset\":7,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "4": [
+    480,
+    480
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-i7-0",
+  "what": "calibrationPanel(0, {\"inset\":7,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-i7-1",
+  "what": "calibrationPanel(1, {\"inset\":7,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-i7-2",
+  "what": "calibrationPanel(2, {\"inset\":7,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-i7-3",
+  "what": "calibrationPanel(3, {\"inset\":7,\"x\":0,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/key-test",
+  "what": "calibrationImage({\"inset\":3,\"x\":-3,\"y\":0})",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "4": [
+    480,
+    480
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-test-0",
+  "what": "calibrationPanel(0, {\"inset\":3,\"x\":-3,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-test-1",
+  "what": "calibrationPanel(1, {\"inset\":3,\"x\":-3,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-test-2",
+  "what": "calibrationPanel(2, {\"inset\":3,\"x\":-3,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "calibration/panel-test-3",
+  "what": "calibrationPanel(3, {\"inset\":3,\"x\":-3,\"y\":0})",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/key-0-live",
+  "what": "tally render --faces of dan-desktop: key-0-live.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-0-live",
+  "what": "tally render --faces of dan-desktop: face-0-live.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-0-muted",
+  "what": "tally render --faces of dan-desktop: key-0-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-0-muted",
+  "what": "tally render --faces of dan-desktop: face-0-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-0-default",
+  "what": "tally render --faces of dan-desktop: key-0-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-0-default",
+  "what": "tally render --faces of dan-desktop: face-0-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-0-failed",
+  "what": "tally render --faces of dan-desktop: key-0-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-0-failed",
+  "what": "tally render --faces of dan-desktop: face-0-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-1-speakers",
+  "what": "tally render --faces of dan-desktop: key-1-speakers.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-1-speakers",
+  "what": "tally render --faces of dan-desktop: face-1-speakers.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-1-default",
+  "what": "tally render --faces of dan-desktop: key-1-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-1-default",
+  "what": "tally render --faces of dan-desktop: face-1-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-1-failed",
+  "what": "tally render --faces of dan-desktop: key-1-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-1-failed",
+  "what": "tally render --faces of dan-desktop: face-1-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-2-arctis-nova-3x",
+  "what": "tally render --faces of dan-desktop: key-2-arctis-nova-3x.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-2-arctis-nova-3x",
+  "what": "tally render --faces of dan-desktop: face-2-arctis-nova-3x.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-2-default",
+  "what": "tally render --faces of dan-desktop: key-2-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-2-default",
+  "what": "tally render --faces of dan-desktop: face-2-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-2-failed",
+  "what": "tally render --faces of dan-desktop: key-2-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-2-failed",
+  "what": "tally render --faces of dan-desktop: face-2-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-3-on",
+  "what": "tally render --faces of dan-desktop: key-3-on.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-3-on",
+  "what": "tally render --faces of dan-desktop: face-3-on.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-3-off",
+  "what": "tally render --faces of dan-desktop: key-3-off.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-3-off",
+  "what": "tally render --faces of dan-desktop: face-3-off.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-3-default",
+  "what": "tally render --faces of dan-desktop: key-3-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-3-default",
+  "what": "tally render --faces of dan-desktop: face-3-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-3-failed",
+  "what": "tally render --faces of dan-desktop: key-3-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-3-failed",
+  "what": "tally render --faces of dan-desktop: face-3-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-4-default",
+  "what": "tally render --faces of dan-desktop: key-4-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-4-default",
+  "what": "tally render --faces of dan-desktop: face-4-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-4-failed",
+  "what": "tally render --faces of dan-desktop: key-4-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-4-failed",
+  "what": "tally render --faces of dan-desktop: face-4-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-5-playing-art",
+  "what": "tally render --faces of dan-desktop: key-5-playing-art.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-5-playing-art",
+  "what": "tally render --faces of dan-desktop: face-5-playing-art.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-5-paused-art",
+  "what": "tally render --faces of dan-desktop: key-5-paused-art.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-5-paused-art",
+  "what": "tally render --faces of dan-desktop: face-5-paused-art.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-5-playing",
+  "what": "tally render --faces of dan-desktop: key-5-playing.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-5-playing",
+  "what": "tally render --faces of dan-desktop: face-5-playing.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-5-no-player",
+  "what": "tally render --faces of dan-desktop: key-5-no-player.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-5-no-player",
+  "what": "tally render --faces of dan-desktop: face-5-no-player.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-5-failed",
+  "what": "tally render --faces of dan-desktop: key-5-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-5-failed",
+  "what": "tally render --faces of dan-desktop: face-5-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-6-default",
+  "what": "tally render --faces of dan-desktop: key-6-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-6-default",
+  "what": "tally render --faces of dan-desktop: face-6-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-6-failed",
+  "what": "tally render --faces of dan-desktop: key-6-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-6-failed",
+  "what": "tally render --faces of dan-desktop: face-6-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-7-live",
+  "what": "tally render --faces of dan-desktop: key-7-live.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-7-live",
+  "what": "tally render --faces of dan-desktop: face-7-live.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-7-black",
+  "what": "tally render --faces of dan-desktop: key-7-black.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-7-black",
+  "what": "tally render --faces of dan-desktop: face-7-black.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-7-transition",
+  "what": "tally render --faces of dan-desktop: key-7-transition.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-7-transition",
+  "what": "tally render --faces of dan-desktop: face-7-transition.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-7-offline",
+  "what": "tally render --faces of dan-desktop: key-7-offline.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-7-offline",
+  "what": "tally render --faces of dan-desktop: face-7-offline.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/key-7-failed",
+  "what": "tally render --faces of dan-desktop: key-7-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/face-7-failed",
+  "what": "tally render --faces of dan-desktop: face-7-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-desktop/dial-0-live",
+  "what": "tally render --faces of dan-desktop: dial-0-live.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-0-muted",
+  "what": "tally render --faces of dan-desktop: dial-0-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-0-unknown",
+  "what": "tally render --faces of dan-desktop: dial-0-unknown.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-1-live",
+  "what": "tally render --faces of dan-desktop: dial-1-live.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-1-muted",
+  "what": "tally render --faces of dan-desktop: dial-1-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-1-unknown",
+  "what": "tally render --faces of dan-desktop: dial-1-unknown.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-2-centre",
+  "what": "tally render --faces of dan-desktop: dial-2-centre.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-2-right-louder",
+  "what": "tally render --faces of dan-desktop: dial-2-right-louder.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-2-left-louder",
+  "what": "tally render --faces of dan-desktop: dial-2-left-louder.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-2-unknown",
+  "what": "tally render --faces of dan-desktop: dial-2-unknown.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-3-playing",
+  "what": "tally render --faces of dan-desktop: dial-3-playing.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-3-paused",
+  "what": "tally render --faces of dan-desktop: dial-3-paused.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/dial-3-no-player",
+  "what": "tally render --faces of dan-desktop: dial-3-no-player.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-desktop/deck",
+  "what": "tally render --faces of dan-desktop: deck.png at scale 2",
+  "sizes": {
+   "1": [
+    616,
+    421
+   ],
+   "2": [
+    1232,
+    842
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-0-live",
+  "what": "tally render --faces of dan-live: key-0-live.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-0-live",
+  "what": "tally render --faces of dan-live: face-0-live.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-0-muted",
+  "what": "tally render --faces of dan-live: key-0-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-0-muted",
+  "what": "tally render --faces of dan-live: face-0-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-0-default",
+  "what": "tally render --faces of dan-live: key-0-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-0-default",
+  "what": "tally render --faces of dan-live: face-0-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-0-failed",
+  "what": "tally render --faces of dan-live: key-0-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-0-failed",
+  "what": "tally render --faces of dan-live: face-0-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-1-speakers-live",
+  "what": "tally render --faces of dan-live: key-1-speakers-live.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-1-speakers-live",
+  "what": "tally render --faces of dan-live: face-1-speakers-live.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-1-speakers-muted",
+  "what": "tally render --faces of dan-live: key-1-speakers-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-1-speakers-muted",
+  "what": "tally render --faces of dan-live: face-1-speakers-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-1-default",
+  "what": "tally render --faces of dan-live: key-1-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-1-default",
+  "what": "tally render --faces of dan-live: face-1-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-1-failed",
+  "what": "tally render --faces of dan-live: key-1-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-1-failed",
+  "what": "tally render --faces of dan-live: face-1-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-2-arctis-nova-3x-live",
+  "what": "tally render --faces of dan-live: key-2-arctis-nova-3x-live.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-2-arctis-nova-3x-live",
+  "what": "tally render --faces of dan-live: face-2-arctis-nova-3x-live.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-2-arctis-nova-3x-muted",
+  "what": "tally render --faces of dan-live: key-2-arctis-nova-3x-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-2-arctis-nova-3x-muted",
+  "what": "tally render --faces of dan-live: face-2-arctis-nova-3x-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-2-default",
+  "what": "tally render --faces of dan-live: key-2-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-2-default",
+  "what": "tally render --faces of dan-live: face-2-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-2-failed",
+  "what": "tally render --faces of dan-live: key-2-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-2-failed",
+  "what": "tally render --faces of dan-live: face-2-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-3-default",
+  "what": "tally render --faces of dan-live: key-3-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-3-default",
+  "what": "tally render --faces of dan-live: face-3-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-3-off",
+  "what": "tally render --faces of dan-live: key-3-off.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-3-off",
+  "what": "tally render --faces of dan-live: face-3-off.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-3-on",
+  "what": "tally render --faces of dan-live: key-3-on.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-3-on",
+  "what": "tally render --faces of dan-live: face-3-on.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-3-failed",
+  "what": "tally render --faces of dan-live: key-3-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-3-failed",
+  "what": "tally render --faces of dan-live: face-3-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-4-default",
+  "what": "tally render --faces of dan-live: key-4-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-4-default",
+  "what": "tally render --faces of dan-live: face-4-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-4-failed",
+  "what": "tally render --faces of dan-live: key-4-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-4-failed",
+  "what": "tally render --faces of dan-live: face-4-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-5-playing-art",
+  "what": "tally render --faces of dan-live: key-5-playing-art.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-5-playing-art",
+  "what": "tally render --faces of dan-live: face-5-playing-art.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-5-paused-art",
+  "what": "tally render --faces of dan-live: key-5-paused-art.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-5-paused-art",
+  "what": "tally render --faces of dan-live: face-5-paused-art.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-5-playing",
+  "what": "tally render --faces of dan-live: key-5-playing.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-5-playing",
+  "what": "tally render --faces of dan-live: face-5-playing.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-5-no-player",
+  "what": "tally render --faces of dan-live: key-5-no-player.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-5-no-player",
+  "what": "tally render --faces of dan-live: face-5-no-player.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-5-failed",
+  "what": "tally render --faces of dan-live: key-5-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-5-failed",
+  "what": "tally render --faces of dan-live: face-5-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-6-default",
+  "what": "tally render --faces of dan-live: key-6-default.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-6-default",
+  "what": "tally render --faces of dan-live: face-6-default.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-6-failed",
+  "what": "tally render --faces of dan-live: key-6-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-6-failed",
+  "what": "tally render --faces of dan-live: face-6-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-7-live",
+  "what": "tally render --faces of dan-live: key-7-live.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-7-live",
+  "what": "tally render --faces of dan-live: face-7-live.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-7-black",
+  "what": "tally render --faces of dan-live: key-7-black.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-7-black",
+  "what": "tally render --faces of dan-live: face-7-black.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-7-transition",
+  "what": "tally render --faces of dan-live: key-7-transition.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-7-transition",
+  "what": "tally render --faces of dan-live: face-7-transition.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-7-offline",
+  "what": "tally render --faces of dan-live: key-7-offline.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-7-offline",
+  "what": "tally render --faces of dan-live: face-7-offline.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/key-7-failed",
+  "what": "tally render --faces of dan-live: key-7-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    120,
+    120
+   ],
+   "2": [
+    240,
+    240
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/face-7-failed",
+  "what": "tally render --faces of dan-live: face-7-failed.png at scale 2",
+  "sizes": {
+   "1": [
+    114,
+    114
+   ],
+   "2": [
+    228,
+    228
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "render/dan-live/dial-0-live",
+  "what": "tally render --faces of dan-live: dial-0-live.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-0-muted",
+  "what": "tally render --faces of dan-live: dial-0-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-0-unknown",
+  "what": "tally render --faces of dan-live: dial-0-unknown.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-1-live",
+  "what": "tally render --faces of dan-live: dial-1-live.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-1-muted",
+  "what": "tally render --faces of dan-live: dial-1-muted.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-1-unknown",
+  "what": "tally render --faces of dan-live: dial-1-unknown.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-2-centre",
+  "what": "tally render --faces of dan-live: dial-2-centre.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-2-right-louder",
+  "what": "tally render --faces of dan-live: dial-2-right-louder.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-2-left-louder",
+  "what": "tally render --faces of dan-live: dial-2-left-louder.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-2-unknown",
+  "what": "tally render --faces of dan-live: dial-2-unknown.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-3-playing",
+  "what": "tally render --faces of dan-live: dial-3-playing.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-3-paused",
+  "what": "tally render --faces of dan-live: dial-3-paused.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/dial-3-no-player",
+  "what": "tally render --faces of dan-live: dial-3-no-player.png at scale 2",
+  "sizes": {
+   "1": [
+    200,
+    100
+   ],
+   "2": [
+    400,
+    200
+   ]
+  },
+  "jpeg": true
+ },
+ {
+  "name": "render/dan-live/deck",
+  "what": "tally render --faces of dan-live: deck.png at scale 2",
+  "sizes": {
+   "1": [
+    616,
+    421
+   ],
+   "2": [
+    1232,
+    842
+   ]
+  },
+  "jpeg": false
+ },
+ {
+  "name": "docs/deck",
+  "what": "scripts/docs-image.ts: docs/deck.png",
+  "sizes": {
+   "1": [
+    616,
+    421
+   ],
+   "1.5": [
+    924,
+    632
+   ]
+  },
+  "jpeg": false
+ }
+]

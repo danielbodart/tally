@@ -1,0 +1,26 @@
+[
+ {
+  "name": "nan",
+  "value": "NaN",
+  "error": "calibrate.inset: must be a number"
+ },
+ {
+  "name": "fraction",
+  "value": "3.5",
+  "error": "calibrate.inset: must be a whole number of pixels"
+ },
+ {
+  "name": "ok",
+  "value": "3",
+  "area": {
+   "inset": 3,
+   "x": -3,
+   "y": 0
+  }
+ },
+ {
+  "name": "out",
+  "value": "2",
+  "error": "calibrate.offset.x: 3 moves the face out of the key: with an inset of 2, the offset must be from -2 to 2"
+ }
+]

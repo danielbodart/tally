@@ -1,0 +1,1956 @@
+{
+ "outputLines": [
+  {
+   "stdout": null,
+   "lines": []
+  },
+  {
+   "stdout": "",
+   "lines": []
+  },
+  {
+   "stdout": "a",
+   "lines": [
+    "a"
+   ]
+  },
+  {
+   "stdout": " a \n\n b\r\n",
+   "lines": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "stdout": "\n\na\n",
+   "lines": [
+    "a"
+   ]
+  },
+  {
+   "stdout": "a\r\nb",
+   "lines": [
+    "a",
+    "b"
+   ]
+  }
+ ],
+ "selectFace": [
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": null,
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Ready"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Ready"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "\n\n",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Ready"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "Speakers live",
+   "face": {
+    "tone": "active",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Active"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "Speakers live\n",
+   "face": {
+    "tone": "active",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Active"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "  Speakers live  ",
+   "face": {
+    "tone": "active",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Active"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "Speakers  live",
+   "face": {
+    "tone": "on",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Plain"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "Speakers muted",
+   "face": {
+    "tone": "on",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Plain"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "Speakers",
+   "face": {
+    "tone": "on",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Plain"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "muted 100",
+   "face": {
+    "tone": "alert",
+    "icon": "speaker-off",
+    "label": "Speakers",
+    "sub": "Muted"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "live 40",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Speakers"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "live\nspotify\nTitle",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Title",
+    "sub": "spotify"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "live\n\n  spotify  \n",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "spotify"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "live",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Speakers"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "fill\na\n\nb\nc",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Now fill / a",
+    "sub": "c"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "fill",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Now fill /"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "nothing",
+   "face": {
+    "tone": "idle",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Ready"
+   }
+  },
+  {
+   "name": "dan-like",
+   "base": {
+    "icon": "speaker",
+    "label": "Speakers"
+   },
+   "states": {
+    "Speakers live": {
+     "sub": "Active",
+     "tone": "active"
+    },
+    "Speakers": {
+     "sub": "Plain",
+     "tone": "on"
+    },
+    "muted": {
+     "icon": "speaker-off",
+     "sub": "Muted",
+     "tone": "alert"
+    },
+    "live": {
+     "sub": "{1}",
+     "label": "{2}"
+    },
+    "fill": {
+     "label": "Now {0} / {1}",
+     "sub": "{3}"
+    },
+    "default": {
+     "sub": "Ready"
+    }
+   },
+   "stdout": "Speakers\tlive",
+   "face": {
+    "tone": "on",
+    "icon": "speaker",
+    "label": "Speakers",
+    "sub": "Plain"
+   }
+  },
+  {
+   "name": "no default",
+   "base": {
+    "label": "Key {1}",
+    "sub": "{2}"
+   },
+   "states": {
+    "a": {
+     "tone": "on"
+    }
+   },
+   "stdout": "x\none",
+   "face": {
+    "tone": "idle",
+    "label": "Key one"
+   }
+  },
+  {
+   "name": "no default empty",
+   "base": {
+    "label": "Key {1}",
+    "sub": "{2}"
+   },
+   "states": {
+    "a": {
+     "tone": "on"
+    }
+   },
+   "stdout": null,
+   "face": {
+    "tone": "idle",
+    "label": "Key"
+   }
+  },
+  {
+   "name": "no states",
+   "base": {
+    "label": "Mic"
+   },
+   "states": {},
+   "stdout": "live",
+   "face": {
+    "tone": "idle",
+    "label": "Mic"
+   }
+  },
+  {
+   "name": "state sub empty placeholder",
+   "base": {
+    "label": "L",
+    "sub": "Base sub"
+   },
+   "states": {
+    "a": {
+     "sub": "{5}"
+    }
+   },
+   "stdout": "a",
+   "face": {
+    "tone": "idle",
+    "label": "L"
+   }
+  },
+  {
+   "name": "state label empty placeholder",
+   "base": {
+    "label": "Base label"
+   },
+   "states": {
+    "a": {
+     "label": "{5}"
+    }
+   },
+   "stdout": "a",
+   "face": {
+    "tone": "idle",
+    "label": "Base label"
+   }
+  },
+  {
+   "name": "base tone",
+   "base": {
+    "label": "L",
+    "tone": "dim"
+   },
+   "states": {},
+   "stdout": "",
+   "face": {
+    "tone": "dim",
+    "label": "L"
+   }
+  },
+  {
+   "name": "placeholder big index",
+   "base": {
+    "label": "{10}"
+   },
+   "states": {},
+   "stdout": "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk",
+   "face": {
+    "tone": "idle",
+    "label": "k"
+   }
+  },
+  {
+   "name": "placeholder braces",
+   "base": {
+    "label": "{x} {1} {01}"
+   },
+   "states": {},
+   "stdout": "a\nb",
+   "face": {
+    "tone": "idle",
+    "label": "{x} b b"
+   }
+  },
+  {
+   "name": "only placeholders space",
+   "base": {
+    "label": "{1} {2}"
+   },
+   "states": {},
+   "stdout": "a",
+   "face": {
+    "tone": "idle"
+   }
+  }
+ ],
+ "parseLevel": [
+  {
+   "stdout": "",
+   "level": null
+  },
+  {
+   "stdout": "16",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "live 16",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "muted 100",
+   "level": {
+    "value": 100,
+    "muted": true
+   }
+  },
+  {
+   "stdout": "MUTED 5",
+   "level": {
+    "value": 5,
+    "muted": true
+   }
+  },
+  {
+   "stdout": "off 3",
+   "level": {
+    "value": 3,
+    "muted": true
+   }
+  },
+  {
+   "stdout": "on 7",
+   "level": {
+    "value": 7,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "unmuted 9",
+   "level": {
+    "value": 9,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "42%",
+   "level": {
+    "value": 42,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "42 %",
+   "level": null
+  },
+  {
+   "stdout": "-5",
+   "level": {
+    "value": -5,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "1.5",
+   "level": {
+    "value": 1.5,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "1.",
+   "level": null
+  },
+  {
+   "stdout": ".5",
+   "level": null
+  },
+  {
+   "stdout": "150%",
+   "level": {
+    "value": 150,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "loud",
+   "level": null
+  },
+  {
+   "stdout": "live",
+   "level": null
+  },
+  {
+   "stdout": "live  16",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  },
+  {
+   "stdout": " live 16 \nmore",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "\n16",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "16\n17",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "0x10",
+   "level": null
+  },
+  {
+   "stdout": "1e3",
+   "level": null
+  },
+  {
+   "stdout": "live 16%",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  },
+  {
+   "stdout": "Live 16",
+   "level": {
+    "value": 16,
+    "muted": false
+   }
+  }
+ ],
+ "parseBalance": [
+  {
+   "stdout": "",
+   "balance": null
+  },
+  {
+   "stdout": "-30",
+   "balance": -30
+  },
+  {
+   "stdout": "250",
+   "balance": 100
+  },
+  {
+   "stdout": "-250",
+   "balance": -100
+  },
+  {
+   "stdout": "left",
+   "balance": null
+  },
+  {
+   "stdout": "0",
+   "balance": 0
+  },
+  {
+   "stdout": "-0",
+   "balance": 0
+  },
+  {
+   "stdout": "3.5",
+   "balance": 3.5
+  },
+  {
+   "stdout": "3.",
+   "balance": null
+  },
+  {
+   "stdout": "+3",
+   "balance": null
+  },
+  {
+   "stdout": " 12 ",
+   "balance": 12
+  },
+  {
+   "stdout": "12\nx",
+   "balance": 12
+  },
+  {
+   "stdout": "1e2",
+   "balance": null
+  }
+ ],
+ "parseTrack": [
+  {
+   "stdout": "",
+   "hosts": "default",
+   "track": null
+  },
+  {
+   "stdout": "",
+   "hosts": "custom",
+   "track": null
+  },
+  {
+   "stdout": "\n",
+   "hosts": "default",
+   "track": null
+  },
+  {
+   "stdout": "\n",
+   "hosts": "custom",
+   "track": null
+  },
+  {
+   "stdout": "No player could handle this command",
+   "hosts": "default",
+   "track": null
+  },
+  {
+   "stdout": "No player could handle this command",
+   "hosts": "custom",
+   "track": null
+  },
+  {
+   "stdout": "Playing\tspotify\thttps://open.spotify.com/track/1\tSong\tArtist\t30000000\t120000000\thttps://i.scdn.co/image/x",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "Spotify",
+    "title": "Song",
+    "artist": "Artist",
+    "position": 30,
+    "length": 120,
+    "art": "https://i.scdn.co/image/x"
+   }
+  },
+  {
+   "stdout": "Playing\tspotify\thttps://open.spotify.com/track/1\tSong\tArtist\t30000000\t120000000\thttps://i.scdn.co/image/x",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "Spotify",
+    "title": "Song",
+    "artist": "Artist",
+    "position": 30,
+    "length": 120,
+    "art": "https://i.scdn.co/image/x"
+   }
+  },
+  {
+   "stdout": "Playing\tspotify\thttps://open.spotify.com/track/1\tSong\tArtist\t30000000\t120000000",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "Spotify",
+    "title": "Song",
+    "artist": "Artist",
+    "position": 30,
+    "length": 120
+   }
+  },
+  {
+   "stdout": "Playing\tspotify\thttps://open.spotify.com/track/1\tSong\tArtist\t30000000\t120000000",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "Spotify",
+    "title": "Song",
+    "artist": "Artist",
+    "position": 30,
+    "length": 120
+   }
+  },
+  {
+   "stdout": "Paused\tfirefox\thttps://www.youtube.com/watch?v=1\tVideo\t\t\t\t",
+   "hosts": "default",
+   "track": {
+    "status": "paused",
+    "source": "YouTube",
+    "title": "Video",
+    "artist": ""
+   }
+  },
+  {
+   "stdout": "Paused\tfirefox\thttps://www.youtube.com/watch?v=1\tVideo\t\t\t\t",
+   "hosts": "custom",
+   "track": {
+    "status": "paused",
+    "source": "YouTube",
+    "title": "Video",
+    "artist": ""
+   }
+  },
+  {
+   "stdout": "Stopped\tchromium\thttps://example.net/\tT\tA\t0\t0",
+   "hosts": "default",
+   "track": {
+    "status": "stopped",
+    "source": "chromium",
+    "title": "T",
+    "artist": "A",
+    "position": 0
+   }
+  },
+  {
+   "stdout": "Stopped\tchromium\thttps://example.net/\tT\tA\t0\t0",
+   "hosts": "custom",
+   "track": {
+    "status": "stopped",
+    "source": "chromium",
+    "title": "T",
+    "artist": "A",
+    "position": 0
+   }
+  },
+  {
+   "stdout": "playing\tplayerctld\t\tT\tA\t1\t-5",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "Media",
+    "title": "T",
+    "artist": "A",
+    "position": 0.000001
+   }
+  },
+  {
+   "stdout": "playing\tplayerctld\t\tT\tA\t1\t-5",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "Media",
+    "title": "T",
+    "artist": "A",
+    "position": 0.000001
+   }
+  },
+  {
+   "stdout": "PLAYING\tvlc\t\tT\tA\t1.5\t2e6",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "vlc",
+    "title": "T",
+    "artist": "A"
+   }
+  },
+  {
+   "stdout": "PLAYING\tvlc\t\tT\tA\t1.5\t2e6",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "vlc",
+    "title": "T",
+    "artist": "A"
+   }
+  },
+  {
+   "stdout": "Playing\tvlc",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "vlc",
+    "title": "",
+    "artist": ""
+   }
+  },
+  {
+   "stdout": "Playing\tvlc",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "vlc",
+    "title": "",
+    "artist": ""
+   }
+  },
+  {
+   "stdout": "Playing",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "Media",
+    "title": "",
+    "artist": ""
+   }
+  },
+  {
+   "stdout": "Playing",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "Media",
+    "title": "",
+    "artist": ""
+   }
+  },
+  {
+   "stdout": "Unknown\tvlc\t\tT\tA",
+   "hosts": "default",
+   "track": null
+  },
+  {
+   "stdout": "Unknown\tvlc\t\tT\tA",
+   "hosts": "custom",
+   "track": null
+  },
+  {
+   "stdout": "\n  \nPlaying\tmpv\t\t  Padded title  \t Artist \t 5000000 \t 10000000 \t file:///a.jpg ",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "mpv",
+    "title": "Padded title",
+    "artist": "Artist",
+    "position": 5,
+    "length": 10,
+    "art": "file:///a.jpg"
+   }
+  },
+  {
+   "stdout": "\n  \nPlaying\tmpv\t\t  Padded title  \t Artist \t 5000000 \t 10000000 \t file:///a.jpg ",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "mpv",
+    "title": "Padded title",
+    "artist": "Artist",
+    "position": 5,
+    "length": 10,
+    "art": "file:///a.jpg"
+   }
+  },
+  {
+   "stdout": "  Playing  \tmpv\t\tT\tA",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "mpv",
+    "title": "T",
+    "artist": "A"
+   }
+  },
+  {
+   "stdout": "  Playing  \tmpv\t\tT\tA",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "mpv",
+    "title": "T",
+    "artist": "A"
+   }
+  },
+  {
+   "stdout": "Playing\tmpv\tfile:///music/x.mp3\tT\tA\t0\t1",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "mpv",
+    "title": "T",
+    "artist": "A",
+    "position": 0,
+    "length": 0.000001
+   }
+  },
+  {
+   "stdout": "Playing\tmpv\tfile:///music/x.mp3\tT\tA\t0\t1",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "mpv",
+    "title": "T",
+    "artist": "A",
+    "position": 0,
+    "length": 0.000001
+   }
+  },
+  {
+   "stdout": "Playing\tplayerctld\thttps://soundcloud.com/x\tT\tA, B\t10\t20\t",
+   "hosts": "default",
+   "track": {
+    "status": "playing",
+    "source": "SoundCloud",
+    "title": "T",
+    "artist": "A, B",
+    "position": 0.00001,
+    "length": 0.00002
+   }
+  },
+  {
+   "stdout": "Playing\tplayerctld\thttps://soundcloud.com/x\tT\tA, B\t10\t20\t",
+   "hosts": "custom",
+   "track": {
+    "status": "playing",
+    "source": "SoundCloud",
+    "title": "T",
+    "artist": "A, B",
+    "position": 0.00001,
+    "length": 0.00002
+   }
+  },
+  {
+   "stdout": "Paused\t\t\t\t\t\t\t\t\textra",
+   "hosts": "default",
+   "track": {
+    "status": "paused",
+    "source": "Media",
+    "title": "",
+    "artist": ""
+   }
+  },
+  {
+   "stdout": "Paused\t\t\t\t\t\t\t\t\textra",
+   "hosts": "custom",
+   "track": {
+    "status": "paused",
+    "source": "Media",
+    "title": "",
+    "artist": ""
+   }
+  }
+ ],
+ "siteName": [
+  {
+   "url": "https://www.youtube.com/watch?v=1",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://www.youtube.com/watch?v=1",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://youtube.com",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://youtube.com",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://m.youtube.com/watch",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://m.youtube.com/watch",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://music.youtube.com/watch",
+   "hosts": "default",
+   "site": "YouTube Music"
+  },
+  {
+   "url": "https://music.youtube.com/watch",
+   "hosts": "custom",
+   "site": "YouTube Music"
+  },
+  {
+   "url": "https://www.music.youtube.com/",
+   "hosts": "default",
+   "site": "YouTube Music"
+  },
+  {
+   "url": "https://www.music.youtube.com/",
+   "hosts": "custom",
+   "site": "YouTube Music"
+  },
+  {
+   "url": "https://YouTube.COM/x",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://YouTube.COM/x",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://youtube.com:8080/x",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://youtube.com:8080/x",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://user:pw@open.spotify.com/track/1",
+   "hosts": "default",
+   "site": "Spotify"
+  },
+  {
+   "url": "https://user:pw@open.spotify.com/track/1",
+   "hosts": "custom",
+   "site": "Spotify"
+  },
+  {
+   "url": "https://open.spotify.com/track/1",
+   "hosts": "default",
+   "site": "Spotify"
+  },
+  {
+   "url": "https://open.spotify.com/track/1",
+   "hosts": "custom",
+   "site": "Spotify"
+  },
+  {
+   "url": "https://spotify.com/",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://spotify.com/",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://www.bbc.co.uk/iplayer",
+   "hosts": "default",
+   "site": "BBC"
+  },
+  {
+   "url": "https://www.bbc.co.uk/iplayer",
+   "hosts": "custom",
+   "site": "BBC"
+  },
+  {
+   "url": "https://bbc.co.uk",
+   "hosts": "default",
+   "site": "BBC"
+  },
+  {
+   "url": "https://bbc.co.uk",
+   "hosts": "custom",
+   "site": "BBC"
+  },
+  {
+   "url": "https://co.uk",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://co.uk",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://uk",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://uk",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://youtube.com./x",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://youtube.com./x",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://youtu.be/abc",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://youtu.be/abc",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://www.www.youtube.com",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://www.www.youtube.com",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://sub.example.org/a",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://sub.example.org/a",
+   "hosts": "custom",
+   "site": "Example"
+  },
+  {
+   "url": "https://www.example.com/",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://www.example.com/",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://example.com",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://example.com",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "file:///home/dan/a.mp3",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "file:///home/dan/a.mp3",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "not a url",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "not a url",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "spotify:track:123",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "spotify:track:123",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "http://[::1]/",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "http://[::1]/",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://192.168.1.1/",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://192.168.1.1/",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://ÉXAMPLE.org",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://ÉXAMPLE.org",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://bücher.example.org",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://bücher.example.org",
+   "hosts": "custom",
+   "site": "Example"
+  },
+  {
+   "url": "  https://youtube.com  ",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "  https://youtube.com  ",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://you\ttube.com",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https://you\ttube.com",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "HTTPS://YOUTUBE.COM",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "HTTPS://YOUTUBE.COM",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "https:youtube.com",
+   "hosts": "default",
+   "site": "YouTube"
+  },
+  {
+   "url": "https:youtube.com",
+   "hosts": "custom",
+   "site": "YouTube"
+  },
+  {
+   "url": "//youtube.com",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "//youtube.com",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://youtube.com%2e",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "https://youtube.com%2e",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "https://twitch.tv/x",
+   "hosts": "default",
+   "site": "Twitch"
+  },
+  {
+   "url": "https://twitch.tv/x",
+   "hosts": "custom",
+   "site": "Twitch"
+  },
+  {
+   "url": "https://www.netflix.com/watch/1",
+   "hosts": "default",
+   "site": "Netflix"
+  },
+  {
+   "url": "https://www.netflix.com/watch/1",
+   "hosts": "custom",
+   "site": "Netflix"
+  },
+  {
+   "url": "data:text/plain,hi",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "data:text/plain,hi",
+   "hosts": "custom",
+   "site": null
+  },
+  {
+   "url": "about:blank",
+   "hosts": "default",
+   "site": null
+  },
+  {
+   "url": "about:blank",
+   "hosts": "custom",
+   "site": null
+  }
+ ],
+ "hosts": {
+  "default": {
+   "youtube.com": "YouTube",
+   "music.youtube.com": "YouTube Music",
+   "youtu.be": "YouTube",
+   "open.spotify.com": "Spotify",
+   "soundcloud.com": "SoundCloud",
+   "twitch.tv": "Twitch",
+   "vimeo.com": "Vimeo",
+   "netflix.com": "Netflix",
+   "bbc.co.uk": "BBC"
+  },
+  "custom": {
+   "youtube.com": "YouTube",
+   "music.youtube.com": "YouTube Music",
+   "youtu.be": "YouTube",
+   "open.spotify.com": "Spotify",
+   "soundcloud.com": "SoundCloud",
+   "twitch.tv": "Twitch",
+   "vimeo.com": "Vimeo",
+   "netflix.com": "Netflix",
+   "bbc.co.uk": "BBC",
+   "example.org": "Example",
+   "www.example.com": "Never"
+  }
+ },
+ "firstPlayer": [
+  {
+   "busctl": "as 2 \"org.mpris.MediaPlayer2.spotify\" \"org.mpris.MediaPlayer2.firefox.instance_1_42\"",
+   "player": "spotify"
+  },
+  {
+   "busctl": "as 1 \"org.mpris.MediaPlayer2.firefox.instance_1_42\"",
+   "player": "firefox"
+  },
+  {
+   "busctl": "as 1 \"org.mpris.MediaPlayer2.chromium.instance123\"",
+   "player": "chromium"
+  },
+  {
+   "busctl": "as 1 \"org.mpris.MediaPlayer2.vlc.instance_x\"",
+   "player": "vlc.instance_x"
+  },
+  {
+   "busctl": "as 0",
+   "player": null
+  },
+  {
+   "busctl": "",
+   "player": null
+  }
+ ],
+ "mediaArgv": [
+  "playerctl",
+  "--player",
+  "playerctld",
+  "metadata",
+  "--format",
+  "{{status}}\t{{playerName}}\t{{xesam:url}}\t{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}\t{{mpris:artUrl}}"
+ ],
+ "playerNamesArgv": [
+  "busctl",
+  "--user",
+  "get-property",
+  "org.mpris.MediaPlayer2.playerctld",
+  "/org/mpris/MediaPlayer2",
+  "com.github.altdesktop.playerctld",
+  "PlayerNames"
+ ],
+ "mediaFaces": {
+  "playing": {
+   "icon": "pause",
+   "sub": "Playing"
+  },
+  "paused": {
+   "icon": "play",
+   "sub": "Paused"
+  },
+  "stopped": {
+   "icon": "play",
+   "sub": "Stopped"
+  },
+  "none": {
+   "icon": "play",
+   "label": "Media",
+   "sub": "No player",
+   "tone": "dim"
+  }
+ },
+ "atemFaces": {
+  "live": {
+   "sub": "Live",
+   "tone": "idle"
+  },
+  "black": {
+   "sub": "Black",
+   "tone": "alert"
+  },
+  "transition": {
+   "sub": "Fading",
+   "tone": "pending"
+  },
+  "offline": {
+   "sub": "Offline",
+   "tone": "dim"
+  }
+ },
+ "isAudioEvent": [
+  {
+   "line": "Event 'change' on sink #56",
+   "audio": true
+  },
+  {
+   "line": "Event 'new' on source #3",
+   "audio": true
+  },
+  {
+   "line": "Event 'change' on server #-1",
+   "audio": true
+  },
+  {
+   "line": "Event 'remove' on card #2",
+   "audio": true
+  },
+  {
+   "line": "Event 'change' on sink-input #9",
+   "audio": false
+  },
+  {
+   "line": "Event 'new' on source-output #1",
+   "audio": false
+  },
+  {
+   "line": "Event 'change' on client #4",
+   "audio": false
+  },
+  {
+   "line": "Event 'new' on module #4",
+   "audio": false
+  },
+  {
+   "line": "Event 'change' on sample-cache #1",
+   "audio": false
+  },
+  {
+   "line": "Event 'change' on sinks",
+   "audio": false
+  },
+  {
+   "line": "on sink",
+   "audio": true
+  }
+ ]
+}
