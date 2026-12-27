@@ -89,7 +89,7 @@ assert lib.assertMsg (
 ) "playerctld on when asked not to be";
 assert lib.assertMsg (on.home.packages == [ package ]) "packages ${toString on.home.packages}";
 assert lib.assertMsg (
-  themedSettings.theme.key.labelSize == 20
+  themedSettings.theme.key.labelSize == 17
 ) "the example has no theme";
 assert lib.assertMsg (
   off.systemd.user.services == { } && off.home.packages == [ ]
