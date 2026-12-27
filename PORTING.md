@@ -68,7 +68,7 @@ Keep the exported names and signatures. A change to a contract needs a note to e
 | `internal/input` | U0 (done) | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
 | `internal/provider` | U0 (done) | Interfaces: `Runner`, `Follower`, `AudioEvents`, `Media`, `Fade`; `Result`, `MediaTrack`, `FadeState`; `Show(argv)`. |
 | `internal/golden` | U0 (done) | Test helper: reads `testdata/golden`; `ComparePixels` is the parity rule. |
-| `internal/streamdeck` | U1 | Stream Deck + over hidraw. `New(Transport, Info)`, `List`, `Open`, the `Deck` methods, `Event`. |
+| `internal/streamdeck` | U1 (done) | Stream Deck + over hidraw. `New(Transport, Info)`, `List`, `Open`, the `Deck` methods, `Event`, `Parser`, `ModelByUSB`. `List` also gives other Elgato models (`Model.ID`, `Model.Supported`), for the "found <models>" log. `Clear` is the TS `clearPanel`. |
 | `internal/atem` | U2 | ATEM session layer and the fade to black commands. `Dial`, `Client`, `FadeAuto`, `ParseFadeState`. |
 | `internal/render` | U3 | View to SVG, byte for byte as the TS. `Measurer`, `Rasterizer`, `Renderer`, `FitLabel`, `Ellipsize`. |
 | `internal/render/textwidth` | U3 | The opentype.js width, in pure Go. |
