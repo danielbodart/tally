@@ -7,7 +7,8 @@
 // The reference is atem-connection 3.11.1 (MIT): its socket, packet
 // builder and fade to black commands. The client keeps its timings: acks
 // after 5 ms or 16 packets, a resend after 60 ms (at most 11 times), a
-// restart after 5 s of silence, and a reconnect backoff from 1 s to 30 s.
+// restart after 5 s of silence, and an attempt to connect each 1 s, as
+// atem-connection does.
 package atem
 
 import (
@@ -106,7 +107,8 @@ func WithPort(port int) Option { return func(o *options) { o.port = port } }
 
 // WithReconnect sets the backoff between attempts to connect: it starts
 // at min and doubles up to max. The client also checks the connection
-// each min. The defaults are 1 s and 30 s.
+// each min. The defaults are 1 s and 1 s: a hello is one small packet,
+// so a fixed 1 s retry finds a switcher soon after it starts up.
 func WithReconnect(min, max time.Duration) Option {
 	return func(o *options) { o.reconnectMin, o.reconnectMax = min, max }
 }
@@ -140,7 +142,7 @@ func Dial(ctx context.Context, host string, opts ...Option) *Client {
 	o := options{
 		port:         Port,
 		reconnectMin: time.Second,
-		reconnectMax: 30 * time.Second,
+		reconnectMax: time.Second,
 		clock:        systemClock{},
 		log:          func(string) {},
 		step:         func() {},
