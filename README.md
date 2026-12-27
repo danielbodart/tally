@@ -303,25 +303,53 @@ tally draws each face as SVG and makes pixels with its own rasterizer in pure Go
 
 ## Development
 
-tally is written in Go. [mise](https://mise.jdx.dev) pins the toolchain: Go, and Bun for the TypeScript tally. The TypeScript tally in `src/` is the reference of the Go port until the cutover ([`PORTING.md`](PORTING.md)).
+tally is written in Go. [mise](https://mise.jdx.dev) pins the Go toolchain. [`./run`](run) holds every build command, so CI runs the same commands as you do.
 
 ```sh
 mise install
-./run check     # gofmt, go vet, the allowed modules, the TS checks, and the release.json test
-./run test      # the Go tests with -race, and the TS tests
-./run parity    # draw both layouts with the TS and with Go, and compare the pixels
+./run check     # gofmt, go vet (also for Windows), the allowed modules, and the release.json test
+./run test      # the tests, with -race
 ./run render    # draw examples/dan-desktop.json to dist/render
 ./run build     # one binary for this machine, in dist/tally
 ./run release   # the release binaries, unit and checksums, in dist/release
 ```
 
-The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix shell nixpkgs#gcc`.
+The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix shell nixpkgs#gcc`. The MPRIS tests start a private `dbus-daemon`. Without one, they skip.
 
 To run from the source, use `go run . --config FILE`.
 
-The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speaks the PulseAudio protocol and D-Bus itself. The fonts are in the binary. The only modules outside the standard library are `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. The Nix package installs the release binary as it is, so Nix runs the binary that CI tested.
+The tests compare the drawings with the files in [`testdata/golden`](testdata/golden). These files come from the TypeScript version of tally, before the port to Go. [`docs/go-port.md`](docs/go-port.md) is the record of the port and gives the pixel rule.
 
-Every green push to trunk is a release. Its version is `MAJOR.COMMITS.RUN`: the major from [`MAJOR`](MAJOR), the commit count, and the CI run number.
+### Releases
+
+Every green push to trunk is a release. Its version is `MAJOR.COMMITS.RUN`: the major from [`MAJOR`](MAJOR), the commit count of trunk, and the CI run number. A local build has a timestamp in place of the run number.
+
+The CI workflow tests, builds the binaries once, checks the flake with them, and then publishes them. The release tag is on a child commit of the trunk commit. That commit adds `nix/release.json`, with the version and the URL and hash of each binary. The flake reads that file, so only a release tag has a package.
+
+### Architecture
+
+The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speaks the PulseAudio protocol and D-Bus itself. The fonts are in the binary. The Nix package installs the release binary as it is, so Nix runs the binary that CI tested.
+
+| Package | What it does |
+|---|---|
+| `internal/cli` | The commands: the daemon, `check`, `render` and `calibrate`. |
+| `internal/config` | Reads and checks the layout. |
+| `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials. Commands and timers post their results to it. |
+| `internal/triggers` | The refresh triggers: audio, player, interval and follow. |
+| `internal/status` | Makes faces and panels from status output. |
+| `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
+| `internal/jpeg444` | The JPEG encoder for the deck. |
+| `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
+| `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
+| `internal/atem` | The ATEM protocol, for fade to black. |
+| `internal/provider/...` | Commands, PulseAudio events, MPRIS and the ATEM, behind interfaces. |
+| `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
+| `internal/art` | The cover cache. |
+| `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |
+
+The engine, the config, the status and the render packages do not run commands, and use no D-Bus, HID or network. All packages except `cli` and `platform` build for Windows. `./run check` checks this.
+
+Only two modules outside the standard library link: `github.com/godbus/dbus/v5` (pinned at v5.1.0, because v5.2 needs `golang.org/x/sys`) and `github.com/jfreymuth/pulse`. `./run check` fails if another module links. The renderer uses the standard library only.
 
 ## Licence
 

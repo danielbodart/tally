@@ -1,8 +1,12 @@
 # Golden files from the TypeScript tally
 
-Recorded by `scripts/golden.ts` (`./run golden`) from commit fd549796bb3256e39220cd20bddd9caf27ce9fd6.
-Bun 1.5.0, resvg-js, opentype.js and jpeg-js from `bun.lock`.
+These files were recorded from the TypeScript tally at commit fd549796bb3256e39220cd20bddd9caf27ce9fd6.
+The recorder was `scripts/golden.ts`, with Bun 1.5.0, resvg-js, opentype.js and jpeg-js.
+The TypeScript tally and its recorder are gone since the cutover to Go.
+So these files are now fixed fixtures. Nothing can record them again.
+
 Go tests read these files. Go never writes them. Do not edit them by hand.
+A change to the default design makes some of these files wrong. Then Dan decides what replaces them.
 
 | Path | What it is |
 |---|---|
@@ -27,5 +31,5 @@ Go tests read these files. Go never writes them. Do not edit them by hand.
 Notes:
 
 - The `proto key` config case shows a TS bug: a state named `__proto__` is lost. Go must not copy it.
-- The warn panels copy the border text of `DialControl.svg()` in `src/engine.ts`.
-- The docs case copies the faces of `scripts/docs-image.ts`.
+- The warn panels copy the border text of `DialControl.svg()` in `src/engine.ts` at that commit.
+- The docs case copies the faces of `scripts/docs-image.ts` at that commit. It is `docs/deck.png`.

@@ -16,20 +16,22 @@ permissions:
   contents: read
 
 jobs:
-  # Go and, until the cutover of the Go port (PORTING.md), the TS too:
-  # check and test run both, and parity compares their drawings (gate G5).
-  # At the cutover the TS steps go from ./run, and the parity step from here.
+  # The tests run with the race detector, which needs cgo and so gcc: the
+  # runner has it. The MPRIS tests start a private dbus-daemon and skip
+  # without one, so this job makes sure that there is one.
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v4
-      - name: Format, vet, typecheck and lint
+      - name: D-Bus for the MPRIS tests
+        run: |
+          command -v dbus-daemon >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q dbus; }
+          command -v dbus-daemon
+      - name: Format and vet
         run: ./run check
       - name: Test
         run: ./run test
-      - name: Parity of the Go and the TS drawings
-        run: ./run parity
 
   # Every architecture's static Go binary, the unit and their checksums,
   # into dist/release, once: the nix job tests these and the release job

@@ -233,7 +233,7 @@ func readPNG(t *testing.T, path string) *image.NRGBA {
 }
 
 // passes is the pixel rule of the render tests. A case that misses the
-// strict rule of PORTING.md is logged. It fails only when it is worse than
+// strict rule of docs/go-port.md is logged. It fails only when it is worse than
 // the known residual of the stroked icons (golden.Diff.Residual).
 func passes(t *testing.T, name string, d golden.Diff) bool {
 	t.Helper()

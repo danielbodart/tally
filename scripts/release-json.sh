@@ -27,7 +27,7 @@ if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     exit 2
 fi
 
-# The asset's name suffix (./run release's: x64 is Bun's name for x86_64) and the Nix
+# The asset's name suffix (./run release's: x64 is Go's amd64) and the Nix
 # system it serves, in the order they are written.
 pairs=(linux-x64:x86_64-linux linux-arm64:aarch64-linux)
 

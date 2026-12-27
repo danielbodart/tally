@@ -1,6 +1,6 @@
-// Package golden reads the files in testdata/golden, which
-// scripts/golden.ts recorded from the TypeScript tally. Only tests use
-// it. Go never writes these files.
+// Package golden reads the files in testdata/golden. They were recorded
+// from the TypeScript tally at commit fd54979 and are now fixed fixtures.
+// Only tests use this package. Go never writes these files.
 package golden
 
 import (

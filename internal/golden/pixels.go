@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The pixel parity rule of the Go port (PORTING.md, "Parity metric").
+// The pixel parity rule of the Go port (docs/go-port.md, "Parity metric").
 // Two rasterisers give a little different anti-aliasing on the same
 // shapes, so edges may differ a little. Flat areas must not.
 const (

@@ -1,7 +1,6 @@
 #!/bin/sh
 # The one place tally's build is defined, so CI runs the same commands a
-# developer does: ./run <version|check|test|build|release|render|parity> [args].
-# While the TS and the Go port both exist: ./run <go-check|go-test|ts-build|golden>.
+# developer does: ./run <version|check|test|build|release|render> [args].
 set -eu
 
 cd "$(dirname "$0")"
@@ -28,30 +27,31 @@ version() {
 # The variable the version is set in, at link time.
 VERSION_VAR=main.version
 
-# The TypeScript tally stays the reference of the Go port until the
-# cutover (PORTING.md). Until then check and test run both, and parity
-# compares their drawings. build and release make the Go binary.
-
-# Every platform's native packages, for the arm64 binary as well as the
-# x64 one. No install scripts: node-hid's only checks for a prebuilt file
-# it ships, and needs a Node that is not here.
-deps() {
-  bun install --frozen-lockfile --ignore-scripts --cpu='*' --os=linux >/dev/null
-}
-
+# gofmt, go vet (also for Windows), the allowed modules, and the
+# release.json that a release's tag holds, as flake.nix reads it.
 check() {
-  go_check
-  deps
-  bun --bun node_modules/typescript/bin/tsc --noEmit -p .
-  bun --bun node_modules/.bin/biome ci .
-  # The release.json a release's tag holds, as flake.nix reads it.
+  [ -z "$(gofmt -l .)" ] || die "not gofmt'd: $(gofmt -l .)"
+  go vet ./...
+  # The pure packages must build for Windows too. Only cli and platform
+  # know the system, and main imports cli. Packages with only Linux files
+  # drop out by themselves.
+  GOOS=windows GOARCH=amd64 go vet $(GOOS=windows go list -e ./... | grep -v -x -e github.com/danielbodart/tally -e ".*/internal/cli" -e ".*/internal/platform")
+  # Only the modules that the README allows may link.
+  modules=$(go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v -x -e github.com/danielbodart/tally -e github.com/godbus/dbus/v5 -e github.com/jfreymuth/pulse || true)
+  [ -z "$modules" ] || die "modules that the README does not allow: $modules"
   scripts/release-json-test.sh
 }
 
+# The tests, with the race detector. It needs cgo, so a C compiler.
+# NixOS has none on the PATH: there the tests run in a nix shell with gcc.
 test() {
-  go_test "$@"
-  deps
-  bun test
+  if command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1; then
+    CGO_ENABLED=1 go test -race -count=1 "$@" ./...
+  elif command -v nix >/dev/null 2>&1; then
+    nix shell nixpkgs#gcc --command env CGO_ENABLED=1 go test -race -count=1 "$@" ./...
+  else
+    die "go test -race needs a C compiler for cgo"
+  fi
 }
 
 # Static, so the one binary runs on any distribution, glibc or musl, with
@@ -94,69 +94,12 @@ render() {
   go run . render --config "$config" --out "$out" "$@"
 }
 
-# Gate G5: the drawings of the TS and of Go, compared by the pixel rule.
-# ./run parity [DIR] [-strict].
-parity() {
-  deps
-  scripts/parity.sh "$@"
-}
-
-# The Bun binary of the TS, for a comparison on the deck until the
-# cutover: ./run ts-build [OUT]. It needs libudev at run time.
-ts_build() {
-  deps
-  outfile=${1:-dist/tally-ts}
-  v=$(version)
-  case $(uname -m) in
-    x86_64) arch=x64 ;;
-    aarch64) arch=arm64 ;;
-    *) die "no build for $(uname -m)" ;;
-  esac
-  bun scripts/compile.ts "$v" "$arch" "$outfile"
-  echo "built $outfile $v"
-}
-
-# The Go port (PORTING.md). The patterns name ./internal/... and the root
-# package, so go never walks into node_modules.
-go_check() {
-  [ -z "$(gofmt -l main.go internal)" ] || die "gofmt: $(gofmt -l main.go internal)"
-  go vet ./internal/... .
-  # The pure packages must build for Windows too. Only cli and platform
-  # know the system; packages with only Linux files drop out by themselves.
-  GOOS=windows GOARCH=amd64 go vet $(GOOS=windows go list -e ./internal/... | grep -v -e /internal/cli -e /internal/platform)
-  # Only the modules that PORTING.md allows may link.
-  modules=$(go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./internal/... . | sort -u | grep -v -x -e github.com/danielbodart/tally -e github.com/godbus/dbus/v5 -e github.com/jfreymuth/pulse || true)
-  [ -z "$modules" ] || die "modules that PORTING.md does not allow: $modules"
-}
-
-# The race detector needs cgo, so a C compiler. NixOS has none on the
-# PATH: there the tests run in a nix shell with gcc.
-go_test() {
-  if command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1; then
-    CGO_ENABLED=1 go test -race -count=1 "$@" ./internal/... .
-  elif command -v nix >/dev/null 2>&1; then
-    nix shell nixpkgs#gcc --command env CGO_ENABLED=1 go test -race -count=1 "$@" ./internal/... .
-  else
-    die "go test -race needs a C compiler for cgo"
-  fi
-}
-
-# Records testdata/golden from the TypeScript tally: the oracle of the Go
-# port's tests. Run it only while the TS is the reference.
-golden() {
-  deps
-  bun scripts/golden.ts "$@"
-}
-
 command=${1:-build}
 [ $# -gt 0 ] && shift
 case $command in
-  version|check|test|build|release|render|parity|golden) "$command" "$@" ;;
-  go-check) go_check "$@" ;;
-  go-test) go_test "$@" ;;
-  ts-build) ts_build "$@" ;;
+  version|check|test|build|release|render) "$command" "$@" ;;
   *)
-    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render, parity, go-check, go-test, ts-build, golden" >&2
+    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render" >&2
     exit 2
     ;;
 esac
