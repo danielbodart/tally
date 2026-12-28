@@ -111,7 +111,42 @@ type CommandKey struct {
 	Face    Face
 	States  States
 	Refresh []Trigger
+	// Headset tells what the key shows of the headset. The zero value
+	// is nothing.
+	Headset Headset
 }
+
+// HeadsetRole tells what a key or dial does with the headset.
+type HeadsetRole int
+
+const (
+	// HeadsetNone: the key or dial does not use the headset.
+	HeadsetNone HeadsetRole = iota
+	// HeadsetOutput is the key of the headset's audio setup. It shows
+	// the battery, the Bluetooth mode and when the headset is off. Its
+	// status tells if the setup is the active one: any state but
+	// "default".
+	HeadsetOutput
+	// HeadsetMic is the mic key, or the dial of the mic. While the
+	// headset's setup is active, the switch on the headset mutes and
+	// unmutes the mic, and a press cannot unmute it.
+	HeadsetMic
+)
+
+// Headset is the "headset" object of a key or dial.
+type Headset struct {
+	Role HeadsetRole
+	// BatteryLow and BatteryCritical are percents, for the output key:
+	// at or below them, the battery shows amber or red. The defaults are
+	// 25 and 12.
+	BatteryLow, BatteryCritical int
+}
+
+// The default battery percents of the "headset" object.
+const (
+	DefaultBatteryLow      = 25
+	DefaultBatteryCritical = 12
+)
 
 // MediaKey shows the last active player: its source, its state and its
 // cover.
@@ -184,6 +219,8 @@ type Dial struct {
 	Status  Status
 	Refresh []Trigger
 	Panel   Panel
+	// Headset is HeadsetMic for the dial of the mic, or HeadsetNone.
+	Headset Headset
 }
 
 // Config is the whole layout.
@@ -201,6 +238,29 @@ type Config struct {
 	Theme theme.Layout
 	// Sleep tells how the deck sleeps with the display.
 	Sleep Sleep
+}
+
+// HeadsetKeys gives the index of the output key and of the mic key, or
+// -1 for none.
+func (c *Config) HeadsetKeys() (output, mic int) {
+	output, mic = -1, -1
+	for i, k := range c.Keys {
+		if k, ok := k.(*CommandKey); ok {
+			switch k.Headset.Role {
+			case HeadsetOutput:
+				output = i
+			case HeadsetMic:
+				mic = i
+			}
+		}
+	}
+	return output, mic
+}
+
+// UsesHeadset tells if a key uses the headset.
+func (c *Config) UsesHeadset() bool {
+	output, _ := c.HeadsetKeys()
+	return output >= 0
 }
 
 // Sleep is the "sleep" object: the deck sleeps while the display is off.

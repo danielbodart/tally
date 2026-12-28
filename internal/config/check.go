@@ -108,6 +108,7 @@ func check(v any) (_ *Config, err error) {
 	for i, d := range dials {
 		cfg.Dials[i] = dial(d, "config.dials["+itoa(i)+"]")
 	}
+	headsetRoles(cfg)
 	cfg.Theme = layout(o.get("theme"), "config.theme", theme.Defaults())
 	cfg.Sleep = sleep(o.get("sleep"), "config.sleep")
 	return cfg, nil
@@ -404,12 +405,16 @@ func key(v any, path string) Key {
 	default:
 		fail(path+".kind", `must be "command", "media" or "atem-fade-to-black"`)
 	}
-	obj(o, path, withFace("kind", "press", "status", "states", "refresh")...)
+	obj(o, path, withFace("kind", "press", "status", "states", "refresh", "headset")...)
 	k := &CommandKey{Press: optArgv(o.get("press"), path+".press")}
 	k.Status = status(o.get("status"), path+".status")
 	k.Face = face(o, path)
 	k.States = states(o.get("states"), path+".states")
 	k.Refresh = triggers(o.get("refresh"), path+".refresh")
+	k.Headset = headset(o.get("headset"), path+".headset", true)
+	if k.Headset.Role == HeadsetOutput && !k.Status.IsSet() {
+		fail(path+".headset", "needs a status command: its state tells if the headset is the active setup")
+	}
 	if len(k.States) > 0 && !k.Status.IsSet() {
 		fail(path+".states", "needs a status command to choose between them")
 	}
@@ -456,7 +461,7 @@ func dial(v any, path string) *Dial {
 	if v == nil {
 		return nil
 	}
-	o := obj(v, path, "turn", "directions", "step", "press", "status", "refresh", "panel")
+	o := obj(v, path, "turn", "directions", "step", "press", "status", "refresh", "panel", "headset")
 	d := &Dial{Directions: Directions{Left: "down", Right: "up"}, Step: 1}
 	if dv := o.get("directions"); dv != undefined {
 		do := obj(dv, path+".directions", "left", "right")
@@ -471,10 +476,87 @@ func dial(v any, path string) *Dial {
 	d.Status = status(o.get("status"), path+".status")
 	d.Refresh = triggers(o.get("refresh"), path+".refresh")
 	d.Panel = panel(o.get("panel"), path+".panel")
+	d.Headset = headset(o.get("headset"), path+".headset", false)
 	if len(d.Refresh) > 0 && !d.Status.IsSet() {
 		fail(path+".refresh", "needs a status command to run")
 	}
 	return d
+}
+
+// headset reads a "headset" object. A dial can only have the role mic.
+func headset(v any, path string, isKey bool) Headset {
+	if v == undefined {
+		return Headset{}
+	}
+	h := Headset{BatteryLow: DefaultBatteryLow, BatteryCritical: DefaultBatteryCritical}
+	o := obj(v, path, "role", "batteryLow", "batteryCritical")
+	switch role := o.get("role"); {
+	case role == "output" && isKey:
+		h.Role = HeadsetOutput
+	case role == "mic":
+		h.Role = HeadsetMic
+	case isKey:
+		fail(path+".role", `must be "output" or "mic"`)
+	default:
+		fail(path+".role", `must be "mic"`)
+	}
+	for _, f := range []string{"batteryLow", "batteryCritical"} {
+		if o.has(f) && h.Role != HeadsetOutput {
+			fail(path+"."+f, `is only for the role "output"`)
+		}
+	}
+	if l := o.get("batteryLow"); l != undefined {
+		h.BatteryLow = percent(l, path+".batteryLow")
+	}
+	if c := o.get("batteryCritical"); c != undefined {
+		h.BatteryCritical = percent(c, path+".batteryCritical")
+	}
+	if h.BatteryCritical > h.BatteryLow {
+		fail(path+".batteryCritical", itoa(h.BatteryCritical)+" is more than batteryLow: it must be from 0 to "+itoa(h.BatteryLow))
+	}
+	return h
+}
+
+func percent(v any, path string) int {
+	n := num(v, path, 0, 100)
+	if n != math.Trunc(n) {
+		fail(path, "must be a whole number of percent")
+	}
+	return int(n)
+}
+
+// headsetRoles checks the roles together: one output key and one mic key
+// at most, and a mic needs the output key; a mic dial also needs the mic
+// key, which shows why a press does nothing.
+func headsetRoles(cfg *Config) {
+	output, mic := -1, -1
+	for i, k := range cfg.Keys {
+		k, ok := k.(*CommandKey)
+		if !ok {
+			continue
+		}
+		path := "config.keys[" + itoa(i) + "].headset.role"
+		switch k.Headset.Role {
+		case HeadsetOutput:
+			if output >= 0 {
+				fail(path, `key `+itoa(output)+` already has the role "output"; only one key can have it`)
+			}
+			output = i
+		case HeadsetMic:
+			if mic >= 0 {
+				fail(path, `key `+itoa(mic)+` already has the role "mic"; only one key can have it`)
+			}
+			mic = i
+		}
+	}
+	if mic >= 0 && output < 0 {
+		fail("config.keys["+itoa(mic)+"].headset.role", `"mic" needs a key with the role "output", to know when the headset is the active setup`)
+	}
+	for i, d := range cfg.Dials {
+		if d != nil && d.Headset.Role == HeadsetMic && mic < 0 {
+			fail("config.dials["+itoa(i)+"].headset.role", `"mic" needs a key with the role "mic", to show why a press does nothing`)
+		}
+	}
 }
 
 // list checks a list of at most max entries and pads it with null.

@@ -69,13 +69,22 @@ func TestGoldenCases(t *testing.T) {
 	}
 }
 
-// withTheme adds the "theme" and "sleep" fields to the list of the
-// top-level fields in a TS message. They came after the port: the one
-// planned change of a message.
+// withTheme adds the fields that came after the port to the lists of
+// known fields in a TS message: "theme" and "sleep" at the top level,
+// and "headset" in a command key and a dial. They are the one planned
+// change of a message.
 func withTheme(msg string) string {
 	const fields = "expected one of $schema, brightness, keyArea, keys, dials"
 	if strings.HasPrefix(msg, "config.") && strings.HasSuffix(msg, fields) && strings.Count(msg, ".") == 1 {
 		return msg + ", theme, sleep"
+	}
+	const command = "expected one of kind, press, status, states, refresh, icon, label, sub, tone"
+	if strings.HasSuffix(msg, command) {
+		return strings.TrimSuffix(msg, command) + "expected one of kind, press, status, states, refresh, headset, icon, label, sub, tone"
+	}
+	const dial = "expected one of turn, directions, step, press, status, refresh, panel"
+	if strings.HasSuffix(msg, dial) {
+		return msg + ", headset"
 	}
 	return msg
 }
@@ -538,4 +547,50 @@ func diff(got, want any, path string) string {
 		return fmt.Sprintf("%s: got %#v, want %#v", path, got, want)
 	}
 	return ""
+}
+
+func TestHeadset(t *testing.T) {
+	const out = `{"status": ["s"], "headset": {"role": "output"}}`
+	cfg := mustParse(t, `{"keys": [{"press": ["m"], "headset": {"role": "mic"}}, `+out+`],
+		"dials": [{"press": ["m"], "headset": {"role": "mic"}}]}`)
+	if o, m := cfg.HeadsetKeys(); o != 1 || m != 0 || !cfg.UsesHeadset() {
+		t.Errorf("HeadsetKeys = %d, %d", o, m)
+	}
+	k := cfg.Keys[1].(*CommandKey)
+	if k.Headset != (Headset{Role: HeadsetOutput, BatteryLow: 25, BatteryCritical: 12}) {
+		t.Errorf("output %+v", k.Headset)
+	}
+	if cfg.Dials[0].Headset.Role != HeadsetMic {
+		t.Errorf("dial %+v", cfg.Dials[0].Headset)
+	}
+	cfg = mustParse(t, `{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 30, "batteryCritical": 30}}]}`)
+	if h := cfg.Keys[0].(*CommandKey).Headset; h.BatteryLow != 30 || h.BatteryCritical != 30 {
+		t.Errorf("levels %+v", h)
+	}
+	// A config without a headset object does not use the headset.
+	if mustParse(t, `{"keys": [{"press": ["a"]}]}`).UsesHeadset() {
+		t.Error("a plain config uses the headset")
+	}
+	for _, c := range []struct{ text, want string }{
+		{`{"keys": [{"headset": {"role": "speaker"}}]}`, `config.keys[0].headset.role: must be "output" or "mic"`},
+		{`{"keys": [{"headset": {}}]}`, `config.keys[0].headset.role: must be "output" or "mic"`},
+		{`{"keys": [{"headset": "mic"}]}`, `config.keys[0].headset: must be an object`},
+		{`{"keys": [{"headset": {"role": "output"}}]}`, `config.keys[0].headset: needs a status command`},
+		{`{"keys": [{"headset": {"role": "mic", "batteryLow": 5}}]}`, `config.keys[0].headset.batteryLow: is only for the role "output"`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 10.5}}]}`, `config.keys[0].headset.batteryLow: must be a whole number of percent`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 101}}]}`, `config.keys[0].headset.batteryLow: must be from 0 to 100`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryCritical": 30}}]}`, `config.keys[0].headset.batteryCritical: 30 is more than batteryLow`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "volume": 1}}]}`, `config.keys[0].headset.volume: unknown field; expected one of role, batteryLow, batteryCritical`},
+		{`{"keys": [` + out + `, ` + out + `]}`, `config.keys[1].headset.role: key 0 already has the role "output"`},
+		{`{"keys": [` + out + `, {"headset": {"role": "mic"}}, {"headset": {"role": "mic"}}]}`, `config.keys[2].headset.role: key 1 already has the role "mic"`},
+		{`{"keys": [{"headset": {"role": "mic"}}]}`, `config.keys[0].headset.role: "mic" needs a key with the role "output"`},
+		{`{"keys": [` + out + `], "dials": [{"headset": {"role": "mic"}}]}`, `config.dials[0].headset.role: "mic" needs a key with the role "mic"`},
+		{`{"dials": [{"headset": {"role": "output"}}]}`, `config.dials[0].headset.role: must be "mic"`},
+		{`{"keys": [{"kind": "media", "headset": {"role": "mic"}}]}`, `config.keys[0].headset: unknown field`},
+	} {
+		_, err := Parse([]byte(c.text))
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
+		}
+	}
 }
