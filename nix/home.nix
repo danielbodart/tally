@@ -88,14 +88,17 @@ in
         pkgs.pulseaudio
         pkgs.playerctl
         pkgs.systemd
+        pkgs.pipewire
       ];
-      defaultText = lib.literalExpression "[ pkgs.pulseaudio pkgs.playerctl pkgs.systemd ]";
+      defaultText = lib.literalExpression "[ pkgs.pulseaudio pkgs.playerctl pkgs.systemd pkgs.pipewire ]";
       description = ''
         Packages put on the service's PATH, in front of the user's own,
         for the commands of the config: for example `playerctl` for the
         media keys, and `pactl` for the scripts that set the volume.
-        tally itself needs none of them: it reads the sound server, the
-        media players and the deck natively.
+        tally reads the sound server, the media players and the deck
+        natively. It runs `pw-dump` (pipewire) to see which program uses
+        a camera; without it, a camera key sees only the programs that
+        open the camera directly.
       '';
     };
 
