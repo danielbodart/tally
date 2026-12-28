@@ -12,10 +12,11 @@ import (
 // clockwise from the top centre while a key is held for its long press.
 // Under it, the whole ring shows faintly, so the end is clear.
 
-// The ring: its width, its centre line from the edge of the face, and
+// The ring has the width of the theme's key border (Key.Border), with
+// its centre line half of that from the edge of the face. ringTrack is
 // the opacity of the faint ring.
 const (
-	ringWidth, ringInset, ringTrack = 5.0, 2.5, 0.18
+	ringTrack = 0.18
 	// ringContrast is the least contrast of the warn colour on the
 	// face for the ring to use it.
 	ringContrast = 3.0
@@ -33,26 +34,28 @@ func RingColor(tone theme.Tone, c theme.Colors) string {
 
 // ringSVG draws the faint ring and the ring to progress p (0 to 1) of
 // the way round, in colour ring, on a face with corners of radius.
-func ringSVG(p, radius float64, tone theme.Tone, ring string) string {
-	r := math.Max(0, radius-ringInset)
-	full := ringPath(1, r)
+func ringSVG(p, radius, width float64, tone theme.Tone, ring string) string {
+	inset := width / 2
+	r := math.Max(0, radius-inset)
+	full := ringPath(1, r, inset)
 	var b strings.Builder
 	b.WriteString(`<path d="` + full + `" fill="none" stroke="` + tone.Label + `" stroke-opacity="` + jsfmt.String(ringTrack) +
-		`" stroke-width="` + jsfmt.String(ringWidth) + `"/>`)
+		`" stroke-width="` + jsfmt.String(width) + `"/>`)
 	d := full
 	if p < 1 {
-		d = ringPath(p, r)
+		d = ringPath(p, r, inset)
 	}
-	b.WriteString(`<path d="` + d + `" fill="none" stroke="` + ring + `" stroke-width="` + jsfmt.String(ringWidth) +
+	b.WriteString(`<path d="` + d + `" fill="none" stroke="` + ring + `" stroke-width="` + jsfmt.String(width) +
 		`" stroke-linecap="round" stroke-linejoin="round"/>`)
 	return b.String()
 }
 
 // ringPath gives the path of the ring from the top centre, clockwise, to
-// p of the way round: a rounded square ringInset in from the 120 px face,
+// p of the way round: a rounded square inset in from the 120 px face,
 // with corners of radius r. At p >= 1 it is closed.
-func ringPath(p, r float64) string {
-	const lo, hi, mid = ringInset, 120 - ringInset, 60.0
+func ringPath(p, r, inset float64) string {
+	const mid = 60.0
+	lo, hi := inset, 120-inset
 	side := hi - lo - 2*r
 	arc := math.Pi * r / 2
 	// The parts in order: a line, or a quarter arc round a centre from

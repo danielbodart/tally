@@ -83,7 +83,7 @@ func TestCameraKeyFaces(t *testing.T) {
 		t.Errorf("off %+v", f)
 	}
 	g, _ = newCameraRig(t, true)
-	if f := g.face(0); f.Sub != "Starting" || f.Tone != "on-soft" {
+	if f := g.face(0); f.Sub != "Starting" || f.Tone != "idle" {
 		t.Errorf("starting %+v", f)
 	}
 	g.fadeTo(t, provider.FadeLive, "Ready")

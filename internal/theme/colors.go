@@ -148,13 +148,6 @@ func (c Colors) Tone(name string) (Tone, bool) {
 		return t, false
 	}
 	switch name {
-	case "on-soft":
-		on, _ := c.Tone("on")
-		idle, _ := c.Tone("idle")
-		if c.On == "" && c.Idle == "" {
-			return t, true
-		}
-		return InkedTone(name, Mix(on.BG, idle.BG, OnSoftMix)), true
 	case "live", "pending":
 		// The idle key, with its own state word.
 		f, _ := ColorFieldOf(name)

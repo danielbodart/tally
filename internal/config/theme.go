@@ -83,6 +83,7 @@ var keyFields = section("key",
 	size("linePitch", "Line pitch", 0.8, 2, 0.05, "em", func(l *theme.Layout) *float64 { return &l.Key.LinePitch }),
 	size("letterSpacing", "Letter spacing", 0, 0.3, 0.01, "em", func(l *theme.Layout) *float64 { return &l.Key.LetterSpacing }),
 	size("cornerRadius", "Corners", 0, 30, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.Radius }),
+	size("borderWidth", "Border", 1, 10, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Key.Border }),
 	weightField("labelWeight", "Label weight", func(l *theme.Layout) *int { return &l.Key.LabelWeight }),
 	weightField("subWeight", "Sub weight", func(l *theme.Layout) *int { return &l.Key.SubWeight }),
 )

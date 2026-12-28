@@ -52,7 +52,7 @@ func TestCameraFace(t *testing.T) {
 	}{
 		{"off", view.Face{Icon: cam, Label: "Camera", Sub: "Off", Tone: "dim"}},
 		{"unknown", view.Face{Icon: cam, Label: "Camera", Sub: "Unknown", Tone: "dim"}},
-		{"starting", view.Face{Icon: cam, Label: "Camera", Sub: "Starting", Tone: "on-soft", RingTone: "on"}},
+		{"starting", view.Face{Icon: cam, Label: "Camera", Sub: "Starting", Tone: "idle", RingTone: "on"}},
 		{"ready", view.Face{Icon: cam, Label: "Camera", Sub: "Ready", Tone: "on"}},
 		{"live", view.Face{Icon: cam, Label: "Camera", Sub: "Live", Tone: "active"}},
 		{"ftb", view.Face{Icon: off, Label: "Camera", Sub: "FTB", Tone: "alert", Blink: true}},

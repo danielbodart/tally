@@ -71,7 +71,7 @@ func CameraState(p Power, f provider.FadeState, use provider.CameraUse) string {
 var cameraFaces = map[string]config.Face{
 	"off":      {Sub: ptr("Off"), Tone: "dim"},
 	"unknown":  {Sub: ptr("Unknown"), Tone: "dim"},
-	"starting": {Sub: ptr("Starting"), Tone: "on-soft"},
+	"starting": {Sub: ptr("Starting"), Tone: "idle"},
 	"ready":    {Sub: ptr("Ready"), Tone: "on"},
 	"live":     {Sub: ptr("Live"), Tone: "active"},
 	"ftb":      {Icon: config.BuiltinIcon("camera-off"), IconName: "camera-off", Sub: ptr("FTB"), Tone: "alert", Blink: true},

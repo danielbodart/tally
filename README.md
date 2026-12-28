@@ -192,13 +192,17 @@ The ring on the edge of a key has three meanings:
 | It fills after you release the key. | The fade runs. See [the camera key](#the-camera-key). |
 | It laps: it goes round once a second, then starts again at the top. | tally waits. |
 
+The rule for a transition: the key shows the dark `idle` face, with a ring in the colour of the state it goes to. The fade to black has a red ring. STARTING has the amber ring of READY.
+
+The FAILED border has the width of the ring. Set the width with `theme.key.borderWidth`.
+
 tally waits in these cases:
 
 - A command of a key (`press`, `longPress` or `doubleTap`) still runs 200 ms after it started. The ring laps until the command ends. A command that ends in less than 200 ms shows no ring, so a fast command does not flicker. A command that fails shows FAILED, as before.
 - The toggle of an `atem-fade-to-black` key waits for the ATEM for more than 200 ms.
 - The camera key is STARTING: the power is on, and the ATEM is not connected yet. The ring has the colour of READY.
 
-The waiting ring of a command has the colour of a hold: amber on a dark face, else the colour of the label. It has no power mark and no words. A hold or a fade wins over it. The key draws it at most once in 40 ms. The press of a setup key, such as `audio-switch`, follows the same rule, but it is near instant, so it shows no ring. The switch that the headset power starts (`autoSwitch`) has no key, so it shows no ring.
+A command does not tell the state it goes to. So its waiting ring shows on the key's own face, in the colour of a hold: amber on a dark face, else the colour of the label. It has no power mark and no words. A hold or a fade wins over it. The key draws it at most once in 40 ms. The press of a setup key, such as `audio-switch`, follows the same rule, but it is near instant, so it shows no ring. The switch that the headset power starts (`autoSwitch`) has no key, so it shows no ring.
 
 ### The camera key
 
@@ -253,13 +257,13 @@ The states:
 |---|---|---|
 | `off` | The power status says off. | dim, OFF |
 | `unknown` | The power is not known, and the ATEM is not connected. | dim, UNKNOWN |
-| `starting` | The power is on, and the ATEM is not connected yet. | soft amber, STARTING, a [waiting ring](#the-rings) in the colour of READY |
+| `starting` | The power is on, and the ATEM is not connected yet. | dark (`idle`), STARTING, a [waiting ring](#the-rings) in the colour of READY |
 | `ready` | The ATEM is connected, and no program uses the camera. | amber (`on`), READY |
 | `live` | A program uses the camera. | green (`active`), the name of the program |
 | `ftb` | The ATEM's output is black. | red (`alert`), crossed-out camera, FTB, blinks |
 | `fading` | A fade runs, or tally waits for it after a tap. | dark (`idle`), FADING, the icon of the target state, a ring in the colour of the target state |
 
-In the state `live`, the state word is the name of the program, for example ZOOM. When the name is too wide or not known, the word is the state's `sub`, LIVE by default. This is the rule of the mic key with `recording`. The soft amber of `starting` is the `on` colour, 40 % of the way to the `idle` colour.
+In the state `live`, the state word is the name of the program, for example ZOOM. When the name is too wide or not known, the word is the state's `sub`, LIVE by default. This is the rule of the mic key with `recording`.
 
 What a press does:
 
@@ -430,6 +434,7 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 | `linePitch` | 1.05 | 0.8 to 2 | The distance between the two lines of a label, in em (times the label size). |
 | `letterSpacing` | 0.04 | 0 to 0.3 | The letter spacing of the label and the state word, in em. |
 | `cornerRadius` | 12 | 0 to 30 | The radius of the corners of the face. |
+| `borderWidth` | 5 | 1 to 10 | The width of the ring and of the FAILED border. `examples/original-theme.json` sets 3, the width of the TypeScript tally. |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 

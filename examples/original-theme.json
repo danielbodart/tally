@@ -171,7 +171,8 @@
       "subSize": 13,
       "strokeWidth": 2.25,
       "iconToLabel": 11,
-      "cornerRadius": 7
+      "cornerRadius": 7,
+      "borderWidth": 3
     },
     "panel": {
       "padTop": 18,

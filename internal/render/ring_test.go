@@ -44,7 +44,7 @@ func cameraFaces() []struct {
 	}{
 		{"off", face("dim", "Off", cam)},
 		{"unknown", face("dim", "Unknown", cam)},
-		{"starting", face("on-soft", "Starting", cam)},
+		{"starting", face("idle", "Starting", cam)},
 		{"ready", ready},
 		{"live", view.Face{Icon: cam, Label: "Camera", Sub: "Zoom", SubFallback: "Live", Tone: "active"}},
 		{"ftb", ftb},
@@ -67,8 +67,8 @@ func cameraFaces() []struct {
 		{"fading-ready-70", fade("on", cam, 0.7)},
 		{"fading-live-30", fade("active", cam, 0.3)},
 		{"fading-live-70", fade("active", cam, 0.7)},
-		{"starting-wait-30", func() view.Face { f := face("on-soft", "Starting", cam); f.Hold, f.RingTone = 0.3, "on"; return f }()},
-		{"starting-wait-70", func() view.Face { f := face("on-soft", "Starting", cam); f.Hold, f.RingTone = 0.7, "on"; return f }()},
+		{"starting-wait-30", func() view.Face { f := face("idle", "Starting", cam); f.Hold, f.RingTone = 0.3, "on"; return f }()},
+		{"starting-wait-70", func() view.Face { f := face("idle", "Starting", cam); f.Hold, f.RingTone = 0.7, "on"; return f }()},
 	}
 }
 
@@ -150,15 +150,15 @@ func TestRingPath(t *testing.T) {
 		p    float64
 		x, y float64
 	}{{0.25, 117.5, 60}, {0.5, 60, 117.5}, {0.75, 2.5, 60}} {
-		x, y := end(ringPath(c.p, 9.5))
+		x, y := end(ringPath(c.p, 9.5, 2.5))
 		if math.Abs(x-c.x) > 0.01 || math.Abs(y-c.y) > 0.01 {
 			t.Errorf("at %v the ring ends at %v,%v, want %v,%v", c.p, x, y, c.x, c.y)
 		}
 	}
-	if d := ringPath(1, 9.5); !strings.HasSuffix(d, "Z") || !strings.HasPrefix(d, "M60 2.5") {
+	if d := ringPath(1, 9.5, 2.5); !strings.HasSuffix(d, "Z") || !strings.HasPrefix(d, "M60 2.5") {
 		t.Errorf("full ring %s", d)
 	}
-	if d := ringPath(0.5, 0); strings.Contains(d, "A") {
+	if d := ringPath(0.5, 0, 2.5); strings.Contains(d, "A") {
 		t.Errorf("square ring has arcs: %s", d)
 	}
 }

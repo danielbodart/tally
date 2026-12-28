@@ -40,14 +40,7 @@ var faceTones = map[string]Tone{
 	"bluetooth": {BG: "#4DA3FF", Icon: "#04121F", Label: "#04121F", Sub: "#04121F"},
 	// The headset plays its Bluetooth link, and another setup is active.
 	"bluetooth-idle": {BG: "#183A63", Icon: "#D6E8FF", Label: "#F4F4F5", Sub: "#8EC5FF"},
-	// The camera key while the ATEM starts: the on tone, softer. Colors
-	// derives it from the on and idle colours.
-	"on-soft": InkedTone("on-soft", Mix(tones["on"].BG, tones["idle"].BG, OnSoftMix)),
 }
-
-// OnSoftMix is how far the on-soft tone is from the on colour toward the
-// idle colour.
-const OnSoftMix = 0.4
 
 // FaceToneOf gives the colours of a tone, also of a tone that only tally
 // sets. ok is false for an unknown name.
@@ -180,6 +173,9 @@ type KeyLayout struct {
 	LetterSpacing float64
 	// Radius is the corner radius of the face.
 	Radius float64
+	// Border is the width of the ring and of the failure border, along
+	// the edge of the face.
+	Border float64
 	// The weights of the label and of the state word. On a cover, each
 	// is one step heavier, up to 700.
 	LabelWeight, SubWeight int
@@ -244,7 +240,7 @@ func Defaults() Layout {
 	return Layout{
 		Key: KeyLayout{
 			Icon: 54, MinIcon: 24, Label: 26, MinLabel: 12, Sub: 17, StrokeWidth: 2,
-			PadX: 8, PadY: 8, IconToLabel: 8, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 12,
+			PadX: 8, PadY: 8, IconToLabel: 8, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 12, Border: 5,
 			LabelWeight: 600, SubWeight: 500,
 		},
 		Panel: PanelLayout{
@@ -272,7 +268,7 @@ func Original() Layout {
 	return Layout{
 		Key: KeyLayout{
 			Icon: 40, MinIcon: 24, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
-			PadX: 8, PadY: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 7,
+			PadX: 8, PadY: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 7, Border: 3,
 			LabelWeight: 600, SubWeight: 500,
 		},
 		Panel: PanelLayout{

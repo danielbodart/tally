@@ -226,8 +226,13 @@ func (r Renderer) design(face view.Face) string {
 			`<rect width="` + sz + `" height="` + sz + `" fill="#000000" fill-opacity="` + jsfmt.String(overlay) + `"/></g>`)
 	}
 	if face.Warn {
-		b.WriteString(`<rect x="1.5" y="1.5" width="` + num(theme.Key.Size-3) + `" height="` + num(theme.Key.Size-3) +
-			`" rx="` + jsfmt.String(math.Max(0, k.Radius-1)) + `" fill="none" stroke="` + warn + `" stroke-width="3"/>`)
+		// The border of a failure has the width of the ring. Its corners are
+		// as in the TS tally, which drew it 3 px wide.
+		in := k.Border / 2
+		b.WriteString(`<rect x="` + jsfmt.String(in) + `" y="` + jsfmt.String(in) +
+			`" width="` + jsfmt.String(float64(theme.Key.Size)-k.Border) + `" height="` + jsfmt.String(float64(theme.Key.Size)-k.Border) +
+			`" rx="` + jsfmt.String(math.Max(0, k.Radius-in+0.5)) + `" fill="none" stroke="` + warn +
+			`" stroke-width="` + jsfmt.String(k.Border) + `"/>`)
 	}
 	if face.Icon != nil {
 		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y, iconSize, k.StrokeWidth, tone.Icon))
@@ -262,7 +267,7 @@ func (r Renderer) design(face view.Face) string {
 			if t, ok := colors.Tone(face.RingTone); ok && face.RingTone != "" {
 				ring = t.BG
 			}
-			b.WriteString(ringSVG(face.Hold, k.Radius, tone, ring))
+			b.WriteString(ringSVG(face.Hold, k.Radius, k.Border, tone, ring))
 		}
 	}
 	return svg(sz, sz, b.String())
