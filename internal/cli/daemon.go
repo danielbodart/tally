@@ -52,6 +52,7 @@ func (e *env) daemon(path string) error {
 		Log:      e.log,
 		Base:     &base,
 		Save:     func(l config.Look) error { return saveOverrides(file, base, l) },
+		Mute:     set.Mute,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -61,6 +62,14 @@ func (e *env) daemon(path string) error {
 		go func() {
 			for off := range set.Display.Changes(ctx) {
 				eng.Display(off)
+			}
+		}()
+	}
+	// The keys with a "headset" object follow the headset.
+	if cfg.UsesHeadset() && set.Headset != nil {
+		go func() {
+			for s := range set.Headset.Changes(ctx) {
+				eng.Headset(s)
 			}
 		}()
 	}

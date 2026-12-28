@@ -72,6 +72,9 @@ type Deps struct {
 	// Save keeps the look when the configuration mode ends. It runs on
 	// the loop, so it must be quick. nil saves nothing.
 	Save func(config.Look) error
+	// Mute sets the mute of the default input, for the headset's mic
+	// switch. nil cannot.
+	Mute provider.SourceMute
 }
 
 // Engine runs the controls of one config.
@@ -111,6 +114,8 @@ type Engine struct {
 	mode *mode
 	// sleep is the state of the sleep with the display.
 	sleep sleep
+	// hs is the state of the headset.
+	hs headsetState
 }
 
 type control interface {
@@ -137,7 +142,14 @@ func New(cfg *config.Config, d Deps) *Engine {
 	for i, k := range cfg.Keys {
 		switch k := k.(type) {
 		case *config.CommandKey:
-			e.keys[i] = newCommandKey(e, i, k)
+			c := newCommandKey(e, i, k)
+			e.keys[i] = c
+			switch k.Headset.Role {
+			case config.HeadsetOutput:
+				e.hs.output = c
+			case config.HeadsetMic:
+				e.hs.mic = c
+			}
 		case *config.MediaKey:
 			e.keys[i] = newMediaKey(e, i, k)
 		case *config.AtemKey:

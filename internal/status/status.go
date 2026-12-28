@@ -73,22 +73,7 @@ func fill(template *string, lines []string) *string {
 // back: when it is empty, the face has no sub.
 func SelectFace(base config.Face, states config.States, stdout string) view.Face {
 	lines := OutputLines(stdout)
-	var state config.Face
-	found := false
-	if len(lines) > 0 {
-		name := lines[0]
-		state, found = states.Lookup(name)
-		if !found {
-			word := name
-			if i := strings.IndexFunc(name, jsfmt.IsSpace); i >= 0 {
-				word = name[:i]
-			}
-			state, found = states.Lookup(word)
-		}
-	}
-	if !found {
-		state, _ = states.Lookup("default")
-	}
+	state, _ := states.Lookup(SelectState(states, stdout))
 	label := fill(state.Label, lines)
 	if label == nil {
 		label = fill(base.Label, lines)
@@ -111,6 +96,29 @@ func SelectFace(base config.Face, states config.States, stdout string) view.Face
 		f.Sub = *sub
 	}
 	return f
+}
+
+// SelectState gives the name of the state that a status output picks:
+// line 0, or its first word, or else "default". It gives "" when the
+// key has no such state.
+func SelectState(states config.States, stdout string) string {
+	if lines := OutputLines(stdout); len(lines) > 0 {
+		name := lines[0]
+		if _, ok := states.Lookup(name); ok {
+			return name
+		}
+		word := name
+		if i := strings.IndexFunc(name, jsfmt.IsSpace); i >= 0 {
+			word = name[:i]
+		}
+		if _, ok := states.Lookup(word); ok {
+			return word
+		}
+	}
+	if _, ok := states.Lookup("default"); ok {
+		return "default"
+	}
+	return ""
 }
 
 func firstTone(tones ...string) string {

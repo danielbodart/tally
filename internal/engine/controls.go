@@ -89,11 +89,14 @@ type commandKey struct {
 	status  reporter
 	refresh *serial
 	w       warner
+	// flash shows PRESS ON HEADSET on the mic key, for WarnFor.
+	flash warner
 }
 
 func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 	c := &commandKey{e: e, i: i, k: k}
 	c.w = warner{e: e, redraw: c.draw}
+	c.flash = warner{e: e, redraw: c.draw}
 	c.refresh = newSerial(func(done func()) {
 		if !k.Status.IsSet() {
 			done()
@@ -103,6 +106,9 @@ func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 			c.status.result(e.log, "key "+strconv.Itoa(i)+" status", e.showStatus(k.Status), r)
 			// Also on a failure: empty output shows the default state.
 			c.stdout = r.Stdout
+			if k.Headset.Role == config.HeadsetOutput {
+				e.headsetStatus(c.stdout)
+			}
 			c.draw()
 			done()
 		})
@@ -111,12 +117,31 @@ func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 }
 
 func (c *commandKey) draw() {
-	c.e.drawFace(c.i, status.SelectFace(c.k.Face, c.k.States, c.stdout), c.w.on)
+	var f view.Face
+	switch c.k.Headset.Role {
+	case config.HeadsetOutput:
+		f = status.HeadsetFace(c.k, c.stdout, c.e.hs.now)
+	case config.HeadsetMic:
+		f = status.MicFace(c.k, c.stdout, c.e.hs.now, c.e.hs.active, c.flash.on)
+	default:
+		f = status.SelectFace(c.k.Face, c.k.States, c.stdout)
+	}
+	c.e.drawFace(c.i, f, c.w.on)
 }
 
 func (c *commandKey) start() { c.e.follow(c.refresh, c.k.Status, c.k.Refresh) }
-func (c *commandKey) press() { c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.refresh) }
-func (c *commandKey) stop()  { c.w.stop() }
+
+func (c *commandKey) press() {
+	if c.k.Headset.Role == config.HeadsetMic && c.e.refuseMicPress(keyName(c.i)+" press") {
+		return
+	}
+	c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.refresh)
+}
+
+func (c *commandKey) stop() {
+	c.w.stop()
+	c.flash.stop()
+}
 
 // mediaKey shows the last active player and its cover.
 type mediaKey struct {
@@ -355,6 +380,9 @@ func (c *dialControl) act(argv []string, what string, done func()) {
 
 // press runs the press command. A dial with none does nothing.
 func (c *dialControl) press() {
+	if c.d.Headset.Role == config.HeadsetMic && c.e.refuseMicPress("dial "+strconv.Itoa(c.i)+" press") {
+		return
+	}
 	if c.d.Press != nil {
 		c.act(c.d.Press, "press", nil)
 	}

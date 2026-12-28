@@ -1,0 +1,234 @@
+package engine
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+// headsetConfig is Dan's top row: the mic, the speakers, the headset;
+// and the mic dial.
+const headsetConfig = `{"keys": [
+	{"icon": "mic", "label": "Mic", "press": ["mic", "toggle"], "status": ["mic", "status"],
+	 "states": {"live": {"sub": "Live", "tone": "live"}, "muted": {"icon": "mic-off", "sub": "Muted", "tone": "alert"}},
+	 "refresh": ["audio"], "headset": {"role": "mic"}},
+	{"icon": "speaker", "label": "Speakers", "press": ["switch", "Speakers"], "status": ["setup"],
+	 "states": {"Speakers live": {"sub": "Active", "tone": "active"}, "default": {"sub": "Ready"}}, "refresh": ["audio"]},
+	{"icon": "headset", "label": "Headset", "press": ["switch", "Arctis"], "status": ["setup"],
+	 "states": {"Arctis live": {"sub": "Active", "tone": "active"},
+	            "Arctis muted": {"icon": "headset-off", "sub": "Muted", "tone": "alert"}, "default": {"sub": "Ready"}},
+	 "refresh": ["audio"], "headset": {"role": "output"}}],
+	"dials": [{"press": ["mic", "toggle"], "status": ["mic", "status"], "headset": {"role": "mic"},
+	           "panel": {"kind": "level", "label": "Mic"}}]}`
+
+// audio is the fake sound server: the setup, and the software mute of
+// the default input, which the mic commands and the fake Mute share.
+type audio struct {
+	mu    sync.Mutex
+	setup string
+	muted bool
+	sets  []bool
+}
+
+func (a *audio) SetSourceMute(_ context.Context, muted bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.muted = muted
+	a.sets = append(a.sets, muted)
+	return nil
+}
+
+func (a *audio) mutes() []bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]bool(nil), a.sets...)
+}
+
+func (a *audio) answers() map[string]func([]string) provider.Result {
+	status := func() provider.Result {
+		if a.muted {
+			return provider.Result{Stdout: "muted 40\n"}
+		}
+		return provider.Result{Stdout: "live 40\n"}
+	}
+	return map[string]func([]string) provider.Result{
+		"setup": func([]string) provider.Result {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			return provider.Result{Stdout: a.setup + " live\n"}
+		},
+		"mic status": func([]string) provider.Result {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			return status()
+		},
+		"mic toggle": func([]string) provider.Result {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			a.muted = !a.muted
+			return status()
+		},
+	}
+}
+
+func newHeadsetRig(t *testing.T, setup string) (*rig, *audio) {
+	t.Helper()
+	a := &audio{setup: setup}
+	g := newRig(t, headsetConfig, a.answers(), func(d *Deps) { d.Mute = a })
+	g.e.Start()
+	g.settle()
+	return g, a
+}
+
+func (g *rig) headset(s provider.HeadsetState) {
+	g.e.Headset(s)
+	g.settle()
+}
+
+// switchTo changes the active setup, as audio-switch does, and fires
+// the audio trigger.
+func (g *rig) switchTo(a *audio, setup string) {
+	a.mu.Lock()
+	a.setup = setup
+	a.mu.Unlock()
+	g.t.fire(config.TriggerAudio)
+	g.settle()
+}
+
+func on(mic provider.MicSwitch) provider.HeadsetState {
+	return provider.HeadsetState{Present: true, Connected: true, Battery: 66, Charge: provider.ChargeBattery, Mic: mic}
+}
+
+func TestTheHeadsetSwitchMutesAndUnmutesTheInput(t *testing.T) {
+	g, a := newHeadsetRig(t, "Arctis")
+	g.headset(on(provider.MicLive))
+	if m := a.mutes(); len(m) != 0 {
+		t.Fatalf("a live switch at the start changed the mute: %v", m)
+	}
+	g.headset(on(provider.MicMuted))
+	f := g.face(0)
+	if f.Sub != "Headset" || f.Tone != "alert" || f.Badge != view.BadgeHeadset {
+		t.Errorf("muted on the headset: the mic key is %+v", f)
+	}
+	if !a.muted {
+		t.Error("the headset switch did not mute the input")
+	}
+	g.headset(on(provider.MicLive))
+	if a.muted {
+		t.Error("the headset switch did not unmute the input")
+	}
+	if f := g.face(0); f.Sub != "Live" || f.Badge != view.BadgeNone {
+		t.Errorf("live again: the mic key is %+v", f)
+	}
+	if m := a.mutes(); !slices.Equal(m, []bool{true, false}) {
+		t.Errorf("the mutes were %v, want [true false]", m)
+	}
+}
+
+func TestTheHeadsetUnmutesAMuteFromTheDeck(t *testing.T) {
+	g, a := newHeadsetRig(t, "Arctis")
+	g.headset(on(provider.MicLive))
+	g.keyDown(0) // the deck mutes
+	if !a.muted {
+		t.Fatal("the mic key did not mute")
+	}
+	g.headset(on(provider.MicMuted))
+	g.headset(on(provider.MicLive))
+	if a.muted {
+		t.Error("one push on the headset did not make the mic live")
+	}
+}
+
+func TestAPressCannotUnmuteTheHeadsetSwitch(t *testing.T) {
+	g, a := newHeadsetRig(t, "Arctis")
+	g.headset(on(provider.MicMuted))
+	g.keyDown(0)
+	g.feed(input.Event{Kind: input.StripTap, Index: 0})
+	if n := g.calls("mic toggle"); n != 0 {
+		t.Errorf("a press while the switch mutes ran the toggle %d times", n)
+	}
+	if !a.muted {
+		t.Error("a press unmuted the input")
+	}
+	f := g.face(0)
+	if f.Lines != [2]string{"Press on", "Headset"} || f.Tone != "alert" || f.Icon == nil {
+		t.Errorf("the flash is %+v", f)
+	}
+	g.advance(WarnFor * time.Millisecond)
+	if f := g.face(0); f.Sub != "Headset" {
+		t.Errorf("after the flash the mic key is %+v", f)
+	}
+}
+
+func TestTheSpeakersSetupIgnoresTheHeadset(t *testing.T) {
+	g, a := newHeadsetRig(t, "Speakers")
+	g.headset(on(provider.MicMuted))
+	g.headset(on(provider.MicLive))
+	g.headset(on(provider.MicMuted))
+	if m := a.mutes(); len(m) != 0 {
+		t.Errorf("with the speakers the switch changed the mute: %v", m)
+	}
+	if f := g.face(0); f.Sub != "Live" || f.Badge != view.BadgeNone {
+		t.Errorf("with the speakers the mic key is %+v", f)
+	}
+	g.keyDown(0)
+	if g.calls("mic toggle") != 1 || !a.muted {
+		t.Error("with the speakers the mic key did not toggle")
+	}
+}
+
+func TestAMutedSwitchMutesWhenTheHeadsetBecomesActive(t *testing.T) {
+	g, a := newHeadsetRig(t, "Speakers")
+	g.headset(on(provider.MicMuted))
+	g.switchTo(a, "Arctis")
+	if m := a.mutes(); !slices.Equal(m, []bool{true}) {
+		t.Errorf("the mutes were %v, want [true]", m)
+	}
+}
+
+func TestAHeadsetThatComesOnLiveDoesNotUnmute(t *testing.T) {
+	g, a := newHeadsetRig(t, "Arctis")
+	g.keyDown(0) // the deck mutes
+	g.headset(provider.HeadsetState{Present: true, Battery: -1})
+	if f := g.face(0); f.Sub != "No mic" || f.Tone != "dim" {
+		t.Errorf("with the headset off the mic key is %+v", f)
+	}
+	g.headset(on(provider.MicLive))
+	if !a.muted {
+		t.Error("a headset that came on live unmuted the input")
+	}
+}
+
+func TestTheOutputKeyShowsTheHeadset(t *testing.T) {
+	g, _ := newHeadsetRig(t, "Arctis")
+	if f := g.face(2); f.Badge != view.BadgeNone || f.Sub != "Active" {
+		t.Errorf("without the dongle the key is %+v", f)
+	}
+	g.headset(on(provider.MicLive))
+	f := g.face(2)
+	if f.Badge != view.BadgeBattery || f.Battery != (view.Battery{Percent: 66}) || f.Tone != "active" {
+		t.Errorf("connected: the key is %+v", f)
+	}
+	s := on(provider.MicLive)
+	s.Battery = 10
+	g.headset(s)
+	if f := g.face(2); f.Battery.Level != view.BatteryCritical {
+		t.Errorf("at 10%%: the key is %+v", f)
+	}
+	s.Bluetooth = true
+	g.headset(s)
+	if f := g.face(2); f.Tone != "bluetooth" || f.Sub != "Bluetooth" || f.Badge != view.BadgeBluetooth {
+		t.Errorf("Bluetooth: the key is %+v", f)
+	}
+	g.headset(provider.HeadsetState{Present: true, Battery: -1})
+	if f := g.face(2); f.Tone != "dim" || f.Sub != "Off" {
+		t.Errorf("off: the key is %+v", f)
+	}
+}

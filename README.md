@@ -21,6 +21,7 @@ A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key
 - **Touch.** A tap on an LCD segment is a press of the dial below it.
 - **Faults.** tally waits for the deck if it is not there, and opens it again after an unplug. A command that fails shows FAILED on its key for 1.5 s and goes to the journal. An ATEM that is not reachable shows OFFLINE, and tally connects again when it comes back.
 - **Sleep.** On GNOME, the deck turns off when the monitors go off. Any touch on the deck turns it on again and does nothing else. See [Sleep](#sleep).
+- **Headset.** With a SteelSeries Arctis Nova 3X, a key shows the battery, the Bluetooth mode and when the headset is off. The mute switch on the headset controls the mic. See [Headset](#headset).
 - **Stop.** On SIGTERM, tally clears the deck.
 
 Only one program can use the deck. Stop StreamController or Bitfocus Companion before you start tally.
@@ -89,7 +90,7 @@ tally theme --reset                          # remove the values that the config
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`.
 
 ## The layout
 
@@ -124,6 +125,7 @@ A command is always a list of strings, for example `["playerctl", "next"]`. tall
 | `icon`, `label`, `sub`, `tone` | The key's own face. A state replaces these field by field. |
 | `states` | A map from status output to a face. See below. |
 | `refresh` | The triggers that run `status` again. See below. |
+| `headset` | The key uses the headset: `{"role": "output"}` or `{"role": "mic"}`. See [Headset](#headset). |
 
 How tally selects the state:
 
@@ -210,6 +212,7 @@ playerctld follows the player that was active last. tally asks playerctld for it
 | `status` | The command that tells the state. Its output feeds the panel. |
 | `refresh` | Triggers, as for keys. |
 | `panel` | What the LCD segment shows. |
+| `headset` | `{"role": "mic"}` for the dial of the mic. See [Headset](#headset). |
 
 The panels:
 
@@ -341,6 +344,54 @@ If the configuration mode is on when the deck sleeps, it saves and ends.
 | `quietMaxMs` | `1000` | The longest quiet time, from the wake: `quietMs` to 10000. |
 
 tally reads the `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig` on the session bus. On other desktops, the deck never sleeps.
+
+### Headset
+
+tally reads a SteelSeries Arctis Nova 3X (USB `1038:226d`) through its USB dongle. It reads the battery, the charge, the mute switch of the mic and the audio mode (2.4 GHz or Bluetooth). It sends only status queries to the dongle. It changes no setting of the headset.
+
+Two keys and a dial can use the headset. Give each one a `headset` object with a `role`:
+
+```json
+{ "headset": { "role": "output", "batteryLow": 25, "batteryCritical": 12 } }
+```
+
+| Field | Default | What it does |
+|---|---|---|
+| `role` | | `"output"` for the key of the headset's audio setup. `"mic"` for the mic key or the mic dial. A dial can only have `"mic"`. |
+| `batteryLow` | `25` | At or below this percent, the battery is amber. Only for `"output"`. |
+| `batteryCritical` | `12` | At or below this percent, the battery is red. Only for `"output"`. It must not be more than `batteryLow`. |
+
+Only one key can have each role. The role `"mic"` needs a key with the role `"output"`. A mic dial needs a mic key.
+
+**The output key.** Its status tells if the headset is the active setup: any state but `default` means active. The key shows:
+
+- The headset on: the face of the state, with a battery badge in the top-right corner. The badge shows the charge as four pips, and a bolt while it charges. The percent follows the state word, as ACTIVE · 66%. At `batteryLow` the badge and the percent are amber, and at `batteryCritical` red.
+- Bluetooth mode: blue, with the word BLUETOOTH and the Bluetooth rune. It is light blue when the setup is active, and dark blue when not. In Bluetooth mode the mic of the dongle sends no sound, so the colour is a warning.
+- The headset off or out of range: dim, with the word OFF.
+- No dongle, or no access to it: the face of the state only.
+
+**The mic key and the mic dial.** While the headset is the active setup, the switch on the headset wins:
+
+- When you mute the mic on the headset, tally also mutes the default input. The key is red with the word HEADSET and a small headset.
+- When you unmute the mic on the headset, tally also unmutes the default input, also after a mute from the deck. So one push on the headset always makes you live.
+- While the headset mutes the mic, a press of the mic key or the mic dial does nothing. The key shows PRESS ON HEADSET for 1.5 s.
+- With the headset off, the key is dim with the words NO MIC.
+
+tally acts only on a change of the switch that it sees. A headset that comes on with the switch open does not unmute the input. When the headset becomes the active setup while its switch mutes the mic, tally mutes the input. With another setup active, the mic key works as usual.
+
+tally sets the mute of `@DEFAULT_SOURCE@` over the PulseAudio protocol (PipeWire's pulse server too).
+
+**Access.** The dongle's hidraw nodes belong to root. Give them to the user at the seat with a udev rule. On NixOS:
+
+```nix
+services.udev.extraRules = ''
+  SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", ATTRS{idProduct}=="226d", TAG+="uaccess"
+'';
+```
+
+The rule must come before `73-seat-late.rules`, so the priority of its file must be 70 or less. NixOS puts `extraRules` in `99-local.rules`, which is too late. Use a package with a rules file, for example `lib/udev/rules.d/70-arctis.rules`, in `services.udev.packages`. Unplug the dongle and plug it in again after the change.
+
+Without access, tally writes one line to the journal and goes on. The headset faces then do not show.
 
 ## Configuration mode
 
@@ -532,7 +583,7 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | Commands, PulseAudio events, MPRIS, the ATEM and the GNOME display, behind interfaces. |
+| `internal/provider/...` | Commands, PulseAudio events and mute, MPRIS, the ATEM, the GNOME display and the Arctis headset, behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |

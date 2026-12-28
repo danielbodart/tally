@@ -2,8 +2,9 @@
 # check needs no home-manager input: the service runs this flake's binary
 # on the settings, checked, with the tools of the commands on PATH; playerctld is
 # on unless turned off, tally starts after it, and its D-Bus activation
-# starts the unit; a theme block and a sleep block in the settings pass
-# through to the checked config; and nothing is set when it is off.
+# starts the unit; a theme block, a sleep block and headset objects in the
+# settings pass through to the checked config; and nothing is set when it
+# is off.
 {
   pkgs,
   lib,
@@ -69,6 +70,29 @@ let
       };
     };
   };
+  # The headset objects pass `tally check` and stay: the mic key and the
+  # mic dial, and the headset's setup key.
+  headset = eval {
+    enable = true;
+    settings = settings // {
+      keys = lib.imap0 (
+        i: k:
+        if i == 0 then
+          k // { headset.role = "mic"; }
+        else if i == 2 then
+          k
+          // {
+            headset = {
+              role = "output";
+              batteryLow = 30;
+            };
+          }
+        else
+          k
+      ) settings.keys;
+      dials = lib.imap0 (i: d: if i == 0 then d // { headset.role = "mic"; } else d) settings.dials;
+    };
+  };
   noPlayerctld = eval {
     enable = true;
     playerctld = false;
@@ -80,6 +104,7 @@ let
   start = unit.Service.ExecStart;
   themedStart = themed.systemd.user.services.tally.Service.ExecStart;
   sleptStart = slept.systemd.user.services.tally.Service.ExecStart;
+  headsetStart = headset.systemd.user.services.tally.Service.ExecStart;
 in
 assert lib.assertMsg (unit.Service.Restart == "always") "not restarted";
 assert lib.assertMsg (
@@ -116,5 +141,8 @@ pkgs.runCommand "tally-home-eval" { } ''
   # The checked config of the slept settings still has the sleep.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${sleptStart})
   grep -q '"quietMs": *300' "$config" || { echo "no sleep in $config"; cat "$config"; exit 1; }
+  # The checked config of the headset settings still has the headset.
+  config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${headsetStart})
+  grep -q '"batteryLow": *30' "$config" || { echo "no headset in $config"; cat "$config"; exit 1; }
   touch $out
 ''
