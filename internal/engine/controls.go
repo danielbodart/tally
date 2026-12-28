@@ -248,7 +248,8 @@ func (a *atemKey) start() {
 	a.fade = a.e.d.Fade(a.k.Host)
 	states := a.fade.States()
 	go func() {
-		for s := range states {
+		for st := range states {
+			s := st.State
 			a.e.post(func() {
 				if s != a.state {
 					a.state = s

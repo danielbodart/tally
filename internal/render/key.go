@@ -258,7 +258,11 @@ func (r Renderer) design(face view.Face) string {
 	if !face.Warn {
 		b.WriteString(badgeSVG(face, tone, colors))
 		if face.Hold > 0 {
-			b.WriteString(ringSVG(face.Hold, k.Radius, tone, colors))
+			ring := RingColor(tone, colors)
+			if t, ok := colors.Tone(face.RingTone); ok && face.RingTone != "" {
+				ring = t.BG
+			}
+			b.WriteString(ringSVG(face.Hold, k.Radius, tone, ring))
 		}
 	}
 	return svg(sz, sz, b.String())

@@ -105,7 +105,7 @@ func TestCameraKeyFaces(t *testing.T) {
 	if f := g.face(0); f.Tone != "alert" || !f.Blink || f.Icon != config.BuiltinIcon("camera-off") {
 		t.Errorf("ftb %+v", f)
 	}
-	g.fadeTo(t, provider.FadeTransition, "FTB")
+	g.fadeTo(t, provider.FadeTransition, "Fading")
 	g.e.Camera("ATEM Mini Pro", provider.CameraUse{On: true})
 	g.fadeTo(t, provider.FadeLive, "Live")
 	if f := g.face(0); f.SubFallback != "" {

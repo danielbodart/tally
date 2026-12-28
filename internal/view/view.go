@@ -49,10 +49,14 @@ type Face struct {
 	// Lines, when Lines[0] is not "", is the label in two lines as given,
 	// at the largest size that fits. Label is then not read.
 	Lines [2]string
-	// Hold is the progress of a long press, 0 to 1. Above 0, a ring
-	// traces the edge of the face clockwise from the top, to Hold of
-	// the way round. 0 shows no ring.
+	// Hold is the progress of a long press or of a fade, 0 to 1. Above
+	// 0, a ring traces the edge of the face clockwise from the top, to
+	// Hold of the way round. 0 shows no ring.
 	Hold float64
+	// RingTone, when it is not "", is the tone whose background colours
+	// the ring: the target of a fade. Else the ring has the colour of a
+	// hold (see render.RingColor).
+	RingTone string
 }
 
 // BadgeKind tells which mark a face has in its top-right corner.

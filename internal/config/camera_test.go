@@ -72,7 +72,7 @@ func TestCameraAndGestureRefusals(t *testing.T) {
 		{`{"keys": [{"kind": "camera", "host": "h", "power": {"toggle": ["a"]}}]}`, `config.keys[0].power.toggle: unknown field; expected one of on, off, status, refresh`},
 		{`{"keys": [{"kind": "camera", "host": "h", "device": "", ` + pw + `}]}`, `config.keys[0].device: must be a part of the camera's V4L2 name, such as "ATEM Mini Pro"`},
 		{`{"keys": [{"kind": "camera", "host": "h", "press": ["x"], ` + pw + `}]}`, `config.keys[0].press: unknown field; expected one of kind, host, power, device, states, icon, label, sub, tone`},
-		{`{"keys": [{"kind": "camera", "host": "h", "states": {"black": {}}, ` + pw + `}]}`, `config.keys[0].states.black: unknown state; known: off, unknown, starting, ready, live, ftb`},
+		{`{"keys": [{"kind": "camera", "host": "h", "states": {"black": {}}, ` + pw + `}]}`, `config.keys[0].states.black: unknown state; known: off, unknown, starting, ready, live, ftb, fading`},
 	} {
 		_, err := Parse([]byte(c.text))
 		if err == nil || err.Error() != c.want {

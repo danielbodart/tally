@@ -75,6 +75,8 @@ var cameraFaces = map[string]config.Face{
 	"ready":    {Sub: ptr("Ready"), Tone: "on"},
 	"live":     {Sub: ptr("Live"), Tone: "active"},
 	"ftb":      {Icon: config.BuiltinIcon("camera-off"), IconName: "camera-off", Sub: ptr("FTB"), Tone: "alert", Blink: true},
+	// fading has no icon: a fade shows the icon of its target state.
+	"fading": {Sub: ptr("Fading"), Tone: "idle"},
 }
 
 // CameraBase gives the camera key's base face: the camera icon and the
@@ -96,10 +98,7 @@ const (
 // the face then has the ring and a power badge, and the words of the
 // hold. At 1, the icon is the crossed-out camera.
 func CameraFace(key *config.CameraKey, state string, use provider.CameraUse, hold float64) view.Face {
-	s := cameraFaces[state]
-	if own, ok := key.States.Lookup(state); ok {
-		s = Merge(s, own)
-	}
+	s := cameraState(key, state)
 	f := SelectFace(CameraBase(key), config.States{{Name: state, Face: s}}, state)
 	if state == "live" {
 		if app := jsfmt.Trim(use.App); app != "" {
@@ -119,3 +118,45 @@ func CameraFace(key *config.CameraKey, state string, use provider.CameraUse, hol
 	}
 	return f
 }
+
+// cameraState gives the face of a state: the built-in face with the
+// key's own face of the state over it.
+func cameraState(key *config.CameraKey, state string) config.Face {
+	s := cameraFaces[state]
+	if own, ok := key.States.Lookup(state); ok {
+		s = Merge(s, own)
+	}
+	return s
+}
+
+// FadeTarget gives the state at the end of a fade: "ftb" on the way to
+// black, else "live" or "ready", by the use of the camera.
+func FadeTarget(toBlack bool, use provider.CameraUse) string {
+	switch {
+	case toBlack:
+		return "ftb"
+	case use.On:
+		return "live"
+	}
+	return "ready"
+}
+
+// CameraFading gives the face of a fade of the camera key: the state
+// "fading", with a ring to progress p (0 to 1) in the tone of the
+// target state. The face has the icon of the target state when the
+// state "fading" gives none. It has no badge and no words of a hold.
+func CameraFading(key *config.CameraKey, target string, p float64) view.Face {
+	t := cameraState(key, target)
+	s := cameraState(key, "fading")
+	if s.Icon == nil {
+		s.Icon, s.IconName = t.Icon, t.IconName
+	}
+	f := SelectFace(CameraBase(key), config.States{{Name: "fading", Face: s}}, "fading")
+	f.Hold = max(p, minRing)
+	f.RingTone = firstTone(t.Tone, CameraBase(key).Tone)
+	return f
+}
+
+// minRing is the ring at the start of a fade: only the faint track, so
+// the face shows a ring at once.
+const minRing = 0.0001

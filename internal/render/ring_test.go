@@ -31,6 +31,12 @@ func cameraFaces() []struct {
 		return f
 	}
 	ready, ftb := face("on", "Ready", cam), face("alert", "FTB", off)
+	// fade is a face of a fade: idle, with the ring in a target tone.
+	fade := func(ring string, ic *theme.Icon, p float64) view.Face {
+		f := face("idle", "Fading", ic)
+		f.Hold, f.RingTone = p, ring
+		return f
+	}
 	speakers := view.Face{Icon: icon("speaker"), Label: "Speakers", Sub: "Ready", Tone: "idle"}
 	return []struct {
 		name string
@@ -53,6 +59,14 @@ func cameraFaces() []struct {
 		{"dark-hold-30", func() view.Face { f := speakers; f.Hold = 0.3; return f }()},
 		{"dark-hold-70", func() view.Face { f := speakers; f.Hold = 0.7; return f }()},
 		{"dark-hold-100", func() view.Face { f := speakers; f.Hold = 1; return f }()},
+		{"fading-ftb-0", fade("alert", off, 0.0001)},
+		{"fading-ftb-30", fade("alert", off, 0.3)},
+		{"fading-ftb-70", fade("alert", off, 0.7)},
+		{"fading-ftb-100", fade("alert", off, 1)},
+		{"fading-ready-30", fade("on", cam, 0.3)},
+		{"fading-ready-70", fade("on", cam, 0.7)},
+		{"fading-live-30", fade("active", cam, 0.3)},
+		{"fading-live-70", fade("active", cam, 0.7)},
 	}
 }
 

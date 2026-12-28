@@ -32,8 +32,8 @@ func RingColor(tone theme.Tone, c theme.Colors) string {
 }
 
 // ringSVG draws the faint ring and the ring to progress p (0 to 1) of
-// the way round, on a face with corners of radius.
-func ringSVG(p, radius float64, tone theme.Tone, c theme.Colors) string {
+// the way round, in colour ring, on a face with corners of radius.
+func ringSVG(p, radius float64, tone theme.Tone, ring string) string {
 	r := math.Max(0, radius-ringInset)
 	full := ringPath(1, r)
 	var b strings.Builder
@@ -43,7 +43,7 @@ func ringSVG(p, radius float64, tone theme.Tone, c theme.Colors) string {
 	if p < 1 {
 		d = ringPath(p, r)
 	}
-	b.WriteString(`<path d="` + d + `" fill="none" stroke="` + RingColor(tone, c) + `" stroke-width="` + jsfmt.String(ringWidth) +
+	b.WriteString(`<path d="` + d + `" fill="none" stroke="` + ring + `" stroke-width="` + jsfmt.String(ringWidth) +
 		`" stroke-linecap="round" stroke-linejoin="round"/>`)
 	return b.String()
 }

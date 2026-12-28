@@ -92,7 +92,7 @@ tally theme --reset                          # remove the values that the config
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`. A key with `needs` also gets `key-<n>-needs-missing.png`. A key with `longPress` also gets the ring of a hold, as `key-<n>-hold-30.png`, `-70` and `-100`. A camera key gets each state, `live-app`, and the hold on READY and FTB, as `key-<n>-ready-hold-30.png` and so on.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`. A key with `needs` also gets `key-<n>-needs-missing.png`. A key with `longPress` also gets the ring of a hold, as `key-<n>-hold-30.png`, `-70` and `-100`. A camera key gets each state, `live-app`, the hold on READY and FTB, as `key-<n>-ready-hold-30.png` and so on, and the fade to each target at 0, 30, 70 and 100 %, as `key-<n>-fading-ftb-30.png` and so on.
 
 ## The layout
 
@@ -238,7 +238,8 @@ The states:
 | `starting` | The power is on, and the ATEM is not connected yet. | soft amber, STARTING |
 | `ready` | The ATEM is connected, and no program uses the camera. | amber (`on`), READY |
 | `live` | A program uses the camera. | green (`active`), the name of the program |
-| `ftb` | The ATEM's output is black, or it fades. | red (`alert`), crossed-out camera, FTB, blinks |
+| `ftb` | The ATEM's output is black. | red (`alert`), crossed-out camera, FTB, blinks |
+| `fading` | A fade runs, or tally waits for it after a tap. | dark (`idle`), FADING, the icon of the target state, a ring in the colour of the target state |
 
 In the state `live`, the state word is the name of the program, for example ZOOM. When the name is too wide or not known, the word is the state's `sub`, LIVE by default. This is the rule of the mic key with `recording`. The soft amber of `starting` is the `on` colour, 40 % of the way to the `idle` colour.
 
@@ -248,6 +249,20 @@ What a press does:
 - Starting: a tap does nothing. A long press turns the power off.
 - Ready, live or FTB: a tap toggles fade to black on mix effect 1, when you release the key. A long press turns the power off.
 - While you hold the key, the ring shows (see [Gestures](#gestures)), with a power mark in the top-right corner. The word goes HOLD, then OFF? at half the ring, then OFF with the crossed-out camera when the power goes off.
+- While a fade runs, a tap does nothing.
+
+How the key shows a fade:
+
+- On the release of the tap, the key shows `fading` at once. It does not wait for the ATEM.
+- The target state is `ftb` on the way to black. On the way back it is `live` when a program uses the camera, else `ready`.
+- The ring has the colour of the target state's tone: red to black, amber to READY, green to LIVE. It has no power mark and no HOLD or OFF? words.
+- Until the ATEM tells that the fade runs, the ring laps once a second. It starts again at the top after each lap.
+- When the fade runs, the ring follows its frames. One full ring is the whole fade. The ATEM tells the frames left and the length of the fade (its FTB rate). When the length is not known, the ring laps.
+- The key draws the ring at most once in 40 ms.
+- A fade from the ATEM's own FTB button shows the same. The direction comes from the state before the fade.
+- When no fade starts within 1 s of the tap, the key shows FAILED for 1.5 s. Then it shows the real state.
+- After the fade, the key shows FTB, READY or LIVE.
+- The `fading` state of `states` sets the face field by field. Without an `icon`, the face has the icon of the target state. The ring colour always comes from the target state's `tone`.
 
 How tally follows the power:
 

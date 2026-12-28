@@ -89,6 +89,10 @@ var SampleCover = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToStri
 // 70 % and full.
 var holdSamples = []float64{0.3, 0.7, 1}
 
+// fadeSamples are the progress of the fade samples: the start, 30 %,
+// 70 % and full.
+var fadeSamples = []float64{0, 0.3, 0.7, 1}
+
 // atemStates are the ATEM key's states, in the order of the files.
 var atemStates = []provider.FadeState{provider.FadeLive, provider.FadeBlack, provider.FadeTransition, provider.FadeOffline}
 
@@ -230,6 +234,9 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		}
 	case *config.CameraKey:
 		for _, state := range config.CameraStates() {
+			if state == "fading" {
+				continue // see the fading samples below
+			}
 			if err := draw(state, status.CameraFace(k, state, provider.CameraUse{}, 0)); err != nil {
 				return "", err
 			}
@@ -243,6 +250,11 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		for _, state := range []string{"ready", "ftb"} {
 			for _, p := range holdSamples {
 				samples = append(samples, sampleFace{fmt.Sprintf("%s-hold-%d", state, int(p*100)), status.CameraFace(k, state, provider.CameraUse{}, p)})
+			}
+		}
+		for _, target := range []string{"ftb", "ready", "live"} {
+			for _, p := range fadeSamples {
+				samples = append(samples, sampleFace{fmt.Sprintf("fading-%s-%d", target, int(p*100)), status.CameraFading(k, target, p)})
 			}
 		}
 		for _, s := range samples {

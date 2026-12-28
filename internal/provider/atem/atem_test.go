@@ -52,14 +52,14 @@ func (l *logs) get() []string {
 	return slices.Clone(l.lines)
 }
 
-func next(t *testing.T, ch <-chan provider.FadeState) provider.FadeState {
+func next(t *testing.T, ch <-chan provider.FadeStatus) provider.FadeState {
 	t.Helper()
 	select {
 	case s, ok := <-ch:
 		if !ok {
 			t.Fatal("States closed")
 		}
-		return s
+		return s.State
 	case <-time.After(10 * time.Second):
 		t.Fatal("no state")
 	}
@@ -239,5 +239,49 @@ func TestRealClient(t *testing.T) {
 	}
 	if got := l.get(); !slices.Equal(got, []string{"atem 127.0.0.1: connected"}) {
 		t.Errorf("logs %q", got)
+	}
+}
+
+// A fade that runs sends its frames; the status that the reader did not
+// take merges into the newest.
+func TestFadeFrames(t *testing.T) {
+	c := &fakeClient{events: make(chan atem.Event, 16)}
+	f := newFade("x", nil, func(func(string)) client { return c })
+	defer f.Close()
+	ch := f.States()
+	next(t, ch)
+	fading := func(remaining uint8) atem.State {
+		s := ftb(false, true)
+		s.FadeToBlack[0].FramesRemaining = remaining
+		s.FadeToBlack[0].Rate = 25
+		return s
+	}
+	c.events <- atem.Event{Kind: atem.Connected, State: fading(20)}
+	waitFor := func(want provider.FadeStatus) {
+		t.Helper()
+		for {
+			select {
+			case s := <-ch:
+				if s == want {
+					return
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatalf("no %+v", want)
+			}
+		}
+	}
+	waitFor(provider.FadeStatus{State: provider.FadeTransition, Remaining: 20, Rate: 25})
+	for r := uint8(19); r > 0; r-- {
+		c.events <- atem.Event{Kind: atem.Received, State: fading(r)}
+	}
+	waitFor(provider.FadeStatus{State: provider.FadeTransition, Remaining: 1, Rate: 25})
+	if p, ok := (provider.FadeStatus{State: provider.FadeTransition, Remaining: 5, Rate: 25}).Progress(); !ok || p != 0.8 {
+		t.Errorf("progress %v %v", p, ok)
+	}
+	if _, ok := (provider.FadeStatus{State: provider.FadeTransition, Remaining: 5}).Progress(); ok {
+		t.Error("progress with no rate")
+	}
+	if _, ok := (provider.FadeStatus{State: provider.FadeBlack}).Progress(); ok {
+		t.Error("progress with no fade")
 	}
 }

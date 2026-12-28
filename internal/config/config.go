@@ -241,8 +241,8 @@ type CameraKey struct {
 	// no check.
 	Device string
 	Face   Face
-	// States by name: "off", "unknown", "starting", "ready", "live" and
-	// "ftb". Each replaces the built-in face field by field.
+	// States by name: "off", "unknown", "starting", "ready", "live",
+	// "ftb" and "fading". Each replaces the built-in face field by field.
 	States States
 }
 

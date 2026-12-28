@@ -84,11 +84,32 @@ const (
 	FadeTransition FadeState = "transition"
 )
 
+// FadeStatus is the fade to black of an ATEM, with the progress of a
+// fade that runs.
+type FadeStatus struct {
+	State FadeState
+	// Remaining is the number of frames left of a fade that runs. Rate is
+	// the length of a fade in frames, or 0 when not known.
+	Remaining, Rate int
+}
+
+// Progress tells how far a fade that runs is, from 0 to 1. ok is false
+// when no fade runs, or the rate is not known.
+func (s FadeStatus) Progress() (p float64, ok bool) {
+	if s.State != FadeTransition || s.Rate <= 0 {
+		return 0, false
+	}
+	p = 1 - float64(s.Remaining)/float64(s.Rate)
+	return max(0, min(1, p)), true
+}
+
 // Fade is the fade to black of one ATEM switcher. It connects and
 // connects again by itself.
 type Fade interface {
-	// States sends each change of state. The first value is FadeOffline.
-	States() <-chan FadeState
+	// States sends each change of the status: of the state, and of the
+	// frames of a fade that runs. The first value is FadeOffline. Values
+	// that the reader did not take yet merge into the newest.
+	States() <-chan FadeStatus
 	// Toggle starts an auto fade on mix effect 1. Offline, it fails with
 	// "atem <host> is offline".
 	Toggle(ctx context.Context) error

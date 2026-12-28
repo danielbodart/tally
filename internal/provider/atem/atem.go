@@ -32,9 +32,10 @@ func newFade(host string, log func(string), dial func(log func(string)) client) 
 	if log == nil {
 		log = func(string) {}
 	}
-	f := &fade{host: host, log: log, states: make(chan provider.FadeState, 1), done: make(chan struct{}),
-		state: provider.FadeOffline}
-	f.states <- provider.FadeOffline
+	first := provider.FadeStatus{State: provider.FadeOffline}
+	f := &fade{host: host, log: log, states: make(chan provider.FadeStatus, 1), done: make(chan struct{}),
+		state: first}
+	f.states <- first
 	f.c = dial(func(msg string) { log("atem " + host + ": " + msg) })
 	go f.follow()
 	return f
@@ -44,12 +45,12 @@ type fade struct {
 	host   string
 	log    func(string)
 	c      client
-	states chan provider.FadeState
+	states chan provider.FadeStatus
 	done   chan struct{}
 	once   sync.Once
 
 	mu    sync.Mutex
-	state provider.FadeState
+	state provider.FadeStatus
 }
 
 // follow turns the client's events into states, as src/atem.ts did:
@@ -73,22 +74,31 @@ func (f *fade) follow() {
 	}
 }
 
-// State gives the fade state of mix effect 1.
-func State(connected bool, s atem.State) provider.FadeState {
+// State gives the fade status of mix effect 1. The frames are only set
+// while a fade runs.
+func State(connected bool, s atem.State) provider.FadeStatus {
 	ftb := s.FadeToBlack[0]
 	switch {
 	case !connected || !ftb.Known:
-		return provider.FadeOffline
+		return provider.FadeStatus{State: provider.FadeOffline}
 	case ftb.InTransition:
-		return provider.FadeTransition
+		return provider.FadeStatus{State: provider.FadeTransition, Remaining: int(ftb.FramesRemaining), Rate: int(ftb.Rate)}
 	case ftb.FullyBlack:
-		return provider.FadeBlack
+		return provider.FadeStatus{State: provider.FadeBlack}
 	}
-	return provider.FadeLive
+	return provider.FadeStatus{State: provider.FadeLive}
 }
 
-// set sends a new state. It is false after Close.
-func (f *fade) set(s provider.FadeState) bool {
+// set sends a new status. A status that the reader did not take yet
+// merges into the new one, so the frames of a fade never queue. Only
+// follow sends, so after the drain there is room. It is false after
+// Close.
+func (f *fade) set(s provider.FadeStatus) bool {
+	select {
+	case <-f.done:
+		return false
+	default:
+	}
 	f.mu.Lock()
 	same := s == f.state
 	f.state = s
@@ -97,20 +107,20 @@ func (f *fade) set(s provider.FadeState) bool {
 		return true
 	}
 	select {
-	case f.states <- s:
-		return true
-	case <-f.done:
-		return false
+	case <-f.states:
+	default:
 	}
+	f.states <- s
+	return true
 }
 
-func (f *fade) States() <-chan provider.FadeState { return f.states }
+func (f *fade) States() <-chan provider.FadeStatus { return f.states }
 
 // Toggle starts an auto fade on mix effect 1, and waits until the
 // switcher has it.
 func (f *fade) Toggle(ctx context.Context) error {
 	f.mu.Lock()
-	offline := f.state == provider.FadeOffline
+	offline := f.state.State == provider.FadeOffline
 	f.mu.Unlock()
 	if offline {
 		return errors.New("atem " + f.host + " is offline")

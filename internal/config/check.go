@@ -461,7 +461,7 @@ func key(v any, path string) Key {
 
 // cameraStates are the states of a camera key, in the order of the
 // README.
-var cameraStates = []string{"off", "unknown", "starting", "ready", "live", "ftb"}
+var cameraStates = []string{"off", "unknown", "starting", "ready", "live", "ftb", "fading"}
 
 // CameraStates gives the state names of a camera key.
 func CameraStates() []string { return append([]string(nil), cameraStates...) }

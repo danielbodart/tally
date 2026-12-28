@@ -200,19 +200,27 @@ func (f *fakeTriggers) fire(k config.TriggerKind) {
 type fakeFade struct {
 	mu     sync.Mutex
 	state  provider.FadeState
-	states chan provider.FadeState
+	states chan provider.FadeStatus
 	closed bool
+	// manual: a toggle only counts, and the test moves the state.
+	manual  bool
+	toggles int
+	// err is the error of a toggle.
+	err error
 }
 
 func newFade() *fakeFade {
-	return &fakeFade{state: provider.FadeOffline, states: make(chan provider.FadeState, 16)}
+	return &fakeFade{state: provider.FadeOffline, states: make(chan provider.FadeStatus, 64)}
 }
 
-func (f *fakeFade) States() <-chan provider.FadeState { return f.states }
+func (f *fakeFade) States() <-chan provider.FadeStatus { return f.states }
 
-func (f *fakeFade) set(s provider.FadeState) {
+func (f *fakeFade) set(s provider.FadeState) { f.send(provider.FadeStatus{State: s}) }
+
+// send sends a status with frames.
+func (f *fakeFade) send(s provider.FadeStatus) {
 	f.mu.Lock()
-	f.state = s
+	f.state = s.State
 	f.mu.Unlock()
 	f.states <- s
 }
@@ -220,7 +228,15 @@ func (f *fakeFade) set(s provider.FadeState) {
 func (f *fakeFade) Toggle(context.Context) error {
 	f.mu.Lock()
 	s := f.state
+	manual, err := f.manual, f.err
+	f.toggles++
 	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if manual {
+		return nil
+	}
 	if s == provider.FadeOffline {
 		return errors.New("atem 10.0.0.227 is offline")
 	}

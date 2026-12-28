@@ -91,3 +91,28 @@ func TestHeadsetHints(t *testing.T) {
 		t.Errorf("bluetooth %+v", f)
 	}
 }
+
+func TestCameraFading(t *testing.T) {
+	k := &config.CameraKey{}
+	for _, c := range []struct {
+		target, ring, icon string
+	}{{"ftb", "alert", "camera-off"}, {"ready", "on", "camera"}, {"live", "active", "camera"}} {
+		f := CameraFading(k, c.target, 0.3)
+		want := view.Face{Icon: config.BuiltinIcon(c.icon), Label: "Camera", Sub: "Fading", Tone: "idle", Hold: 0.3, RingTone: c.ring}
+		if f != want {
+			t.Errorf("%s: %+v, want %+v", c.target, f, want)
+		}
+	}
+	if f := CameraFading(k, "ftb", 0); f.Hold != minRing {
+		t.Errorf("the start has no ring: %+v", f)
+	}
+	for _, c := range []struct {
+		toBlack bool
+		use     provider.CameraUse
+		want    string
+	}{{true, provider.CameraUse{On: true}, "ftb"}, {false, provider.CameraUse{}, "ready"}, {false, provider.CameraUse{On: true}, "live"}} {
+		if got := FadeTarget(c.toBlack, c.use); got != c.want {
+			t.Errorf("FadeTarget(%v, %+v) = %q", c.toBlack, c.use, got)
+		}
+	}
+}
