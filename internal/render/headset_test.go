@@ -46,6 +46,11 @@ func headsetFaces() []struct {
 		{"bluetooth-idle", face("bluetooth-idle", "Bluetooth", hs, view.BadgeBluetooth, view.Battery{})},
 		{"mic-headset", view.Face{Icon: icon("mic-off"), Label: "Mic", Sub: "Headset", Tone: "alert", Badge: view.BadgeHeadset}},
 		{"mic-no-mic", view.Face{Icon: icon("mic-off"), Label: "Mic", Sub: "No mic", Tone: "dim"}},
+		{"mic-bluetooth", view.Face{Icon: icon("mic"), Label: "Mic", Sub: "Bluetooth", Tone: "bluetooth", Badge: view.BadgeBluetooth}},
+		{"mic-recording", view.Face{Icon: icon("mic"), Label: "Mic", Sub: "Firefox", SubFallback: "Live", Tone: "active"}},
+		{"mic-recording-long", view.Face{Icon: icon("mic"), Label: "Mic", Sub: "Microsoft Teams (Preview)", SubFallback: "Live", Tone: "active"}},
+		{"mic-ready", view.Face{Icon: icon("mic"), Label: "Mic", Sub: "Ready", Tone: "idle"}},
+		{"mic-muted", view.Face{Icon: icon("mic-off"), Label: "Mic", Sub: "Muted", Tone: "alert"}},
 		{"press-on-headset", view.Face{Icon: hs, Tone: "alert", Lines: [2]string{"Press on", "Headset"}}},
 		{"failed-with-badge", view.Face{Icon: hs, Label: "Headset", Sub: "Active", Tone: "active", Badge: view.BadgeBattery,
 			Battery: bat(66, false, view.BatteryOK), Warn: true}},
@@ -151,5 +156,23 @@ func TestTheStateLineHasThePercent(t *testing.T) {
 		if !strings.Contains(svg, want) {
 			t.Errorf("no %q in %s", want, svg)
 		}
+	}
+}
+
+// A state word that is too wide shows the fallback. One that fits shows
+// as it is, and the fallback changes nothing.
+func TestTheSubFallback(t *testing.T) {
+	r := Renderer{M: measurer(t)}
+	face := func(sub, fallback string) view.Face {
+		return view.Face{Icon: icon("mic"), Label: "Mic", Sub: sub, SubFallback: fallback, Tone: "active"}
+	}
+	if got, want := r.Face(face("Microsoft Teams (Preview)", "Live"), 120), r.Face(face("Live", ""), 120); got != want {
+		t.Errorf("a long word with a fallback:\n%s", clip(got, want))
+	}
+	if got, want := r.Face(face("Chrome", "Live"), 120), r.Face(face("Chrome", ""), 120); got != want {
+		t.Errorf("a word that fits:\n%s", clip(got, want))
+	}
+	if got := r.Face(face("Google Chrome", "Live"), 120); !strings.Contains(got, ">GOOGLE CHROME</text>") {
+		t.Errorf("GOOGLE CHROME fits, but it is not there: %s", got)
 	}
 }

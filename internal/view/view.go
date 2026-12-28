@@ -27,7 +27,10 @@ type Face struct {
 	// theme icon.
 	Icon       *theme.Icon
 	Label, Sub string
-	Tone       string
+	// SubFallback, when it is not "", shows in place of Sub when Sub is
+	// too wide for one line at the size of the state word.
+	SubFallback string
+	Tone        string
 	// HasBackground tells that Background is drawn (when not Warn).
 	HasBackground bool
 	Background    Background

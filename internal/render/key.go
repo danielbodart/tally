@@ -164,6 +164,9 @@ func (r Renderer) design(face view.Face) string {
 		lines, fitSize = FitLabelIn(r.M, k, label, maxWidth)
 	}
 	subSize := math.Min(k.Sub, fitSize)
+	if face.SubFallback != "" && !face.Warn && sub != "" && r.M.Width(sub, subSize, subWeight, k.LetterSpacing) > maxWidth {
+		sub = jsfmt.Upper(face.SubFallback)
+	}
 	// The battery percent follows the state word, as one line.
 	var subRun stateLine
 	if face.Badge == view.BadgeBattery && !face.Warn {
