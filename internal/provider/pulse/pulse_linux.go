@@ -139,32 +139,48 @@ const requestTimeout = 5 * time.Second
 // connect opens a session with the user's server: it authenticates,
 // names the client and subscribes.
 func connect(ctx context.Context) (*session, error) {
-	network, addr, err := server()
-	if err != nil {
-		return nil, err
-	}
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, network, addr)
-	if err != nil {
-		return nil, err
-	}
+	s := newSession(nil)
 	var once sync.Once
-	s := newSession(func() { conn.Close() })
 	lost := func() { once.Do(func() { close(s.lost) }) }
-	c := &proto.Client{}
-	c.SetTimeout(requestTimeout)
-	c.Callback = func(msg any) {
+	c, conn, err := open(ctx, func(msg any) {
 		switch msg := msg.(type) {
 		case *proto.SubscribeEvent:
 			s.event(msg.Event)
 		case *proto.ConnectionClosed:
 			lost()
 		}
+	}, lost)
+	if err != nil {
+		return nil, err
 	}
-	c.Open(&watched{Conn: conn, lost: lost})
-	fail := func(err error) (*session, error) {
+	s.close = func() { conn.Close() }
+	if err := c.Request(&proto.Subscribe{Mask: mask}, nil); err != nil {
 		conn.Close()
 		return nil, err
+	}
+	return s, nil
+}
+
+// open connects to the user's server, authenticates and names the
+// client. callback gets the messages that the server sends by itself,
+// and lost is called when a read of the connection fails.
+func open(ctx context.Context, callback func(any), lost func()) (*proto.Client, net.Conn, error) {
+	network, addr, err := server()
+	if err != nil {
+		return nil, nil, err
+	}
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	c := &proto.Client{}
+	c.SetTimeout(requestTimeout)
+	c.Callback = callback
+	c.Open(&watched{Conn: conn, lost: lost})
+	fail := func(err error) (*proto.Client, net.Conn, error) {
+		conn.Close()
+		return nil, nil, err
 	}
 	cookie, err := readCookie()
 	if err != nil {
@@ -179,10 +195,24 @@ func connect(ctx context.Context) (*session, error) {
 	if err := c.Request(&proto.SetClientName{Props: name}, &proto.SetClientNameReply{}); err != nil {
 		return fail(err)
 	}
-	if err := c.Request(&proto.Subscribe{Mask: mask}, nil); err != nil {
-		return fail(err)
+	return c, conn, nil
+}
+
+// DefaultSource is the name that the server reads as its default input.
+const DefaultSource = "@DEFAULT_SOURCE@"
+
+// Mute is the SourceMute of the user's server. Each call opens its own
+// connection: the calls are rare. The zero Mute is ready to use.
+type Mute struct{}
+
+// SetSourceMute mutes or unmutes the default input of the server.
+func (Mute) SetSourceMute(ctx context.Context, muted bool) error {
+	c, conn, err := open(ctx, func(any) {}, func() {})
+	if err != nil {
+		return err
 	}
-	return s, nil
+	defer conn.Close()
+	return c.Request(&proto.SetSourceMute{SourceIndex: proto.Undefined, SourceName: DefaultSource, Mute: muted}, nil)
 }
 
 // watched tells when a read of the connection fails. jfreymuth/pulse
@@ -284,4 +314,7 @@ func readCookieFrom(paths []string) ([]byte, error) {
 	return make([]byte, 256), nil
 }
 
-var _ provider.AudioEvents = Events{}
+var (
+	_ provider.AudioEvents = Events{}
+	_ provider.SourceMute  = Mute{}
+)

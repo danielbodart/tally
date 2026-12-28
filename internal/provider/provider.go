@@ -1,8 +1,9 @@
 // Package provider holds the interfaces between tally and the system it
-// runs on: commands, audio events, the media player, the ATEM and the
-// display. The implementations are in the packages below this one, and
-// only package platform knows which ones a system gets. This package has no
-// implementation, except Show, a pure function that the logs use.
+// runs on: commands, audio events, the media player, the ATEM, the
+// display and the headset. The implementations are in the packages below
+// this one, and only package platform knows which ones a system gets.
+// This package has no implementation, except Show, a pure function that
+// the logs use.
 package provider
 
 import (
@@ -88,6 +89,63 @@ type Display interface {
 	// the source of the state goes. Values that the reader did not take
 	// yet merge into the newest. The channel closes when ctx ends.
 	Changes(ctx context.Context) <-chan bool
+}
+
+// MicSwitch is the state of the mute switch of a headset's mic.
+type MicSwitch int
+
+const (
+	// MicUnknown: the headset did not tell, or it is off.
+	MicUnknown MicSwitch = iota
+	// MicLive: the switch is open; the mic sends sound.
+	MicLive
+	// MicMuted: the switch mutes the mic.
+	MicMuted
+)
+
+// Charge tells how a headset gets its power.
+type Charge int
+
+const (
+	ChargeUnknown Charge = iota
+	// ChargeCharging: on a cable, and the battery charges.
+	ChargeCharging
+	// ChargePlugged: on a cable, and the battery does not charge (full).
+	ChargePlugged
+	// ChargeBattery: on its battery.
+	ChargeBattery
+)
+
+// HeadsetState is the state of a wireless headset and of its USB dongle.
+// The zero value is no dongle.
+type HeadsetState struct {
+	// Present tells that the dongle is there and tally can read it.
+	Present bool
+	// Connected tells that the headset is on and linked to the dongle.
+	Connected bool
+	// Battery is the charge in percent, 0..100, or -1 when not known.
+	Battery int
+	Charge  Charge
+	Mic     MicSwitch
+	// Bluetooth tells that the headset plays its Bluetooth link, not the
+	// dongle. The mic of the dongle then does not send sound.
+	Bluetooth bool
+}
+
+// Headset follows a wireless headset through its dongle.
+type Headset interface {
+	// Changes sends the state at each change, and first the state at the
+	// start. When the dongle goes, it sends a state with Present false,
+	// and it opens the dongle again when it comes back. Values that the
+	// reader did not take yet merge into the newest. The channel closes
+	// when ctx ends.
+	Changes(ctx context.Context) <-chan HeadsetState
+}
+
+// SourceMute sets the software mute of the default input of the sound
+// server: the mute that the desktop shows.
+type SourceMute interface {
+	SetSourceMute(ctx context.Context, muted bool) error
 }
 
 var plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
