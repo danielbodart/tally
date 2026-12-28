@@ -1,0 +1,406 @@
+package pulse
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jfreymuth/pulse/proto"
+
+	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/retry"
+)
+
+// The tests of the programs that record: the rule first, then a fake
+// sound server that speaks the protocol.
+
+func source(index uint32, name string, state uint32, monitor bool) *proto.GetSourceInfoReply {
+	s := &proto.GetSourceInfoReply{SourceIndex: index, SourceName: name, State: state, MonitorSourceIndex: proto.Undefined}
+	if monitor {
+		s.MonitorSourceIndex = 7
+	}
+	return s
+}
+
+func output(index, src uint32, id, name string, corked bool) *proto.GetSourceOutputInfoReply {
+	props := proto.PropList{}
+	if id != "" {
+		props["application.id"] = proto.PropListString(id)
+	}
+	if name != "" {
+		props["application.name"] = proto.PropListString(name)
+	}
+	return &proto.GetSourceOutputInfoReply{SourceOutpuIndex: index, SourceIndex: src, Properties: props, Corked: corked}
+}
+
+const (
+	running   = 0
+	idle      = 1
+	suspended = 2
+)
+
+func TestRecordingOf(t *testing.T) {
+	mic := source(1, "mic", running, false)
+	other := source(2, "usb", running, false)
+	off := provider.Recording{}
+	on := func(app string) provider.Recording { return provider.Recording{On: true, App: app} }
+	tests := []struct {
+		name    string
+		sources []*proto.GetSourceInfoReply
+		outputs []*proto.GetSourceOutputInfoReply
+		want    provider.Recording
+	}{
+		{"nothing", nil, nil, off},
+		{"a stream and a running source", []*proto.GetSourceInfoReply{mic},
+			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", "Firefox", false)}, on("Firefox")},
+		{"no stream", []*proto.GetSourceInfoReply{mic}, nil, off},
+		{"the source is idle", []*proto.GetSourceInfoReply{source(1, "mic", idle, false)},
+			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", "Firefox", false)}, off},
+		{"the source is suspended", []*proto.GetSourceInfoReply{source(1, "mic", suspended, false)},
+			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", "Firefox", false)}, off},
+		{"only a monitor runs", []*proto.GetSourceInfoReply{source(1, "mic", idle, false), source(3, "out.monitor", running, true)},
+			[]*proto.GetSourceOutputInfoReply{output(5, 3, "", "OBS", false)}, off},
+		{"the level meters only", []*proto.GetSourceInfoReply{mic}, []*proto.GetSourceOutputInfoReply{
+			output(5, 1, "org.PulseAudio.pavucontrol", "pavucontrol", false),
+			output(6, 1, "org.gnome.VolumeControl", "Settings", false),
+		}, off},
+		{"a meter and a program", []*proto.GetSourceInfoReply{mic}, []*proto.GetSourceOutputInfoReply{
+			output(5, 1, "org.PulseAudio.pavucontrol", "pavucontrol", false),
+			output(6, 1, "com.slack.Slack", "Slack", false),
+		}, on("Slack")},
+		// GNOME does not tie the running source to the stream.
+		{"another source runs", []*proto.GetSourceInfoReply{source(1, "mic", suspended, false), other},
+			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", "Zoom", true)}, on("Zoom")},
+		{"the default source first", []*proto.GetSourceInfoReply{mic, other}, []*proto.GetSourceOutputInfoReply{
+			output(5, 2, "", "OBS", false),
+			output(6, 1, "", "Chrome", true),
+		}, on("Chrome")},
+		{"uncorked first", []*proto.GetSourceInfoReply{mic}, []*proto.GetSourceOutputInfoReply{
+			output(5, 1, "", "Chrome", true),
+			output(6, 1, "", "Slack", false),
+		}, on("Slack")},
+		{"the first of equals", []*proto.GetSourceInfoReply{mic}, []*proto.GetSourceOutputInfoReply{
+			output(5, 1, "", "Chrome", false),
+			output(6, 1, "", "Slack", false),
+		}, on("Chrome")},
+		{"no name", []*proto.GetSourceInfoReply{mic}, []*proto.GetSourceOutputInfoReply{output(5, 1, "", "", false)}, on("")},
+		{"the name as it is", []*proto.GetSourceInfoReply{mic},
+			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", " Google Chrome input ", false)}, on("Google Chrome input")},
+	}
+	for _, tc := range tests {
+		if got := RecordingOf("mic", tc.sources, tc.outputs); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestCountsForRecording(t *testing.T) {
+	for f, want := range map[proto.SubscriptionEventType]bool{
+		proto.EventSink: false, proto.EventSource: true, proto.EventSinkSinkInput: false,
+		proto.EventSinkSourceOutput: true, proto.EventServer: true, proto.EventCard: false, proto.EventClient: false,
+	} {
+		if got := countsForRecording(f | proto.EventChange); got != want {
+			t.Errorf("%v: %v, want %v", f, got, want)
+		}
+	}
+}
+
+// encode writes a value as the protocol's tagged struct, for the fields
+// of the version, as the server writes it. It knows the types of the
+// replies of the tests.
+func encode(b []byte, v reflect.Value, version int) []byte {
+	u32 := func(b []byte, n uint32) []byte { return binary.BigEndian.AppendUint32(b, n) }
+	props := func(b []byte, p proto.PropList) []byte {
+		for k, val := range p {
+			b = append(append(append(b, 't'), k...), 0)
+			b = u32(append(b, 'L'), uint32(len(val)))
+			b = u32(append(b, 'x'), uint32(len(val)))
+			b = append(b, val...)
+		}
+		return append(b, 'N')
+	}
+	t := v.Type()
+	for i := range v.NumField() {
+		if tag := string(t.Field(i).Tag); tag != "" {
+			if n, err := strconv.Atoi(tag); err == nil && n > version {
+				continue
+			}
+		}
+		f := v.Field(i)
+		switch x := f.Interface().(type) {
+		case string:
+			if x == "" {
+				b = append(b, 'N')
+			} else {
+				b = append(append(append(b, 't'), x...), 0)
+			}
+		case uint32:
+			b = u32(append(b, 'L'), x)
+		case bool:
+			if x {
+				b = append(b, '1')
+			} else {
+				b = append(b, '0')
+			}
+		case proto.SampleSpec:
+			b = u32(append(b, 'a', x.Format, x.Channels), x.Rate)
+		case proto.ChannelMap:
+			b = append(append(b, 'm', byte(len(x))), x...)
+		case proto.ChannelVolumes:
+			b = append(b, 'v', byte(len(x)))
+			for _, c := range x {
+				b = u32(b, uint32(c))
+			}
+		case proto.Microseconds:
+			b = binary.BigEndian.AppendUint64(append(b, 'U'), uint64(x))
+		case proto.Volume:
+			b = u32(append(b, 'V'), uint32(x))
+		case proto.PropList:
+			b = props(append(b, 'P'), x)
+		case proto.FormatInfo:
+			b = props(append(b, 'f', 'B', x.Encoding, 'P'), x.Properties)
+		case []proto.FormatInfo:
+			b = append(b, 'B', byte(len(x)))
+			for _, fi := range x {
+				b = props(append(b, 'f', 'B', fi.Encoding, 'P'), fi.Properties)
+			}
+		default:
+			if f.Kind() == reflect.Slice && f.Type().Elem().Kind() == reflect.Struct {
+				b = u32(append(b, 'L'), uint32(f.Len()))
+				for j := range f.Len() {
+					b = encode(b, f.Index(j), version)
+				}
+				continue
+			}
+			panic("encode: no type " + f.Type().String())
+		}
+	}
+	return b
+}
+
+const fakeVersion = 32
+
+// fakePulse is a sound server for the recording tests. It answers the
+// requests of each client, and sends events to all clients.
+type fakePulse struct {
+	t   *testing.T
+	mu  sync.Mutex
+	def string
+	src []*proto.GetSourceInfoReply
+	out []*proto.GetSourceOutputInfoReply
+	// conns are the open clients, with the lock of their writes.
+	conns   map[net.Conn]*sync.Mutex
+	queries int
+	accepts int
+}
+
+func startPulse(t *testing.T) *fakePulse {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "native")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	t.Setenv("PULSE_SERVER", "unix:"+path)
+	t.Setenv("PULSE_COOKIE", filepath.Join(t.TempDir(), "none"))
+	f := &fakePulse{t: t, def: "mic", conns: map[net.Conn]*sync.Mutex{}}
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			f.mu.Lock()
+			w := &sync.Mutex{}
+			f.conns[conn] = w
+			f.accepts++
+			f.mu.Unlock()
+			go f.serve(conn, w)
+		}
+	}()
+	return f
+}
+
+func frame(body []byte) []byte {
+	head := make([]byte, 20)
+	binary.BigEndian.PutUint32(head[0:], uint32(len(body)))
+	binary.BigEndian.PutUint32(head[4:], 0xFFFFFFFF)
+	return append(head, body...)
+}
+
+func (f *fakePulse) serve(conn net.Conn, w *sync.Mutex) {
+	defer func() {
+		f.mu.Lock()
+		delete(f.conns, conn)
+		f.mu.Unlock()
+		conn.Close()
+	}()
+	for {
+		head := make([]byte, 20)
+		if _, err := io.ReadFull(conn, head); err != nil {
+			return
+		}
+		body := make([]byte, binary.BigEndian.Uint32(head))
+		if _, err := io.ReadFull(conn, body); err != nil || len(body) < 10 {
+			return
+		}
+		op, tag := binary.BigEndian.Uint32(body[1:5]), binary.BigEndian.Uint32(body[6:10])
+		var reply []byte
+		f.mu.Lock()
+		switch op {
+		case proto.OpAuth:
+			reply = tagU32(fakeVersion)
+		case proto.OpSetClientName:
+			reply = tagU32(7)
+		case proto.OpGetServerInfo:
+			f.queries++
+			reply = encode(nil, reflect.ValueOf(proto.GetServerInfoReply{DefaultSourceName: f.def}), fakeVersion)
+		case proto.OpGetSourceInfoList:
+			for _, s := range f.src {
+				reply = encode(reply, reflect.ValueOf(*s), fakeVersion)
+			}
+		case proto.OpGetSourceOutputInfoList:
+			for _, o := range f.out {
+				reply = encode(reply, reflect.ValueOf(*o), fakeVersion)
+			}
+		}
+		f.mu.Unlock()
+		msg := append(append(tagU32(proto.OpReply), tagU32(tag)...), reply...)
+		w.Lock()
+		_, err := conn.Write(frame(msg))
+		w.Unlock()
+		if err != nil {
+			return
+		}
+	}
+}
+
+// set changes the state and sends an event of the kind to the clients.
+func (f *fakePulse) set(e proto.SubscriptionEventType, change func()) {
+	f.mu.Lock()
+	change()
+	conns := make(map[net.Conn]*sync.Mutex, len(f.conns))
+	for c, w := range f.conns {
+		conns[c] = w
+	}
+	f.mu.Unlock()
+	body := append(append(tagU32(proto.OpSubscribeEvent), tagU32(0xFFFFFFFF)...), tagU32(uint32(e))...)
+	body = append(body, tagU32(5)...)
+	for c, w := range conns {
+		w.Lock()
+		_, _ = c.Write(frame(body))
+		w.Unlock()
+	}
+}
+
+// drop closes the connections of the clients.
+func (f *fakePulse) drop() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for c := range f.conns {
+		c.Close()
+	}
+}
+
+func (f *fakePulse) count() (queries, accepts int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.queries, f.accepts
+}
+
+func nextRec(t *testing.T, ch <-chan provider.Recording) provider.Recording {
+	t.Helper()
+	select {
+	case s, ok := <-ch:
+		if !ok {
+			t.Fatal("closed")
+		}
+		return s
+	case <-time.After(10 * time.Second):
+		t.Fatal("no value")
+	}
+	return provider.Recording{}
+}
+
+func TestRecordersFollowTheServer(t *testing.T) {
+	f := startPulse(t)
+	clk := clock.NewFake(t0)
+	l := &logs{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch := Recorders{Log: l.log, Clock: clk}.Changes(ctx)
+	if got := nextRec(t, ch); got != (provider.Recording{}) {
+		t.Fatalf("at the start: %+v", got)
+	}
+	waitFor(t, func() bool { q, _ := f.count(); return q == 1 })
+
+	// Firefox starts to record.
+	f.set(proto.EventSinkSourceOutput|proto.EventNew, func() {
+		f.src = []*proto.GetSourceInfoReply{source(1, "mic", running, false)}
+		f.out = []*proto.GetSourceOutputInfoReply{output(5, 1, "", "Firefox", false)}
+	})
+	if got := nextRec(t, ch); got != (provider.Recording{On: true, App: "Firefox"}) {
+		t.Fatalf("Firefox records: %+v", got)
+	}
+	// The source goes idle: GNOME hides the indicator.
+	f.set(proto.EventSource|proto.EventChange, func() { f.src[0].State = idle })
+	if got := nextRec(t, ch); got != (provider.Recording{}) {
+		t.Fatalf("the source is idle: %+v", got)
+	}
+	// An event that does not count reads nothing: the state changes,
+	// but only the next event that counts reads it.
+	q, _ := f.count()
+	f.set(proto.EventSink|proto.EventChange, func() { f.src[0].State = running })
+	f.set(proto.EventServer|proto.EventChange, func() {})
+	if got := nextRec(t, ch); !got.On {
+		t.Fatalf("the source runs again: %+v", got)
+	}
+	if n, _ := f.count(); n != q+1 {
+		t.Errorf("%d reads after two events, want 1", n-q)
+	}
+
+	// The server goes: not recording, and a connect again after 1 s.
+	f.drop()
+	if got := nextRec(t, ch); got != (provider.Recording{}) {
+		t.Fatalf("the server went: %+v", got)
+	}
+	waitFor(t, func() bool { return clk.Pending() == 1 })
+	clk.Advance(retry.First)
+	if got := nextRec(t, ch); got != (provider.Recording{On: true, App: "Firefox"}) {
+		t.Fatalf("after the connect: %+v", got)
+	}
+	if _, a := f.count(); a != 2 {
+		t.Errorf("%d connects, want 2", a)
+	}
+	want := "pulse: cannot follow the programs that record: the sound server went"
+	if got := l.get(); len(got) != 1 || got[0] != want {
+		t.Errorf("logs %q, want %q", got, want)
+	}
+	cancel()
+	for range ch {
+	}
+}
+
+func TestRecordersWithNoServer(t *testing.T) {
+	t.Setenv("PULSE_SERVER", "unix:"+t.TempDir()+"/none")
+	clk := clock.NewFake(t0)
+	l := &logs{}
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := Recorders{Log: l.log, Clock: clk}.Changes(ctx)
+	if got := nextRec(t, ch); got != (provider.Recording{}) {
+		t.Fatalf("%+v", got)
+	}
+	waitFor(t, func() bool { return len(l.get()) == 1 })
+	cancel()
+	for range ch {
+	}
+}

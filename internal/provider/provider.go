@@ -1,7 +1,8 @@
 // Package provider holds the interfaces between tally and the system it
-// runs on: commands, audio events, the media player, the ATEM, the
-// display and the headset. The implementations are in the packages below
-// this one, and only package platform knows which ones a system gets.
+// runs on: commands, audio events, the programs that record, the media
+// player, the ATEM, the display and the headset. The implementations are
+// in the packages below this one, and only package platform knows which
+// ones a system gets.
 // This package has no implementation, except Show, a pure function that
 // the logs use.
 package provider
@@ -140,6 +141,26 @@ type Headset interface {
 	// reader did not take yet merge into the newest. The channel closes
 	// when ctx ends.
 	Changes(ctx context.Context) <-chan HeadsetState
+}
+
+// Recording tells if a program records from an input of the sound
+// server.
+type Recording struct {
+	// On tells that a program records. The rule is the rule of the mic
+	// indicator of GNOME Shell, so the deck and the top bar agree.
+	On bool
+	// App is the application.name of the stream that the key names, or
+	// "" when the stream has none.
+	App string
+}
+
+// Recorders follows the programs that record from the sound server.
+type Recorders interface {
+	// Changes sends the state at each change, and first the state at
+	// the start. While there is no connection to the server, the state
+	// is the zero Recording. Values that the reader did not take yet
+	// merge into the newest. The channel closes when ctx ends.
+	Changes(ctx context.Context) <-chan Recording
 }
 
 // SourceMute sets the software mute of the default input of the sound

@@ -1,8 +1,9 @@
-// Package pulse tells of audio device events from PulseAudio (or
-// PipeWire's pulse server), with github.com/jfreymuth/pulse. It counts
-// sink, source, server and card events, not streams or clients: the
-// events that the TS took from `pactl subscribe` with the filter
-// /\bon (sink|source|server|card)\b(?!-)/.
+// Package pulse speaks to PulseAudio (or PipeWire's pulse server), with
+// github.com/jfreymuth/pulse. Events tells of audio device events: it
+// counts sink, source, server and card events, not streams or clients:
+// the events that the TS took from `pactl subscribe` with the filter
+// /\bon (sink|source|server|card)\b(?!-)/. Mute sets the mute of the
+// default input. Recorders tells when a program records.
 package pulse
 
 import (

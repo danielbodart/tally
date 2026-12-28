@@ -50,3 +50,17 @@ func TestLive(t *testing.T) {
 		t.Fatal("no value at connect")
 	}
 }
+
+// TestLiveRecording reads the programs that record from the user's
+// sound server, as the mic key sees them. It changes nothing.
+func TestLiveRecording(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ch := Recorders{Log: func(s string) { t.Log(s) }}.Changes(ctx)
+	select {
+	case s := <-ch:
+		t.Logf("recording: %+v", s)
+	case <-ctx.Done():
+		t.Fatal("no state")
+	}
+}
