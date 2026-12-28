@@ -154,7 +154,12 @@ func (r Renderer) design(face view.Face) string {
 	subColor := tone.Sub
 	if face.Warn {
 		sub, subColor = "FAILED", warn
+		if face.Reason != "" {
+			sub = jsfmt.Upper(face.Reason)
+		}
 	}
+	// A refused press keeps its badge, such as the Bluetooth rune.
+	badge := !face.Warn || face.Reason != ""
 	maxWidth := size - 2*k.PadX
 
 	var lines []string
@@ -166,6 +171,12 @@ func (r Renderer) design(face view.Face) string {
 		lines, fitSize = FitLabelIn(r.M, k, label, maxWidth)
 	}
 	subSize := math.Min(k.Sub, fitSize)
+	if face.Reason != "" && face.Warn {
+		// A reason gets smaller to fit on one line.
+		if w := r.M.Width(sub, subSize, subWeight, k.LetterSpacing); w > maxWidth {
+			subSize = math.Floor(subSize*maxWidth/w*2) / 2
+		}
+	}
 	if face.SubFallback != "" && !face.Warn && sub != "" && r.M.Width(sub, subSize, subWeight, k.LetterSpacing) > maxWidth {
 		sub = jsfmt.Upper(face.SubFallback)
 	}
@@ -200,7 +211,7 @@ func (r Renderer) design(face view.Face) string {
 	iconSize := 0.0
 	if face.Icon != nil {
 		iconSize = k.Icon
-		if face.Badge != view.BadgeNone && !face.Warn {
+		if face.Badge != view.BadgeNone && badge {
 			iconSize = math.Max(math.Min(k.MinIcon, k.Icon), k.Icon-BadgeIconCut)
 		}
 	}
@@ -260,8 +271,10 @@ func (r Renderer) design(face view.Face) string {
 			}))
 		}
 	}
-	if !face.Warn {
+	if badge {
 		b.WriteString(badgeSVG(face, tone, colors))
+	}
+	if !face.Warn {
 		if face.Hold > 0 {
 			ring := RingColor(tone, colors)
 			if t, ok := colors.Tone(face.RingTone); ok && face.RingTone != "" {

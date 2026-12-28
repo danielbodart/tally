@@ -644,14 +644,15 @@ tally writes one line to the journal at each pause and each return.
 
 - When you mute the mic on the headset, tally also mutes the default input. The key is red with the word HEADSET and a small headset.
 - When you unmute the mic on the headset, tally also unmutes the default input, also after a mute from the deck. So one push on the headset always makes you live.
-- While the headset mutes the mic, a press of the mic key or the mic dial does nothing. The key shows PRESS ON HEADSET for 1.5 s.
+- While the headset mutes the mic, a press of the mic key or the mic dial does nothing. The key shows the FAILED face for 1.5 s, with PRESS ON HEADSET in place of FAILED, and the headset icon.
 - In Bluetooth mode, the key is blue with the word BLUETOOTH and the Bluetooth rune. The mic of the dongle then sends no sound.
 - With the headset off, the key is dim with the words NO MIC.
 
 **A press of the output key.** When the dongle tells that the headset cannot play, a press does not switch the setup:
 
-- The headset is off or out of range: the key shows HEADSET OFF in red, with the crossed-out headset, for 1.5 s.
-- The headset is in Bluetooth mode: the key shows BLUETOOTH MODE in red, with the Bluetooth rune, for 1.5 s.
+- The headset is off or out of range: the key shows the FAILED face for 1.5 s, with HEADSET OFF in place of FAILED, and the crossed-out headset.
+- The headset is in Bluetooth mode: the key shows the FAILED face for 1.5 s, with BLUETOOTH in place of FAILED, and the Bluetooth rune.
+- A press that tally refuses looks like a failure: the dark face, the amber border, and the reason in amber. The reason gets smaller to fit on one line.
 - With no data from the dongle (no dongle, or no access to it), a press switches as before. So a fault of the dongle does not stop the switch.
 
 tally acts only on a change of the switch that it sees. A headset that comes on with the switch open does not unmute the input. When the headset becomes the active setup while its switch mutes the mic, tally mutes the input. With another setup active, the mic key works as usual.

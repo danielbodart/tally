@@ -84,11 +84,20 @@ func TestCameraFace(t *testing.T) {
 }
 
 func TestHeadsetHints(t *testing.T) {
-	if f := HeadsetOff(); f.Tone != "alert" || f.Icon != config.BuiltinIcon("headset-off") || f.Lines != [2]string{"Headset", "Off"} {
+	base := view.Face{Icon: config.BuiltinIcon("headset"), Label: "Headset", Sub: "Active", Tone: "active",
+		Badge: view.BadgeBattery, Battery: view.Battery{Percent: 66}, Blink: true}
+	want := view.Face{Icon: config.BuiltinIcon("headset-off"), Label: "Headset", Tone: "active", Battery: view.Battery{Percent: 66},
+		Warn: true, Reason: "Headset off"}
+	if f := HeadsetOff(base); f != want {
 		t.Errorf("off %+v", f)
 	}
-	if f := BluetoothMode(); f.Badge != view.BadgeBluetooth || f.Lines != [2]string{"Bluetooth", "Mode"} {
+	want.Icon, want.Reason, want.Badge = config.BuiltinIcon("headset"), "Bluetooth", view.BadgeBluetooth
+	if f := BluetoothMode(base); f != want {
 		t.Errorf("bluetooth %+v", f)
+	}
+	want.Reason, want.Badge = "Press on headset", view.BadgeNone
+	if f := PressOnHeadset(base); f != want {
+		t.Errorf("press on headset %+v", f)
 	}
 }
 

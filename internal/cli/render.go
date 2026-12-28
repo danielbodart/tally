@@ -405,7 +405,8 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 			}
 			out = append(out, sampleFace{"headset-" + s.name, status.HeadsetFace(k, s.line, s.state)})
 		}
-		out = append(out, sampleFace{"headset-hint-off", status.HeadsetOff()}, sampleFace{"headset-hint-bluetooth", status.BluetoothMode()})
+		base := status.HeadsetFace(k, active, on)
+		out = append(out, sampleFace{"headset-hint-off", status.HeadsetOff(base)}, sampleFace{"headset-hint-bluetooth", status.BluetoothMode(base)})
 	case config.HeadsetMic:
 		muted := on
 		muted.Mic = provider.MicMuted

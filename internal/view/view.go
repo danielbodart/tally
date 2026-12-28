@@ -53,6 +53,9 @@ type Face struct {
 	// 0, a ring traces the edge of the face clockwise from the top, to
 	// Hold of the way round. 0 shows no ring.
 	Hold float64
+	// Reason, on a Warn face, is the word in place of FAILED: why a press
+	// did nothing. A Warn face with a Reason keeps its badge.
+	Reason string
 	// RingTone, when it is not "", is the tone whose background colours
 	// the ring: the target of a fade. Else the ring has the colour of a
 	// hold (see render.RingColor).

@@ -60,8 +60,10 @@ func (e *Engine) runStatus(s config.Status, then func(provider.Result)) {
 
 func (e *Engine) showStatus(s config.Status) []string { return status.Show(s, e.d.Media) }
 
+// drawFace draws a face. warn makes it the FAILED face; a face that is
+// a Warn face already (a refused press) stays one.
 func (e *Engine) drawFace(i int, f view.Face, warn bool) {
-	f.Warn = warn
+	f.Warn = f.Warn || warn
 	e.drawKey(i, view.Key{Kind: view.KeyFace, Face: f})
 }
 
@@ -125,13 +127,12 @@ func (c *commandKey) draw() {
 	var f view.Face
 	switch c.k.Headset.Role {
 	case config.HeadsetOutput:
+		f = status.HeadsetFace(c.k, c.stdout, c.e.hs.now)
 		switch {
 		case c.flash.on && c.hint == hintBluetooth:
-			f = status.BluetoothMode()
+			f = status.BluetoothMode(f)
 		case c.flash.on:
-			f = status.HeadsetOff()
-		default:
-			f = status.HeadsetFace(c.k, c.stdout, c.e.hs.now)
+			f = status.HeadsetOff(f)
 		}
 	case config.HeadsetMic:
 		f = status.MicFace(c.k, c.stdout, c.e.hs.now, c.e.hs.active, c.flash.on, c.e.missing(c.k), c.e.rec)

@@ -158,7 +158,7 @@ func TestAPressCannotUnmuteTheHeadsetSwitch(t *testing.T) {
 		t.Error("a press unmuted the input")
 	}
 	f := g.face(0)
-	if f.Lines != [2]string{"Press on", "Headset"} || f.Tone != "alert" || f.Icon == nil {
+	if !f.Warn || f.Reason != "Press on headset" || f.Label != "Mic" || f.Icon != config.BuiltinIcon("headset") {
 		t.Errorf("the flash is %+v", f)
 	}
 	g.advance(WarnFor * time.Millisecond)
@@ -244,11 +244,11 @@ func TestTheOutputKeyRefusesAHeadsetThatCannotPlay(t *testing.T) {
 		t.Errorf("a press with the headset off switched %d times", n)
 	}
 	f := g.face(2)
-	if f.Lines != [2]string{"Headset", "Off"} || f.Tone != "alert" || f.Icon != config.BuiltinIcon("headset-off") {
+	if !f.Warn || f.Reason != "Headset off" || f.Label == "" || f.Icon != config.BuiltinIcon("headset-off") {
 		t.Errorf("the hint is %+v", f)
 	}
 	g.advance(WarnFor * time.Millisecond)
-	if f := g.face(2); f.Lines[0] != "" || f.Sub != "Off" {
+	if f := g.face(2); f.Warn || f.Sub != "Off" {
 		t.Errorf("after the hint %+v", f)
 	}
 
@@ -259,7 +259,7 @@ func TestTheOutputKeyRefusesAHeadsetThatCannotPlay(t *testing.T) {
 	if n := g.calls("switch Arctis"); n != 0 {
 		t.Errorf("a press in Bluetooth mode switched %d times", n)
 	}
-	if f := g.face(2); f.Lines != [2]string{"Bluetooth", "Mode"} || f.Tone != "alert" || f.Badge != view.BadgeBluetooth {
+	if f := g.face(2); !f.Warn || f.Reason != "Bluetooth" || f.Badge != view.BadgeBluetooth {
 		t.Errorf("the hint is %+v", f)
 	}
 	g.advance(WarnFor * time.Millisecond)

@@ -51,9 +51,9 @@ func headsetFaces() []struct {
 		{"mic-recording-long", view.Face{Icon: icon("mic"), Label: "Mic", Sub: "Microsoft Teams (Preview)", SubFallback: "Live", Tone: "active"}},
 		{"mic-ready", view.Face{Icon: icon("mic"), Label: "Mic", Sub: "Ready", Tone: "idle"}},
 		{"mic-muted", view.Face{Icon: icon("mic-off"), Label: "Mic", Sub: "Muted", Tone: "alert"}},
-		{"press-on-headset", view.Face{Icon: hs, Tone: "alert", Lines: [2]string{"Press on", "Headset"}}},
-		{"hint-headset-off", view.Face{Icon: off, Tone: "alert", Lines: [2]string{"Headset", "Off"}}},
-		{"hint-bluetooth-mode", view.Face{Icon: hs, Tone: "alert", Lines: [2]string{"Bluetooth", "Mode"}, Badge: view.BadgeBluetooth}},
+		{"press-on-headset", view.Face{Icon: hs, Label: "Mic", Tone: "idle", Warn: true, Reason: "Press on headset"}},
+		{"hint-headset-off", view.Face{Icon: off, Label: "Headset", Tone: "active", Warn: true, Reason: "Headset off"}},
+		{"hint-bluetooth-mode", view.Face{Icon: hs, Label: "Headset", Tone: "active", Warn: true, Reason: "Bluetooth", Badge: view.BadgeBluetooth}},
 		{"failed-with-badge", view.Face{Icon: hs, Label: "Headset", Sub: "Active", Tone: "active", Badge: view.BadgeBattery,
 			Battery: bat(66, false, view.BatteryOK), Warn: true}},
 	}

@@ -69,7 +69,7 @@ func BatteryOf(hs provider.HeadsetState, h config.Headset) view.Battery {
 // deck cannot unmute the switch.
 func MicFace(k *config.CommandKey, stdout string, hs provider.HeadsetState, active, flash, missing bool, rec provider.Recording) view.Face {
 	if flash {
-		return PressOnHeadset()
+		return PressOnHeadset(SelectFace(k.Face, k.States, stdout))
 	}
 	if active && hs.Present {
 		switch {
@@ -128,21 +128,38 @@ func CommandFace(k *config.CommandKey, stdout string, rec provider.Recording) vi
 }
 
 // PressOnHeadset is the face that the mic key flashes when a press
-// cannot unmute the mic: red, with the headset and PRESS ON / HEADSET.
-func PressOnHeadset() view.Face {
-	return view.Face{Tone: "alert", Icon: config.BuiltinIcon("headset"), Lines: [2]string{"Press on", "Headset"}}
+// cannot unmute the mic: the refused face, with the headset icon and
+// PRESS ON HEADSET.
+func PressOnHeadset(base view.Face) view.Face {
+	f := Refused(base, "Press on headset")
+	f.Icon = config.BuiltinIcon("headset")
+	return f
+}
+
+// Refused gives the face of a press that did nothing: the FAILED face of
+// the key (idle, with the warn border), with reason as the word in
+// place of FAILED. It keeps the key's label and icon.
+func Refused(base view.Face, reason string) view.Face {
+	f := base
+	f.Warn, f.Reason = true, reason
+	f.Sub, f.SubFallback, f.Badge, f.Blink, f.Hold, f.RingTone = "", "", view.BadgeNone, false, 0, ""
+	return f
 }
 
 // HeadsetOff is the face that the output key flashes when a press
-// cannot switch the setup because the headset is off: red, with the
-// crossed-out headset and HEADSET / OFF.
-func HeadsetOff() view.Face {
-	return view.Face{Tone: "alert", Icon: config.BuiltinIcon("headset-off"), Lines: [2]string{"Headset", "Off"}}
+// cannot switch the setup because the headset is off: the refused face,
+// with the crossed-out headset and HEADSET OFF.
+func HeadsetOff(base view.Face) view.Face {
+	f := Refused(base, "Headset off")
+	f.Icon = config.BuiltinIcon("headset-off")
+	return f
 }
 
 // BluetoothMode is the face that the output key flashes when a press
 // cannot switch the setup because the headset plays its Bluetooth link:
-// red, with the headset, the Bluetooth rune and BLUETOOTH / MODE.
-func BluetoothMode() view.Face {
-	return view.Face{Tone: "alert", Icon: config.BuiltinIcon("headset"), Lines: [2]string{"Bluetooth", "Mode"}, Badge: view.BadgeBluetooth}
+// the refused face, with the headset, the Bluetooth rune and BLUETOOTH.
+func BluetoothMode(base view.Face) view.Face {
+	f := Refused(base, "Bluetooth")
+	f.Icon, f.Badge = config.BuiltinIcon("headset"), view.BadgeBluetooth
+	return f
 }
