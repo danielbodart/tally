@@ -495,18 +495,52 @@ func TestEventMapping(t *testing.T) {
 		{Kind: input.DialDown, Index: 2, At: at},
 		{Kind: input.DialUp, Index: 2, At: at},
 		{Kind: input.DialTurn, Index: 1, Ticks: -3, At: at},
+		// A long tap and a swipe do not act, but they wake the deck.
+		{Kind: input.Touch, Index: -1, At: at},
+		{Kind: input.Touch, Index: -1, At: at},
 		{Kind: input.StripTap, Index: 0, At: at},
 		{Kind: input.StripTap, Index: 1, At: at},
 		{Kind: input.StripTap, Index: 3, At: at},
+		// A tap outside the four segments.
+		{Kind: input.Touch, Index: -1, At: at},
 	}
 	for _, w := range want {
 		if got := next(t, h.in.ch); got != w {
 			t.Errorf("got %+v, want %+v", got, w)
 		}
 	}
-	d.events <- streamdeck.Event{Kind: streamdeck.KeyDown, Index: 0, At: at}
-	if got := next(t, h.in.ch); got.Kind != input.KeyDown || got.Index != 0 {
-		t.Errorf("tap at 800 gave %+v", got)
+}
+
+func TestAsleepSendsZeroAndKeepsTheBrightness(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	h.s.SetAsleep(true)
+	if c := next(t, d.calls); c != "brightness 0" {
+		t.Fatalf("got %q", c)
+	}
+	h.s.SetAsleep(true)
+	none(t, d.calls)
+	// A brightness while asleep is kept for the wake, and not sent.
+	h.s.SetBrightness(40)
+	none(t, d.calls)
+	// The images still go to the deck.
+	h.s.DrawKey(0, key("a"))
+	next(t, d.writes)
+	// A new deck while asleep gets 0, not the kept brightness.
+	h.o.unplug(d.info.Path)
+	h.tick()
+	d2 := newDeck("/dev/hidraw4")
+	h.o.plug(d2)
+	h.tick()
+	if c := next(t, d2.calls); c != "clear" {
+		t.Fatalf("got %q", c)
+	}
+	if c := next(t, d2.calls); c != "brightness 0" {
+		t.Errorf("got %q", c)
+	}
+	h.s.SetAsleep(false)
+	if c := next(t, d2.calls); c != "brightness 40" {
+		t.Errorf("wake: got %q", c)
 	}
 }
 

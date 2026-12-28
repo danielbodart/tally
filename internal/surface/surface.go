@@ -82,8 +82,10 @@ type Surface struct {
 	mu sync.Mutex
 	// r and brightness may change at run time (SetLayout, SetBrightness),
 	// so they are read under mu. setBrightness tells the sender to send
-	// the brightness to the deck.
+	// the brightness to the deck. asleep sends 0 in place of brightness,
+	// and keeps brightness for the wake.
 	setBrightness bool
+	asleep        bool
 	slots         [config.KeyCount + config.DialCount]slot // the keys, then the panels
 	next          int                                      // the slot the sender looks at first
 	deck          Deck                                     // nil while there is none
@@ -194,9 +196,35 @@ func (s *Surface) SetBrightness(percent int) {
 		s.mu.Unlock()
 		return
 	}
-	s.brightness, s.setBrightness = percent, true
+	s.brightness = percent
+	if !s.asleep {
+		s.setBrightness = true
+	}
 	s.mu.Unlock()
 	signal(s.dirty)
+}
+
+// SetAsleep turns the deck off (brightness 0) or on again with the
+// brightness of SetBrightness. The images still go to the deck while it
+// sleeps, so it is up to date at the wake. It never blocks.
+func (s *Surface) SetAsleep(asleep bool) {
+	s.mu.Lock()
+	if s.asleep == asleep {
+		s.mu.Unlock()
+		return
+	}
+	s.asleep, s.setBrightness = asleep, true
+	s.mu.Unlock()
+	signal(s.dirty)
+}
+
+// shownBrightness is the brightness that the deck gets: 0 while it
+// sleeps. Call it with mu held.
+func (s *Surface) shownBrightness() int {
+	if s.asleep {
+		return 0
+	}
+	return s.brightness
 }
 
 // Run finds decks until ctx ends, then clears the deck and closes it.
@@ -294,7 +322,7 @@ func (s *Surface) connect() {
 	s.told = false
 	s.log("deck " + info.Serial + " at " + info.Path)
 	s.mu.Lock()
-	brightness := s.brightness
+	brightness := s.shownBrightness()
 	s.mu.Unlock()
 	err = d.Clear()
 	if err == nil {
@@ -330,7 +358,8 @@ func (s *Surface) events(d Deck) {
 
 // Map gives the engine's event of a deck event, as src/deck.ts mapped
 // them. A tap is on the panel x / theme.LCD.Segment, 0..3 only: write
-// uses the same width. Long taps and swipes are dropped, as in the TS.
+// uses the same width. Long taps, swipes and taps outside the four
+// segments give a Touch: it does not act, but it wakes a sleeping deck.
 func Map(e streamdeck.Event) (input.Event, bool) {
 	out := input.Event{Index: e.Index, At: e.At}
 	switch e.Kind {
@@ -345,14 +374,14 @@ func Map(e streamdeck.Event) (input.Event, bool) {
 	case streamdeck.DialTurn:
 		out.Kind, out.Ticks = input.DialTurn, e.Ticks
 	case streamdeck.Tap:
-		if e.Pos.X < 0 {
-			return input.Event{}, false
-		}
 		i := e.Pos.X / theme.LCD.Segment
-		if i >= config.DialCount {
-			return input.Event{}, false
+		if e.Pos.X < 0 || i >= config.DialCount {
+			out.Kind, out.Index = input.Touch, -1
+			break
 		}
 		out.Kind, out.Index = input.StripTap, i
+	case streamdeck.LongTap, streamdeck.Swipe:
+		out.Kind, out.Index = input.Touch, -1
 	default:
 		return input.Event{}, false
 	}
@@ -395,7 +424,7 @@ func (s *Surface) sendOne() bool {
 	d := s.deck
 	if d != nil && s.setBrightness {
 		s.setBrightness = false
-		b := s.brightness
+		b := s.shownBrightness()
 		s.mu.Unlock()
 		if err := d.SetBrightness(b); err != nil {
 			s.lost(d, err.Error())

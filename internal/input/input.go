@@ -3,6 +3,7 @@
 // Each event has the time of its HID read, so that gestures with timing
 // (long press, double press) can come later without a new event model.
 // Today the engine acts on KeyDown, DialDown, DialTurn and StripTap only.
+// Every kind but Lost wakes a sleeping deck.
 package input
 
 import "time"
@@ -22,6 +23,10 @@ const (
 	StripTap
 	// Lost tells that the deck went away. Held keys and dials are up.
 	Lost
+	// Touch is a touch of the strip that does not act: a long tap, a
+	// swipe, or a tap outside the four segments. It only wakes a sleeping
+	// deck. Index is -1.
+	Touch
 )
 
 // Event is one input event. Index is the key (0..7), the dial (0..3) or
