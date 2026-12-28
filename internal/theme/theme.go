@@ -33,6 +33,42 @@ var tones = map[string]Tone{
 	"pending": {BG: "#26282C", Icon: "#E9EAEC", Label: "#F4F4F5", Sub: "#FF5A5F"},
 }
 
+// faceTones are tones that only tally sets, for the headset key. A
+// config cannot name them, so they are not in toneNames.
+var faceTones = map[string]Tone{
+	// The headset plays its Bluetooth link, and its setup is the active one.
+	"bluetooth": {BG: "#4DA3FF", Icon: "#04121F", Label: "#04121F", Sub: "#04121F"},
+	// The headset plays its Bluetooth link, and another setup is active.
+	"bluetooth-idle": {BG: "#183A63", Icon: "#D6E8FF", Label: "#F4F4F5", Sub: "#8EC5FF"},
+}
+
+// FaceToneOf gives the colours of a tone, also of a tone that only tally
+// sets. ok is false for an unknown name.
+func FaceToneOf(name string) (t Tone, ok bool) {
+	if t, ok = tones[name]; ok {
+		return t, true
+	}
+	t, ok = faceTones[name]
+	return t, ok
+}
+
+// Battery holds the colours of a low battery. The mark and the percent
+// show in this colour on a dark plate, so they read on any tone.
+var Battery = struct {
+	Low, Critical, Plate string
+}{Low: "#FFB000", Critical: "#FF5A5F", Plate: "#07130B"}
+
+// The paths of the badges, on the 24-unit grid of the icons. A badge is
+// a small mark in the top-right corner of a face.
+const (
+	// BluetoothRune is the Bluetooth mark, as a stroke.
+	BluetoothRune = "M7 7l10 10-5 5V2l5 5L7 17"
+	// Bolt is the charging mark, filled.
+	Bolt = "M13 2L4 14h7l-1 8 9-12h-7l1-8z"
+	// HeadsetMark is the headset icon, for a badge.
+	HeadsetMark = headset
+)
+
 // ToneNames gives the tone names in their fixed order.
 func ToneNames() []string { return append([]string(nil), toneNames...) }
 

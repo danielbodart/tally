@@ -139,7 +139,7 @@ func (r Renderer) design(face view.Face) string {
 	case face.Warn:
 		tone, _ = theme.ToneOf("idle")
 	case !hasBackground:
-		tone, _ = theme.ToneOf(face.Tone)
+		tone, _ = theme.FaceToneOf(face.Tone)
 	}
 	// On a picture, one weight heavier (to 700 at most), so the words hold
 	// against it.
@@ -157,10 +157,23 @@ func (r Renderer) design(face view.Face) string {
 
 	var lines []string
 	fitSize := k.Label
-	if label != "" {
+	switch {
+	case face.Lines[0] != "":
+		lines, fitSize = r.fitLines(k, face.Lines, maxWidth)
+	case label != "":
 		lines, fitSize = FitLabelIn(r.M, k, label, maxWidth)
 	}
 	subSize := math.Min(k.Sub, fitSize)
+	// The battery percent follows the state word, as one line.
+	var subRun stateLine
+	if face.Badge == view.BadgeBattery && !face.Warn {
+		subRun = stateLine{word: sub, battery: face.Battery}
+		if sub != "" {
+			subRun.word += " · "
+		}
+		sub = subRun.word + "%"
+		subSize = r.fitState(k, subRun, subSize, subWeight, maxWidth)
+	}
 	labelCap := capHeight(fitSize)
 	labelHeight := 0.0
 	if len(lines) > 0 {
@@ -182,6 +195,9 @@ func (r Renderer) design(face view.Face) string {
 	iconSize := 0.0
 	if face.Icon != nil {
 		iconSize = k.Icon
+		if face.Badge != view.BadgeNone && !face.Warn {
+			iconSize = math.Max(math.Min(k.MinIcon, k.Icon), k.Icon-BadgeIconCut)
+		}
 	}
 	room := size - 2*k.PadY
 	gap := 0.0
@@ -224,11 +240,18 @@ func (r Renderer) design(face view.Face) string {
 		if labelHeight != 0 {
 			y += k.LabelToSub
 		}
-		w := r.M.Width(sub, subSize, subWeight, k.LetterSpacing)
-		b.WriteString(textSVG(textRun{
-			text: sub, x: (size - w) / 2, baseline: y + subCap,
-			size: subSize, weight: subWeight, fill: subColor, letterSpacing: k.LetterSpacing,
-		}))
+		if face.Badge == view.BadgeBattery && !face.Warn {
+			b.WriteString(r.stateSVG(k, subRun, (size-r.stateWidth(k, subRun, subSize, subWeight))/2, y+subCap, subSize, subWeight, subColor))
+		} else {
+			w := r.M.Width(sub, subSize, subWeight, k.LetterSpacing)
+			b.WriteString(textSVG(textRun{
+				text: sub, x: (size - w) / 2, baseline: y + subCap,
+				size: subSize, weight: subWeight, fill: subColor, letterSpacing: k.LetterSpacing,
+			}))
+		}
+	}
+	if !face.Warn {
+		b.WriteString(badgeSVG(face, tone))
 	}
 	return svg(sz, sz, b.String())
 }

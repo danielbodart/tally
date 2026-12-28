@@ -34,6 +34,47 @@ type Face struct {
 	// Warn shows the failure face: tone idle, no background, FAILED in
 	// amber and an amber border.
 	Warn bool
+	// Badge is a small mark in the top-right corner. With a badge, the
+	// icon is a little smaller, so that the two do not touch.
+	Badge BadgeKind
+	// Battery is read with BadgeBattery. The badge shows the charge as
+	// pips, and the percent follows the state word: "ACTIVE · 66%".
+	Battery Battery
+	// Lines, when Lines[0] is not "", is the label in two lines as given,
+	// at the largest size that fits. Label is then not read.
+	Lines [2]string
+}
+
+// BadgeKind tells which mark a face has in its top-right corner.
+type BadgeKind int
+
+const (
+	BadgeNone BadgeKind = iota
+	// BadgeBattery is a battery with pips: the charge of a headset.
+	BadgeBattery
+	// BadgeBluetooth is the Bluetooth rune.
+	BadgeBluetooth
+	// BadgeHeadset is a small headset.
+	BadgeHeadset
+)
+
+// BatteryLevel tells if a battery is low.
+type BatteryLevel int
+
+const (
+	BatteryOK BatteryLevel = iota
+	// BatteryLow shows the battery in amber.
+	BatteryLow
+	// BatteryCritical shows the battery in red.
+	BatteryCritical
+)
+
+// Battery is the charge of a headset.
+type Battery struct {
+	// Percent is 0..100.
+	Percent  int
+	Charging bool
+	Level    BatteryLevel
 }
 
 // KeyKind tells what a key shows.
