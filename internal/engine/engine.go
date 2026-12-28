@@ -128,6 +128,8 @@ type Engine struct {
 	inputs provider.Inputs
 	// gest is the state of the gestures of each key.
 	gest [config.KeyCount]keyGesture
+	// waits are the waiting rings of the keys.
+	waits [config.KeyCount]keyBusy
 }
 
 type control interface {
@@ -295,6 +297,7 @@ func (e *Engine) Settle() {
 func (e *Engine) stopControls() {
 	e.cancel()
 	e.stopGestures(false)
+	e.stopBusy()
 	e.blink.gen++
 	if e.blink.timer != nil {
 		e.blink.timer.Stop()
@@ -430,7 +433,7 @@ func (e *Engine) drawKey(i int, k view.Key) {
 }
 
 func (e *Engine) showKey(i int) {
-	k := e.withHold(i, e.blinkTone(e.keyViews[i]))
+	k := e.withBusy(i, e.withHold(i, e.blinkTone(e.keyViews[i])))
 	area, pattern := e.look.KeyArea, false
 	if e.mode != nil {
 		var l config.Look

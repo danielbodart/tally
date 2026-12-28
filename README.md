@@ -182,6 +182,24 @@ A command key and a media key can have a long press and a double tap. Each is a 
 
 The taps on the deck of dan-desktop take 70 to 120 ms, and the gap of a double tap is 79 to 150 ms. A deliberate hold takes 729 to 1020 ms. The defaults leave a margin on each side.
 
+### The rings
+
+The ring on the edge of a key has three meanings:
+
+| Ring | Meaning |
+|---|---|
+| It fills while you hold the key. | Keep holding. See [Gestures](#gestures). |
+| It fills after you release the key. | The fade runs. See [the camera key](#the-camera-key). |
+| It laps: it goes round once a second, then starts again at the top. | tally waits. |
+
+tally waits in these cases:
+
+- A command of a key (`press`, `longPress` or `doubleTap`) still runs 200 ms after it started. The ring laps until the command ends. A command that ends in less than 200 ms shows no ring, so a fast command does not flicker. A command that fails shows FAILED, as before.
+- The toggle of an `atem-fade-to-black` key waits for the ATEM for more than 200 ms.
+- The camera key is STARTING: the power is on, and the ATEM is not connected yet. The ring has the colour of READY.
+
+The waiting ring of a command has the colour of a hold: amber on a dark face, else the colour of the label. It has no power mark and no words. A hold or a fade wins over it. The key draws it at most once in 40 ms. The press of a setup key, such as `audio-switch`, follows the same rule, but it is near instant, so it shows no ring. The switch that the headset power starts (`autoSwitch`) has no key, so it shows no ring.
+
 ### The camera key
 
 The camera key is a camera behind a smart plug and the fade to black of its ATEM, on one key.
@@ -235,7 +253,7 @@ The states:
 |---|---|---|
 | `off` | The power status says off. | dim, OFF |
 | `unknown` | The power is not known, and the ATEM is not connected. | dim, UNKNOWN |
-| `starting` | The power is on, and the ATEM is not connected yet. | soft amber, STARTING |
+| `starting` | The power is on, and the ATEM is not connected yet. | soft amber, STARTING, a [waiting ring](#the-rings) in the colour of READY |
 | `ready` | The ATEM is connected, and no program uses the camera. | amber (`on`), READY |
 | `live` | A program uses the camera. | green (`active`), the name of the program |
 | `ftb` | The ATEM's output is black. | red (`alert`), crossed-out camera, FTB, blinks |

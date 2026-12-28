@@ -201,13 +201,14 @@ func TestCameraWhileStarting(t *testing.T) {
 	}
 }
 
-// A hold while the power is off shows no ring and does nothing more.
+// A hold while the power is off shows no hold and does nothing more:
+// the tap powers on, and the key shows STARTING with its waiting ring.
 func TestCameraHoldWhileOff(t *testing.T) {
 	g, _ := newCameraRig(t, false)
 	g.keyDown(0)
 	g.advance(ms(600))
-	if f := g.face(0); f.Hold != 0 {
-		t.Errorf("ring while off: %+v", f)
+	if f := g.face(0); f.Sub != "Starting" || f.Badge != view.BadgeNone || !near(f.Hold, 0.6) {
+		t.Errorf("hold while off: %+v", f)
 	}
 	g.keyUp(0)
 	if got := g.commands(); !slices.Equal(got, []string{"studio on"}) {

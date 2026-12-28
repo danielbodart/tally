@@ -93,6 +93,9 @@ var holdSamples = []float64{0.3, 0.7, 1}
 // 70 % and full.
 var fadeSamples = []float64{0, 0.3, 0.7, 1}
 
+// waitSamples are the points of the waiting ring's lap in the samples.
+var waitSamples = []float64{0.3, 0.7}
+
 // atemStates are the ATEM key's states, in the order of the files.
 var atemStates = []provider.FadeState{provider.FadeLive, provider.FadeBlack, provider.FadeTransition, provider.FadeOffline}
 
@@ -251,6 +254,11 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 			for _, p := range holdSamples {
 				samples = append(samples, sampleFace{fmt.Sprintf("%s-hold-%d", state, int(p*100)), status.CameraFace(k, state, provider.CameraUse{}, p)})
 			}
+		}
+		for _, p := range waitSamples {
+			f := status.CameraFace(k, "starting", provider.CameraUse{}, 0)
+			f.Hold = p
+			samples = append(samples, sampleFace{fmt.Sprintf("starting-wait-%d", int(p*100)), f})
 		}
 		for _, target := range []string{"ftb", "ready", "live"} {
 			for _, p := range fadeSamples {

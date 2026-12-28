@@ -67,6 +67,8 @@ func cameraFaces() []struct {
 		{"fading-ready-70", fade("on", cam, 0.7)},
 		{"fading-live-30", fade("active", cam, 0.3)},
 		{"fading-live-70", fade("active", cam, 0.7)},
+		{"starting-wait-30", func() view.Face { f := face("on-soft", "Starting", cam); f.Hold, f.RingTone = 0.3, "on"; return f }()},
+		{"starting-wait-70", func() view.Face { f := face("on-soft", "Starting", cam); f.Hold, f.RingTone = 0.7, "on"; return f }()},
 	}
 }
 

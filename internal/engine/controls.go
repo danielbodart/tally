@@ -72,7 +72,9 @@ func (e *Engine) pressThenRefresh(i int, press config.Argv, w *warner, refresh *
 		refresh.run(nil)
 		return
 	}
+	end := e.beginBusy(i, busyFrom)
 	e.run(press, func(r provider.Result) {
+		end()
 		if r.Code != 0 {
 			e.log(failure("key "+strconv.Itoa(i)+" press", press, r))
 			w.warn()
@@ -274,11 +276,12 @@ func (a *atemKey) press() {
 		return
 	}
 	f, ctx := a.fade, a.e.ctx
+	end := a.e.beginBusy(a.i, busyFrom)
 	a.e.spawn(func() func() {
 		if err := f.Toggle(ctx); err != nil {
-			return func() { failed(err.Error()) }
+			return func() { end(); failed(err.Error()) }
 		}
-		return nil
+		return end
 	})
 }
 

@@ -100,13 +100,17 @@ const (
 func CameraFace(key *config.CameraKey, state string, use provider.CameraUse, hold float64) view.Face {
 	s := cameraState(key, state)
 	f := SelectFace(CameraBase(key), config.States{{Name: state, Face: s}}, state)
+	if state == "starting" {
+		// The waiting ring of STARTING has the colour of READY.
+		f.RingTone = firstTone(cameraState(key, "ready").Tone, CameraBase(key).Tone)
+	}
 	if state == "live" {
 		if app := jsfmt.Trim(use.App); app != "" {
 			f.Sub, f.SubFallback = app, f.Sub
 		}
 	}
 	if hold > 0 {
-		f.Hold, f.Badge, f.SubFallback = hold, view.BadgePower, ""
+		f.Hold, f.Badge, f.SubFallback, f.RingTone = hold, view.BadgePower, "", ""
 		switch {
 		case hold >= 1:
 			f.Sub, f.Icon = holdDone, config.BuiltinIcon("camera-off")

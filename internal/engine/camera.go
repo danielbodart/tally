@@ -20,7 +20,8 @@ import (
 // While the power is off (or not known, with the ATEM offline), a tap
 // turns it on at once, on key down. While it is on, a tap toggles the
 // fade to black on the release, and a long press turns the power off.
-// While the ATEM starts, a tap does nothing.
+// While the ATEM starts, a tap does nothing, and the waiting ring laps
+// (see busy.go).
 //
 // A fade shows at once on the tap: the state "fading", with a ring in
 // the colour of the target state. Until the ATEM tells that the fade
@@ -73,6 +74,8 @@ type cameraKey struct {
 	// timers of an old fade.
 	fading  *fadeRun
 	fadeGen int
+	// endStart ends the waiting ring of STARTING, or is nil.
+	endStart func()
 }
 
 func newCameraKey(e *Engine, i int, k *config.CameraKey) *cameraKey {
@@ -99,6 +102,7 @@ func newCameraKey(e *Engine, i int, k *config.CameraKey) *cameraKey {
 func (c *cameraKey) state() string { return status.CameraState(c.power, c.fade, c.use) }
 
 func (c *cameraKey) draw() {
+	c.followStart()
 	if f := c.fading; f != nil && c.e.holdOf(c.i) == 0 {
 		target := status.FadeTarget(f.toBlack, c.use)
 		c.e.drawFace(c.i, status.CameraFading(c.k, target, c.progress()), c.w.on)
@@ -265,6 +269,19 @@ func (c *cameraKey) progress() float64 {
 	return float64(lap) / float64(fadeLap)
 }
 
+// followStart laps the waiting ring while the key is STARTING: the
+// power is on, and the ATEM is not connected yet.
+func (c *cameraKey) followStart() {
+	starting := c.state() == "starting"
+	switch {
+	case starting && c.endStart == nil:
+		c.endStart = c.e.beginBusy(c.i, 0)
+	case !starting && c.endStart != nil:
+		c.endStart()
+		c.endStart = nil
+	}
+}
+
 // stopFade stops the fade that the key shows. The caller draws.
 func (c *cameraKey) stopFade() {
 	c.fadeGen++
@@ -324,6 +341,7 @@ func (c *cameraKey) stop() {
 	c.w.stop()
 	c.stopPolls()
 	c.stopFade()
+	c.endStart = nil // stopControls takes the rings away
 	if c.ftb != nil {
 		_ = c.ftb.Close()
 	}
