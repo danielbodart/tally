@@ -32,7 +32,8 @@ func TestThemeEveryField(t *testing.T) {
 				"captionToTitle": 9, "titleToArtist": 6,
 				"tagSize": 12, "tagWeight": 600, "tagPadX": 4, "tagPadY": 3, "tagRadius": 2, "tagGap": 6, "barHeight": 4
 			}
-		}
+		},
+		"blink": {"on": 700, "off": 300}
 	}}`)
 	want := theme.Layout{
 		Key: theme.KeyLayout{
@@ -52,6 +53,7 @@ func TestThemeEveryField(t *testing.T) {
 				Tag: 12, TagWeight: 600, TagPadX: 4, TagPadY: 3, TagRadius: 2, TagGap: 6, Bar: 4,
 			},
 		},
+		Blink: theme.BlinkLayout{On: 700, Off: 300},
 	}
 	if cfg.Theme != want {
 		t.Errorf("got  %+v\nwant %+v", cfg.Theme, want)
@@ -103,7 +105,10 @@ func TestThemeRefusals(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`{"theme": 1}`, "config.theme: must be an object"},
 		{`{"theme": null}`, "config.theme: must be an object"},
-		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel"},
+		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel, blink"},
+		{`{"theme": {"blink": {"rate": 2}}}`, "config.theme.blink.rate: unknown field; expected one of on, off"},
+		{`{"theme": {"blink": {"on": 50}}}`, "config.theme.blink.on: must be from 100 to 2000"},
+		{`{"theme": {"blink": {"off": 2500}}}`, "config.theme.blink.off: must be from 100 to 2000"},
 		{`{"theme": {"key": []}}`, "config.theme.key: must be an object"},
 		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, labelWeight, subWeight, padding"},
 		{`{"theme": {"panel": {"width": 200}}}`, "config.theme.panel.width: unknown field; expected one of padTop, padRight, padBottom, padLeft, captionSize, captionWeight, captionSpacing, bigSize, valueSize, figureWeight, captionToValue, badgeGap, barHeight, markerSize, tickWidth, tickOverhang, padX, padY, nowPlaying"},

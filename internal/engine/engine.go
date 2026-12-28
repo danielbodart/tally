@@ -117,6 +117,8 @@ type Engine struct {
 	mode *mode
 	// sleep is the state of the sleep with the display.
 	sleep sleep
+	// blink is the shared clock of the blinking keys.
+	blink blinker
 	// hs is the state of the headset.
 	hs headsetState
 	// rec tells if a program records, for the keys with "recording".
@@ -288,6 +290,11 @@ func (e *Engine) Settle() {
 
 func (e *Engine) stopControls() {
 	e.cancel()
+	e.blink.gen++
+	if e.blink.timer != nil {
+		e.blink.timer.Stop()
+		e.blink.timer = nil
+	}
 	if e.mode != nil {
 		e.mode.stop()
 	}
@@ -418,7 +425,7 @@ func (e *Engine) drawKey(i int, k view.Key) {
 }
 
 func (e *Engine) showKey(i int) {
-	k := e.keyViews[i]
+	k := e.blinkTone(e.keyViews[i])
 	area, pattern := e.look.KeyArea, false
 	if e.mode != nil {
 		var l config.Look
@@ -432,6 +439,7 @@ func (e *Engine) showKey(i int) {
 		k.Area = area
 	}
 	e.d.Surface.DrawKey(i, k)
+	e.syncBlink()
 }
 
 // drawPanel keeps the view of a dial's panel and shows it, unless the

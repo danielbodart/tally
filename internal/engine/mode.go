@@ -371,7 +371,7 @@ func (m *mode) try(l config.Look) string {
 
 // build makes the sections and their settings.
 func (m *mode) build() []section {
-	var keys, panels, now []setting
+	var keys, panels, now, blink []setting
 	for _, f := range config.ThemeFields() {
 		s := themeSetting(f)
 		switch f.Section {
@@ -381,6 +381,8 @@ func (m *mode) build() []section {
 			panels = append(panels, s)
 		case "nowPlaying":
 			now = append(now, s)
+		case "blink":
+			blink = append(blink, s)
 		}
 	}
 	zoom := setting{label: "Zoom", kind: kindNumber, min: zoomMin, max: zoomMax, step: zoomStep, unit: "%",
@@ -422,6 +424,7 @@ func (m *mode) build() []section {
 		{"Keys", append([]setting{zoom}, keys...)},
 		{"Panels", panels},
 		{"Now playing", now},
+		{"Blink", blink},
 		{"Key area", []setting{
 			area("Inset", 0, func(a *view.KeyArea) *int { return &a.Inset }),
 			area("Offset X", -config.MaxInset, func(a *view.KeyArea) *int { return &a.X }),

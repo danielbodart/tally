@@ -77,6 +77,10 @@ type Face struct {
 	Label, Sub *string
 	// Tone is "" when absent, else a theme tone name.
 	Tone string
+	// Blink, only in a state, makes the key blink while it is in the
+	// state: it swaps between the state's tone and the idle tone, at the
+	// rate of the theme's blink object.
+	Blink bool
 }
 
 // State is one named state of a key.

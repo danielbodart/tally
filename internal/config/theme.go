@@ -18,14 +18,15 @@ import (
 // ThemeField is one value of the theme object. The configuration mode
 // uses the same table as the checks, so the two cannot drift apart.
 type ThemeField struct {
-	// Section is "key", "panel" or "nowPlaying": the object of the field.
+	// Section is "key", "panel", "nowPlaying" or "blink": the object of
+	// the field.
 	Section string
 	// Name is the field name in the config.
 	Name string
 	// Label is the name that the configuration mode shows.
 	Label string
 	// Min and Max are the bounds. Step is the change of one dial tick in
-	// the configuration mode. Unit is "px", "em" or "".
+	// the configuration mode. Unit is "px", "em", "ms" or "".
 	Min, Max, Step float64
 	Unit           string
 	// Weight tells that the value is a font weight: one of theme.Weights.
@@ -125,14 +126,21 @@ var nowFields = section("nowPlaying",
 	size("barHeight", "Bar height", 1, 20, 1, "px", func(l *theme.Layout) *float64 { return &l.Panel.Now.Bar }),
 )
 
+// blinkFields are the rate of the blinking states, in milliseconds.
+var blinkFields = section("blink",
+	size("on", "On time", 100, 2000, 50, "ms", func(l *theme.Layout) *float64 { return &l.Blink.On }),
+	size("off", "Off time", 100, 2000, 50, "ms", func(l *theme.Layout) *float64 { return &l.Blink.Off }),
+)
+
 // ThemeFields gives every value of the theme object: the key fields,
-// then the panel fields, then the now-playing fields, each in the order
-// of the README.
+// then the panel fields, then the now-playing fields, then the blink
+// fields, each in the order of the README.
 func ThemeFields() []ThemeField {
-	out := make([]ThemeField, 0, len(keyFields)+len(panelFields)+len(nowFields))
+	out := make([]ThemeField, 0, len(keyFields)+len(panelFields)+len(nowFields)+len(blinkFields))
 	out = append(out, keyFields...)
 	out = append(out, panelFields...)
-	return append(out, nowFields...)
+	out = append(out, nowFields...)
+	return append(out, blinkFields...)
 }
 
 // shortForm is a field that sets two long forms to one value, as a
@@ -228,7 +236,7 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 	if v == undefined {
 		return l
 	}
-	o := obj(v, path, "key", "panel")
+	o := obj(v, path, "key", "panel", "blink")
 	if kv := o.get("key"); kv != undefined {
 		kp := path + ".key"
 		ko := obj(kv, kp, names(keyFields, keyShort)...)
@@ -244,6 +252,10 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 			values(obj(nv, np, names(nowFields, panelShort)...), np, nowFields, panelShort, &l)
 		}
 		panelFits(l.Panel, pp)
+	}
+	if bv := o.get("blink"); bv != undefined {
+		bp := path + ".blink"
+		values(obj(bv, bp, names(blinkFields, nil)...), bp, blinkFields, nil, &l)
 	}
 	return l
 }

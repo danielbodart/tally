@@ -27,9 +27,9 @@ func HeadsetFace(k *config.CommandKey, stdout string, hs provider.HeadsetState) 
 	switch {
 	case !hs.Present:
 	case !hs.Connected:
-		f.Tone, f.Icon, f.Sub = "dim", config.BuiltinIcon("headset-off"), "Off"
+		f.Tone, f.Icon, f.Sub, f.Blink = "dim", config.BuiltinIcon("headset-off"), "Off", false
 	case hs.Bluetooth:
-		f.Tone, f.Sub, f.Badge = "bluetooth-idle", "Bluetooth", view.BadgeBluetooth
+		f.Tone, f.Sub, f.Badge, f.Blink = "bluetooth-idle", "Bluetooth", view.BadgeBluetooth, false
 		if HeadsetActive(k, stdout) {
 			f.Tone = "bluetooth"
 		}
@@ -77,7 +77,7 @@ func MicFace(k *config.CommandKey, stdout string, hs provider.HeadsetState, acti
 			return NoMic(k, stdout)
 		case hs.Bluetooth:
 			f := SelectFace(k.Face, k.States, stdout)
-			f.Tone, f.Icon, f.Sub, f.Badge = "bluetooth", config.BuiltinIcon("mic"), "Bluetooth", view.BadgeBluetooth
+			f.Tone, f.Icon, f.Sub, f.Badge, f.Blink = "bluetooth", config.BuiltinIcon("mic"), "Bluetooth", view.BadgeBluetooth, false
 			return f
 		case hs.Mic == provider.MicMuted:
 			f := SelectFace(k.Face, k.States, stdout)
@@ -102,7 +102,7 @@ func KeyFace(k *config.CommandKey, stdout string, missing bool, rec provider.Rec
 // mic and the word NO MIC. A program that records does not change it.
 func NoMic(k *config.CommandKey, stdout string) view.Face {
 	f := SelectFace(k.Face, k.States, stdout)
-	f.Tone, f.Icon, f.Sub = "dim", config.BuiltinIcon("mic-off"), "No mic"
+	f.Tone, f.Icon, f.Sub, f.Blink = "dim", config.BuiltinIcon("mic-off"), "No mic", false
 	return f
 }
 

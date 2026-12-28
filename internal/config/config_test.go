@@ -72,8 +72,8 @@ func TestGoldenCases(t *testing.T) {
 
 // withTheme adds the fields that came after the port to the lists of
 // known fields in a TS message: "theme" and "sleep" at the top level,
-// and "headset" (and "recording" of a command key) in a command key and
-// a dial. They are the one planned
+// "headset" (and "recording" of a command key) in a command key and a
+// dial, and "blink" in a state. They are the one planned
 // change of a message.
 func withTheme(msg string) string {
 	const fields = "expected one of $schema, brightness, keyArea, keys, dials"
@@ -87,6 +87,10 @@ func withTheme(msg string) string {
 	const dial = "expected one of turn, directions, step, press, status, refresh, panel"
 	if strings.HasSuffix(msg, dial) {
 		return msg + ", headset"
+	}
+	const state = "expected one of icon, label, sub, tone"
+	if strings.HasSuffix(msg, state) {
+		return msg + ", blink"
 	}
 	return msg
 }
@@ -251,6 +255,28 @@ func TestSleep(t *testing.T) {
 	}
 }
 
+func TestStatesBlink(t *testing.T) {
+	cfg := mustParse(t, `{"keys": [
+		{"status": ["s"], "states": {"a": {"tone": "alert", "blink": true}, "b": {"blink": false}, "c": {}}},
+		{"kind": "atem-fade-to-black", "host": "h", "states": {"black": {"blink": true}}},
+		{"kind": "media", "states": {"paused": {"blink": true}}}]}`)
+	k := cfg.Keys[0].(*CommandKey)
+	for _, c := range []struct {
+		state string
+		want  bool
+	}{{"a", true}, {"b", false}, {"c", false}} {
+		if f, _ := k.States.Lookup(c.state); f.Blink != c.want {
+			t.Errorf("%s: blink %v", c.state, f.Blink)
+		}
+	}
+	if f, _ := cfg.Keys[1].(*AtemKey).States.Lookup("black"); !f.Blink {
+		t.Error("atem black does not blink")
+	}
+	if f, _ := cfg.Keys[2].(*MediaKey).States.Lookup("paused"); !f.Blink {
+		t.Error("media paused does not blink")
+	}
+}
+
 func TestRefusals(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`{"keys": [{"pres": ["a"]}]}`, "config.keys[0].pres: unknown field"},
@@ -259,6 +285,8 @@ func TestRefusals(t *testing.T) {
 		{`{"keys": [{"icon": "rocket"}]}`, `config.keys[0].icon: unknown icon "rocket"`},
 		{`{"keys": [{"status": ["s"], "states": {"a": {"tone": "blue"}}}]}`, `config.keys[0].states.a.tone: unknown tone "blue"`},
 		{`{"keys": [{"states": {"a": {}}}]}`, "config.keys[0].states: needs a status command"},
+		{`{"keys": [{"status": ["s"], "states": {"a": {"blink": 1}}}]}`, "config.keys[0].states.a.blink: must be true or false"},
+		{`{"keys": [{"blink": true}]}`, "config.keys[0].blink: unknown field"},
 		{`{"keys": [{"status": ["s"], "refresh": ["loud"]}]}`, "config.keys[0].refresh[0]: must be"},
 		{`{"brightness": 101}`, "config.brightness: must be from 0 to 100"},
 		{`{"dials": [{"panel": {"kind": "x"}}]}`, "config.dials[0].panel.kind"},

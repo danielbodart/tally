@@ -120,6 +120,15 @@ var Weights = [...]int{500, 600, 700}
 type Layout struct {
 	Key   KeyLayout
 	Panel PanelLayout
+	// Blink is the rate of the keys whose state blinks.
+	Blink BlinkLayout
+}
+
+// BlinkLayout is the rate of a blink, in milliseconds. A blinking key
+// shows its state for On, then the idle tone for Off. All blinking keys
+// share one clock, so they blink together.
+type BlinkLayout struct {
+	On, Off float64
 }
 
 // KeyLayout holds the sizes of a key face.
@@ -228,6 +237,7 @@ func Defaults() Layout {
 				TagPadX: 5, TagPadY: 4, TagRadius: 3, TagGap: 8, Bar: 8,
 			},
 		},
+		Blink: BlinkLayout{On: 500, Off: 500},
 	}
 }
 
@@ -254,6 +264,7 @@ func Original() Layout {
 				TagPadX: 5, TagPadY: 4, TagRadius: 3, TagGap: 8, Bar: 3,
 			},
 		},
+		Blink: BlinkLayout{On: 500, Off: 500},
 	}
 }
 

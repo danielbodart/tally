@@ -197,7 +197,7 @@ func TestTurnsStopAndPressesWrap(t *testing.T) {
 	g := newModeRig(t)
 	g.chord()
 	g.turnDial(0, -3)
-	if w := g.s.panel(0).Wheel; w.Index != 0 || w.Cur != "Keys" || w.Count != 5 || w.Prev != "" || w.Next != "Panels" {
+	if w := g.s.panel(0).Wheel; w.Index != 0 || w.Cur != "Keys" || w.Count != 6 || w.Prev != "" || w.Next != "Panels" {
 		t.Errorf("first %+v", w)
 	}
 	g.turnDial(0, 10)

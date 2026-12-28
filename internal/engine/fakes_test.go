@@ -23,6 +23,7 @@ type fakeSurface struct {
 	keys       map[int]view.Key
 	panels     map[int]view.Panel
 	draws      int
+	keyDraws   map[int]int
 	layout     theme.Layout
 	layouts    int
 	brightness int
@@ -30,7 +31,7 @@ type fakeSurface struct {
 }
 
 func newSurface() *fakeSurface {
-	return &fakeSurface{keys: map[int]view.Key{}, panels: map[int]view.Panel{}}
+	return &fakeSurface{keys: map[int]view.Key{}, panels: map[int]view.Panel{}, keyDraws: map[int]int{}}
 }
 
 func (s *fakeSurface) DrawKey(i int, k view.Key) {
@@ -38,6 +39,7 @@ func (s *fakeSurface) DrawKey(i int, k view.Key) {
 	defer s.mu.Unlock()
 	s.keys[i] = k
 	s.draws++
+	s.keyDraws[i]++
 }
 
 func (s *fakeSurface) DrawPanel(i int, p view.Panel) {

@@ -144,6 +144,11 @@ The fields of a face:
 - `label`: the name, in capitals. A long label goes on two lines, and gets smaller if it must.
 - `sub`: the state word below the label.
 - `tone`: the colours.
+- `blink`: only in a state. `true` makes the key blink while it is in the state. The key swaps between the state's tone and the `idle` tone. The icon and the words stay. All blinking keys blink together, at the rate of `theme.blink`. The failure face does not blink. A face that tally sets in place of the state, such as OFF and BLUETOOTH of the headset or NO MIC, does not blink. While the deck sleeps, no key blinks.
+
+```json
+"states": { "muted": { "icon": "mic-off", "sub": "Muted", "tone": "alert", "blink": true } }
+```
 
 | Tone | Key | Use |
 |---|---|---|
@@ -257,7 +262,7 @@ The panels:
 
 ### Theme
 
-The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
+The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels, and the blink rate. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
 
 ```json
 "theme": {
@@ -342,6 +347,13 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 | `tagRadius` | 3 | 0 to 20 | The radius of the corners of the tag. |
 | `tagGap` | 8 | 0 to 40 | The least space from the source to the tag. A longer source is cut with "…". |
 | `barHeight` | 8 | 1 to 20 | The height of the progress bar. |
+
+`theme.blink`: the rate of the states with `blink`, in milliseconds.
+
+| Field | Default | Bounds | What it does |
+|---|---|---|---|
+| `on` | 500 | 100 to 2000 | How long a blinking key shows the tone of its state. |
+| `off` | 500 | 100 to 2000 | How long a blinking key shows the `idle` tone. |
 
 A short form and one of its long forms cannot be in the same object. For example, `padX` with `padLeft` is an error. `padX` with `padTop` is correct.
 
@@ -508,6 +520,7 @@ The sections:
 - **Keys**: Zoom, then every value of `theme.key`. Zoom changes the icon size, the label sizes, the state word size and the spaces between them together, from 70 % to 140 %. It starts at 100 % each time. tally saves the values that it sets, not the zoom.
 - **Panels**: every value of `theme.panel`.
 - **Now playing**: every value of `theme.panel.nowPlaying`.
+- **Blink**: On time and Off time, the values of `theme.blink`. The blinking keys keep their blink in the mode, so you see the new rate at once. With Test pattern on, no key blinks.
 - **Key area**: the inset, offset x and offset y, and Test pattern. With Test pattern on, the keys show the test pattern of `tally calibrate` in the key area, and panel 4 shows the panel test pattern: the bands at the edges, the level and balance padding in white, and the now-playing padding in blue.
 - **Deck**: Brightness, Compare and Reset all. Compare shows the config's values (Nix) or your edited values. Reset all sets every value back to the config's value.
 

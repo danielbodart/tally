@@ -84,7 +84,7 @@ func SelectFace(base config.Face, states config.States, stdout string) view.Face
 	} else {
 		sub = fill(base.Sub, lines)
 	}
-	f := view.Face{Tone: firstTone(state.Tone, base.Tone)}
+	f := view.Face{Tone: firstTone(state.Tone, base.Tone), Blink: state.Blink}
 	f.Icon = state.Icon
 	if f.Icon == nil {
 		f.Icon = base.Icon

@@ -37,6 +37,9 @@ type Face struct {
 	// Warn shows the failure face: tone idle, no background, FAILED in
 	// amber and an amber border.
 	Warn bool
+	// Blink tells the engine to swap the tone with idle at the blink
+	// rate of the theme. The renderer does not read it.
+	Blink bool
 	// Badge is a small mark in the top-right corner. With a badge, the
 	// icon is a little smaller, so that the two do not touch.
 	Badge BadgeKind

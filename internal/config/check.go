@@ -293,6 +293,9 @@ func icon(v any, path string, f *Face) {
 
 var faceFields = []string{"icon", "label", "sub", "tone"}
 
+// stateFields are the fields of a state: a face, and blink.
+var stateFields = []string{"icon", "label", "sub", "tone", "blink"}
+
 func face(o *object, path string) Face {
 	var f Face
 	icon(o.get("icon"), path+".icon", &f)
@@ -319,7 +322,10 @@ func states(v any, path string) States {
 	out := make(States, 0, len(o.keys))
 	for _, k := range o.keys {
 		p := path + "." + k
-		out = append(out, State{Name: k, Face: face(obj(o.values[k], p, faceFields...), p)})
+		so := obj(o.values[k], p, stateFields...)
+		f := face(so, p)
+		f.Blink = boolean(so.get("blink"), p+".blink")
+		out = append(out, State{Name: k, Face: f})
 	}
 	return out
 }

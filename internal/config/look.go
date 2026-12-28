@@ -104,6 +104,9 @@ func OverridesJSON(base, l Look) []byte {
 	if p := object(panelFields, object(nowFields, "")); p != "" {
 		th = append(th, `"panel":`+p)
 	}
+	if bl := object(blinkFields, ""); bl != "" {
+		th = append(th, `"blink":`+bl)
+	}
 	if len(th) > 0 {
 		field("theme", "{"+strings.Join(th, ",")+"}")
 	}

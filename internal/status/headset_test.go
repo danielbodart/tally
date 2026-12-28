@@ -168,3 +168,52 @@ func TestKeyFaceWithAMissingInput(t *testing.T) {
 		t.Errorf("there: %+v", f)
 	}
 }
+
+// A blinking state blinks with the battery, but not when tally shows the
+// headset off or in Bluetooth mode: the state does not show then.
+func TestBlinkOfTheHeadsetFaces(t *testing.T) {
+	cfg, err := config.Parse([]byte(`{"keys": [{"icon": "headset", "label": "Headset", "status": ["s"],
+		"states": {"Arctis muted": {"icon": "headset-off", "sub": "Muted", "tone": "alert", "blink": true}},
+		"headset": {"role": "output"}},
+		{"icon": "mic", "label": "Mic", "status": ["m"], "headset": {"role": "mic"},
+		"states": {"muted": {"icon": "mic-off", "sub": "Muted", "tone": "alert", "blink": true}}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, mic := cfg.Keys[0].(*config.CommandKey), cfg.Keys[1].(*config.CommandKey)
+	hs := provider.HeadsetState{Present: true, Connected: true, Battery: 66}
+	if f := HeadsetFace(out, "Arctis muted", hs); !f.Blink || f.Tone != "alert" {
+		t.Errorf("muted output: %+v", f)
+	}
+	bt := hs
+	bt.Bluetooth = true
+	if f := HeadsetFace(out, "Arctis muted", bt); f.Blink {
+		t.Errorf("Bluetooth blinks: %+v", f)
+	}
+	if f := HeadsetFace(out, "Arctis muted", provider.HeadsetState{Present: true}); f.Blink {
+		t.Errorf("off blinks: %+v", f)
+	}
+	if f := MicFace(mic, "muted", hs, false, false, false, provider.Recording{}); !f.Blink {
+		t.Errorf("muted mic: %+v", f)
+	}
+	if f := MicFace(mic, "muted", hs, false, false, true, provider.Recording{}); f.Blink {
+		t.Errorf("no mic blinks: %+v", f)
+	}
+	if f := MicFace(mic, "muted", hs, false, true, false, provider.Recording{}); f.Blink {
+		t.Errorf("press on headset blinks: %+v", f)
+	}
+}
+
+func TestAtemBlackBlinks(t *testing.T) {
+	cfg, err := config.Parse([]byte(`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "states": {"black": {"blink": true}}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := cfg.Keys[0].(*config.AtemKey)
+	if f := AtemFace(k, provider.FadeBlack); !f.Blink || f.Tone != "alert" || f.Sub != "Black" {
+		t.Errorf("black: %+v", f)
+	}
+	if f := AtemFace(k, provider.FadeLive); f.Blink {
+		t.Errorf("live blinks: %+v", f)
+	}
+}

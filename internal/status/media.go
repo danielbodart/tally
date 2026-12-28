@@ -163,6 +163,9 @@ func Merge(a, b config.Face) config.Face {
 	if b.Tone != "" {
 		a.Tone = b.Tone
 	}
+	if b.Blink {
+		a.Blink = true
+	}
 	return a
 }
 
@@ -186,7 +189,7 @@ func MediaFace(key *config.MediaKey, track *Track, cover string) view.Face {
 	if s, ok := key.States.Lookup(state); ok {
 		f = Merge(f, s)
 	}
-	face := view.Face{Icon: f.Icon, Tone: firstTone(f.Tone)}
+	face := view.Face{Icon: f.Icon, Tone: firstTone(f.Tone), Blink: f.Blink}
 	if f.Label != nil {
 		face.Label = *f.Label
 	}

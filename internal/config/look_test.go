@@ -55,6 +55,7 @@ func TestOverridesJSON(t *testing.T) {
 	l.KeyArea = view.KeyArea{Inset: 2, X: 1}
 	l.Theme.Key.LabelWeight = 700
 	l.Theme.Panel.Now.PadTop = 12
+	l.Theme.Blink.Off = 250
 	want := `{
   "brightness": 55,
   "keyArea": {
@@ -72,6 +73,9 @@ func TestOverridesJSON(t *testing.T) {
       "nowPlaying": {
         "padTop": 12
       }
+    },
+    "blink": {
+      "off": 250
     }
   }
 }

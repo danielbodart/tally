@@ -57,6 +57,8 @@ func (e *Engine) display(off bool) {
 		e.holds = [config.DialCount]hold{}
 		s.asleep, s.quiet = true, false
 		e.d.Surface.SetAsleep(true)
+		// The blink stops, so that no timer runs while the deck sleeps.
+		e.syncBlink()
 		e.log("deck sleeps: the display is off")
 		return
 	}
@@ -66,6 +68,7 @@ func (e *Engine) display(off bool) {
 	}
 	s.asleep = false
 	e.d.Surface.SetAsleep(false)
+	e.syncBlink()
 	e.log("deck wakes: the display is on")
 }
 
@@ -82,6 +85,7 @@ func (e *Engine) swallow(ev input.Event) bool {
 		s.extend(ev, now, q)
 		s.mark(ev)
 		e.d.Surface.SetAsleep(false)
+		e.syncBlink()
 		e.log("deck wakes: " + cause(ev))
 		return true
 	}
