@@ -89,7 +89,7 @@ func (r Renderer) fitState(k theme.KeyLayout, l stateLine, size float64, weight 
 }
 
 // stateSVG draws the state line from x, on the baseline given.
-func (r Renderer) stateSVG(k theme.KeyLayout, l stateLine, x, baseline, size float64, weight int, color string) string {
+func (r Renderer) stateSVG(k theme.KeyLayout, c theme.Colors, l stateLine, x, baseline, size float64, weight int, color string) string {
 	var b strings.Builder
 	run := func(text, fill string) {
 		b.WriteString(textSVG(textRun{text: text, x: x, baseline: baseline, size: size, weight: weight, fill: fill, letterSpacing: k.LetterSpacing}))
@@ -98,7 +98,7 @@ func (r Renderer) stateSVG(k theme.KeyLayout, l stateLine, x, baseline, size flo
 	if l.word != "" {
 		run(l.word, color)
 	}
-	ink := batteryInk(l.battery, color)
+	ink := batteryInk(l.battery, color, c)
 	capH := capHeight(size)
 	if l.battery.Level != view.BatteryOK {
 		w := r.stateWidth(k, stateLine{battery: l.battery}, size, weight)
@@ -115,21 +115,21 @@ func (r Renderer) stateSVG(k theme.KeyLayout, l stateLine, x, baseline, size flo
 
 // batteryInk gives the colour of the battery: the low colours, or the
 // colour given.
-func batteryInk(bt view.Battery, color string) string {
+func batteryInk(bt view.Battery, color string, c theme.Colors) string {
 	switch bt.Level {
 	case view.BatteryLow:
-		return theme.Battery.Low
+		return c.BatteryLowColor()
 	case view.BatteryCritical:
-		return theme.Battery.Critical
+		return c.BatteryCriticalColor()
 	}
 	return color
 }
 
 // badgeSVG draws the badge of a face in its top-right corner.
-func badgeSVG(f view.Face, tone theme.Tone) string {
+func badgeSVG(f view.Face, tone theme.Tone, c theme.Colors) string {
 	switch f.Badge {
 	case view.BadgeBattery:
-		return batteryBadgeSVG(f.Battery, tone.Icon)
+		return batteryBadgeSVG(f.Battery, tone.Icon, c)
 	case view.BadgeBluetooth:
 		return pathSVG(theme.BluetoothRune, markX, markY, markSize, tone.Icon, false, markStroke)
 	case view.BadgeHeadset:
@@ -142,10 +142,10 @@ func badgeSVG(f view.Face, tone theme.Tone) string {
 // of the charge: 66% fills three. A charge above 0 fills one pip at
 // least. Empty pips are faint. While it charges, the pips are faint too
 // and a bolt is on top. A low battery is amber or red, on a dark plate.
-func batteryBadgeSVG(bt view.Battery, color string) string {
+func batteryBadgeSVG(bt view.Battery, color string, c theme.Colors) string {
 	var b strings.Builder
 	x, y, w, h := batteryX, batteryY, batteryW, batteryH
-	ink := batteryInk(bt, color)
+	ink := batteryInk(bt, color, c)
 	if bt.Level != view.BatteryOK {
 		b.WriteString(rectSVG(x-3, y-3, w+8, h+6, 4, theme.Battery.Plate, ""))
 	}

@@ -81,7 +81,7 @@ func percent(v float64, known bool) string {
 }
 
 func (r Renderer) level(p view.Level) string {
-	lcd, l := theme.LCD, box(r.layout().Panel)
+	lcd, l := r.lcd(), box(r.layout().Panel)
 	bigBase := l.PadTop + capHeight(l.Big)
 	var b strings.Builder
 	b.WriteString(r.caption(l.PanelLayout, p.Label, l.PadLeft, bigBase, lcd.Muted, false))
@@ -121,7 +121,7 @@ func (r Renderer) level(p view.Level) string {
 }
 
 func (r Renderer) balance(p view.Balance) string {
-	lcd, l := theme.LCD, box(r.layout().Panel)
+	lcd, l := r.lcd(), box(r.layout().Panel)
 	content, barY := l.content, l.barY
 	leftColor, rightColor := lcd.Left, lcd.Right
 	if p.LeftColor != "" {
@@ -186,7 +186,7 @@ func Ellipsize(m Measurer, text string, size float64, weight int, maxWidth, lett
 }
 
 func (r Renderer) nowPlaying(p view.NowPlaying) string {
-	lcd, now := theme.LCD, theme.Now
+	lcd, now := r.lcd(), theme.Now
 	pl := r.layout().Panel
 	nl := pl.Now
 	width := panelW - nl.PadLeft - nl.PadRight
@@ -204,7 +204,7 @@ func (r Renderer) nowPlaying(p view.NowPlaying) string {
 	}
 	if !p.HasTrack {
 		b.WriteString(textSVG(captionRun(pl, "NO PLAYER", nl.PadLeft, capBase, now.Dim)))
-		bar(0, false, now.Fill)
+		bar(0, false, r.layout().Colors.ProgressColor())
 		return b.String()
 	}
 	t := p.Track
@@ -243,14 +243,14 @@ func (r Renderer) nowPlaying(p view.NowPlaying) string {
 	}
 	barColor := lcd.Muted
 	if playing {
-		barColor = now.Fill
+		barColor = r.layout().Colors.ProgressColor()
 	}
 	bar(t.Progress, t.HasProgress, barColor)
 	return b.String()
 }
 
 func (r Renderer) panel(p view.Panel) string {
-	lcd := theme.LCD
+	lcd := r.lcd()
 	var b strings.Builder
 	b.WriteString(`<rect width="` + jsfmt.String(panelW) + `" height="` + jsfmt.String(panelH) + `" fill="` + lcd.BG + `"/>`)
 	switch p.Kind {
@@ -264,6 +264,8 @@ func (r Renderer) panel(p view.Panel) string {
 		b.WriteString(r.wheel(p.Wheel))
 	case view.PanelValue:
 		b.WriteString(r.value(p.Value))
+	case view.PanelTune:
+		b.WriteString(r.tune(p.Tune))
 	}
 	if !p.Last {
 		b.WriteString(separator())
@@ -289,7 +291,7 @@ var calibrationDials = [...]struct {
 // calibrationPanel is panel index of `tally calibrate`: a dial's caption
 // and value, or how to end on the last panel.
 func (r Renderer) calibrationPanel(index int, a view.KeyArea) string {
-	lcd, l := theme.LCD, r.layout().Panel
+	lcd, l := r.lcd(), r.layout().Panel
 	var b strings.Builder
 	b.WriteString(`<rect width="` + jsfmt.String(panelW) + `" height="` + jsfmt.String(panelH) + `" fill="` + lcd.BG + `"/>`)
 	if index >= 0 && index < len(calibrationDials) {

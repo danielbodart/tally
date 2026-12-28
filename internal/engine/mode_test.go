@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -197,7 +198,7 @@ func TestTurnsStopAndPressesWrap(t *testing.T) {
 	g := newModeRig(t)
 	g.chord()
 	g.turnDial(0, -3)
-	if w := g.s.panel(0).Wheel; w.Index != 0 || w.Cur != "Keys" || w.Count != 6 || w.Prev != "" || w.Next != "Panels" {
+	if w := g.s.panel(0).Wheel; w.Index != 0 || w.Cur != "Keys" || w.Count != 7 || w.Prev != "" || w.Next != "Panels" {
 		t.Errorf("first %+v", w)
 	}
 	g.turnDial(0, 10)
@@ -556,5 +557,162 @@ func TestSampleFollowsTheSection(t *testing.T) {
 	}
 	if !slices.Equal(kinds, []view.PanelKind{view.PanelNowPlaying, view.PanelLevel, view.PanelBalance}) {
 		t.Errorf("press does not wrap: %v", kinds)
+	}
+}
+
+func (g *rig) tune() view.Tune { return g.s.panel(3).Tune }
+
+func (g *rig) palette() view.Wheel { return g.s.panel(2).Wheel }
+
+// Dial 3 lists the palette in a colour: Nix, the swatches and Custom. A
+// turn stops at the ends; a press goes back to Nix.
+func TestColourPalette(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Colours", "Active")
+	w := g.palette()
+	if g.s.panel(2).Kind != view.PanelWheel || w.Caption != "Palette" || w.Cur != "Nix" || w.Count != 20 || w.CurChip != "#2BD46A" || w.Next != "Green" || w.CurDot {
+		t.Errorf("palette %+v", w)
+	}
+	if p := g.s.panel(3); p.Kind != view.PanelTune || p.Tune.Color != "active" || p.Tune.Channel != 0 {
+		t.Errorf("tune %+v", p)
+	}
+	if s := g.s.panel(1).Wheel; s.Caption != "Colours" || s.CurChip != "#2BD46A" || s.Next != "On" || s.NextChip != "#FFB000" {
+		t.Errorf("settings %+v", s)
+	}
+	// Green is the Nix colour: no change.
+	g.turnDial(2, 1)
+	if w := g.palette(); w.Cur != "Green" || w.CurDot || g.layout().Colors != (theme.Colors{}) {
+		t.Errorf("green %+v %+v", w, g.layout().Colors)
+	}
+	g.turnDial(2, 2)
+	if w := g.palette(); w.Cur != "Teal" || !w.CurDot || w.CurChip != "#14C8B4" || g.layout().Colors.Active != "#14C8B4" {
+		t.Errorf("teal %+v %+v", w, g.layout().Colors)
+	}
+	if s := g.s.panel(1).Wheel; !s.CurDot || s.CurChip != "#14C8B4" || !g.s.panel(0).Wheel.CurDot {
+		t.Errorf("dots %+v", s)
+	}
+	// No Custom colour yet: the turn stops at Black, and says why.
+	g.turnDial(2, 100)
+	if w := g.palette(); w.Cur != "Black" || w.Refusal != "" || g.layout().Colors.Active != "#1B1C1F" {
+		t.Errorf("end %+v", w)
+	}
+	g.turnDial(2, 1)
+	if w := g.palette(); w.Cur != "Black" || w.Refusal != "turn dial 4 to tune" {
+		t.Errorf("past the end %+v", w)
+	}
+	g.turnDial(2, -100)
+	if w := g.palette(); w.Cur != "Nix" || g.layout().Colors != (theme.Colors{}) {
+		t.Errorf("start %+v", w)
+	}
+	g.turnDial(2, 5)
+	g.pressDial(2)
+	if w := g.palette(); w.Cur != "Nix" || g.layout().Colors != (theme.Colors{}) {
+		t.Errorf("reset %+v", w)
+	}
+}
+
+// Dial 4 tunes the colour: a turn changes one channel and makes it
+// Custom, a press steps H, S, L. The hue wraps; S and L stop.
+func TestColourTune(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Colours", "Active")
+	h0, s0, l0 := theme.HSLOf("#2BD46A")
+	h0, s0, l0 = math.Round(h0), math.Round(s0), math.Round(l0)
+	if tu := g.tune(); tu.H != h0 || tu.S != s0 || tu.L != l0 {
+		t.Errorf("start %+v", tu)
+	}
+	g.turnDial(3, 5)
+	want := theme.HexOfHSL(h0+10, s0, l0)
+	if g.layout().Colors.Active != want || g.tune().H != h0+10 {
+		t.Errorf("hue %v %+v", g.layout().Colors.Active, g.tune())
+	}
+	if w := g.palette(); w.Cur != "Custom" || w.Index != 19 || w.CurChip != want || w.Next != "" {
+		t.Errorf("custom %+v", w)
+	}
+	// The hue wraps.
+	g.turnDial(3, 120)
+	if h := g.tune().H; h != math.Mod(h0+250, 360) {
+		t.Errorf("wrap %v", h)
+	}
+	g.turnDial(3, -120)
+	if h := g.tune().H; h != h0+10 {
+		t.Errorf("back %v", h)
+	}
+	// S stops at 100 %, and says so.
+	g.pressDial(3)
+	if c := g.tune().Channel; c != 1 {
+		t.Errorf("channel %d", c)
+	}
+	g.turnDial(3, 200)
+	if tu := g.tune(); tu.S != 100 || tu.H != h0+10 || g.palette().Refusal != "" {
+		t.Errorf("max %+v", tu)
+	}
+	g.turnDial(3, 1)
+	if g.palette().Refusal != "max 100%" {
+		t.Errorf("refusal %+v", g.palette())
+	}
+	g.pressDial(3)
+	g.turnDial(3, -10)
+	if tu := g.tune(); tu.Channel != 2 || tu.L != l0-10 || tu.S != 100 {
+		t.Errorf("light %+v", tu)
+	}
+	custom := g.layout().Colors.Active
+	g.pressDial(3)
+	if c := g.tune().Channel; c != 0 {
+		t.Errorf("press did not wrap: %d", c)
+	}
+	// Dial 3 can go back to the Custom colour after a swatch.
+	g.turnDial(2, -1)
+	if w := g.palette(); w.Cur != "Black" {
+		t.Errorf("black %+v", w)
+	}
+	g.turnDial(2, 1)
+	if w := g.palette(); w.Cur != "Custom" || g.layout().Colors.Active != custom {
+		t.Errorf("custom again %+v", w)
+	}
+	// The other sections keep the sample on dial 4.
+	g.pick(t, "Deck", "Brightness")
+	g.turnDial(3, 1)
+	if p := g.s.panel(3); p.Kind == view.PanelTune {
+		t.Error("tune outside Colours")
+	}
+	// Leaving saves the colour.
+	g.chord()
+	if len(g.saved) != 1 || g.saved[0].Theme.Colors.Active != custom {
+		t.Errorf("saved %+v", g.saved)
+	}
+}
+
+// The compare with the config and Reset all cover the colours.
+func TestColourCompareAndReset(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	g.pick(t, "Colours", "Mix left")
+	g.turnDial(2, 8) // Violet
+	if c := g.layout().Colors; c.Left != "#A66BFF" {
+		t.Fatalf("colors %+v", c)
+	}
+	g.feed(input.Event{Kind: input.KeyDown, Index: 4})
+	if g.layout() != theme.Defaults() || !g.palette().Nix || !g.tune().Nix {
+		t.Errorf("held %+v", g.layout().Colors)
+	}
+	g.feed(input.Event{Kind: input.KeyUp, Index: 4})
+	// In Compare, a tune first goes back to the edited values.
+	g.pick(t, "Deck", "Compare")
+	g.pressDial(2)
+	g.pick(t, "Colours", "Mix left")
+	g.turnDial(3, 1)
+	if c := g.layout().Colors; c.Left != "#A66BFF" {
+		t.Errorf("compare tune %+v", c)
+	}
+	g.pick(t, "Deck", "Reset all")
+	if v := g.value(); v.Value != "1 change" {
+		t.Errorf("changes %+v", v)
+	}
+	g.pressDial(2)
+	if g.layout() != theme.Defaults() {
+		t.Errorf("reset %+v", g.layout().Colors)
 	}
 }

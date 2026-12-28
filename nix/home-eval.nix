@@ -2,7 +2,7 @@
 # check needs no home-manager input: the service runs this flake's binary
 # on the settings, checked, with the tools of the commands on PATH; playerctld is
 # on unless turned off, tally starts after it, and its D-Bus activation
-# starts the unit; a theme block, a sleep block and headset objects in the
+# starts the unit; a theme block, theme colours, a sleep block and headset objects in the
 # settings pass through to the checked config; and nothing is set when it
 # is off.
 {
@@ -59,6 +59,16 @@ let
   themed = eval {
     enable = true;
     settings = themedSettings;
+  };
+  # The theme's colours pass `tally check` and stay.
+  coloured = eval {
+    enable = true;
+    settings = settings // {
+      theme.colors = {
+        active = "#14C8B4";
+        level = "#22B8E6";
+      };
+    };
   };
   # The optional sleep object passes `tally check` and stays.
   slept = eval {
@@ -123,6 +133,7 @@ let
   start = unit.Service.ExecStart;
   themedStart = themed.systemd.user.services.tally.Service.ExecStart;
   sleptStart = slept.systemd.user.services.tally.Service.ExecStart;
+  colouredStart = coloured.systemd.user.services.tally.Service.ExecStart;
   headsetStart = headset.systemd.user.services.tally.Service.ExecStart;
 in
 assert lib.assertMsg (unit.Service.Restart == "always") "not restarted";
@@ -157,6 +168,9 @@ pkgs.runCommand "tally-home-eval" { } ''
   # The checked config of the themed settings still has the theme.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${themedStart})
   grep -q '"labelSize": *17' "$config" || { echo "no theme in $config"; cat "$config"; exit 1; }
+  # The checked config of the coloured settings still has the colours.
+  config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${colouredStart})
+  grep -q '"active": *"#14C8B4"' "$config" || { echo "no colours in $config"; cat "$config"; exit 1; }
   # The checked config of the slept settings still has the sleep.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${sleptStart})
   grep -q '"quietMs": *300' "$config" || { echo "no sleep in $config"; cat "$config"; exit 1; }

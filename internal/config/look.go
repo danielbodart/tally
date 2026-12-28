@@ -62,7 +62,7 @@ func ParseOverrides(data []byte, base Look) (_ Look, err error) {
 
 // OverridesJSON gives the values of l that differ from base as JSON in
 // the shape of the config, indented, with a newline at the end. A theme
-// value is written in its long form. The key area is written as a whole
+// value is written in its long form; a colour as "#RRGGBB". The key area is written as a whole
 // when any part of it differs. With no difference it gives "{}\n".
 func OverridesJSON(base, l Look) []byte {
 	var b strings.Builder
@@ -106,6 +106,15 @@ func OverridesJSON(base, l Look) []byte {
 	}
 	if bl := object(blinkFields, ""); bl != "" {
 		th = append(th, `"blink":`+bl)
+	}
+	var cs []string
+	for _, f := range theme.ColorFields() {
+		if v := f.Of(l.Theme.Colors); v != f.Of(base.Theme.Colors) {
+			cs = append(cs, `"`+f.Name+`":"`+v+`"`)
+		}
+	}
+	if len(cs) > 0 {
+		th = append(th, `"colors":{`+strings.Join(cs, ",")+"}")
 	}
 	if len(th) > 0 {
 		field("theme", "{"+strings.Join(th, ",")+"}")

@@ -65,7 +65,8 @@ func steps(evs ...[]input.Event) []input.Event {
 }
 
 // modeSteps are the pictures: each section once, a changed value, a
-// refusal, the test pattern and the compare with the config.
+// refusal, the test pattern, the compare with the config, and a key tone
+// and a strip colour in the Colours section.
 var modeSteps = []modeStep{
 	{name: "keys", input: steps(
 		[]input.Event{{Kind: input.DialDown, Index: 0}, {Kind: input.DialDown, Index: 3}, {Kind: input.DialUp, Index: 0}, {Kind: input.DialUp, Index: 3}},
@@ -74,10 +75,14 @@ var modeSteps = []modeStep{
 	{name: "big-value", input: steps(turn(1, 7), turn(2, 30))},
 	{name: "refusal", input: steps(turn(1, -7), turn(2, 20))},
 	{name: "now-playing", input: steps(dialPress(0), turn(1, 4))},
-	{name: "key-area", input: steps(dialPress(0))},
+	{name: "key-area", input: steps(turn(0, -10), turn(0, 4))},
 	{name: "test-pattern", input: steps(turn(1, 3), dialPress(2))},
-	{name: "deck", input: steps(dialPress(2), dialPress(0))},
+	{name: "deck", input: steps(dialPress(2), turn(0, 10))},
 	{name: "compare", input: steps(turn(1, 1), dialPress(2))},
+	// The first change after Compare goes back to the edited values.
+	{name: "colours", input: steps(turn(0, -1), turn(1, -100), turn(2, 1), turn(2, 6))},
+	{name: "colours-tune", input: steps(turn(3, 5), dialPress(3), dialPress(3), turn(3, 8))},
+	{name: "colours-strip", input: steps(turn(1, 9), turn(2, 4))},
 }
 
 // renderConfigMode writes config-mode-STEP-panel-N.png and

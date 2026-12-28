@@ -19,12 +19,32 @@ import (
 // No configured command runs while it shows.
 //
 // Turns never wrap: they stop at the first and the last item, and at the
-// bounds of a value. A press of dial 1, 2 or 4 goes to the next item and
-// wraps. A press of dial 3 resets a number to its base value, and steps
-// an enumeration to its next value, with wrap.
+// bounds of a value. The one exception is the hue on dial 4 in the
+// Colours section: it wraps from 359° to 0°. A press of dial 1, 2 or 4
+// goes to the next item and wraps. A press of dial 3 resets a number or
+// a colour to its base value, and steps an enumeration to its next
+// value, with wrap.
+//
+// In the Colours section, dial 3 picks the colour from the palette (Nix,
+// the swatches, Custom) and dial 4 tunes it: a turn changes the hue, the
+// saturation or the lightness and makes the colour Custom; a press
+// steps from H to S to L, with wrap.
 
 // IdleFor is how long the mode waits for input before it saves and ends.
 const IdleFor = 2 * time.Minute
+
+// The steps of one tick of dial 4 in the Colours section: the hue in
+// degrees, the saturation and the lightness in percent.
+const (
+	hueStep, satStep, lightStep = 2, 1, 1
+)
+
+// swatches are the palette of the Colours section. Its entries are Nix
+// (the base colour), the swatches, then Custom.
+var swatches = theme.Swatches()
+
+// customEntry is the index of Custom in the palette.
+var customEntry = len(swatches) + 1
 
 // The zoom of the Keys section, in percent.
 const (
@@ -45,6 +65,9 @@ const (
 	kindChoice
 	// kindAction does something on a press, such as "Reset all".
 	kindAction
+	// kindColor is a main colour of the theme: dial 3 picks it from the
+	// palette, dial 4 tunes it.
+	kindColor
 )
 
 // setting is one line of a section.
@@ -67,6 +90,8 @@ type setting struct {
 	saved bool
 	// act is the press of an action.
 	act func(m *mode)
+	// colour is the main colour of a kindColor setting.
+	colour theme.ColorField
 }
 
 type section struct {
@@ -91,6 +116,15 @@ type mode struct {
 	pattern, compare bool
 	held             int
 
+	// pick is the palette entry of each colour, by name: two entries can
+	// have the same colour. custom is the last Custom colour of each.
+	// channel is what dial 4 tunes: 0 H, 1 S, 2 L. tuning keeps the HSL
+	// of the colour that dial 4 set last, so a turn does not drift.
+	pick    map[string]int
+	custom  map[string]string
+	channel int
+	tuning  tuning
+
 	refusal      string
 	refusalGen   int
 	refusalTimer clock.Timer
@@ -102,12 +136,19 @@ type mode struct {
 	idle    discardTimer
 }
 
+// tuning is the HSL that dial 4 set last: the colour name and its hex.
+type tuning struct {
+	name, hex string
+	h, s, l   float64
+}
+
 // previews are the sample panels of dial 4.
 var previews = []view.PanelKind{view.PanelLevel, view.PanelBalance, view.PanelNowPlaying}
 
 // enter starts the configuration mode.
 func (e *Engine) enter() {
-	m := &mode{e: e, entry: e.look, edit: e.look, zoom: 100, zoomFrom: e.look.Theme}
+	m := &mode{e: e, entry: e.look, edit: e.look, zoom: 100, zoomFrom: e.look.Theme,
+		pick: map[string]int{}, custom: map[string]string{}}
 	m.sections = m.build()
 	m.index = make([]int, len(m.sections))
 	e.mode = m
@@ -214,6 +255,10 @@ func (m *mode) turn(dial, ticks int) {
 	case 2:
 		m.change(func(s *setting) { m.turnValue(s, ticks) })
 	case 3:
+		if m.inColours() {
+			m.change(func(s *setting) { m.tune(s, ticks) })
+			break
+		}
 		m.preview = clampInt(m.preview+ticks, 0, len(previews)-1)
 	}
 	m.draw()
@@ -229,10 +274,18 @@ func (m *mode) press(dial int) {
 	case 2:
 		m.change(m.pressValue)
 	case 3:
+		if m.inColours() {
+			m.channel = (m.channel + 1) % 3
+			m.clearRefusal()
+			break
+		}
 		m.preview = (m.preview + 1) % len(previews)
 	}
 	m.draw()
 }
+
+// inColours tells that the Colours section shows: dial 4 tunes.
+func (m *mode) inColours() bool { return m.sections[m.sec].name == "Colours" }
 
 // selectSection goes to a section, and shows the sample panel that its
 // values change.
@@ -298,7 +351,127 @@ func (m *mode) turnValue(s *setting, ticks int) {
 			return
 		}
 		m.clearRefusal()
+	case kindColor:
+		cur := m.entryIndex(s)
+		i := clampInt(cur+ticks, 0, customEntry)
+		if i == customEntry && m.custom[s.colour.Name] == "" {
+			// No Custom colour yet: dial 4 makes one.
+			if i = customEntry - 1; cur >= i {
+				m.refuse("turn dial 4 to tune")
+				return
+			}
+		}
+		m.pickEntry(s, i)
 	}
+}
+
+// pickEntry sets a colour to an entry of the palette.
+func (m *mode) pickEntry(s *setting, i int) {
+	if why := m.setColour(s, m.entryColour(s, i)); why != "" {
+		m.refuse(why)
+		return
+	}
+	m.pick[s.colour.Name] = i
+	m.clearRefusal()
+}
+
+func (m *mode) colourOf(s *setting) string   { return s.colour.Of(m.edit.Theme.Colors) }
+func (m *mode) colourBase(s *setting) string { return s.colour.Of(m.e.base.Theme.Colors) }
+
+func (m *mode) setColour(s *setting, hex string) string {
+	l := m.edit
+	s.colour.Set(&l.Theme.Colors, hex)
+	return m.try(l)
+}
+
+// entryColour gives the colour of a palette entry; "" for Custom when
+// there is no Custom colour yet.
+func (m *mode) entryColour(s *setting, i int) string {
+	switch {
+	case i == 0:
+		return m.colourBase(s)
+	case i <= len(swatches):
+		return swatches[i-1].Hex
+	}
+	return m.custom[s.colour.Name]
+}
+
+// entryIndex gives the palette entry of a colour: the one picked last if
+// it still has the colour, else Nix, a swatch or Custom. A colour that
+// is none of these is the Custom colour.
+func (m *mode) entryIndex(s *setting) int {
+	cur := m.colourOf(s)
+	if i, ok := m.pick[s.colour.Name]; ok && m.entryColour(s, i) == cur {
+		return i
+	}
+	if cur == m.colourBase(s) {
+		return 0
+	}
+	for i, w := range swatches {
+		if w.Hex == cur {
+			return i + 1
+		}
+	}
+	m.custom[s.colour.Name] = cur
+	return customEntry
+}
+
+// hsl gives the HSL of a colour: the one that dial 4 set last, else the
+// colour's, rounded to whole degrees and percents.
+func (m *mode) hsl(s *setting, hex string) (h, sat, l float64) {
+	if t := m.tuning; t.name == s.colour.Name && t.hex == hex {
+		return t.h, t.s, t.l
+	}
+	h, sat, l = theme.HSLOf(hex)
+	return math.Mod(math.Round(h), 360), math.Round(sat), math.Round(l)
+}
+
+// tune is a turn of dial 4: it changes one channel of the colour, and
+// makes it Custom. The hue wraps; the saturation and the lightness stop
+// at 0 % and 100 %.
+func (m *mode) tune(s *setting, ticks int) {
+	h, sat, l := m.hsl(s, m.colourOf(s))
+	step := func(v, by float64) (float64, bool) {
+		next := v + by*float64(ticks)
+		if next > 100 || next < 0 {
+			bound := math.Max(0, math.Min(100, next))
+			if bound == v {
+				if next > 100 {
+					m.refuse("max 100%")
+				} else {
+					m.refuse("min 0%")
+				}
+				return v, false
+			}
+			next = bound
+		}
+		return next, true
+	}
+	ok := true
+	switch m.channel {
+	case 0:
+		h = math.Mod(h+hueStep*float64(ticks), 360)
+		if h < 0 {
+			h += 360
+		}
+	case 1:
+		sat, ok = step(sat, satStep)
+	default:
+		l, ok = step(l, lightStep)
+	}
+	if !ok {
+		return
+	}
+	hex := theme.HexOfHSL(h, sat, l)
+	if why := m.setColour(s, hex); why != "" {
+		m.refuse(why)
+		return
+	}
+	name := s.colour.Name
+	m.tuning = tuning{name: name, hex: hex, h: h, s: sat, l: l}
+	m.custom[name] = hex
+	m.pick[name] = customEntry
+	m.clearRefusal()
 }
 
 func (m *mode) pressValue(s *setting) {
@@ -310,6 +483,9 @@ func (m *mode) pressValue(s *setting) {
 		why = s.set(m, s.values[(m.choiceIndex(s)+1)%len(s.values)])
 	case kindAction:
 		s.act(m)
+	case kindColor:
+		m.pickEntry(s, 0)
+		return
 	}
 	if why != "" {
 		m.refuse(why)
@@ -431,6 +607,7 @@ func (m *mode) build() []section {
 			area("Offset Y", -config.MaxInset, func(a *view.KeyArea) *int { return &a.Y }),
 			onOff("Test pattern", func(m *mode) *bool { return &m.pattern }, "Off", "On"),
 		}},
+		{"Colours", colourSettings()},
 		{"Deck", []setting{
 			{label: "Brightness", kind: kindNumber, min: 0, max: 100, step: 5, unit: "%", saved: true,
 				get:  func(m *mode) float64 { return m.edit.Brightness },
@@ -447,6 +624,16 @@ func (m *mode) build() []section {
 			}},
 		}},
 	}
+}
+
+// colourSettings are the settings of the Colours section: each main
+// colour of the theme, in the order of theme.ColorFields().
+func colourSettings() []setting {
+	var out []setting
+	for _, f := range theme.ColorFields() {
+		out = append(out, setting{label: f.Label, kind: kindColor, saved: true, colour: f})
+	}
+	return out
 }
 
 func abs(v int) int {
@@ -514,6 +701,8 @@ func (m *mode) changed(s *setting) bool {
 	switch {
 	case s.label == "Zoom":
 		return m.zoom != 100
+	case s.kind == kindColor:
+		return m.colourOf(s) != m.colourBase(s)
 	case s.saved:
 		return s.get(m) != s.base(m)
 	}
@@ -564,35 +753,74 @@ func (m *mode) draw() {
 	}
 	e.d.Surface.DrawPanel(0, view.Panel{Kind: view.PanelWheel, Wheel: wheel("Settings", names, m.sec, func(i int) bool {
 		return m.sectionChanged(&m.sections[i])
-	}, nix)})
+	}, nil, nix)})
 
 	sec := &m.sections[m.sec]
 	labels := make([]string, len(sec.settings))
 	for i := range sec.settings {
 		labels[i] = sec.settings[i].label
 	}
+	var chips func(int) string
+	if m.inColours() {
+		chips = func(i int) string { return sec.settings[i].colour.Of(l.Theme.Colors) }
+	}
 	e.d.Surface.DrawPanel(1, view.Panel{Kind: view.PanelWheel, Wheel: wheel(sec.name, labels, m.index[m.sec], func(i int) bool {
 		return m.changed(&sec.settings[i])
-	}, nix)})
+	}, chips, nix)})
 
-	e.d.Surface.DrawPanel(2, view.Panel{Kind: view.PanelValue, Value: m.value(m.current(), nix)})
+	s := m.current()
+	if s.kind == kindColor {
+		e.d.Surface.DrawPanel(2, view.Panel{Kind: view.PanelWheel, Wheel: m.palette(s, nix)})
+	} else {
+		e.d.Surface.DrawPanel(2, view.Panel{Kind: view.PanelValue, Value: m.value(s, nix)})
+	}
 
-	p := view.Panel{Kind: view.PanelTestPattern}
-	if !pattern {
+	var p view.Panel
+	switch {
+	case s.kind == kindColor:
+		h, sat, lt := m.hsl(s, s.colour.Of(l.Theme.Colors))
+		p = view.Panel{Kind: view.PanelTune, Tune: view.Tune{Color: s.colour.Name, H: h, S: sat, L: lt, Channel: m.channel, Nix: nix}}
+	case pattern:
+		p = view.Panel{Kind: view.PanelTestPattern}
+	default:
 		p = m.sample(previews[m.preview])
 	}
 	p.Last = true
 	e.d.Surface.DrawPanel(3, p)
 }
 
-func wheel(caption string, items []string, i int, changed func(int) bool, nix bool) view.Wheel {
-	w := view.Wheel{Caption: caption, Index: i, Count: len(items), Cur: items[i], CurDot: changed(i), Nix: nix}
+// wheel is a list panel. chips, if not nil, gives the colour chip of
+// each item.
+func wheel(caption string, items []string, i int, changed func(int) bool, chips func(int) string, nix bool) view.Wheel {
+	chip := func(j int) string {
+		if chips == nil {
+			return ""
+		}
+		return chips(j)
+	}
+	w := view.Wheel{Caption: caption, Index: i, Count: len(items), Cur: items[i], CurDot: changed(i), CurChip: chip(i), Nix: nix}
 	if i > 0 {
-		w.Prev, w.PrevDot = items[i-1], changed(i-1)
+		w.Prev, w.PrevDot, w.PrevChip = items[i-1], changed(i-1), chip(i-1)
 	}
 	if i < len(items)-1 {
-		w.Next, w.NextDot = items[i+1], changed(i+1)
+		w.Next, w.NextDot, w.NextChip = items[i+1], changed(i+1), chip(i+1)
 	}
+	return w
+}
+
+// palette is panel 3 of a colour: the palette as a list, with chips. Its
+// dot marks a colour that is not the base colour.
+func (m *mode) palette(s *setting, nix bool) view.Wheel {
+	names := make([]string, 0, customEntry+1)
+	names = append(names, "Nix")
+	for _, w := range swatches {
+		names = append(names, w.Name)
+	}
+	names = append(names, "Custom")
+	cur := m.entryIndex(s)
+	w := wheel("Palette", names, cur, func(i int) bool { return i == cur && m.changed(s) },
+		func(i int) string { return m.entryColour(s, i) }, nix)
+	w.Refusal = m.refusal
 	return w
 }
 

@@ -122,6 +122,22 @@ func TestThemeCommand(t *testing.T) {
 	}
 }
 
+// The saved colours come out in capitals, and a colour that is the
+// default is no difference.
+func TestThemeCommandColours(t *testing.T) {
+	f := newFixture(t)
+	writeState(t, f, `{"theme": {"colors": {"active": "#14c8b4", "level": "#2BD46A"}}}`)
+	g := newFixture(t)
+	g.env.stateFile = f.env.stateFile
+	if code := g.run("theme"); code != 0 {
+		t.Fatal(g.stderr.text())
+	}
+	want := "{\n  \"theme\": {\n    \"colors\": {\n      \"active\": \"#14C8B4\"\n    }\n  }\n}\n"
+	if got := g.stdout.text(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestSaveOverrides(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "state", "tally", "theme.json")
 	cfg, err := config.Parse([]byte(`{}`))

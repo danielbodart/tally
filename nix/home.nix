@@ -66,6 +66,8 @@ in
           # Optional: larger text and icons on every key and panel.
           theme.key = { iconSize = 46; labelSize = 20; };
           theme.panel.bigSize = 34;
+          # Optional: other main colours, as #RRGGBB.
+          theme.colors.active = "#14C8B4";
         }
       '';
       description = ''

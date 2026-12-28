@@ -73,32 +73,57 @@ func (r Renderer) wheel(w view.Wheel) string {
 		tag, _ := r.nixTag(right - r.M.Width(count, editor.captionSize, 600, 0) - 8)
 		b.WriteString(tag)
 	}
-	row := func(text string, baseline float64, hasDot bool) {
+	row := func(text string, baseline float64, hasDot bool, chip string) {
 		if text == "" {
 			return
 		}
-		maxW := right - editor.padX
+		x := editor.padX
+		if chip != "" {
+			b.WriteString(chipSVG(x, baseline-10, 10, chip))
+			x += 16
+		}
+		maxW := right - x
 		if hasDot {
 			maxW -= 12
 		}
-		b.WriteString(r.plainText(Ellipsize(r.M, text, editor.rowSize, 500, maxW, 0), editor.padX, baseline, editor.rowSize, 500, theme.Now.Dim, false))
+		b.WriteString(r.plainText(Ellipsize(r.M, text, editor.rowSize, 500, maxW, 0), x, baseline, editor.rowSize, 500, theme.Now.Dim, false))
 		if hasDot {
 			b.WriteString(dot(panelW-10, baseline-5))
 		}
 	}
-	row(w.Prev, editor.prevBase, w.PrevDot)
+	row(w.Prev, editor.prevBase, w.PrevDot, w.PrevChip)
 	b.WriteString(`<rect x="` + jsfmt.String(editor.barX) + `" y="` + jsfmt.String(editor.barY) + `" width="` + jsfmt.String(editor.barW) +
 		`" height="` + jsfmt.String(editor.barH) + `" rx="` + jsfmt.String(editor.barW/2) + `" fill="` + lcd.Right + `"/>`)
-	maxW := right - editor.padX
+	x := editor.padX
+	if w.CurChip != "" {
+		b.WriteString(chipSVG(x, editor.curBase-capHeight(editor.curSize), 16, w.CurChip))
+		x += 22
+	}
+	maxW := right - x
 	if w.CurDot {
 		maxW -= 14
 	}
-	b.WriteString(r.plainText(Ellipsize(r.M, w.Cur, editor.curSize, 700, maxW, 0), editor.padX, editor.curBase, editor.curSize, 700, lcd.Text, false))
+	b.WriteString(r.plainText(Ellipsize(r.M, w.Cur, editor.curSize, 700, maxW, 0), x, editor.curBase, editor.curSize, 700, lcd.Text, false))
 	if w.CurDot {
 		b.WriteString(dot(panelW-12, editor.curBase-8))
 	}
-	row(w.Next, editor.nextBase, w.NextDot)
+	if w.Refusal != "" {
+		b.WriteString(r.plainText(Ellipsize(r.M, w.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.nextBase, 13, 600, theme.Warn, false))
+	} else {
+		row(w.Next, editor.nextBase, w.NextDot, w.NextChip)
+	}
 	return b.String()
+}
+
+// chipSVG is a square of a colour, with a faint ring when the colour is
+// close to the strip's black.
+func chipSVG(x, y, size float64, color string) string {
+	ring := ""
+	if theme.Contrast(color, theme.LCD.BG) < 1.6 {
+		ring = ` stroke="` + theme.Now.Dim + `" stroke-width="1"`
+	}
+	return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(size) + `" height="` + jsfmt.N(size) +
+		`" rx="2" fill="` + color + `"` + ring + `/>`
 }
 
 func (r Renderer) value(v view.Value) string {

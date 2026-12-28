@@ -262,7 +262,7 @@ The panels:
 
 ### Theme
 
-The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels, and the blink rate. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
+The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels, the blink rate and the colours. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
 
 ```json
 "theme": {
@@ -355,11 +355,44 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 | `on` | 500 | 100 to 2000 | How long a blinking key shows the tone of its state. |
 | `off` | 500 | 100 to 2000 | How long a blinking key shows the `idle` tone. |
 
+`theme.colors`: the main colours, as `#RRGGBB`. Each key tone has one main colour. tally sets the other colours of the tone.
+
+```json
+"theme": {
+  "colors": { "active": "#14C8B4", "level": "#22B8E6" }
+}
+```
+
+With Nix: `theme.colors.active = "#14C8B4";` in `services.tally.settings`.
+
+| Field | Default | What it is |
+|---|---|---|
+| `idle` | #26282C | The background of the `idle` tone. `live` and `pending` use it too. |
+| `active` | #2BD46A | The background of the `active` tone. |
+| `on` | #FFB000 | The background of the `on` tone. |
+| `live` | #4BE08A | The state word of the `live` tone. |
+| `alert` | #D61F26 | The background of the `alert` tone. |
+| `dim` | #1B1C1F | The background of the `dim` tone. |
+| `pending` | #FF5A5F | The state word of the `pending` tone. |
+| `bluetooth` | #4DA3FF | The background of the headset key on its Bluetooth link, when its setup is active. |
+| `bluetoothIdle` | #183A63 | The background of the headset key on its Bluetooth link, when another setup is active. |
+| `level` | #2BD46A | The level bar and the LIVE badge. |
+| `muted` | #D61F26 | The level bar and the MUTED badge of a muted level. |
+| `left` | #4DA3FF | The left side of the balance (Mix) panel. |
+| `right` | #FFB000 | The right side of the balance (Mix) panel. |
+| `progress` | #4DA3FF | The progress bar of the now-playing panel while it plays. |
+| `track` | #26282C | The empty part of the bars. |
+| `warn` | #FFB000 | The border and the FAILED word of a failed command. |
+| `batteryLow` | #FFB000 | A low battery. |
+| `batteryCritical` | #FF5A5F | A very low battery. |
+
+tally sets the ink of a background: the icon, the label and the state word. It uses a dark ink (a very dark colour of the same hue) or white, whichever gives the higher contrast (WCAG 2). The `idle` and `bluetoothIdle` keys keep a softer state word, and the `dim` keys keep a faint ink. A colour that is the default keeps the inks of the design exactly. A `color` of a dial panel (`color`, `leftColor`, `rightColor`) has priority over `level`, `left` and `right`.
+
 A short form and one of its long forms cannot be in the same object. For example, `padX` with `padLeft` is an error. `padX` with `padTop` is correct.
 
 All spaces between text are from a baseline to the cap top of the next line. The level caption is on the same baseline as the level figure.
 
-The blank panel has no sizes. The colours, the tones, the key image (120 px) and the strip (800 × 100 px, 200 px for each panel) do not change: the hardware and the design set them.
+The blank panel has no sizes. The key image (120 px) and the strip (800 × 100 px, 200 px for each panel) do not change: the hardware sets them. The panels of the configuration mode keep their colours, so they stay easy to read.
 
 `tally check` also checks that the parts fit:
 
@@ -484,7 +517,7 @@ Without access, tally writes one line to the journal and goes on. The headset fa
 
 ## Configuration mode
 
-The configuration mode lets you tune the theme, the key area and the brightness on the deck. The keys show your real faces, and they change as you turn a dial.
+The configuration mode lets you tune the theme (also its colours), the key area and the brightness on the deck. The keys show your real faces, and they change as you turn a dial.
 
 ### Enter and leave
 
@@ -506,10 +539,12 @@ The LCD strip shows one level of the menu above each dial:
 |---|---|---|---|
 | 1 | SETTINGS: the sections | Selects the section | Goes to the next section |
 | 2 | The settings of the section | Selects the setting | Goes to the next setting |
-| 3 | The value | Changes the value | Resets a number to the config's value; selects the next value of a choice |
+| 3 | The value | Changes the value | Resets a number or a colour to the config's value; selects the next value of a choice |
 | 4 | A sample panel | Selects Level, Mix or Now playing | Goes to the next sample |
 
-- A turn stops at the first and the last item, and at the bounds of a value. It does not wrap. A press goes to the next item, and wraps from the last to the first.
+In the Colours section, dial 3 and dial 4 do other things. See [Colours](#colours).
+
+- A turn stops at the first and the last item, and at the bounds of a value. It does not wrap. The hue in the Colours section is the only exception. A press goes to the next item, and wraps from the last to the first.
 - An amber dot marks a setting, or a section, with a value that is not the config's value.
 - Panel 3 shows "was" and the config's value when the value is different. The tick on the bar is the config's value.
 - tally refuses a value that is out of bounds, or that makes the parts not fit. The value stays at the last good value, and panel 3 shows the reason in amber for 1.5 s.
@@ -522,11 +557,28 @@ The sections:
 - **Now playing**: every value of `theme.panel.nowPlaying`.
 - **Blink**: On time and Off time, the values of `theme.blink`. The blinking keys keep their blink in the mode, so you see the new rate at once. With Test pattern on, no key blinks.
 - **Key area**: the inset, offset x and offset y, and Test pattern. With Test pattern on, the keys show the test pattern of `tally calibrate` in the key area, and panel 4 shows the panel test pattern: the bands at the edges, the level and balance padding in white, and the now-playing padding in blue.
+- **Colours**: every value of `theme.colors`, in the order of the table. See [Colours](#colours).
 - **Deck**: Brightness, Compare and Reset all. Compare shows the config's values (Nix) or your edited values. Reset all sets every value back to the config's value.
+
+### Colours
+
+In the Colours section, dial 2 selects the colour: a key tone or a colour of the strip. Each row shows a chip of the colour.
+
+| Dial | Panel | Turn | Press |
+|---|---|---|---|
+| 3 | PALETTE: Nix, 18 swatches and Custom, with chips | Selects the colour. It stops at the ends. | Resets the colour to the config's value (Nix) |
+| 4 | TUNE: a sample band, then bars for H, S and L | Changes one channel and makes the colour Custom | Selects the next channel: H, S, L, then H again |
+
+- The palette is Green, Light green, Teal, Cyan, Blue, Navy, Indigo, Violet, Magenta, Red, Coral, Orange, Amber, Yellow, White, Grey, Graphite and Black.
+- Custom is the last colour that dial 4 made. Before you tune with dial 4, a turn of dial 3 stops at Black.
+- One tick changes the hue by 2°, and the saturation or the lightness by 1 %. The hue wraps from 359° to 0°. The saturation and the lightness stop at 0 % and 100 %.
+- The channel that a turn changes is in amber.
+- The sample band shows a small copy of what uses the colour: a key in the tone, or the bar of the strip. It also shows the contrast ratio, for example 8.6:1. For a key tone, the tag shows the ink that tally set: INK DARK or INK LIGHT. For other colours, the tag shows the colour as `#RRGGBB`.
+- The keys show a change at once.
 
 ### Compare with the config
 
-To compare your edits with the config, hold any key. While a key is down, the deck shows the config's values: the faces, the key area, the brightness and the sample panel. Release the key to see your edits again. For hands-free compare, use Compare in the Deck section. While the deck shows the config's values, the panels show an amber NIX tag. A change of another setting first goes back to your edits. Compare never changes a value.
+To compare your edits with the config, hold any key. While a key is down, the deck shows the config's values: the faces and their colours, the key area, the brightness and the sample panel. Release the key to see your edits again. For hands-free compare, use Compare in the Deck section. While the deck shows the config's values, the panels show an amber NIX tag. A change of another setting first goes back to your edits. Compare never changes a value.
 
 ### Where tally saves the values
 

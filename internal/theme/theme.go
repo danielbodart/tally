@@ -94,11 +94,9 @@ var Key = struct {
 
 // LCD holds the fixed values of the LCD strip above the dials: its size
 // and colours. The sizes that a config can change are in Layout.
-var LCD = struct {
-	Width, Height, Segment            int
-	BG, Separator, Text, Muted, Track string
-	Level, Alert, Left, Right         string
-}{
+// The colours are those of the design: a renderer draws with
+// Colors.LCD(), which applies the theme's main colours.
+var LCD = LCDTokens{
 	Width: 800, Height: 100, Segment: 200,
 	BG: "#050506", Separator: "#1E1F22", Text: "#F4F4F5", Muted: "#A5A8AE", Track: "#26282C",
 	Level: "#2BD46A", Alert: "#D61F26", Left: "#4DA3FF", Right: "#FFB000",
@@ -122,6 +120,8 @@ type Layout struct {
 	Panel PanelLayout
 	// Blink is the rate of the keys whose state blinks.
 	Blink BlinkLayout
+	// Colors are the main colours. The zero Colors is the design.
+	Colors Colors
 }
 
 // BlinkLayout is the rate of a blink, in milliseconds. A blinking key

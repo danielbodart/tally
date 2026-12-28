@@ -96,7 +96,7 @@ func TestTheBadgeDoesNotTouchTheIcon(t *testing.T) {
 		}
 		tone, _ := theme.FaceToneOf(c.face.Tone)
 		full := r.Face(c.face, 120)
-		badge := badgeSVG(c.face, tone)
+		badge := badgeSVG(c.face, tone, theme.Colors{})
 		if !strings.Contains(full, badge) {
 			t.Fatalf("%s: no badge in the face", c.name)
 		}

@@ -9,7 +9,7 @@ import (
 )
 
 // The optional "theme" object: the sizes, spaces and weights of the key
-// faces and the LCD panels. An absent field keeps the value of the base
+// faces and the LCD panels, and their main colours. An absent field keeps the value of the base
 // layout (theme.Defaults() for a config). The checks go in this order:
 // first the unknown fields of an object, then a short form that is set
 // with one of its long forms, then the short forms, then each field in
@@ -236,7 +236,7 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 	if v == undefined {
 		return l
 	}
-	o := obj(v, path, "key", "panel", "blink")
+	o := obj(v, path, "key", "panel", "blink", "colors")
 	if kv := o.get("key"); kv != undefined {
 		kp := path + ".key"
 		ko := obj(kv, kp, names(keyFields, keyShort)...)
@@ -257,7 +257,26 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 		bp := path + ".blink"
 		values(obj(bv, bp, names(blinkFields, nil)...), bp, blinkFields, nil, &l)
 	}
+	if cv := o.get("colors"); cv != undefined {
+		colors(cv, path+".colors", &l.Colors)
+	}
 	return l
+}
+
+// colors reads the theme.colors object: a main colour for each name of
+// theme.ColorFields(), as "#RRGGBB".
+func colors(v any, path string, c *theme.Colors) {
+	fields := theme.ColorFields()
+	all := make([]string, len(fields))
+	for i, f := range fields {
+		all[i] = f.Name
+	}
+	o := obj(v, path, all...)
+	for _, f := range fields {
+		if cv := o.get(f.Name); cv != undefined {
+			f.Set(c, colour(cv, path+"."+f.Name))
+		}
+	}
 }
 
 // CheckLayout checks that the parts of a layout fit, with the checks of

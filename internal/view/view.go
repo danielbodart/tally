@@ -116,6 +116,8 @@ const (
 	PanelWheel
 	PanelValue
 	PanelTestPattern
+	// PanelTune is the colour panel of dial 4 in the Colours section.
+	PanelTune
 )
 
 // Level is a level panel: a caption, a figure and a bar.
@@ -177,9 +179,28 @@ type Wheel struct {
 	Index, Count             int
 	Prev, Cur, Next          string
 	PrevDot, CurDot, NextDot bool
+	// PrevChip, CurChip and NextChip are a colour ("#RRGGBB") to show in
+	// a small square before the item, or "" for none.
+	PrevChip, CurChip, NextChip string
+	// Refusal is why the last change was refused, or "". It shows in
+	// place of the next item.
+	Refusal string
 	// Nix shows the NIX tag: the deck shows the values of the config,
 	// not the edited values.
 	Nix bool
+}
+
+// Tune is the colour panel of the configuration mode: the hue, the
+// saturation and the lightness of a main colour, and a sample of it.
+// The colours come from the theme that the panel is drawn with.
+type Tune struct {
+	// Color is the name of the main colour, as in theme.ColorFields().
+	Color string
+	// H is 0 to 360; S and L are 0 to 100. Channel is the one that a turn
+	// changes: 0 for H, 1 for S, 2 for L.
+	H, S, L float64
+	Channel int
+	Nix     bool
 }
 
 // Value is the value of one setting in the configuration mode.
@@ -218,4 +239,5 @@ type Panel struct {
 	Calibration Calibration
 	Wheel       Wheel
 	Value       Value
+	Tune        Tune
 }

@@ -56,6 +56,8 @@ func TestOverridesJSON(t *testing.T) {
 	l.Theme.Key.LabelWeight = 700
 	l.Theme.Panel.Now.PadTop = 12
 	l.Theme.Blink.Off = 250
+	l.Theme.Colors.Active = "#14C8B4"
+	l.Theme.Colors.BatteryLow = "#FF7A1A"
 	want := `{
   "brightness": 55,
   "keyArea": {
@@ -76,6 +78,10 @@ func TestOverridesJSON(t *testing.T) {
     },
     "blink": {
       "off": 250
+    },
+    "colors": {
+      "active": "#14C8B4",
+      "batteryLow": "#FF7A1A"
     }
   }
 }
@@ -86,5 +92,24 @@ func TestOverridesJSON(t *testing.T) {
 	back, err := ParseOverrides(OverridesJSON(base, l), base)
 	if err != nil || back != l {
 		t.Errorf("round trip %+v %v", back, err)
+	}
+}
+
+// A colour of the config that goes back to the design's colour is an
+// override too: it is written as the design's colour.
+func TestOverridesJSONColourBackToTheDesign(t *testing.T) {
+	base := mustParse(t, `{"theme": {"colors": {"active": "#14C8B4"}}}`).Look()
+	l := base
+	l.Theme.Colors.Active = ""
+	want := "{\n  \"theme\": {\n    \"colors\": {\n      \"active\": \"#2BD46A\"\n    }\n  }\n}\n"
+	if got := string(OverridesJSON(base, l)); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	back, err := ParseOverrides(OverridesJSON(base, l), base)
+	if err != nil || back != l {
+		t.Errorf("round trip %+v %v", back, err)
+	}
+	if _, err := ParseOverrides([]byte(`{"theme": {"colors": {"dim": "#12"}}}`), base); err == nil || err.Error() != "overrides.theme.colors.dim: must be a colour like #2BD46A" {
+		t.Errorf("got %v", err)
 	}
 }

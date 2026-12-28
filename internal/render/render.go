@@ -44,6 +44,9 @@ func (r Renderer) layout() theme.Layout {
 	return r.Layout
 }
 
+// lcd gives the strip's colours, with the theme's main colours.
+func (r Renderer) lcd() theme.LCDTokens { return r.layout().Colors.LCD() }
+
 // Key gives a key's image: the face in the key area of a 120 x 120 image.
 func (r Renderer) Key(k view.Key) string {
 	switch k.Kind {
@@ -78,7 +81,7 @@ func (r Renderer) Panel(p view.Panel) string {
 	if p.Warn {
 		// The same text as DialControl.svg() in src/engine.ts.
 		s = strings.TrimSuffix(s, "</svg>") +
-			`<rect x="1" y="1" width="198" height="98" rx="4" fill="none" stroke="` + theme.Warn + `" stroke-width="2"/></svg>`
+			`<rect x="1" y="1" width="198" height="98" rx="4" fill="none" stroke="` + r.layout().Colors.WarnColor() + `" stroke-width="2"/></svg>`
 	}
 	return s
 }

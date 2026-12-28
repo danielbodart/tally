@@ -133,13 +133,15 @@ func (r Renderer) design(face view.Face) string {
 	const size = 120.0
 	sz := num(theme.Key.Size)
 	k := r.layout().Key
+	colors := r.layout().Colors
+	warn := colors.WarnColor()
 	hasBackground := face.HasBackground && !face.Warn
 	tone := theme.OnImage
 	switch {
 	case face.Warn:
-		tone, _ = theme.ToneOf("idle")
+		tone, _ = colors.Tone("idle")
 	case !hasBackground:
-		tone, _ = theme.FaceToneOf(face.Tone)
+		tone, _ = colors.Tone(face.Tone)
 	}
 	// On a picture, one weight heavier (to 700 at most), so the words hold
 	// against it.
@@ -151,7 +153,7 @@ func (r Renderer) design(face view.Face) string {
 	sub := jsfmt.Upper(face.Sub)
 	subColor := tone.Sub
 	if face.Warn {
-		sub, subColor = "FAILED", theme.Warn
+		sub, subColor = "FAILED", warn
 	}
 	maxWidth := size - 2*k.PadX
 
@@ -225,7 +227,7 @@ func (r Renderer) design(face view.Face) string {
 	}
 	if face.Warn {
 		b.WriteString(`<rect x="1.5" y="1.5" width="` + num(theme.Key.Size-3) + `" height="` + num(theme.Key.Size-3) +
-			`" rx="` + jsfmt.String(math.Max(0, k.Radius-1)) + `" fill="none" stroke="` + theme.Warn + `" stroke-width="3"/>`)
+			`" rx="` + jsfmt.String(math.Max(0, k.Radius-1)) + `" fill="none" stroke="` + warn + `" stroke-width="3"/>`)
 	}
 	if face.Icon != nil {
 		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y, iconSize, k.StrokeWidth, tone.Icon))
@@ -244,7 +246,7 @@ func (r Renderer) design(face view.Face) string {
 			y += k.LabelToSub
 		}
 		if face.Badge == view.BadgeBattery && !face.Warn {
-			b.WriteString(r.stateSVG(k, subRun, (size-r.stateWidth(k, subRun, subSize, subWeight))/2, y+subCap, subSize, subWeight, subColor))
+			b.WriteString(r.stateSVG(k, colors, subRun, (size-r.stateWidth(k, subRun, subSize, subWeight))/2, y+subCap, subSize, subWeight, subColor))
 		} else {
 			w := r.M.Width(sub, subSize, subWeight, k.LetterSpacing)
 			b.WriteString(textSVG(textRun{
@@ -254,7 +256,7 @@ func (r Renderer) design(face view.Face) string {
 		}
 	}
 	if !face.Warn {
-		b.WriteString(badgeSVG(face, tone))
+		b.WriteString(badgeSVG(face, tone, colors))
 	}
 	return svg(sz, sz, b.String())
 }

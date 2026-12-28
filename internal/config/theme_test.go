@@ -105,7 +105,12 @@ func TestThemeRefusals(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`{"theme": 1}`, "config.theme: must be an object"},
 		{`{"theme": null}`, "config.theme: must be an object"},
-		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel, blink"},
+		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel, blink, colors"},
+		{`{"theme": {"colors": []}}`, "config.theme.colors: must be an object"},
+		{`{"theme": {"colors": {"activ": "#2BD46A"}}}`, "config.theme.colors.activ: unknown field; expected one of idle, active, on, live, alert, dim, pending, bluetooth, bluetoothIdle, level, muted, left, right, progress, track, warn, batteryLow, batteryCritical"},
+		{`{"theme": {"colors": {"active": "#2BD46"}}}`, "config.theme.colors.active: must be a colour like #2BD46A"},
+		{`{"theme": {"colors": {"active": "green"}}}`, "config.theme.colors.active: must be a colour like #2BD46A"},
+		{`{"theme": {"colors": {"level": 2}}}`, "config.theme.colors.level: must be a string"},
 		{`{"theme": {"blink": {"rate": 2}}}`, "config.theme.blink.rate: unknown field; expected one of on, off"},
 		{`{"theme": {"blink": {"on": 50}}}`, "config.theme.blink.on: must be from 100 to 2000"},
 		{`{"theme": {"blink": {"off": 2500}}}`, "config.theme.blink.off: must be from 100 to 2000"},
@@ -164,5 +169,18 @@ func TestTopLevelMessageListsTheme(t *testing.T) {
 	_, err := Parse([]byte(`{"themes": {}}`))
 	if err == nil || err.Error() != "config.themes: unknown field; expected one of $schema, brightness, keyArea, keys, dials, theme, sleep" {
 		t.Errorf("got %v", err)
+	}
+}
+
+// theme.colors keeps a colour in capitals, and the design's colour as
+// the zero value, so a config that names it draws as one with none.
+func TestThemeColors(t *testing.T) {
+	c := mustParse(t, `{"theme": {"colors": {"active": "#14c8b4", "on": "#FFB000", "level": "#22B8E6"}}}`)
+	want := theme.Colors{Active: "#14C8B4", Level: "#22B8E6"}
+	if c.Theme.Colors != want {
+		t.Errorf("colors %+v, want %+v", c.Theme.Colors, want)
+	}
+	if l := c.Theme; l.Key != theme.Defaults().Key || l.Panel != theme.Defaults().Panel {
+		t.Error("colors changed the sizes")
 	}
 }
