@@ -26,6 +26,7 @@ type fakeSurface struct {
 	layout     theme.Layout
 	layouts    int
 	brightness int
+	asleep     bool
 }
 
 func newSurface() *fakeSurface {
@@ -59,6 +60,18 @@ func (s *fakeSurface) SetBrightness(p int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.brightness = p
+}
+
+func (s *fakeSurface) SetAsleep(a bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.asleep = a
+}
+
+func (s *fakeSurface) sleeping() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.asleep
 }
 
 func (s *fakeSurface) look() (theme.Layout, int) {

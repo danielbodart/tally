@@ -2,8 +2,8 @@
 # check needs no home-manager input: the service runs this flake's binary
 # on the settings, checked, with the tools of the commands on PATH; playerctld is
 # on unless turned off, tally starts after it, and its D-Bus activation
-# starts the unit; a theme block in the settings passes through to the
-# checked config; and nothing is set when it is off.
+# starts the unit; a theme block and a sleep block in the settings pass
+# through to the checked config; and nothing is set when it is off.
 {
   pkgs,
   lib,
@@ -59,6 +59,16 @@ let
     enable = true;
     settings = themedSettings;
   };
+  # The optional sleep object passes `tally check` and stays.
+  slept = eval {
+    enable = true;
+    settings = settings // {
+      sleep = {
+        enabled = true;
+        quietMs = 300;
+      };
+    };
+  };
   noPlayerctld = eval {
     enable = true;
     playerctld = false;
@@ -69,6 +79,7 @@ let
   unit = on.systemd.user.services.tally;
   start = unit.Service.ExecStart;
   themedStart = themed.systemd.user.services.tally.Service.ExecStart;
+  sleptStart = slept.systemd.user.services.tally.Service.ExecStart;
 in
 assert lib.assertMsg (unit.Service.Restart == "always") "not restarted";
 assert lib.assertMsg (
@@ -102,5 +113,8 @@ pkgs.runCommand "tally-home-eval" { } ''
   # The checked config of the themed settings still has the theme.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${themedStart})
   grep -q '"labelSize": *17' "$config" || { echo "no theme in $config"; cat "$config"; exit 1; }
+  # The checked config of the slept settings still has the sleep.
+  config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${sleptStart})
+  grep -q '"quietMs": *300' "$config" || { echo "no sleep in $config"; cat "$config"; exit 1; }
   touch $out
 ''

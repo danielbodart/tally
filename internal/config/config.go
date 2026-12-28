@@ -199,4 +199,27 @@ type Config struct {
 	// Theme is the layout of the faces and panels: theme.Defaults() with
 	// the fields of the "theme" object.
 	Theme theme.Layout
+	// Sleep tells how the deck sleeps with the display.
+	Sleep Sleep
+}
+
+// Sleep is the "sleep" object: the deck sleeps while the display is off.
+// The times are in milliseconds.
+type Sleep struct {
+	// Enabled is true by default.
+	Enabled bool
+	// QuietMs is how long input after a wake by the deck does nothing:
+	// 0..5000 (default 250).
+	QuietMs int
+	// QuietGapMs: while dial turns come, the quiet lasts until this long
+	// after the last turn: 0..1000 (default 100).
+	QuietGapMs int
+	// QuietMaxMs is the longest quiet, from the wake: QuietMs..10000
+	// (default 1000).
+	QuietMaxMs int
+}
+
+// DefaultSleep gives the sleep of a config without a "sleep" object.
+func DefaultSleep() Sleep {
+	return Sleep{Enabled: true, QuietMs: 250, QuietGapMs: 100, QuietMaxMs: 1000}
 }

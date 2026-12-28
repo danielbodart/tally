@@ -20,6 +20,7 @@ A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key
 - **Panels.** A dial's command can print the new state. The panel then shows it at once. If the command prints nothing the panel can read, tally runs the status command.
 - **Touch.** A tap on an LCD segment is a press of the dial below it.
 - **Faults.** tally waits for the deck if it is not there, and opens it again after an unplug. A command that fails shows FAILED on its key for 1.5 s and goes to the journal. An ATEM that is not reachable shows OFFLINE, and tally connects again when it comes back.
+- **Sleep.** On GNOME, the deck turns off when the monitors go off. Any touch on the deck turns it on again and does nothing else. See [Sleep](#sleep).
 - **Stop.** On SIGTERM, tally clears the deck.
 
 Only one program can use the deck. Stop StreamController or Bitfocus Companion before you start tally.
@@ -92,7 +93,7 @@ Use `render` to see a layout without the deck. It writes each state of each key 
 
 ## The layout
 
-The file has five fields. All are optional.
+The file has six fields. All are optional.
 
 ```json
 {
@@ -100,7 +101,8 @@ The file has five fields. All are optional.
   "keyArea": { "inset": 3, "offset": { "x": -3, "y": 0 } },
   "keys": [ ... ],
   "dials": [ ... ],
-  "theme": { ... }
+  "theme": { ... },
+  "sleep": { ... }
 }
 ```
 
@@ -109,6 +111,7 @@ The file has five fields. All are optional.
 - `keys`: up to 8. Keys 0 to 3 are the top row, left to right. Keys 4 to 7 are the bottom row. Use `null` for a blank key.
 - `dials`: up to 4, left to right. Use `null` for a dial that does nothing and a blank panel.
 - `theme`: the sizes, spaces and font weights of all keys and panels. See [Theme](#theme).
+- `sleep`: the deck turns off while the monitors are off. See [Sleep](#sleep).
 
 A command is always a list of strings, for example `["playerctl", "next"]`. tally does not use a shell. To use one, write `["sh", "-c", "..."]`.
 
@@ -316,6 +319,29 @@ The blank panel has no sizes. The colours, the tones, the key image (120 px) and
 
 The panels do not measure your text: a long level caption can still touch the figure. Look at the result with `tally render`.
 
+### Sleep
+
+On GNOME, the deck sleeps while the monitors are off. Its brightness is then 0, so it is dark. When the monitors come on again, the deck comes on with its brightness.
+
+Any touch on a sleeping deck wakes it and does nothing else: a key, a dial push or turn, or a touch of the strip. A press on the deck also wakes the monitors.
+
+After a wake by the deck, a short quiet time follows. In the quiet time, input does nothing. So the release of the waking key, or the rest of a dial nudge, does not act. The quiet time lasts `quietMs` from the waking touch. While a dial turns, it lasts until `quietGapMs` after the last step, but not more than `quietMaxMs` from the wake. A push in the quiet time also makes its release do nothing, when it comes. A wake by the mouse or the keyboard has no quiet time.
+
+If the configuration mode is on when the deck sleeps, it saves and ends.
+
+```json
+"sleep": { "enabled": true, "quietMs": 250, "quietGapMs": 100, "quietMaxMs": 1000 }
+```
+
+| Field | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Turns the sleep on or off. |
+| `quietMs` | `250` | The quiet time after a wake by the deck, in milliseconds: 0 to 5000. |
+| `quietGapMs` | `100` | While a dial turns, the quiet time lasts this long after the last step: 0 to 1000. |
+| `quietMaxMs` | `1000` | The longest quiet time, from the wake: `quietMs` to 10000. |
+
+tally reads the `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig` on the session bus. On other desktops, the deck never sleeps.
+
 ## Configuration mode
 
 The configuration mode lets you tune the theme, the key area and the brightness on the deck. The keys show your real faces, and they change as you turn a dial.
@@ -476,7 +502,7 @@ mise install
 ./run release   # the release binaries, unit and checksums, in dist/release
 ```
 
-The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix shell nixpkgs#gcc`. The MPRIS tests start a private `dbus-daemon`. Without one, they skip.
+The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix shell nixpkgs#gcc`. The MPRIS and display tests start a private `dbus-daemon`. Without one, they skip.
 
 To run from the source, use `go run . --config FILE`.
 
@@ -498,7 +524,7 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 |---|---|
 | `internal/cli` | The commands: the daemon, `check`, `render`, `calibrate` and `theme`. It reads and writes the saved values of the configuration mode. |
 | `internal/config` | Reads and checks the layout. |
-| `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials, and of the configuration mode. Commands and timers post their results to it. |
+| `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials, of the configuration mode and of the sleep. Commands and timers post their results to it. |
 | `internal/triggers` | The refresh triggers: audio, player, interval and follow. |
 | `internal/status` | Makes faces and panels from status output. |
 | `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
@@ -506,7 +532,7 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | Commands, PulseAudio events, MPRIS and the ATEM, behind interfaces. |
+| `internal/provider/...` | Commands, PulseAudio events, MPRIS, the ATEM and the GNOME display, behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |

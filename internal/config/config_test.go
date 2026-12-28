@@ -69,13 +69,13 @@ func TestGoldenCases(t *testing.T) {
 	}
 }
 
-// withTheme adds the "theme" field to the list of the top-level fields
-// in a TS message. The theme came after the port: the one planned
-// change of a message.
+// withTheme adds the "theme" and "sleep" fields to the list of the
+// top-level fields in a TS message. They came after the port: the one
+// planned change of a message.
 func withTheme(msg string) string {
 	const fields = "expected one of $schema, brightness, keyArea, keys, dials"
 	if strings.HasPrefix(msg, "config.") && strings.HasSuffix(msg, fields) && strings.Count(msg, ".") == 1 {
-		return msg + ", theme"
+		return msg + ", theme, sleep"
 	}
 	return msg
 }
@@ -219,6 +219,25 @@ func TestDefaults(t *testing.T) {
 	if d.Directions != (Directions{"down", "up"}) || d.Step != 1 || d.Panel.Kind != PanelBlank || cfg.Dials[1] != nil {
 		t.Errorf("dial %#v", d)
 	}
+	if cfg.Sleep != (Sleep{Enabled: true, QuietMs: 250, QuietGapMs: 100, QuietMaxMs: 1000}) {
+		t.Errorf("sleep %+v", cfg.Sleep)
+	}
+}
+
+func TestSleep(t *testing.T) {
+	cfg := mustParse(t, `{"sleep": {"enabled": false, "quietMs": 300, "quietGapMs": 0, "quietMaxMs": 300}}`)
+	if cfg.Sleep != (Sleep{Enabled: false, QuietMs: 300, QuietGapMs: 0, QuietMaxMs: 300}) {
+		t.Errorf("sleep %+v", cfg.Sleep)
+	}
+	// A field that is not there keeps its default.
+	cfg = mustParse(t, `{"sleep": {"quietGapMs": 50}}`)
+	if cfg.Sleep != (Sleep{Enabled: true, QuietMs: 250, QuietGapMs: 50, QuietMaxMs: 1000}) {
+		t.Errorf("sleep %+v", cfg.Sleep)
+	}
+	// The overrides of the configuration mode keep the sleep.
+	if l := cfg.WithLook(cfg.Look()); l.Sleep != cfg.Sleep {
+		t.Errorf("WithLook lost the sleep: %+v", l.Sleep)
+	}
 }
 
 func TestRefusals(t *testing.T) {
@@ -244,6 +263,17 @@ func TestRefusals(t *testing.T) {
 		{`{"keys": [{"kind": "media", "art": "yes"}]}`, "config.keys[0].art: must be true or false"},
 		{`{"keys": [{"kind": "media", "status": "spotify"}]}`, `must be a command (a list of strings) or "media"`},
 		{`{"keys": [`, "config: not JSON: "},
+		{`{"sleep": true}`, "config.sleep: must be an object"},
+		{`{"sleep": {"quiet": 1}}`, "config.sleep.quiet: unknown field; expected one of enabled, quietMs, quietGapMs, quietMaxMs"},
+		{`{"sleep": {"enabled": "no"}}`, "config.sleep.enabled: must be true or false"},
+		{`{"sleep": {"quietMs": -1}}`, "config.sleep.quietMs: must be from 0 to 5000"},
+		{`{"sleep": {"quietMs": 5001}}`, "config.sleep.quietMs: must be from 0 to 5000"},
+		{`{"sleep": {"quietMs": 2.5}}`, "config.sleep.quietMs: must be a whole number of milliseconds"},
+		{`{"sleep": {"quietGapMs": 1001}}`, "config.sleep.quietGapMs: must be from 0 to 1000"},
+		{`{"sleep": {"quietMaxMs": 10001}}`, "config.sleep.quietMaxMs: must be from 0 to 10000"},
+		{`{"sleep": {"quietMaxMs": "1"}}`, "config.sleep.quietMaxMs: must be a number"},
+		{`{"sleep": {"quietMs": 600, "quietMaxMs": 500}}`, "config.sleep.quietMaxMs: 500 is shorter than quietMs: it must be from 600 to 10000"},
+		{`{"sleep": {"quietMs": 1500}}`, "config.sleep.quietMaxMs: 1000 is shorter than quietMs"},
 	} {
 		_, err := Parse([]byte(c.text))
 		if err == nil || !strings.Contains(err.Error(), c.want) {

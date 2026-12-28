@@ -32,6 +32,7 @@ func (r *recorder) DrawKey(i int, k view.Key)     { r.mu.Lock(); r.keys[i] = k; 
 func (r *recorder) DrawPanel(i int, p view.Panel) { r.mu.Lock(); r.panels[i] = p; r.mu.Unlock() }
 func (r *recorder) SetLayout(l theme.Layout)      { r.mu.Lock(); r.layout = l; r.mu.Unlock() }
 func (r *recorder) SetBrightness(int)             {}
+func (r *recorder) SetAsleep(bool)                {}
 
 // quiet is a Runner that runs nothing.
 type quiet struct{}

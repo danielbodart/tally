@@ -56,6 +56,14 @@ func (e *env) daemon(path string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	eng.Start()
+	// The deck sleeps while the display is off.
+	if cfg.Sleep.Enabled && set.Display != nil {
+		go func() {
+			for off := range set.Display.Changes(ctx) {
+				eng.Display(off)
+			}
+		}()
+	}
 	ran := make(chan struct{})
 	go func() {
 		defer close(ran)

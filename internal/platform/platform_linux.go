@@ -8,6 +8,7 @@ import (
 	"github.com/danielbodart/tally/internal/provider/command"
 	"github.com/danielbodart/tally/internal/provider/mpris"
 	"github.com/danielbodart/tally/internal/provider/pulse"
+	"github.com/danielbodart/tally/internal/provider/screen"
 	"github.com/danielbodart/tally/internal/surface"
 )
 
@@ -19,6 +20,8 @@ type Set struct {
 	Media    provider.Media
 	Fade     func(host string) provider.Fade
 	Decks    surface.Opener
+	// Display tells when the monitors go off. It can be nil.
+	Display provider.Display
 	// Close ends the connections that the providers keep. Call it once,
 	// at the end. It can be nil.
 	Close func()
@@ -26,7 +29,8 @@ type Set struct {
 
 // New gives the providers of Linux: commands with os/exec, the events of
 // the sound server over the PulseAudio protocol, the media players over
-// MPRIS on the session bus, the ATEM over UDP and the decks over hidraw.
+// MPRIS on the session bus, the ATEM over UDP, the decks over hidraw, and
+// the GNOME display over Mutter's DisplayConfig on the session bus.
 func New(log func(string)) Set {
 	media := &mpris.Media{Log: log}
 	return Set{
@@ -36,6 +40,7 @@ func New(log func(string)) Set {
 		Media:    media,
 		Fade:     func(host string) provider.Fade { return provatem.New(host, log) },
 		Decks:    surface.HID{},
+		Display:  &screen.Display{Log: log},
 		Close:    func() { _ = media.Close() },
 	}
 }

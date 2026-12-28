@@ -94,7 +94,7 @@ func catch(err *error) {
 
 func check(v any) (_ *Config, err error) {
 	defer catch(&err)
-	o := obj(v, "config", "$schema", "brightness", "keyArea", "keys", "dials", "theme")
+	o := obj(v, "config", "$schema", "brightness", "keyArea", "keys", "dials", "theme", "sleep")
 	cfg := &Config{Brightness: 70}
 	if b := o.get("brightness"); b != undefined {
 		cfg.Brightness = num(b, "config.brightness", 0, 100)
@@ -109,7 +109,40 @@ func check(v any) (_ *Config, err error) {
 		cfg.Dials[i] = dial(d, "config.dials["+itoa(i)+"]")
 	}
 	cfg.Theme = layout(o.get("theme"), "config.theme", theme.Defaults())
+	cfg.Sleep = sleep(o.get("sleep"), "config.sleep")
 	return cfg, nil
+}
+
+func sleep(v any, path string) Sleep {
+	s := DefaultSleep()
+	if v == undefined {
+		return s
+	}
+	o := obj(v, path, "enabled", "quietMs", "quietGapMs", "quietMaxMs")
+	if e := o.get("enabled"); e != undefined {
+		s.Enabled = boolean(e, path+".enabled")
+	}
+	if q := o.get("quietMs"); q != undefined {
+		s.QuietMs = millis(q, path+".quietMs", 0, 5000)
+	}
+	if g := o.get("quietGapMs"); g != undefined {
+		s.QuietGapMs = millis(g, path+".quietGapMs", 0, 1000)
+	}
+	if m := o.get("quietMaxMs"); m != undefined {
+		s.QuietMaxMs = millis(m, path+".quietMaxMs", 0, 10000)
+	}
+	if s.QuietMaxMs < s.QuietMs {
+		fail(path+".quietMaxMs", itoa(s.QuietMaxMs)+" is shorter than quietMs: it must be from "+itoa(s.QuietMs)+" to 10000")
+	}
+	return s
+}
+
+func millis(v any, path string, min, max float64) int {
+	n := num(v, path, min, max)
+	if n != math.Trunc(n) {
+		fail(path, "must be a whole number of milliseconds")
+	}
+	return int(n)
 }
 
 func itoa(i int) string { return jsfmt.String(float64(i)) }

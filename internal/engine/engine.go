@@ -34,6 +34,9 @@ type Surface interface {
 	SetLayout(l theme.Layout)
 	// SetBrightness sets the brightness of the deck, in percent.
 	SetBrightness(percent int)
+	// SetAsleep turns the deck off, or on again with the brightness of
+	// SetBrightness. A brightness set while asleep shows at the wake.
+	SetAsleep(asleep bool)
 }
 
 // ArtCache gives album covers as data URIs.
@@ -106,6 +109,8 @@ type Engine struct {
 	holds [config.DialCount]hold
 	// mode is the configuration mode, or nil.
 	mode *mode
+	// sleep is the state of the sleep with the display.
+	sleep sleep
 }
 
 type control interface {
@@ -376,13 +381,19 @@ func (e *Engine) follow(refresh *serial, s config.Status, ts []config.Trigger) {
 
 // input acts on key down, dial down (dial up for the chord dials), dial
 // turn and a strip tap (the press of the dial below it). In the
-// configuration mode all input goes to the mode.
+// configuration mode all input goes to the mode. While the deck sleeps,
+// and for a short time after a wake by the deck, input does nothing:
+// see sleep.go.
 func (e *Engine) input(ev input.Event) {
 	if ev.Kind == input.Lost {
 		e.holds = [config.DialCount]hold{}
+		e.sleep.forget()
 		if e.mode != nil {
 			e.leave(true, "the deck is gone")
 		}
+		return
+	}
+	if e.swallow(ev) {
 		return
 	}
 	if e.mode != nil {
