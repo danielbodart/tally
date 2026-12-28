@@ -592,13 +592,23 @@ func TestColourPalette(t *testing.T) {
 	if s := g.s.panel(1).Wheel; !s.CurDot || s.CurChip != "#14C8B4" || !g.s.panel(0).Wheel.CurDot {
 		t.Errorf("dots %+v", s)
 	}
-	// No Custom colour yet: the turn stops at Black, and says why.
+	// Black is the last swatch.
+	g.turnDial(2, 15)
+	if w := g.palette(); w.Cur != "Black" || w.Next != "Custom" || g.layout().Colors.Active != "#1B1C1F" {
+		t.Errorf("black %+v", w)
+	}
+	// Custom is there at once. With no tune yet, it is the colour that
+	// showed when the mode began (the green of Active), not Black.
 	g.turnDial(2, 100)
-	if w := g.palette(); w.Cur != "Black" || w.Refusal != "" || g.layout().Colors.Active != "#1B1C1F" {
-		t.Errorf("end %+v", w)
+	if w := g.palette(); w.Cur != "Custom" || w.Refusal != "" || w.CurChip != "#2BD46A" || g.layout().Colors.Active != "" {
+		t.Errorf("custom %+v %+v", w, g.layout().Colors)
+	}
+	// A tune starts from that colour.
+	if tu := g.tune(); tu.Color != "active" {
+		t.Errorf("tune %+v", tu)
 	}
 	g.turnDial(2, 1)
-	if w := g.palette(); w.Cur != "Black" || w.Refusal != "turn dial 4 to tune" {
+	if w := g.palette(); w.Cur != "Custom" || w.Refusal != "" {
 		t.Errorf("past the end %+v", w)
 	}
 	g.turnDial(2, -100)

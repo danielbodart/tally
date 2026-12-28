@@ -570,7 +570,7 @@ In the Colours section, dial 2 selects the colour: a key tone or a colour of the
 | 4 | TUNE: a sample band, then bars for H, S and L | Changes one channel and makes the colour Custom | Selects the next channel: H, S, L, then H again |
 
 - The palette is Green, Light green, Teal, Cyan, Blue, Navy, Indigo, Violet, Magenta, Red, Coral, Orange, Amber, Yellow, White, Grey, Graphite and Black.
-- Custom is the last colour that dial 4 made. Before you tune with dial 4, a turn of dial 3 stops at Black.
+- Custom is the last colour that dial 4 made. Before you tune with dial 4, Custom is the colour that showed when the mode began. For example, Custom of Active starts at its green. Select Custom and turn dial 4 to tune from there.
 - One tick changes the hue by 2°, and the saturation or the lightness by 1 %. The hue wraps from 359° to 0°. The saturation and the lightness stop at 0 % and 100 %.
 - The channel that a turn changes is in amber.
 - The sample band shows a small copy of what uses the colour: a key in the tone, or the bar of the strip. It also shows the contrast ratio, for example 8.6:1. For a key tone, the tag shows the ink that tally set: INK DARK or INK LIGHT. For other colours, the tag shows the colour as `#RRGGBB`.

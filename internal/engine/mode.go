@@ -353,15 +353,7 @@ func (m *mode) turnValue(s *setting, ticks int) {
 		m.clearRefusal()
 	case kindColor:
 		cur := m.entryIndex(s)
-		i := clampInt(cur+ticks, 0, customEntry)
-		if i == customEntry && m.custom[s.colour.Name] == "" {
-			// No Custom colour yet: dial 4 makes one.
-			if i = customEntry - 1; cur >= i {
-				m.refuse("turn dial 4 to tune")
-				return
-			}
-		}
-		m.pickEntry(s, i)
+		m.pickEntry(s, clampInt(cur+ticks, 0, customEntry))
 	}
 }
 
@@ -384,8 +376,9 @@ func (m *mode) setColour(s *setting, hex string) string {
 	return m.try(l)
 }
 
-// entryColour gives the colour of a palette entry; "" for Custom when
-// there is no Custom colour yet.
+// entryColour gives the colour of a palette entry. Custom is the last
+// colour that dial 4 made; before that, it is the colour that showed
+// when the mode began, so a tune starts from the colour that you know.
 func (m *mode) entryColour(s *setting, i int) string {
 	switch {
 	case i == 0:
@@ -393,7 +386,10 @@ func (m *mode) entryColour(s *setting, i int) string {
 	case i <= len(swatches):
 		return swatches[i-1].Hex
 	}
-	return m.custom[s.colour.Name]
+	if c := m.custom[s.colour.Name]; c != "" {
+		return c
+	}
+	return s.colour.Of(m.entry.Theme.Colors)
 }
 
 // entryIndex gives the palette entry of a colour: the one picked last if
