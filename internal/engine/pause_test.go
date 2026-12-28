@@ -209,3 +209,22 @@ func TestTheDongleAtTheStartPlaysNothing(t *testing.T) {
 	g.headset(on(provider.MicLive))
 	wantCalls(t, p)
 }
+
+// A leave that tally sees but does not act on writes why.
+func TestASkippedPauseLogsWhy(t *testing.T) {
+	g, _, _ := newPauseRig(t, pauseConfig, "Speakers")
+	g.headset(bluetooth())
+	if got := g.logs.all(); !slices.Contains(got, "headset: the headset went to Bluetooth mode; the headset is not the active setup, so tally does not pause the player") {
+		t.Errorf("another setup: logs %q", got)
+	}
+	a := &audio{setup: "Arctis"}
+	g = newRig(t, pauseConfig, a.answers(), func(d *Deps) { d.Mute = a })
+	g.e.Start()
+	g.settle()
+	g.headset(on(provider.MicLive))
+	g.headset(headsetOff)
+	if got := g.logs.all(); !slices.Contains(got, "headset: the headset went off; cannot pause the player on this system") {
+		t.Errorf("no player: logs %q", got)
+	}
+	g.headset(on(provider.MicLive))
+}

@@ -49,6 +49,7 @@ func New(log func(string)) Set {
 		Follower:  command.Follower{Log: log},
 		Audio:     pulse.Events{Log: log},
 		Media:     media,
+		Player:    media,
 		Fade:      func(host string) provider.Fade { return provatem.New(host, log) },
 		Decks:     surface.HID{},
 		Display:   &screen.Display{Log: log},

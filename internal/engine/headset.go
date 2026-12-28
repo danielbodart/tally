@@ -109,7 +109,7 @@ func (e *Engine) headset(s provider.HeadsetState) {
 			}
 		}
 	}
-	if h.pauses() && e.d.Player != nil {
+	if h.pauses() {
 		switch {
 		case onDongle(prev) && s.Present && s.Bluetooth:
 			e.pauseMedia("the headset went to Bluetooth mode")
@@ -216,7 +216,12 @@ func keyName(i int) string { return "key " + strconv.Itoa(i) }
 // the active setup, and remembers the pause.
 func (e *Engine) pauseMedia(why string) {
 	h := &e.hs
-	if !h.active {
+	switch {
+	case e.d.Player == nil:
+		e.log("headset: " + why + "; cannot pause the player on this system")
+		return
+	case !h.active:
+		e.log("headset: " + why + "; the headset is not the active setup, so tally does not pause the player")
 		return
 	}
 	e.forgetPause()
@@ -251,7 +256,7 @@ func (e *Engine) resumeMedia() {
 	bus := h.paused
 	// Also a pause that runs now is not kept: the headset is back.
 	e.forgetPause()
-	if bus == "" || !h.active {
+	if bus == "" || !h.active || e.d.Player == nil {
 		return
 	}
 	p, ctx := e.d.Player, e.ctx
