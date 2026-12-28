@@ -396,7 +396,7 @@ Two keys and a dial can use the headset. Give each one a `headset` object with a
 | `batteryCritical` | `12` | At or below this percent, the battery is red. Only for `"output"`. It must not be more than `batteryLow`. |
 | `chat` | `"left"` | The side of the balance panel that is the chat. The other side is the game. Only for `"mix"`. |
 | `pauseMedia` | `false` | `true`: pause the media when the headset goes to Bluetooth mode, and play it again when it comes out of it. Only for `"output"`. See below. |
-| `autoSwitch` | | `{"on": [command...], "off": [command...]}`: the commands to run when the headset turns on and off. Give one or both. Only for `"output"`. See below. |
+| `autoSwitch` | | `{"on": [command...], "off": [command...]}`: the commands to run when the headset becomes usable and when it turns off. Give one or both. Only for `"output"`. See below. |
 
 Only one key can have each role. The role `"mic"` needs a key with the role `"output"`. A mic dial needs a mic key.
 
@@ -430,9 +430,12 @@ tally writes one line to the journal at each pause and each return.
 }
 ```
 
-- When the headset turns on, tally runs `on`. It does this also when you chose another setup by hand.
-- When the headset turns off or goes out of range, tally runs `off`. It does this also when the device of the other setup is not there.
-- Only the link between the headset and the dongle counts. The Bluetooth mode does not switch. A plug or an unplug of the dongle does not switch. The state at the start of tally does not switch.
+- When the headset becomes usable, tally runs `on`. Usable means on, linked to the dongle, and not in Bluetooth mode. It does this also when you chose another setup by hand.
+- After a connect, tally waits until the headset tells its mode. A headset that comes on in Bluetooth mode does not switch. When it leaves Bluetooth mode, tally runs `on`.
+- When the headset goes to Bluetooth mode, tally does not switch.
+- When the headset turns off or goes out of range, tally runs `off`, in any mode. It does this also when the device of the other setup is not there.
+- tally runs `on` also when the headset is already the active setup. The command then does nothing.
+- A plug or an unplug of the dongle does not switch. The state at the start of tally does not switch.
 - After the command, the keys and dials that refresh on `audio`, or that use the headset or `needs`, run their status again.
 - tally writes one line to the journal for each switch, with the reason. A command that fails shows FAILED on the output key.
 

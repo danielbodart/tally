@@ -67,10 +67,10 @@ func TestParse(t *testing.T) {
 		{"mic muted", on(), "52 01 01", st(true, 66, provider.ChargeBattery, provider.MicMuted, false), false},
 		{"mic live", on(), "52 01 00", live, false},
 		{"mic off", on(), "52 ff ff", st(true, 66, provider.ChargeBattery, provider.MicUnknown, false), false},
-		{"mode bluetooth", on(), "ab 01", st(true, 66, provider.ChargeBattery, provider.MicLive, true), false},
-		{"mode dongle", on(), "ab 00", live, false},
-		{"bluetooth on", on(), "aa 01", st(true, 66, provider.ChargeBattery, provider.MicLive, true), false},
-		{"bluetooth off", on(), "aa 00", live, false},
+		{"mode bluetooth", on(), "ab 01", known(st(true, 66, provider.ChargeBattery, provider.MicLive, true)), false},
+		{"mode dongle", on(), "ab 00", known(live), false},
+		{"bluetooth on", on(), "aa 01", known(st(true, 66, provider.ChargeBattery, provider.MicLive, true)), false},
+		{"bluetooth off", on(), "aa 00", known(live), false},
 		{"connection off", on(), "b9 02 02", off, false},
 		{"connection on", newTracker(), "b9 03 02", st(true, -1, provider.ChargeUnknown, provider.MicUnknown, false), true},
 		{"connection on again", on(), "b9 03 03", live, true},
@@ -98,6 +98,36 @@ func TestParse(t *testing.T) {
 				t.Errorf("again = %v, want %v", again, tc.again)
 			}
 		})
+	}
+}
+
+// known gives a state with the mode known.
+func known(s provider.HeadsetState) provider.HeadsetState {
+	s.ModeKnown = true
+	return s
+}
+
+// The mode is known from an ab reply or an aa event, and a disconnect
+// forgets it: at the next connect it is not known until the headset
+// tells it again.
+func TestTheModeIsKnownPerConnect(t *testing.T) {
+	tr := newTracker()
+	tr.apply(msg("b0 03 03 42 03 64 64"))
+	if tr.state().ModeKnown {
+		t.Fatal("known before ab")
+	}
+	tr.apply(msg("ab 01"))
+	if s := tr.state(); !s.ModeKnown || !s.Bluetooth {
+		t.Fatalf("after ab 01: %+v", s)
+	}
+	tr.apply(msg("b9 02 02"))
+	tr.apply(msg("b9 03 02"))
+	if s := tr.state(); s.ModeKnown || s.Bluetooth {
+		t.Fatalf("after a reconnect: %+v", s)
+	}
+	tr.apply(msg("aa 00"))
+	if s := tr.state(); !s.ModeKnown || s.Bluetooth {
+		t.Fatalf("after aa 00: %+v", s)
 	}
 }
 
@@ -506,9 +536,9 @@ func TestReplay(t *testing.T) {
 		st(true, 66, battery, provider.MicUnknown, false),
 		st(true, 67, battery, provider.MicUnknown, false),
 		st(true, 67, battery, provider.MicLive, false),
-		st(true, 67, battery, provider.MicLive, true),
-		st(true, 67, battery, provider.MicLive, false),
-		st(true, 66, battery, provider.MicLive, false),
+		known(st(true, 67, battery, provider.MicLive, true)),
+		known(st(true, 67, battery, provider.MicLive, false)),
+		known(st(true, 66, battery, provider.MicLive, false)),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d states, want %d:\n%+v", len(got), len(want), got)

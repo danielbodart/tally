@@ -103,7 +103,7 @@ func (g *rig) switchTo(a *audio, setup string) {
 }
 
 func on(mic provider.MicSwitch) provider.HeadsetState {
-	return provider.HeadsetState{Present: true, Connected: true, Battery: 66, Charge: provider.ChargeBattery, Mic: mic}
+	return provider.HeadsetState{Present: true, Connected: true, Battery: 66, Charge: provider.ChargeBattery, Mic: mic, ModeKnown: true}
 }
 
 func TestTheHeadsetSwitchMutesAndUnmutesTheInput(t *testing.T) {

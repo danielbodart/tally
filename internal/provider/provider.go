@@ -144,6 +144,10 @@ type HeadsetState struct {
 	// Bluetooth tells that the headset plays its Bluetooth link, not the
 	// dongle. The mic of the dongle then does not send sound.
 	Bluetooth bool
+	// ModeKnown tells that the headset told its audio mode (dongle or
+	// Bluetooth) since it connected. Until then, Bluetooth is false but
+	// not known.
+	ModeKnown bool
 	// Mix is the last position of the ChatMix wheel, from an event of
 	// the wheel in ChatMix mode. It is not known until such an event.
 	Mix ChatMix

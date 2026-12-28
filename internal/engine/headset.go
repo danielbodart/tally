@@ -45,12 +45,12 @@ import (
 // off makes tally forget the pause. tally never plays a player that it
 // did not pause. The power of the headset does not pause or play.
 //
-// With autoSwitch on the output key: when the headset turns on, tally
-// runs the "on" command; when it turns off, the "off" command. Only a
-// change of the headset's link to the dongle counts: not the Bluetooth
-// mode, not a plug or unplug of the dongle, and not the first state at
-// the start. After the command, the keys and dials that follow the
-// audio run their status again.
+// With autoSwitch on the output key: when the headset becomes usable
+// (on, and not in Bluetooth mode), tally runs the "on" command; when it
+// turns off, the "off" command. See autoSwitchAt. A plug or unplug of
+// the dongle and the first state at the start do not switch. After the
+// command, the keys and dials that follow the audio run their status
+// again.
 
 // headsetState is the engine's view of the headset.
 type headsetState struct {
@@ -71,6 +71,9 @@ type headsetState struct {
 	// pauseGen counts the pauses, so that a late check of an old pause
 	// changes nothing.
 	pauseGen int
+	// connecting tells that the headset connected while tally ran, and
+	// did not tell its mode yet: autoSwitch then waits for the mode.
+	connecting bool
 }
 
 // onDongle tells that the headset is on and plays the dongle's link.
@@ -127,14 +130,8 @@ func (e *Engine) headset(s provider.HeadsetState) {
 			e.forgetPause()
 		}
 	}
-	if h.output != nil && prev.Present && s.Present && prev.Connected != s.Connected {
-		a := h.output.k.Headset.AutoSwitch
-		if s.Connected && a.On != nil {
-			e.autoSwitch(a.On, "the headset turned on")
-		}
-		if !s.Connected && a.Off != nil {
-			e.autoSwitch(a.Off, "the headset turned off")
-		}
+	if h.output != nil {
+		e.autoSwitchAt(prev, s)
 	}
 	if prev.Present != s.Present {
 		if s.Present {
@@ -148,6 +145,51 @@ func (e *Engine) headset(s provider.HeadsetState) {
 	}
 	if h.mic != nil {
 		h.mic.draw()
+	}
+}
+
+// usable tells that the headset is on, plays the dongle's link, and
+// told its mode since it connected.
+func usable(s provider.HeadsetState) bool {
+	return s.Present && s.Connected && s.ModeKnown && !s.Bluetooth
+}
+
+// autoSwitchAt runs the commands of autoSwitch at a change of the
+// headset. "on" runs when the headset becomes usable: after a connect,
+// once the mode is known and is not Bluetooth; or when Bluetooth mode
+// ends while it is connected. A connect in Bluetooth mode does not
+// switch. "off" runs when the headset leaves the connected state, in any
+// mode. The first state of the dongle is no change. "on" runs also when
+// the headset is already the active setup: the command does nothing
+// then.
+func (e *Engine) autoSwitchAt(prev, s provider.HeadsetState) {
+	h := &e.hs
+	a := h.output.k.Headset.AutoSwitch
+	if !prev.Present || !s.Present {
+		h.connecting = false
+		return
+	}
+	if !prev.Connected && s.Connected {
+		h.connecting = true
+	}
+	switch {
+	case prev.Connected && !s.Connected:
+		h.connecting = false
+		if a.Off != nil {
+			e.autoSwitch(a.Off, "the headset turned off")
+		}
+	case usable(s) && h.connecting:
+		if a.On != nil {
+			e.autoSwitch(a.On, "the headset turned on")
+		}
+	case usable(s) && prev.Connected && prev.ModeKnown && prev.Bluetooth:
+		if a.On != nil {
+			e.autoSwitch(a.On, "the headset left Bluetooth mode")
+		}
+	}
+	// A connect counts only until its mode is known.
+	if s.ModeKnown {
+		h.connecting = false
 	}
 }
 

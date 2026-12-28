@@ -90,13 +90,13 @@ func TestOnSwitchesAfterAManualChoice(t *testing.T) {
 	wantSwitches(t, g, "switch Speakers", "switch Arctis")
 }
 
+// Going into Bluetooth mode does not switch.
 func TestBluetoothDoesNotSwitch(t *testing.T) {
 	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(provider.MicLive))
 	g.headset(bluetooth())
-	g.headset(on(provider.MicLive))
 	wantSwitches(t, g)
 	// The Bluetooth pause stays as it was.
-	wantCalls(t, p, "pause "+spotify, "play "+spotify)
+	wantCalls(t, p, "pause "+spotify)
 }
 
 // The first state at the start, and the state when the dongle comes,
@@ -139,4 +139,93 @@ func TestAFailedSwitchWarns(t *testing.T) {
 	if got := g.logs.all(); !slices.Contains(got, "headset: the switch: broken exited 127: not found") {
 		t.Errorf("logs %q", got)
 	}
+}
+
+// connected is the state just after a connect: the dongle tells the
+// connect before the mode.
+func connected() provider.HeadsetState {
+	s := on(provider.MicLive)
+	s.ModeKnown = false
+	return s
+}
+
+// A connect in 2.4 GHz mode switches once, and only when the mode is
+// known.
+func TestOnWaitsForTheMode(t *testing.T) {
+	g, _, _ := newAutoRig(t, autoConfig, "Speakers", headsetOff)
+	g.headset(connected())
+	wantSwitches(t, g)
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g, "switch Arctis")
+	// More states, the poll's ab reply too, switch nothing more.
+	s := on(provider.MicLive)
+	s.Battery = 60
+	g.headset(s)
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g, "switch Arctis")
+}
+
+// A connect where the mode comes in the same state switches too: the
+// provider merges states that the engine did not take yet.
+func TestOnWithTheModeInTheSameState(t *testing.T) {
+	g, _, _ := newAutoRig(t, autoConfig, "Speakers", headsetOff)
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g, "switch Arctis")
+}
+
+// A connect in Bluetooth mode does not switch. The end of Bluetooth
+// mode then switches, once.
+func TestOnInBluetoothSwitchesWhenBluetoothEnds(t *testing.T) {
+	g, _, _ := newAutoRig(t, autoConfig, "Speakers", headsetOff)
+	g.headset(connected())
+	g.headset(bluetooth())
+	wantSwitches(t, g)
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g, "switch Arctis")
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g, "switch Arctis")
+	want := "headset: the headset left Bluetooth mode; switch the setup: switch Arctis"
+	if got := g.logs.all(); !slices.Contains(got, want) {
+		t.Errorf("logs %q, want %q", got, want)
+	}
+}
+
+// A connect in Bluetooth mode with no end of it never switches on; the
+// power off still switches off.
+func TestOnInBluetoothWithoutTheEndDoesNotSwitch(t *testing.T) {
+	g, _, _ := newAutoRig(t, autoConfig, "Speakers", headsetOff)
+	g.headset(connected())
+	g.headset(bluetooth())
+	s := bluetooth()
+	s.Battery = 50
+	g.headset(s)
+	wantSwitches(t, g)
+	g.headset(headsetOff)
+	wantSwitches(t, g, "switch Speakers")
+}
+
+// The end of Bluetooth mode while the headset is already the active
+// setup runs "on" again: the command does nothing then.
+func TestTheEndOfBluetoothOnTheHeadsetSetup(t *testing.T) {
+	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(provider.MicLive))
+	g.headset(bluetooth())
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g, "switch Arctis")
+	if f := g.face(2); f.Sub != "Active" {
+		t.Errorf("the headset key is %+v", f)
+	}
+	// The Bluetooth pause and play stay as they were.
+	wantCalls(t, p, "pause "+spotify, "play "+spotify)
+}
+
+// A dongle that opens with the headset on, and tells the mode later, is
+// the start: no switch.
+func TestTheModeAfterTheOpenDoesNotSwitch(t *testing.T) {
+	g, _, _ := newAutoRig(t, autoConfig, "Speakers", connected())
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g)
+	g.headset(provider.HeadsetState{Battery: -1})
+	g.headset(connected())
+	g.headset(on(provider.MicLive))
+	wantSwitches(t, g)
 }

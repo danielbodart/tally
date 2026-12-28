@@ -56,6 +56,9 @@ type tracker struct {
 	charge    provider.Charge
 	mic       provider.MicSwitch
 	bluetooth bool
+	// modeKnown tells that an ab reply or an aa event told the mode
+	// since the connect.
+	modeKnown bool
 	mix       provider.ChatMix
 	// wheel is the last position that the headset told, from the first
 	// b0 reply or a 45 event: a 45 event with another position is a
@@ -67,7 +70,8 @@ func newTracker() tracker { return tracker{battery: -1} }
 
 // state gives the state of the open dongle. When the headset is not
 // connected, it gives only Present: Battery is -1, and Charge, Mic and
-// Bluetooth are not known (unknown, unknown, false).
+// Bluetooth are not known (unknown, unknown, false). The mode is known
+// after an ab reply or an aa event; a disconnect forgets it.
 func (t *tracker) state() provider.HeadsetState {
 	if !t.connected {
 		return provider.HeadsetState{Present: true, Battery: -1}
@@ -79,6 +83,7 @@ func (t *tracker) state() provider.HeadsetState {
 		Charge:    t.charge,
 		Mic:       t.mic,
 		Bluetooth: t.bluetooth,
+		ModeKnown: t.modeKnown,
 		Mix:       t.mix,
 	}
 }
@@ -107,6 +112,7 @@ func (t *tracker) apply(msg []byte) bool {
 		t.mic = mic(at(2))
 	case cmdMode, evBluetooth:
 		t.bluetooth = at(1) == 1
+		t.modeKnown = true
 	case evConnection:
 		t.link(at(1))
 		return t.connected
