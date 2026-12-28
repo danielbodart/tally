@@ -92,6 +92,16 @@ func (e *env) daemon(path string) error {
 			}
 		}()
 	}
+	// The camera keys follow the programs that use their camera.
+	if set.Cameras != nil {
+		for _, dev := range cfg.CameraDevices() {
+			go func() {
+				for u := range set.Cameras.Changes(ctx, dev) {
+					eng.Camera(dev, u)
+				}
+			}()
+		}
+	}
 	ran := make(chan struct{})
 	go func() {
 		defer close(ran)

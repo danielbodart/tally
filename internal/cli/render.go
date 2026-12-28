@@ -85,6 +85,10 @@ type renderOptions struct {
 var SampleCover = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(
 	`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D6FA3"/><stop offset="0.55" stop-color="#7B3FA0"/><stop offset="1" stop-color="#E0663A"/></linearGradient></defs><rect width="300" height="300" fill="url(#g)"/><circle cx="210" cy="95" r="60" fill="#FFD36B" fill-opacity="0.85"/><path d="M0 230 Q75 170 150 220 T300 200 V300 H0z" fill="#10141F" fill-opacity="0.7"/></svg>`))
 
+// holdSamples are the progress of the hold samples: the ring at 30 %,
+// 70 % and full.
+var holdSamples = []float64{0.3, 0.7, 1}
+
 // atemStates are the ATEM key's states, in the order of the files.
 var atemStates = []provider.FadeState{provider.FadeLive, provider.FadeBlack, provider.FadeTransition, provider.FadeOffline}
 
@@ -224,6 +228,28 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		if err := draw("failed", failed); err != nil {
 			return "", err
 		}
+	case *config.CameraKey:
+		for _, state := range config.CameraStates() {
+			if err := draw(state, status.CameraFace(k, state, provider.CameraUse{}, 0)); err != nil {
+				return "", err
+			}
+		}
+		failed := status.SelectFace(status.CameraBase(k), nil, "")
+		failed.Warn = true
+		samples := []sampleFace{
+			{"live-app", status.CameraFace(k, "live", provider.CameraUse{On: true, App: "Zoom"}, 0)},
+			{"failed", failed},
+		}
+		for _, state := range []string{"ready", "ftb"} {
+			for _, p := range holdSamples {
+				samples = append(samples, sampleFace{fmt.Sprintf("%s-hold-%d", state, int(p*100)), status.CameraFace(k, state, provider.CameraUse{}, p)})
+			}
+		}
+		for _, s := range samples {
+			if err := draw(s.name, s.face); err != nil {
+				return "", err
+			}
+		}
 	case *config.MediaKey:
 		sample := func(state string) *status.Track {
 			return &status.Track{Status: state, Source: "Spotify", Title: "Below zero", Artist: "Kimo Sounds"}
@@ -289,7 +315,15 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		if err := draw("failed", failed); err != nil {
 			return "", err
 		}
-		for _, h := range append(append(headsetSamples(k, names), recordingSamples(k)...), needsSamples(k)...) {
+		samples := append(append(headsetSamples(k, names), recordingSamples(k)...), needsSamples(k)...)
+		if k.LongPress != nil {
+			for _, p := range holdSamples {
+				f := status.SelectFace(k.Face, k.States, "")
+				f.Hold = p
+				samples = append(samples, sampleFace{fmt.Sprintf("hold-%d", int(p*100)), f})
+			}
+		}
+		for _, h := range samples {
 			if err := draw(h.name, h.face); err != nil {
 				return "", err
 			}
@@ -351,6 +385,7 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 			}
 			out = append(out, sampleFace{"headset-" + s.name, status.HeadsetFace(k, s.line, s.state)})
 		}
+		out = append(out, sampleFace{"headset-hint-off", status.HeadsetOff()}, sampleFace{"headset-hint-bluetooth", status.BluetoothMode()})
 	case config.HeadsetMic:
 		muted := on
 		muted.Mic = provider.MicMuted

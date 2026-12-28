@@ -55,6 +55,8 @@ func (e *Engine) display(off bool) {
 		}
 		// A chord dial that is down cannot press at its release.
 		e.holds = [config.DialCount]hold{}
+		// A key hold ends without its action; its release does nothing.
+		e.stopGestures(true)
 		s.asleep, s.quiet = true, false
 		e.d.Surface.SetAsleep(true)
 		// The blink stops, so that no timer runs while the deck sleeps.

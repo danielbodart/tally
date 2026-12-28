@@ -9,6 +9,8 @@ A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key
 - Keys run commands. A status command picks what the key shows.
 - Dials run a command for each turn and for a press. Their LCD segment shows a level, a balance or what plays now.
 - A built-in key fades a Blackmagic ATEM to black and shows its state.
+- A built-in camera key turns a camera on and off, fades its ATEM to black, and shows which program uses the camera.
+- A key can have a long press and a double tap.
 - A built-in media key shows what the last active player plays, with its cover.
 - The design is in the binary, with its fonts. There is nothing to install. The config can change the sizes and the font weights.
 
@@ -90,7 +92,7 @@ tally theme --reset                          # remove the values that the config
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`. A key with `needs` also gets `key-<n>-needs-missing.png`.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`. A key with `needs` also gets `key-<n>-needs-missing.png`. A key with `longPress` also gets the ring of a hold, as `key-<n>-hold-30.png`, `-70` and `-100`. A camera key gets each state, `live-app`, and the hold on READY and FTB, as `key-<n>-ready-hold-30.png` and so on.
 
 ## The layout
 
@@ -121,6 +123,8 @@ A command is always a list of strings, for example `["playerctl", "next"]`. tall
 | Field | What it does |
 |---|---|
 | `press` | The command to run on a press. |
+| `longPress` | The command to run when you hold the key. See [Gestures](#gestures). |
+| `doubleTap` | The command to run when you tap the key two times. See [Gestures](#gestures). |
 | `status` | The command that tells the state, or `"media"`. Its stdout selects a state. |
 | `icon`, `label`, `sub`, `tone` | The key's own face. A state replaces these field by field. |
 | `states` | A map from status output to a face. See below. |
@@ -144,7 +148,7 @@ The fields of a face:
 - `label`: the name, in capitals. A long label goes on two lines, and gets smaller if it must.
 - `sub`: the state word below the label.
 - `tone`: the colours.
-- `blink`: only in a state. `true` makes the key blink while it is in the state. The key swaps between the state's tone and the `idle` tone. The icon and the words stay. All blinking keys blink together, at the rate of `theme.blink`. The failure face does not blink. A face that tally sets in place of the state, such as OFF and BLUETOOTH of the headset or NO MIC, does not blink. While the deck sleeps, no key blinks.
+- `blink`: only in a state. `true` makes the key blink while it is in the state. `false` stops the blink of a built-in state, such as FTB of the camera key. The key swaps between the state's tone and the `idle` tone. The icon and the words stay. All blinking keys blink together, at the rate of `theme.blink`. The failure face does not blink. A face that tally sets in place of the state, such as OFF and BLUETOOTH of the headset or NO MIC, does not blink. While the deck sleeps, no key blinks.
 
 ```json
 "states": { "muted": { "icon": "mic-off", "sub": "Muted", "tone": "alert", "blink": true } }
@@ -159,6 +163,105 @@ The fields of a face:
 | `alert` | red `#D61F26` | black, muted |
 | `dim` | faded grey | not there: no player, offline |
 | `pending` | dark grey, red state word | a change in progress |
+
+### Gestures
+
+A command key and a media key can have a long press and a double tap. Each is a command, as `press` is. Both are optional.
+
+```json
+{ "label": "Speakers", "press": ["audio-switch", "Speakers"], "longPress": ["deck-audio", "sink", "toggle"] }
+```
+
+- A key with no `longPress` and no `doubleTap` acts at once, on key down.
+- A key with `longPress` acts its `press` when you release it, if you release it in less than 500 ms. At 500 ms, `longPress` runs while the key is still down. The release then does nothing.
+- While you hold the key, a ring traces its edge clockwise from the top. The ring starts at 200 ms, so a tap shows nothing. It is full at 500 ms. The ring is amber on a dark face. On a face where amber does not show, the ring has the colour of the label, for example white on red.
+- A key with `doubleTap` waits 250 ms after you release a tap. If you push it again in that time, `doubleTap` runs at once, and the release does nothing. Else `press` runs when the time ends.
+- A key with both: a hold is the long press, and two taps are the double tap.
+- Set the times in [`theme.gestures`](#theme).
+- A push that wakes the deck does not start a hold. When the deck goes to sleep, or the configuration mode starts, a hold ends and does nothing. Its release does nothing either, and does not wake the deck.
+
+The taps on the deck of dan-desktop take 70 to 120 ms, and the gap of a double tap is 79 to 150 ms. A deliberate hold takes 729 to 1020 ms. The defaults leave a margin on each side.
+
+### The camera key
+
+The camera key is a camera behind a smart plug and the fade to black of its ATEM, on one key.
+
+```json
+{
+  "kind": "camera",
+  "label": "Camera",
+  "host": "10.0.0.227",
+  "device": "ATEM Mini Pro",
+  "power": {
+    "on": ["studio", "video", "on"],
+    "off": ["studio", "video", "off"],
+    "status": ["studio", "video", "status"],
+    "refresh": [{ "interval": 30 }]
+  },
+  "states": { "ftb": { "blink": true } }
+}
+```
+
+With Nix, in `services.tally.settings.keys`:
+
+```nix
+{
+  kind = "camera";
+  label = "Camera";
+  host = "10.0.0.227";
+  device = "ATEM Mini Pro";
+  power = {
+    on = [ "studio" "video" "on" ];
+    off = [ "studio" "video" "off" ];
+    status = [ "studio" "video" "status" ];
+  };
+  states.ftb.blink = true;
+}
+```
+
+| Field | Default | What it does |
+|---|---|---|
+| `host` | | The address of the ATEM. Needed. |
+| `power.on`, `power.off` | | The commands that turn the power on and off. Needed. |
+| `power.status` | | The command that tells the power. It prints `on` or `off` on its first line. Other output, or a failure, means not known. Needed. |
+| `power.refresh` | `[{"interval": 30}]` | The [triggers](#triggers) that run `power.status` again. |
+| `device` | none | A part of the camera's V4L2 name, in any case, as `/sys/class/video4linux/*/name` gives it. With it, the key shows which program uses the camera. |
+| `icon`, `label`, `sub`, `tone` | `camera`, CAMERA | The key's own face. |
+| `states` | | Faces by state. Each replaces the built-in face field by field. |
+
+The states:
+
+| State | When | Built-in face |
+|---|---|---|
+| `off` | The power status says off. | dim, OFF |
+| `unknown` | The power is not known, and the ATEM is not connected. | dim, UNKNOWN |
+| `starting` | The power is on, and the ATEM is not connected yet. | soft amber, STARTING |
+| `ready` | The ATEM is connected, and no program uses the camera. | amber (`on`), READY |
+| `live` | A program uses the camera. | green (`active`), the name of the program |
+| `ftb` | The ATEM's output is black, or it fades. | red (`alert`), crossed-out camera, FTB, blinks |
+
+In the state `live`, the state word is the name of the program, for example ZOOM. When the name is too wide or not known, the word is the state's `sub`, LIVE by default. This is the rule of the mic key with `recording`. The soft amber of `starting` is the `on` colour, 40 % of the way to the `idle` colour.
+
+What a press does:
+
+- Power off, or not known: a tap turns the power on, at once on key down.
+- Starting: a tap does nothing. A long press turns the power off.
+- Ready, live or FTB: a tap toggles fade to black on mix effect 1, when you release the key. A long press turns the power off.
+- While you hold the key, the ring shows (see [Gestures](#gestures)), with a power mark in the top-right corner. The word goes HOLD, then OFF? at half the ring, then OFF with the crossed-out camera when the power goes off.
+
+How tally follows the power:
+
+- tally runs `power.status` at the start and on its triggers.
+- After a power command, the key shows the new power at once. tally runs `power.status` at once, and again after 3 s and 10 s.
+- When the ATEM connects, the power is on. When the ATEM goes offline, tally runs `power.status` again.
+- The power status wins over the ATEM: after a power off, the ATEM tells that it is gone only some seconds later.
+- A power command that fails shows FAILED on the key for 1.5 s.
+
+How tally sees that a program uses the camera:
+
+- Over PipeWire: a program links to the camera's `Video/Source` node. tally follows the PipeWire graph with `pw-dump --monitor`, so it gets an event at each change. The name is the `application.name` of the program's node or client. `pw-dump` must be on the PATH. Without it, tally writes one line to the journal and uses only the next way.
+- Over V4L2: a program opens `/dev/videoN` itself, as Chrome and Zoom do. tally looks in `/proc/*/fd` of the user's own processes every 2 s. The name is the program's `comm`, for example `zoom` or `chrome`. PipeWire and WirePlumber open the device for their node, so they do not count.
+- tally looks in `/proc` only while the camera is there. A camera that is off has no `/dev/videoN`.
 
 ### The ATEM key
 
@@ -184,6 +287,7 @@ The media key shows what the last active player does. It reads the built-in `med
 | Field | Default | What it does |
 |---|---|---|
 | `press` | none | The command to run on a press. |
+| `longPress`, `doubleTap` | none | The commands of a hold and of two taps. See [Gestures](#gestures). |
 | `art` | `true` | Show the cover behind the face. |
 | `artOverlay` | `0.55` | The opacity of the black over the cover, from 0 to 1. |
 | `hosts` | see the now-playing panel | More site names, by host. |
@@ -262,7 +366,7 @@ The panels:
 
 ### Theme
 
-The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels, the blink rate and the colours. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
+The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels, the blink rate, the times of the gestures and the colours. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
 
 ```json
 "theme": {
@@ -354,6 +458,20 @@ The fonts in the binary are Barlow Condensed 500, 600 and 700, so these are the 
 |---|---|---|---|
 | `on` | 500 | 100 to 2000 | How long a blinking key shows the tone of its state. |
 | `off` | 500 | 100 to 2000 | How long a blinking key shows the `idle` tone. |
+
+`theme.gestures`: the times of the [gestures](#gestures), in milliseconds.
+
+```json
+"theme": { "gestures": { "longPress": 500, "doubleTap": 250, "holdFrom": 200 } }
+```
+
+With Nix: `theme.gestures.longPress = 600;` in `services.tally.settings`.
+
+| Field | Default | Bounds | What it does |
+|---|---|---|---|
+| `longPress` | 500 | 200 to 2000 | How long you hold a key before its long press runs. |
+| `doubleTap` | 250 | 100 to 1000 | How long a key waits after a tap for a second tap. |
+| `holdFrom` | 200 | 0 to 1950 | When the ring of a hold starts. It must be less than `longPress`. |
 
 `theme.colors`: the main colours, as `#RRGGBB`. Each key tone has one main colour. tally sets the other colours of the tone.
 
@@ -492,6 +610,12 @@ tally writes one line to the journal at each pause and each return.
 - In Bluetooth mode, the key is blue with the word BLUETOOTH and the Bluetooth rune. The mic of the dongle then sends no sound.
 - With the headset off, the key is dim with the words NO MIC.
 
+**A press of the output key.** When the dongle tells that the headset cannot play, a press does not switch the setup:
+
+- The headset is off or out of range: the key shows HEADSET OFF in red, with the crossed-out headset, for 1.5 s.
+- The headset is in Bluetooth mode: the key shows BLUETOOTH MODE in red, with the Bluetooth rune, for 1.5 s.
+- With no data from the dongle (no dongle, or no access to it), a press switches as before. So a fault of the dongle does not stop the switch.
+
 tally acts only on a change of the switch that it sees. A headset that comes on with the switch open does not unmute the input. When the headset becomes the active setup while its switch mutes the mic, tally mutes the input. With another setup active, the mic key works as usual.
 
 tally sets the mute of `@DEFAULT_SOURCE@` over the PulseAudio protocol (PipeWire's pulse server too).
@@ -556,6 +680,7 @@ The sections:
 - **Panels**: every value of `theme.panel`.
 - **Now playing**: every value of `theme.panel.nowPlaying`.
 - **Blink**: On time and Off time, the values of `theme.blink`. The blinking keys keep their blink in the mode, so you see the new rate at once. With Test pattern on, no key blinks.
+- **Gestures**: Long press, Double tap and Ring from, the values of `theme.gestures`. The keys do not run commands in the mode, so the new times apply when the mode ends.
 - **Key area**: the inset, offset x and offset y, and Test pattern. With Test pattern on, the keys show the test pattern of `tally calibrate` in the key area, and panel 4 shows the panel test pattern: the bands at the edges, the level and balance padding in white, and the now-playing padding in blue.
 - **Colours**: every value of `theme.colors`, in the order of the table. See [Colours](#colours).
 - **Deck**: Brightness, Compare and Reset all. Compare shows the config's values (Nix) or your edited values. Reset all sets every value back to the config's value.
@@ -725,7 +850,7 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | Commands, PulseAudio events, mute and recording streams, MPRIS, the ATEM, the GNOME display and the Arctis headset, behind interfaces. |
+| `internal/provider/...` | Commands, PulseAudio events, mute and recording streams, MPRIS, the ATEM, the GNOME display, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |

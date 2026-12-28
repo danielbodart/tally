@@ -40,7 +40,14 @@ var faceTones = map[string]Tone{
 	"bluetooth": {BG: "#4DA3FF", Icon: "#04121F", Label: "#04121F", Sub: "#04121F"},
 	// The headset plays its Bluetooth link, and another setup is active.
 	"bluetooth-idle": {BG: "#183A63", Icon: "#D6E8FF", Label: "#F4F4F5", Sub: "#8EC5FF"},
+	// The camera key while the ATEM starts: the on tone, softer. Colors
+	// derives it from the on and idle colours.
+	"on-soft": InkedTone("on-soft", Mix(tones["on"].BG, tones["idle"].BG, OnSoftMix)),
 }
+
+// OnSoftMix is how far the on-soft tone is from the on colour toward the
+// idle colour.
+const OnSoftMix = 0.4
 
 // FaceToneOf gives the colours of a tone, also of a tone that only tally
 // sets. ok is false for an unknown name.
@@ -67,6 +74,8 @@ const (
 	Bolt = "M13 2L4 14h7l-1 8 9-12h-7l1-8z"
 	// HeadsetMark is the headset icon, for a badge.
 	HeadsetMark = headset
+	// PowerMark is the power symbol, as a stroke.
+	PowerMark = "M12 3v8 M17.66 6.34a8 8 0 1 1-11.31 0"
 )
 
 // ToneNames gives the tone names in their fixed order.
@@ -120,6 +129,8 @@ type Layout struct {
 	Panel PanelLayout
 	// Blink is the rate of the keys whose state blinks.
 	Blink BlinkLayout
+	// Gestures are the times of the long press and the double tap.
+	Gestures GestureLayout
 	// Colors are the main colours. The zero Colors is the design.
 	Colors Colors
 }
@@ -129,6 +140,17 @@ type Layout struct {
 // share one clock, so they blink together.
 type BlinkLayout struct {
 	On, Off float64
+}
+
+// GestureLayout is the times of the key gestures, in milliseconds.
+type GestureLayout struct {
+	// LongPress is how long a key is held before its long press acts.
+	LongPress float64
+	// DoubleTap is how long tally waits after a tap for a second tap.
+	DoubleTap float64
+	// HoldFrom is when the ring of a hold starts to show. Before it, a
+	// press shows nothing, so a tap does not flicker.
+	HoldFrom float64
 }
 
 // KeyLayout holds the sizes of a key face.
@@ -237,7 +259,8 @@ func Defaults() Layout {
 				TagPadX: 5, TagPadY: 4, TagRadius: 3, TagGap: 8, Bar: 8,
 			},
 		},
-		Blink: BlinkLayout{On: 500, Off: 500},
+		Blink:    BlinkLayout{On: 500, Off: 500},
+		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
 	}
 }
 
@@ -264,7 +287,8 @@ func Original() Layout {
 				TagPadX: 5, TagPadY: 4, TagRadius: 3, TagGap: 8, Bar: 3,
 			},
 		},
-		Blink: BlinkLayout{On: 500, Off: 500},
+		Blink:    BlinkLayout{On: 500, Off: 500},
+		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
 	}
 }
 

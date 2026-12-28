@@ -151,6 +151,8 @@ func (e *Engine) enter() {
 		pick: map[string]int{}, custom: map[string]string{}}
 	m.sections = m.build()
 	m.index = make([]int, len(m.sections))
+	// A key hold ends without its action; its release does nothing.
+	e.stopGestures(true)
 	e.mode = m
 	e.log("configuration mode: on")
 	m.touch()
@@ -543,7 +545,7 @@ func (m *mode) try(l config.Look) string {
 
 // build makes the sections and their settings.
 func (m *mode) build() []section {
-	var keys, panels, now, blink []setting
+	var keys, panels, now, blink, gestures []setting
 	for _, f := range config.ThemeFields() {
 		s := themeSetting(f)
 		switch f.Section {
@@ -555,6 +557,8 @@ func (m *mode) build() []section {
 			now = append(now, s)
 		case "blink":
 			blink = append(blink, s)
+		case "gestures":
+			gestures = append(gestures, s)
 		}
 	}
 	zoom := setting{label: "Zoom", kind: kindNumber, min: zoomMin, max: zoomMax, step: zoomStep, unit: "%",
@@ -597,6 +601,7 @@ func (m *mode) build() []section {
 		{"Panels", panels},
 		{"Now playing", now},
 		{"Blink", blink},
+		{"Gestures", gestures},
 		{"Key area", []setting{
 			area("Inset", 0, func(a *view.KeyArea) *int { return &a.Inset }),
 			area("Offset X", -config.MaxInset, func(a *view.KeyArea) *int { return &a.X }),

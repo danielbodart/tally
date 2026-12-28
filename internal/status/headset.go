@@ -132,3 +132,17 @@ func CommandFace(k *config.CommandKey, stdout string, rec provider.Recording) vi
 func PressOnHeadset() view.Face {
 	return view.Face{Tone: "alert", Icon: config.BuiltinIcon("headset"), Lines: [2]string{"Press on", "Headset"}}
 }
+
+// HeadsetOff is the face that the output key flashes when a press
+// cannot switch the setup because the headset is off: red, with the
+// crossed-out headset and HEADSET / OFF.
+func HeadsetOff() view.Face {
+	return view.Face{Tone: "alert", Icon: config.BuiltinIcon("headset-off"), Lines: [2]string{"Headset", "Off"}}
+}
+
+// BluetoothMode is the face that the output key flashes when a press
+// cannot switch the setup because the headset plays its Bluetooth link:
+// red, with the headset, the Bluetooth rune and BLUETOOTH / MODE.
+func BluetoothMode() view.Face {
+	return view.Face{Tone: "alert", Icon: config.BuiltinIcon("headset"), Lines: [2]string{"Bluetooth", "Mode"}, Badge: view.BadgeBluetooth}
+}

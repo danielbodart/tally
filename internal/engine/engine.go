@@ -126,6 +126,8 @@ type Engine struct {
 	// inputs are the inputs of the sound server, for the keys with
 	// "needs".
 	inputs provider.Inputs
+	// gest is the state of the gestures of each key.
+	gest [config.KeyCount]keyGesture
 }
 
 type control interface {
@@ -164,6 +166,8 @@ func New(cfg *config.Config, d Deps) *Engine {
 			e.keys[i] = newMediaKey(e, i, k)
 		case *config.AtemKey:
 			e.keys[i] = newAtemKey(e, i, k)
+		case *config.CameraKey:
+			e.keys[i] = newCameraKey(e, i, k)
 		}
 	}
 	for i, dl := range cfg.Dials {
@@ -290,6 +294,7 @@ func (e *Engine) Settle() {
 
 func (e *Engine) stopControls() {
 	e.cancel()
+	e.stopGestures(false)
 	e.blink.gen++
 	if e.blink.timer != nil {
 		e.blink.timer.Stop()
@@ -425,7 +430,7 @@ func (e *Engine) drawKey(i int, k view.Key) {
 }
 
 func (e *Engine) showKey(i int) {
-	k := e.blinkTone(e.keyViews[i])
+	k := e.withHold(i, e.blinkTone(e.keyViews[i]))
 	area, pattern := e.look.KeyArea, false
 	if e.mode != nil {
 		var l config.Look
@@ -465,8 +470,9 @@ func (e *Engine) follow(refresh *serial, s config.Status, ts []config.Trigger) {
 	}
 }
 
-// input acts on key down, dial down (dial up for the chord dials), dial
-// turn and a strip tap (the press of the dial below it). In the
+// input acts on key down (key up for a key with a gesture: see
+// gesture.go), dial down (dial up for the chord dials), dial turn and a
+// strip tap (the press of the dial below it). In the
 // configuration mode all input goes to the mode. While the deck sleeps,
 // and for a short time after a wake by the deck, input does nothing:
 // see sleep.go.
@@ -474,9 +480,13 @@ func (e *Engine) input(ev input.Event) {
 	if ev.Kind == input.Lost {
 		e.holds = [config.DialCount]hold{}
 		e.sleep.forget()
+		e.stopGestures(false)
 		if e.mode != nil {
 			e.leave(true, "the deck is gone")
 		}
+		return
+	}
+	if (ev.Kind == input.KeyDown || ev.Kind == input.KeyUp) && e.orphanRelease(ev.Index, ev.Kind == input.KeyDown) {
 		return
 	}
 	if e.swallow(ev) {
@@ -494,9 +504,7 @@ func (e *Engine) input(ev input.Event) {
 			e.mode.key(ev.Kind == input.KeyDown)
 			return
 		}
-		if ev.Kind == input.KeyDown && e.keys[ev.Index] != nil {
-			e.keys[ev.Index].press()
-		}
+		e.keyInput(ev.Index, ev.Kind == input.KeyDown)
 	case input.DialDown, input.DialUp:
 		if ev.Index < 0 || ev.Index >= len(e.dials) {
 			return

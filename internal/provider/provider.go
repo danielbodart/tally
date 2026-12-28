@@ -1,6 +1,6 @@
 // Package provider holds the interfaces between tally and the system it
 // runs on: commands, audio events, the programs that record, the media
-// player, the ATEM, the display and the headset. The implementations are
+// player, the ATEM, the display, the headset and the camera. The implementations are
 // in the packages below this one, and only package platform knows which
 // ones a system gets.
 // This package has no implementation, except Show, a pure function that
@@ -198,6 +198,25 @@ type Recorders interface {
 	// is the zero Recording. Values that the reader did not take yet
 	// merge into the newest. The channel closes when ctx ends.
 	Changes(ctx context.Context) <-chan Recording
+}
+
+// CameraUse tells if a program uses a camera.
+type CameraUse struct {
+	// On tells that a program uses the camera: over PipeWire, or with
+	// the V4L2 device open.
+	On bool
+	// App is the name of the program, or "" when it has none.
+	App string
+}
+
+// Cameras follows the programs that use a camera.
+type Cameras interface {
+	// Changes sends the use of the camera whose V4L2 name holds device,
+	// at each change, and first the use at the start. While the camera
+	// is not there, the use is the zero CameraUse. Values that the
+	// reader did not take yet merge into the newest. The channel closes
+	// when ctx ends.
+	Changes(ctx context.Context, device string) <-chan CameraUse
 }
 
 // Inputs is the inputs (sources) of the sound server.

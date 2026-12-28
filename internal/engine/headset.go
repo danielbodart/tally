@@ -269,6 +269,37 @@ func (e *Engine) refuseMicPress(what string) bool {
 	return true
 }
 
+// headsetHint tells which hint the output key flashes.
+type headsetHint int
+
+const (
+	hintOff headsetHint = iota
+	hintBluetooth
+)
+
+// refuseOutputPress flashes the output key when the dongle tells that a
+// switch to the headset cannot work: the headset is off (HEADSET OFF), or
+// it plays its Bluetooth link (BLUETOOTH MODE). It tells if it did: the
+// press must then do nothing. With no data from the dongle, the press
+// switches, so a fault of the dongle does not stop the switch.
+func (e *Engine) refuseOutputPress(c *commandKey) bool {
+	s := e.hs.now
+	switch {
+	case !s.Present:
+		return false
+	case !s.Connected:
+		c.hint = hintOff
+		e.log(keyName(c.i) + " press: the headset is off; tally does not switch to it")
+	case s.Bluetooth:
+		c.hint = hintBluetooth
+		e.log(keyName(c.i) + " press: the headset is in Bluetooth mode; tally does not switch to it")
+	default:
+		return false
+	}
+	c.flash.warn()
+	return true
+}
+
 // setSourceMute mutes or unmutes the default input, and then runs the
 // status of the mic key and of the mic dials again. A failure shows on
 // the mic key.

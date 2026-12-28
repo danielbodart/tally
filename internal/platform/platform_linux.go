@@ -6,6 +6,7 @@ import (
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/provider/arctis"
 	provatem "github.com/danielbodart/tally/internal/provider/atem"
+	"github.com/danielbodart/tally/internal/provider/camera"
 	"github.com/danielbodart/tally/internal/provider/command"
 	"github.com/danielbodart/tally/internal/provider/mpris"
 	"github.com/danielbodart/tally/internal/provider/pulse"
@@ -33,6 +34,8 @@ type Set struct {
 	Recorders provider.Recorders
 	// Sources tells which inputs the sound server has. It can be nil.
 	Sources provider.Sources
+	// Cameras tells when a program uses a camera. It can be nil.
+	Cameras provider.Cameras
 	// Close ends the connections that the providers keep. Call it once,
 	// at the end. It can be nil.
 	Close func()
@@ -44,7 +47,7 @@ type Set struct {
 // the GNOME display over Mutter's DisplayConfig on the session bus, the
 // SteelSeries Arctis headset over hidraw, and the mute of the default
 // input, the programs that record and the inputs over the PulseAudio
-// protocol.
+// protocol, and the use of a camera over PipeWire and /proc.
 func New(log func(string)) Set {
 	media := &mpris.Media{Log: log}
 	return Set{
@@ -60,6 +63,7 @@ func New(log func(string)) Set {
 		Mute:      pulse.Mute{},
 		Recorders: pulse.Recorders{Log: log},
 		Sources:   pulse.Sources{Log: log},
+		Cameras:   &camera.Cameras{Log: log},
 		Close:     func() { _ = media.Close() },
 	}
 }

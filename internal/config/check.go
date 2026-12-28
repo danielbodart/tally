@@ -325,6 +325,7 @@ func states(v any, path string) States {
 		so := obj(o.values[k], p, stateFields...)
 		f := face(so, p)
 		f.Blink = boolean(so.get("blink"), p+".blink")
+		f.BlinkSet = so.has("blink")
 		out = append(out, State{Name: k, Face: f})
 	}
 	return out
@@ -385,10 +386,32 @@ func key(v any, path string) Key {
 		k.Face = face(o, path)
 		k.States = states(o.get("states"), path+".states")
 		return k
+	case "camera":
+		obj(o, path, withFace("kind", "host", "power", "device", "states")...)
+		k := &CameraKey{Host: str(o.get("host"), path+".host")}
+		if k.Host == "" {
+			fail(path+".host", "must be the address of the ATEM")
+		}
+		k.Power = power(o.get("power"), path+".power")
+		if d := optStr(o.get("device"), path+".device"); d != nil {
+			if *d == "" {
+				fail(path+".device", "must be a part of the camera's V4L2 name, such as \"ATEM Mini Pro\"")
+			}
+			k.Device = *d
+		}
+		k.Face = face(o, path)
+		k.States = states(o.get("states"), path+".states")
+		for _, st := range k.States {
+			if !contains(cameraStates, st.Name) {
+				fail(path+".states."+st.Name, "unknown state; known: "+strings.Join(cameraStates, ", "))
+			}
+		}
+		return k
 	case "media":
-		obj(o, path, withFace("kind", "press", "status", "states", "refresh", "art", "artOverlay", "hosts")...)
+		obj(o, path, withFace("kind", "press", "longPress", "doubleTap", "status", "states", "refresh", "art", "artOverlay", "hosts")...)
 		art := boolean(o.get("art"), path+".art")
 		k := &MediaKey{Press: optArgv(o.get("press"), path+".press")}
+		k.Gestures = gestures(o, path)
 		k.Status = status(o.get("status"), path+".status")
 		if !k.Status.IsSet() {
 			k.Status = Status{Media: true}
@@ -409,10 +432,11 @@ func key(v any, path string) Key {
 		return k
 	case undefined, "command":
 	default:
-		fail(path+".kind", `must be "command", "media" or "atem-fade-to-black"`)
+		fail(path+".kind", `must be "command", "media", "atem-fade-to-black" or "camera"`)
 	}
-	obj(o, path, withFace("kind", "press", "status", "states", "refresh", "headset", "recording", "needs")...)
+	obj(o, path, withFace("kind", "press", "longPress", "doubleTap", "status", "states", "refresh", "headset", "recording", "needs")...)
 	k := &CommandKey{Press: optArgv(o.get("press"), path+".press")}
+	k.Gestures = gestures(o, path)
 	k.Status = status(o.get("status"), path+".status")
 	k.Face = face(o, path)
 	k.States = states(o.get("states"), path+".states")
@@ -433,6 +457,40 @@ func key(v any, path string) Key {
 		fail(path+".refresh", "needs a status command to run")
 	}
 	return k
+}
+
+// cameraStates are the states of a camera key, in the order of the
+// README.
+var cameraStates = []string{"off", "unknown", "starting", "ready", "live", "ftb"}
+
+// CameraStates gives the state names of a camera key.
+func CameraStates() []string { return append([]string(nil), cameraStates...) }
+
+// gestures reads the "longPress" and "doubleTap" commands of a key.
+func gestures(o *object, path string) Gestures {
+	return Gestures{
+		LongPress: optArgv(o.get("longPress"), path+".longPress"),
+		DoubleTap: optArgv(o.get("doubleTap"), path+".doubleTap"),
+	}
+}
+
+// power reads the "power" object of a camera key.
+func power(v any, path string) Power {
+	if v == undefined {
+		fail(path, `is needed: {"on": [command...], "off": [command...], "status": [command...]}`)
+	}
+	o := obj(v, path, "on", "off", "status", "refresh")
+	p := Power{
+		On:     argv(o.get("on"), path+".on"),
+		Off:    argv(o.get("off"), path+".off"),
+		Status: argv(o.get("status"), path+".status"),
+	}
+	if r := o.get("refresh"); r == undefined {
+		p.Refresh = []Trigger{{Kind: TriggerInterval, Seconds: 30}}
+	} else {
+		p.Refresh = triggers(r, path+".refresh")
+	}
+	return p
 }
 
 // needs reads a "needs" object: from the name of a default input to the

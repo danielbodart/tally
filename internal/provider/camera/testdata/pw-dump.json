@@ -1,0 +1,92 @@
+[
+  {
+    "id": 230,
+    "type": "PipeWire:Interface:Node",
+    "info": {
+      "state": "suspended",
+      "props": {
+        "api.v4l2.cap.card": "ATEM Mini Pro: Blackmagic Desig",
+        "api.v4l2.path": "/dev/video0",
+        "client.id": 217,
+        "media.class": "Video/Source",
+        "node.description": "ATEM Mini Pro (V4L2)",
+        "node.name": "v4l2_input.pci-0000_00_14.0-usb-0_11_1.7",
+        "node.nick": "ATEM Mini Pro",
+        "object.id": 230
+      }
+    }
+  },
+  {
+    "id": 17,
+    "type": "PipeWire:Interface:Node",
+    "info": {
+      "state": "suspended",
+      "props": {
+        "media.class": "Audio/Source",
+        "node.name": "mic",
+        "node.description": "ATEM Mini Pro Audio"
+      }
+    }
+  },
+  {
+    "id": 90,
+    "type": "PipeWire:Interface:Client",
+    "info": {
+      "props": {
+        "application.name": "Firefox"
+      }
+    }
+  }
+]
+[
+  {
+    "id": 301,
+    "type": "PipeWire:Interface:Node",
+    "info": {
+      "state": "running",
+      "props": {
+        "media.class": "Stream/Input/Video",
+        "node.name": "webrtc-consumer",
+        "client.id": 90
+      }
+    }
+  },
+  {
+    "id": 302,
+    "type": "PipeWire:Interface:Link",
+    "info": {
+      "output-node-id": 230,
+      "input-node-id": 301,
+      "state": "active",
+      "props": {}
+    }
+  },
+  {
+    "id": 230,
+    "info": {
+      "change-mask": [
+        "state"
+      ],
+      "state": "running"
+    }
+  }
+]
+[
+  {
+    "id": 302,
+    "info": null
+  },
+  {
+    "id": 301,
+    "info": null
+  },
+  {
+    "id": 230,
+    "info": {
+      "change-mask": [
+        "state"
+      ],
+      "state": "suspended"
+    }
+  }
+]

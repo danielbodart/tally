@@ -107,6 +107,9 @@ func OverridesJSON(base, l Look) []byte {
 	if bl := object(blinkFields, ""); bl != "" {
 		th = append(th, `"blink":`+bl)
 	}
+	if g := object(gestureFields, ""); g != "" {
+		th = append(th, `"gestures":`+g)
+	}
 	var cs []string
 	for _, f := range theme.ColorFields() {
 		if v := f.Of(l.Theme.Colors); v != f.Of(base.Theme.Colors) {

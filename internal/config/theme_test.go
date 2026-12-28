@@ -33,7 +33,8 @@ func TestThemeEveryField(t *testing.T) {
 				"tagSize": 12, "tagWeight": 600, "tagPadX": 4, "tagPadY": 3, "tagRadius": 2, "tagGap": 6, "barHeight": 4
 			}
 		},
-		"blink": {"on": 700, "off": 300}
+		"blink": {"on": 700, "off": 300},
+		"gestures": {"longPress": 600, "doubleTap": 300, "holdFrom": 150}
 	}}`)
 	want := theme.Layout{
 		Key: theme.KeyLayout{
@@ -53,7 +54,8 @@ func TestThemeEveryField(t *testing.T) {
 				Tag: 12, TagWeight: 600, TagPadX: 4, TagPadY: 3, TagRadius: 2, TagGap: 6, Bar: 4,
 			},
 		},
-		Blink: theme.BlinkLayout{On: 700, Off: 300},
+		Blink:    theme.BlinkLayout{On: 700, Off: 300},
+		Gestures: theme.GestureLayout{LongPress: 600, DoubleTap: 300, HoldFrom: 150},
 	}
 	if cfg.Theme != want {
 		t.Errorf("got  %+v\nwant %+v", cfg.Theme, want)
@@ -105,7 +107,7 @@ func TestThemeRefusals(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`{"theme": 1}`, "config.theme: must be an object"},
 		{`{"theme": null}`, "config.theme: must be an object"},
-		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel, blink, colors"},
+		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel, blink, gestures, colors"},
 		{`{"theme": {"colors": []}}`, "config.theme.colors: must be an object"},
 		{`{"theme": {"colors": {"activ": "#2BD46A"}}}`, "config.theme.colors.activ: unknown field; expected one of idle, active, on, live, alert, dim, pending, bluetooth, bluetoothIdle, level, muted, left, right, progress, track, warn, batteryLow, batteryCritical"},
 		{`{"theme": {"colors": {"active": "#2BD46"}}}`, "config.theme.colors.active: must be a colour like #2BD46A"},
@@ -114,6 +116,10 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": {"blink": {"rate": 2}}}`, "config.theme.blink.rate: unknown field; expected one of on, off"},
 		{`{"theme": {"blink": {"on": 50}}}`, "config.theme.blink.on: must be from 100 to 2000"},
 		{`{"theme": {"blink": {"off": 2500}}}`, "config.theme.blink.off: must be from 100 to 2000"},
+		{`{"theme": {"gestures": {"hold": 2}}}`, "config.theme.gestures.hold: unknown field; expected one of longPress, doubleTap, holdFrom"},
+		{`{"theme": {"gestures": {"longPress": 100}}}`, "config.theme.gestures.longPress: must be from 200 to 2000"},
+		{`{"theme": {"gestures": {"doubleTap": 1500}}}`, "config.theme.gestures.doubleTap: must be from 100 to 1000"},
+		{`{"theme": {"gestures": {"longPress": 300, "holdFrom": 300}}}`, "config.theme.gestures.holdFrom: 300 is not shorter than longPress (300): the ring must start before the long press acts"},
 		{`{"theme": {"key": []}}`, "config.theme.key: must be an object"},
 		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, labelWeight, subWeight, padding"},
 		{`{"theme": {"panel": {"width": 200}}}`, "config.theme.panel.width: unknown field; expected one of padTop, padRight, padBottom, padLeft, captionSize, captionWeight, captionSpacing, bigSize, valueSize, figureWeight, captionToValue, badgeGap, barHeight, markerSize, tickWidth, tickOverhang, padX, padY, nowPlaying"},

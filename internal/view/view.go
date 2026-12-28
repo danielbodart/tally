@@ -49,6 +49,10 @@ type Face struct {
 	// Lines, when Lines[0] is not "", is the label in two lines as given,
 	// at the largest size that fits. Label is then not read.
 	Lines [2]string
+	// Hold is the progress of a long press, 0 to 1. Above 0, a ring
+	// traces the edge of the face clockwise from the top, to Hold of
+	// the way round. 0 shows no ring.
+	Hold float64
 }
 
 // BadgeKind tells which mark a face has in its top-right corner.
@@ -62,6 +66,8 @@ const (
 	BadgeBluetooth
 	// BadgeHeadset is a small headset.
 	BadgeHeadset
+	// BadgePower is the power mark: a long press turns the power off.
+	BadgePower
 )
 
 // BatteryLevel tells if a battery is low.

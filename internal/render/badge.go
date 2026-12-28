@@ -134,6 +134,8 @@ func badgeSVG(f view.Face, tone theme.Tone, c theme.Colors) string {
 		return pathSVG(theme.BluetoothRune, markX, markY, markSize, tone.Icon, false, markStroke)
 	case view.BadgeHeadset:
 		return pathSVG(theme.HeadsetMark, markX, markY, markSize, tone.Icon, false, markStroke)
+	case view.BadgePower:
+		return pathSVG(theme.PowerMark, markX, markY, markSize, tone.Icon, false, markStroke)
 	}
 	return ""
 }

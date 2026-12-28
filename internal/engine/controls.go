@@ -90,8 +90,10 @@ type commandKey struct {
 	status  reporter
 	refresh *serial
 	w       warner
-	// flash shows PRESS ON HEADSET on the mic key, for WarnFor.
+	// flash shows PRESS ON HEADSET on the mic key, and HEADSET OFF or
+	// BLUETOOTH MODE (as hint tells) on the output key, for WarnFor.
 	flash warner
+	hint  headsetHint
 }
 
 func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
@@ -121,7 +123,14 @@ func (c *commandKey) draw() {
 	var f view.Face
 	switch c.k.Headset.Role {
 	case config.HeadsetOutput:
-		f = status.HeadsetFace(c.k, c.stdout, c.e.hs.now)
+		switch {
+		case c.flash.on && c.hint == hintBluetooth:
+			f = status.BluetoothMode()
+		case c.flash.on:
+			f = status.HeadsetOff()
+		default:
+			f = status.HeadsetFace(c.k, c.stdout, c.e.hs.now)
+		}
 	case config.HeadsetMic:
 		f = status.MicFace(c.k, c.stdout, c.e.hs.now, c.e.hs.active, c.flash.on, c.e.missing(c.k), c.e.rec)
 	default:
@@ -136,6 +145,9 @@ func (c *commandKey) press() {
 	if c.k.Headset.Role == config.HeadsetMic && c.e.refuseMicPress(keyName(c.i)+" press") {
 		return
 	}
+	if c.k.Headset.Role == config.HeadsetOutput && c.e.refuseOutputPress(c) {
+		return
+	}
 	c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.refresh)
 }
 
@@ -143,6 +155,12 @@ func (c *commandKey) stop() {
 	c.w.stop()
 	c.flash.stop()
 }
+
+func (c *commandKey) gestures() (long, double bool) {
+	return c.k.LongPress != nil, c.k.DoubleTap != nil
+}
+func (c *commandKey) longPress() { c.e.pressThenRefresh(c.i, c.k.LongPress, &c.w, c.refresh) }
+func (c *commandKey) doubleTap() { c.e.pressThenRefresh(c.i, c.k.DoubleTap, &c.w, c.refresh) }
 
 // mediaKey shows the last active player and its cover.
 type mediaKey struct {
@@ -202,6 +220,10 @@ func (m *mediaKey) draw() {
 func (m *mediaKey) start() { m.e.follow(m.refresh, m.k.Status, m.k.Refresh) }
 func (m *mediaKey) press() { m.e.pressThenRefresh(m.i, m.k.Press, &m.w, m.refresh) }
 func (m *mediaKey) stop()  { m.w.stop() }
+
+func (m *mediaKey) gestures() (long, double bool) { return m.k.LongPress != nil, m.k.DoubleTap != nil }
+func (m *mediaKey) longPress()                    { m.e.pressThenRefresh(m.i, m.k.LongPress, &m.w, m.refresh) }
+func (m *mediaKey) doubleTap()                    { m.e.pressThenRefresh(m.i, m.k.DoubleTap, &m.w, m.refresh) }
 
 // atemKey follows the fade to black of an ATEM switcher and toggles it.
 type atemKey struct {

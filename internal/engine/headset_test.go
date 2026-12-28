@@ -232,3 +232,47 @@ func TestTheOutputKeyShowsTheHeadset(t *testing.T) {
 		t.Errorf("off: the key is %+v", f)
 	}
 }
+
+// With the headset off, a press of the output key does not switch: the
+// key shows HEADSET OFF for 1.5 s. In Bluetooth mode it shows BLUETOOTH
+// MODE. With no data from the dongle, the press switches as before.
+func TestTheOutputKeyRefusesAHeadsetThatCannotPlay(t *testing.T) {
+	g, _ := newHeadsetRig(t, "Speakers")
+	g.headset(provider.HeadsetState{Present: true, Battery: -1})
+	g.keyDown(2)
+	if n := g.calls("switch Arctis"); n != 0 {
+		t.Errorf("a press with the headset off switched %d times", n)
+	}
+	f := g.face(2)
+	if f.Lines != [2]string{"Headset", "Off"} || f.Tone != "alert" || f.Icon != config.BuiltinIcon("headset-off") {
+		t.Errorf("the hint is %+v", f)
+	}
+	g.advance(WarnFor * time.Millisecond)
+	if f := g.face(2); f.Lines[0] != "" || f.Sub != "Off" {
+		t.Errorf("after the hint %+v", f)
+	}
+
+	bt := on(provider.MicLive)
+	bt.Bluetooth = true
+	g.headset(bt)
+	g.keyDown(2)
+	if n := g.calls("switch Arctis"); n != 0 {
+		t.Errorf("a press in Bluetooth mode switched %d times", n)
+	}
+	if f := g.face(2); f.Lines != [2]string{"Bluetooth", "Mode"} || f.Tone != "alert" || f.Badge != view.BadgeBluetooth {
+		t.Errorf("the hint is %+v", f)
+	}
+	g.advance(WarnFor * time.Millisecond)
+
+	g.headset(on(provider.MicLive))
+	g.keyDown(2)
+	if n := g.calls("switch Arctis"); n != 1 {
+		t.Errorf("a press with the headset on switched %d times", n)
+	}
+	// The dongle is gone: no data, so the press switches.
+	g.headset(provider.HeadsetState{Battery: -1})
+	g.keyDown(2)
+	if n := g.calls("switch Arctis"); n != 2 {
+		t.Errorf("a press with no dongle switched %d times", n-1)
+	}
+}

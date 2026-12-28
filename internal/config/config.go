@@ -81,6 +81,10 @@ type Face struct {
 	// state: it swaps between the state's tone and the idle tone, at the
 	// rate of the theme's blink object.
 	Blink bool
+	// BlinkSet tells that the state gives "blink", also as false: a
+	// state of the config can then turn off the blink of a built-in
+	// state.
+	BlinkSet bool
 }
 
 // State is one named state of a key.
@@ -104,13 +108,28 @@ func (s States) Lookup(name string) (Face, bool) {
 	return Face{}, false
 }
 
-// Key is one of *CommandKey, *MediaKey or *AtemKey.
+// Key is one of *CommandKey, *MediaKey, *AtemKey or *CameraKey.
 type Key interface{ isKey() }
+
+// Gestures are the optional long press and double tap of a key. A key
+// with neither acts at once on key down.
+type Gestures struct {
+	// LongPress runs when the key is held for the theme's long press
+	// time. The tap then acts on the release. nil is none.
+	LongPress Argv
+	// DoubleTap runs on a second tap within the theme's double-tap time.
+	// A single tap then waits that time. nil is none.
+	DoubleTap Argv
+}
+
+// Any tells if the key has a gesture.
+func (g Gestures) Any() bool { return g.LongPress != nil || g.DoubleTap != nil }
 
 // CommandKey runs a command on a press and shows the state its status
 // command prints.
 type CommandKey struct {
-	Press   Argv
+	Press Argv
+	Gestures
 	Status  Status
 	Face    Face
 	States  States
@@ -183,6 +202,7 @@ const (
 // cover.
 type MediaKey struct {
 	Press Argv
+	Gestures
 	// Status is "media" when not given.
 	Status Status
 	Face   Face
@@ -206,9 +226,40 @@ type AtemKey struct {
 	States States
 }
 
+// CameraKey is a camera behind a smart plug and the fade to black of
+// its ATEM switcher, on one key. While the power is off, a tap turns it
+// on. While it is on, a tap toggles the fade to black and a long press
+// turns the power off.
+type CameraKey struct {
+	// Host is the ATEM's address.
+	Host string
+	// Power holds the commands of the power.
+	Power Power
+	// Device is a part of the V4L2 name of the camera, as
+	// /sys/class/video4linux/*/name gives it, such as "ATEM Mini Pro".
+	// While a program uses that camera, the key shows its name. "" is
+	// no check.
+	Device string
+	Face   Face
+	// States by name: "off", "unknown", "starting", "ready", "live" and
+	// "ftb". Each replaces the built-in face field by field.
+	States States
+}
+
+// Power is the "power" object of a camera key.
+type Power struct {
+	// On and Off turn the power on and off.
+	On, Off Argv
+	// Status prints "on" or "off". Other output is not known.
+	Status Argv
+	// Refresh runs the status again; the default is every 30 s.
+	Refresh []Trigger
+}
+
 func (*CommandKey) isKey() {}
 func (*MediaKey) isKey()   {}
 func (*AtemKey) isKey()    {}
+func (*CameraKey) isKey()  {}
 
 // PanelKind tells what a dial's LCD panel shows.
 type PanelKind int
@@ -287,6 +338,27 @@ func (c *Config) HeadsetKeys() (output, mic int) {
 		}
 	}
 	return output, mic
+}
+
+// CameraDevices gives the Device of each camera key, once each, in the
+// order of the keys.
+func (c *Config) CameraDevices() []string {
+	var out []string
+	for _, k := range c.Keys {
+		if k, ok := k.(*CameraKey); ok && k.Device != "" && !contains(out, k.Device) {
+			out = append(out, k.Device)
+		}
+	}
+	return out
+}
+
+func contains(l []string, s string) bool {
+	for _, v := range l {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 // UsesRecording tells if a key shows the programs that record.

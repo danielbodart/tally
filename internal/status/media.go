@@ -163,7 +163,9 @@ func Merge(a, b config.Face) config.Face {
 	if b.Tone != "" {
 		a.Tone = b.Tone
 	}
-	if b.Blink {
+	if b.BlinkSet {
+		a.Blink = b.Blink
+	} else if b.Blink {
 		a.Blink = true
 	}
 	return a

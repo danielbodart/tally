@@ -73,7 +73,8 @@ func TestGoldenCases(t *testing.T) {
 // withTheme adds the fields that came after the port to the lists of
 // known fields in a TS message: "theme" and "sleep" at the top level,
 // "headset" (and "recording" of a command key) in a command key and a
-// dial, and "blink" in a state. They are the one planned
+// dial, "longPress" and "doubleTap" in a command and a media key, the
+// kind "camera", and "blink" in a state. They are the one planned
 // change of a message.
 func withTheme(msg string) string {
 	const fields = "expected one of $schema, brightness, keyArea, keys, dials"
@@ -82,7 +83,15 @@ func withTheme(msg string) string {
 	}
 	const command = "expected one of kind, press, status, states, refresh, icon, label, sub, tone"
 	if strings.HasSuffix(msg, command) {
-		return strings.TrimSuffix(msg, command) + "expected one of kind, press, status, states, refresh, headset, recording, needs, icon, label, sub, tone"
+		return strings.TrimSuffix(msg, command) + "expected one of kind, press, longPress, doubleTap, status, states, refresh, headset, recording, needs, icon, label, sub, tone"
+	}
+	const media = "expected one of kind, press, status, states, refresh, art, artOverlay, hosts, icon, label, sub, tone"
+	if strings.HasSuffix(msg, media) {
+		return strings.TrimSuffix(msg, media) + "expected one of kind, press, longPress, doubleTap, status, states, refresh, art, artOverlay, hosts, icon, label, sub, tone"
+	}
+	const kinds = `must be "command", "media" or "atem-fade-to-black"`
+	if strings.HasSuffix(msg, kinds) {
+		return strings.TrimSuffix(msg, kinds) + `must be "command", "media", "atem-fade-to-black" or "camera"`
 	}
 	const dial = "expected one of turn, directions, step, press, status, refresh, panel"
 	if strings.HasSuffix(msg, dial) {

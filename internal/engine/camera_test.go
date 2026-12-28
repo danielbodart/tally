@@ -1,0 +1,270 @@
+package engine
+
+import (
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/view"
+)
+
+const cameraConfig = `{"keys": [{"kind": "camera", "host": "10.0.0.227", "device": "ATEM Mini Pro",
+	"power": {"on": ["studio", "on"], "off": ["studio", "off"], "status": ["studio", "status"]}}]}`
+
+// plug is the fake smart plug.
+type plug struct {
+	mu   sync.Mutex
+	on   bool
+	fail bool
+}
+
+func (p *plug) answers() map[string]func([]string) provider.Result {
+	set := func(on bool) func([]string) provider.Result {
+		return func([]string) provider.Result {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.fail {
+				return provider.Result{Code: 1, Stderr: "no answer"}
+			}
+			p.on = on
+			return provider.Result{}
+		}
+	}
+	return map[string]func([]string) provider.Result{
+		"studio on":  set(true),
+		"studio off": set(false),
+		"studio status": func([]string) provider.Result {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.fail {
+				return provider.Result{Code: 1}
+			}
+			if p.on {
+				return provider.Result{Stdout: "on\n"}
+			}
+			return provider.Result{Stdout: "off\n"}
+		},
+	}
+}
+
+func newCameraRig(t *testing.T, on bool) (*rig, *plug) {
+	t.Helper()
+	p := &plug{on: on}
+	g := newRig(t, cameraConfig, p.answers())
+	g.e.Start()
+	g.settle()
+	return g, p
+}
+
+// fadeTo moves the fake ATEM and waits for the key to show it.
+func (g *rig) fadeTo(t *testing.T, s provider.FadeState, sub string) {
+	t.Helper()
+	g.fade.set(s)
+	g.waitFor(t, "the key shows "+sub, func() bool { return g.face(0).Sub == sub })
+}
+
+// commands gives the power commands that ran, without the status runs.
+func (g *rig) commands() []string {
+	var out []string
+	for _, c := range g.r.took() {
+		if c != "studio status" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func TestCameraKeyFaces(t *testing.T) {
+	g, _ := newCameraRig(t, false)
+	if f := g.face(0); f.Sub != "Off" || f.Tone != "dim" || f.Label != "Camera" || f.Icon != config.BuiltinIcon("camera") {
+		t.Errorf("off %+v", f)
+	}
+	g, _ = newCameraRig(t, true)
+	if f := g.face(0); f.Sub != "Starting" || f.Tone != "on-soft" {
+		t.Errorf("starting %+v", f)
+	}
+	g.fadeTo(t, provider.FadeLive, "Ready")
+	if f := g.face(0); f.Tone != "on" {
+		t.Errorf("ready %+v", f)
+	}
+	g.e.Camera("ATEM Mini Pro", provider.CameraUse{On: true, App: "zoom"})
+	g.settle()
+	if f := g.face(0); f.Sub != "zoom" || f.SubFallback != "Live" || f.Tone != "active" {
+		t.Errorf("live %+v", f)
+	}
+	// Another camera does not change the key.
+	g.e.Camera("Logitech", provider.CameraUse{})
+	g.settle()
+	if f := g.face(0); f.Sub != "zoom" {
+		t.Errorf("another camera changed the key: %+v", f)
+	}
+	g.fadeTo(t, provider.FadeBlack, "FTB")
+	if f := g.face(0); f.Tone != "alert" || !f.Blink || f.Icon != config.BuiltinIcon("camera-off") {
+		t.Errorf("ftb %+v", f)
+	}
+	g.fadeTo(t, provider.FadeTransition, "FTB")
+	g.e.Camera("ATEM Mini Pro", provider.CameraUse{On: true})
+	g.fadeTo(t, provider.FadeLive, "Live")
+	if f := g.face(0); f.SubFallback != "" {
+		t.Errorf("live with no name %+v", f)
+	}
+}
+
+// Power off: a tap turns the power on, at once on key down. The key
+// shows STARTING until the ATEM connects.
+func TestCameraTapPowersOn(t *testing.T) {
+	g, p := newCameraRig(t, false)
+	g.keyDown(0)
+	if got := g.commands(); !slices.Equal(got, []string{"studio on"}) {
+		t.Fatalf("ran %q", got)
+	}
+	if f := g.face(0); f.Sub != "Starting" || !p.on {
+		t.Errorf("after the tap %+v", f)
+	}
+	g.keyUp(0)
+	// The status runs again soon after the command.
+	before := g.calls("studio status")
+	g.advance(3 * time.Second)
+	g.advance(7 * time.Second)
+	if n := g.calls("studio status"); n != before+2 {
+		t.Errorf("the status ran %d more times, want 2", n-before)
+	}
+	g.fadeTo(t, provider.FadeLive, "Ready")
+	if got := g.commands(); !slices.Equal(got, []string{"studio on"}) {
+		t.Errorf("ran %q", got)
+	}
+}
+
+// Power on: a tap toggles the fade to black on the release; a hold of
+// 500 ms turns the power off, and its release does nothing.
+func TestCameraTapFadesAndHoldPowersOff(t *testing.T) {
+	g, p := newCameraRig(t, true)
+	g.fadeTo(t, provider.FadeLive, "Ready")
+	g.keyDown(0)
+	g.advance(ms(100))
+	if f := g.face(0); f.Sub != "Ready" {
+		t.Fatalf("key down acted: %+v", f)
+	}
+	g.keyUp(0)
+	g.waitFor(t, "FTB", func() bool { return g.face(0).Sub == "FTB" })
+	g.keyDown(0)
+	g.keyUp(0)
+	g.waitFor(t, "back to ready", func() bool { return g.face(0).Sub == "Ready" })
+
+	// The hold: HOLD, OFF?, then OFF with the crossed-out camera.
+	g.keyDown(0)
+	g.advance(ms(290))
+	f := g.face(0)
+	if f.Sub != "Hold" || f.Badge != view.BadgePower || f.Hold <= 0 || f.Hold >= 0.5 {
+		t.Errorf("at 290 ms %+v", f)
+	}
+	g.advance(ms(120))
+	if f := g.face(0); f.Sub != "Off?" || f.Hold < 0.5 {
+		t.Errorf("at 410 ms %+v", f)
+	}
+	g.advance(ms(90))
+	if got := g.commands(); !slices.Equal(got, []string{"studio off"}) {
+		t.Fatalf("ran %q", got)
+	}
+	if f := g.face(0); f.Sub != "Off" || f.Hold != 1 || f.Icon != config.BuiltinIcon("camera-off") || p.on {
+		t.Errorf("at 500 ms %+v", f)
+	}
+	g.keyUp(0)
+	if f := g.face(0); f.Sub != "Off" || f.Hold != 0 || f.Badge != view.BadgeNone || f.Tone != "dim" {
+		t.Errorf("after the release %+v", f)
+	}
+	if got := g.commands(); !slices.Equal(got, []string{"studio off"}) {
+		t.Errorf("the release acted: %q", got)
+	}
+	// The power status wins over the ATEM, which goes some time later.
+	g.fade.set(provider.FadeOffline)
+	g.waitFor(t, "status after offline", func() bool { return g.face(0).Sub == "Off" })
+}
+
+// While the ATEM starts, a tap does nothing, and a hold turns the power
+// off.
+func TestCameraWhileStarting(t *testing.T) {
+	g, _ := newCameraRig(t, true)
+	g.keyDown(0)
+	g.keyUp(0)
+	if got := g.commands(); len(got) != 0 {
+		t.Errorf("a tap while starting ran %q", got)
+	}
+	g.keyDown(0)
+	g.advance(ms(500))
+	g.keyUp(0)
+	if got := g.commands(); !slices.Equal(got, []string{"studio off"}) {
+		t.Errorf("ran %q", got)
+	}
+}
+
+// A hold while the power is off shows no ring and does nothing more.
+func TestCameraHoldWhileOff(t *testing.T) {
+	g, _ := newCameraRig(t, false)
+	g.keyDown(0)
+	g.advance(ms(600))
+	if f := g.face(0); f.Hold != 0 {
+		t.Errorf("ring while off: %+v", f)
+	}
+	g.keyUp(0)
+	if got := g.commands(); !slices.Equal(got, []string{"studio on"}) {
+		t.Errorf("ran %q", got)
+	}
+}
+
+// A failed power command shows FAILED and keeps the state.
+func TestCameraPowerFailure(t *testing.T) {
+	g, p := newCameraRig(t, false)
+	p.mu.Lock()
+	p.fail = true
+	p.mu.Unlock()
+	g.keyDown(0)
+	if f := g.face(0); !f.Warn {
+		t.Errorf("no warning %+v", f)
+	}
+	g.advance(WarnFor * time.Millisecond)
+	// The status failed too: the power is not known.
+	if f := g.face(0); f.Warn || f.Sub != "Unknown" {
+		t.Errorf("after the warning %+v", f)
+	}
+}
+
+// A connect of the ATEM tells that the power is on; a disconnect runs the
+// power status.
+func TestCameraFollowsTheATEM(t *testing.T) {
+	g, p := newCameraRig(t, false)
+	// Someone turned the power on elsewhere: the status says off until
+	// its next run, but the ATEM connects.
+	p.mu.Lock()
+	p.on = true
+	p.mu.Unlock()
+	g.fadeTo(t, provider.FadeLive, "Ready")
+	p.mu.Lock()
+	p.on = false
+	p.mu.Unlock()
+	before := g.calls("studio status")
+	g.fade.set(provider.FadeOffline)
+	g.waitFor(t, "off", func() bool { return g.face(0).Sub == "Off" })
+	if g.calls("studio status") != before+1 {
+		t.Error("the disconnect did not run the status")
+	}
+}
+
+// The states of the config change the faces.
+func TestCameraStatesFromTheConfig(t *testing.T) {
+	g := newRig(t, `{"keys": [{"kind": "camera", "host": "h", "label": "Cam", "icon": "fade-to-black",
+		"power": {"on": ["studio", "on"], "off": ["studio", "off"], "status": ["studio", "status"]},
+		"states": {"off": {"sub": "Dark", "tone": "idle"}, "ftb": {"blink": false, "sub": "Black"}}}]}`, (&plug{}).answers())
+	g.e.Start()
+	g.settle()
+	if f := g.face(0); f.Sub != "Dark" || f.Tone != "idle" || f.Label != "Cam" || f.Icon != config.BuiltinIcon("fade-to-black") {
+		t.Errorf("off %+v", f)
+	}
+	g.fadeTo(t, provider.FadeBlack, "Black")
+	if f := g.face(0); f.Blink {
+		t.Errorf("ftb blinks: %+v", f)
+	}
+}

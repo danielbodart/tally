@@ -18,8 +18,8 @@ import (
 // ThemeField is one value of the theme object. The configuration mode
 // uses the same table as the checks, so the two cannot drift apart.
 type ThemeField struct {
-	// Section is "key", "panel", "nowPlaying" or "blink": the object of
-	// the field.
+	// Section is "key", "panel", "nowPlaying", "blink" or "gestures":
+	// the object of the field.
 	Section string
 	// Name is the field name in the config.
 	Name string
@@ -132,15 +132,23 @@ var blinkFields = section("blink",
 	size("off", "Off time", 100, 2000, 50, "ms", func(l *theme.Layout) *float64 { return &l.Blink.Off }),
 )
 
+// gestureFields are the times of the key gestures, in milliseconds.
+var gestureFields = section("gestures",
+	size("longPress", "Long press", 200, 2000, 50, "ms", func(l *theme.Layout) *float64 { return &l.Gestures.LongPress }),
+	size("doubleTap", "Double tap", 100, 1000, 10, "ms", func(l *theme.Layout) *float64 { return &l.Gestures.DoubleTap }),
+	size("holdFrom", "Ring from", 0, 1950, 50, "ms", func(l *theme.Layout) *float64 { return &l.Gestures.HoldFrom }),
+)
+
 // ThemeFields gives every value of the theme object: the key fields,
 // then the panel fields, then the now-playing fields, then the blink
-// fields, each in the order of the README.
+// fields, then the gesture fields, each in the order of the README.
 func ThemeFields() []ThemeField {
-	out := make([]ThemeField, 0, len(keyFields)+len(panelFields)+len(nowFields)+len(blinkFields))
+	out := make([]ThemeField, 0, len(keyFields)+len(panelFields)+len(nowFields)+len(blinkFields)+len(gestureFields))
 	out = append(out, keyFields...)
 	out = append(out, panelFields...)
 	out = append(out, nowFields...)
-	return append(out, blinkFields...)
+	out = append(out, blinkFields...)
+	return append(out, gestureFields...)
 }
 
 // shortForm is a field that sets two long forms to one value, as a
@@ -236,7 +244,7 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 	if v == undefined {
 		return l
 	}
-	o := obj(v, path, "key", "panel", "blink", "colors")
+	o := obj(v, path, "key", "panel", "blink", "gestures", "colors")
 	if kv := o.get("key"); kv != undefined {
 		kp := path + ".key"
 		ko := obj(kv, kp, names(keyFields, keyShort)...)
@@ -257,10 +265,24 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 		bp := path + ".blink"
 		values(obj(bv, bp, names(blinkFields, nil)...), bp, blinkFields, nil, &l)
 	}
+	if gv := o.get("gestures"); gv != undefined {
+		gp := path + ".gestures"
+		values(obj(gv, gp, names(gestureFields, nil)...), gp, gestureFields, nil, &l)
+		gesturesFit(l.Gestures, gp)
+	}
 	if cv := o.get("colors"); cv != undefined {
 		colors(cv, path+".colors", &l.Colors)
 	}
 	return l
+}
+
+// gesturesFit checks that the ring of a hold starts before the long
+// press acts.
+func gesturesFit(g theme.GestureLayout, path string) {
+	if g.HoldFrom >= g.LongPress {
+		failShort(path+".holdFrom", jsfmt.String(g.HoldFrom)+" is not shorter than longPress ("+jsfmt.String(g.LongPress)+
+			"): the ring must start before the long press acts", "ring starts too late")
+	}
 }
 
 // colors reads the theme.colors object: a main colour for each name of
@@ -286,6 +308,7 @@ func CheckLayout(l theme.Layout) (err error) {
 	defer catch(&err)
 	keyFits(l.Key, "theme.key")
 	panelFits(l.Panel, "theme.panel")
+	gesturesFit(l.Gestures, "theme.gestures")
 	return nil
 }
 
