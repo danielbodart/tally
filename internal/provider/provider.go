@@ -196,6 +196,51 @@ type Recorders interface {
 	Changes(ctx context.Context) <-chan Recording
 }
 
+// Inputs is the inputs (sources) of the sound server.
+type Inputs struct {
+	// Known tells that there is a connection to the server. When it is
+	// false, the other fields are empty.
+	Known bool
+	// Default is the name of the default input.
+	Default string
+	// Names are the names of all inputs, monitors too, in the order of
+	// the server.
+	Names []string
+}
+
+// Has tells if an input with this name is there.
+func (in Inputs) Has(name string) bool {
+	for _, n := range in.Names {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Equal tells if two states are the same.
+func (in Inputs) Equal(o Inputs) bool {
+	if in.Known != o.Known || in.Default != o.Default || len(in.Names) != len(o.Names) {
+		return false
+	}
+	for i := range in.Names {
+		if in.Names[i] != o.Names[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Sources follows the inputs of the sound server: which ones are there,
+// and which one is the default.
+type Sources interface {
+	// Changes sends the state at each change, and first the state at
+	// the start. While there is no connection to the server, the state
+	// is the zero Inputs. Values that the reader did not take yet merge
+	// into the newest. The channel closes when ctx ends.
+	Changes(ctx context.Context) <-chan Inputs
+}
+
 // SourceMute sets the software mute of the default input of the sound
 // server: the mute that the desktop shows.
 type SourceMute interface {

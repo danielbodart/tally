@@ -405,7 +405,7 @@ func key(v any, path string) Key {
 	default:
 		fail(path+".kind", `must be "command", "media" or "atem-fade-to-black"`)
 	}
-	obj(o, path, withFace("kind", "press", "status", "states", "refresh", "headset", "recording")...)
+	obj(o, path, withFace("kind", "press", "status", "states", "refresh", "headset", "recording", "needs")...)
 	k := &CommandKey{Press: optArgv(o.get("press"), path+".press")}
 	k.Status = status(o.get("status"), path+".status")
 	k.Face = face(o, path)
@@ -419,6 +419,7 @@ func key(v any, path string) Key {
 	if _, live := k.States.Lookup("live"); k.Recording && (!k.Status.IsSet() || !live) {
 		fail(path+".recording", `needs a status command and a state "live": the key shows the programs that record while the mic is live`)
 	}
+	k.Needs = needs(o.get("needs"), path+".needs")
 	if len(k.States) > 0 && !k.Status.IsSet() {
 		fail(path+".states", "needs a status command to choose between them")
 	}
@@ -426,6 +427,30 @@ func key(v any, path string) Key {
 		fail(path+".refresh", "needs a status command to run")
 	}
 	return k
+}
+
+// needs reads a "needs" object: from the name of a default input to the
+// name of the input that must be there.
+func needs(v any, path string) map[string]string {
+	if v == undefined {
+		return nil
+	}
+	o, ok := v.(*object)
+	if !ok {
+		fail(path, "must be an object from the name of a default input to the name of the input that must be there")
+	}
+	out := make(map[string]string, len(o.keys))
+	for _, k := range o.keys {
+		if k == "" {
+			fail(path, "has an empty input name")
+		}
+		n := str(o.values[k], path+"."+k)
+		if n == "" {
+			fail(path+"."+k, "must be the name of an input")
+		}
+		out[k] = n
+	}
+	return out
 }
 
 func panel(v any, path string) Panel {
@@ -496,7 +521,7 @@ func headset(v any, path string, isKey bool) Headset {
 		return Headset{}
 	}
 	h := Headset{BatteryLow: DefaultBatteryLow, BatteryCritical: DefaultBatteryCritical}
-	o := obj(v, path, "role", "batteryLow", "batteryCritical", "pauseMedia", "chat")
+	o := obj(v, path, "role", "batteryLow", "batteryCritical", "pauseMedia", "chat", "autoSwitch")
 	switch role := o.get("role"); {
 	case role == "output" && isKey:
 		h.Role = HeadsetOutput
@@ -521,12 +546,20 @@ func headset(v any, path string, isKey bool) Headset {
 			fail(path+".chat", `must be "left" or "right"`)
 		}
 	}
-	for _, f := range []string{"batteryLow", "batteryCritical", "pauseMedia"} {
+	for _, f := range []string{"batteryLow", "batteryCritical", "pauseMedia", "autoSwitch"} {
 		if o.has(f) && h.Role != HeadsetOutput {
 			fail(path+"."+f, `is only for the role "output"`)
 		}
 	}
 	h.PauseMedia = boolean(o.get("pauseMedia"), path+".pauseMedia")
+	if a := o.get("autoSwitch"); a != undefined {
+		ao := obj(a, path+".autoSwitch", "on", "off")
+		h.AutoSwitch.On = optArgv(ao.get("on"), path+".autoSwitch.on")
+		h.AutoSwitch.Off = optArgv(ao.get("off"), path+".autoSwitch.off")
+		if h.AutoSwitch.On == nil && h.AutoSwitch.Off == nil {
+			fail(path+".autoSwitch", `needs "on", "off" or both: the command that tally runs when the headset turns on or off`)
+		}
+	}
 	if l := o.get("batteryLow"); l != undefined {
 		h.BatteryLow = percent(l, path+".batteryLow")
 	}

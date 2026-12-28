@@ -123,9 +123,9 @@ func (c *commandKey) draw() {
 	case config.HeadsetOutput:
 		f = status.HeadsetFace(c.k, c.stdout, c.e.hs.now)
 	case config.HeadsetMic:
-		f = status.MicFace(c.k, c.stdout, c.e.hs.now, c.e.hs.active, c.flash.on, c.e.rec)
+		f = status.MicFace(c.k, c.stdout, c.e.hs.now, c.e.hs.active, c.flash.on, c.e.missing(c.k), c.e.rec)
 	default:
-		f = status.CommandFace(c.k, c.stdout, c.e.rec)
+		f = status.KeyFace(c.k, c.stdout, c.e.missing(c.k), c.e.rec)
 	}
 	c.e.drawFace(c.i, f, c.w.on)
 }

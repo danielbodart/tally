@@ -84,6 +84,14 @@ func (e *env) daemon(path string) error {
 			}
 		}()
 	}
+	// The keys with "needs" follow the inputs of the sound server.
+	if cfg.UsesNeeds() && set.Sources != nil {
+		go func() {
+			for in := range set.Sources.Changes(ctx) {
+				eng.Inputs(in)
+			}
+		}()
+	}
 	ran := make(chan struct{})
 	go func() {
 		defer close(ran)

@@ -289,7 +289,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		if err := draw("failed", failed); err != nil {
 			return "", err
 		}
-		for _, h := range append(headsetSamples(k, names), recordingSamples(k)...) {
+		for _, h := range append(append(headsetSamples(k, names), recordingSamples(k)...), needsSamples(k)...) {
 			if err := draw(h.name, h.face); err != nil {
 				return "", err
 			}
@@ -358,10 +358,10 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 		bt.Bluetooth = true
 		none := provider.Recording{}
 		out = append(out,
-			sampleFace{"headset-muted", status.MicFace(k, "muted", muted, true, false, none)},
-			sampleFace{"headset-bluetooth", status.MicFace(k, "live", bt, true, false, none)},
-			sampleFace{"headset-off", status.MicFace(k, "", provider.HeadsetState{Present: true, Battery: -1}, true, false, none)},
-			sampleFace{"headset-press", status.MicFace(k, "", muted, true, true, none)})
+			sampleFace{"headset-muted", status.MicFace(k, "muted", muted, true, false, false, none)},
+			sampleFace{"headset-bluetooth", status.MicFace(k, "live", bt, true, false, false, none)},
+			sampleFace{"headset-off", status.MicFace(k, "", provider.HeadsetState{Present: true, Battery: -1}, true, false, false, none)},
+			sampleFace{"headset-press", status.MicFace(k, "", muted, true, true, false, none)})
 	}
 	return out
 }
@@ -386,6 +386,15 @@ func recordingSamples(k *config.CommandKey) []sampleFace {
 		out = append(out, sampleFace{"recording-" + s.name, status.CommandFace(k, "live", s.rec)})
 	}
 	return out
+}
+
+// needsSamples are the sample faces of a key with "needs", as
+// needs-missing: the input that it needs is not there.
+func needsSamples(k *config.CommandKey) []sampleFace {
+	if len(k.Needs) == 0 {
+		return nil
+	}
+	return []sampleFace{{"needs-missing", status.KeyFace(k, "live", true, provider.Recording{On: true})}}
 }
 
 // getCover waits for a cover, as the TS awaited it. It gives "" for none.

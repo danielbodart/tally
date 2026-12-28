@@ -64,3 +64,20 @@ func TestLiveRecording(t *testing.T) {
 		t.Fatal("no state")
 	}
 }
+
+// TestLiveSources reads the inputs of the user's sound server. It
+// changes nothing.
+func TestLiveSources(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ch := Sources{Log: func(s string) { t.Log(s) }}.Changes(ctx)
+	select {
+	case in := <-ch:
+		if !in.Known {
+			t.Fatalf("not known: %+v", in)
+		}
+		t.Logf("default %q, %d inputs: %q", in.Default, len(in.Names), in.Names)
+	case <-ctx.Done():
+		t.Fatal("no state")
+	}
+}

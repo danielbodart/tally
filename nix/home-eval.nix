@@ -71,8 +71,8 @@ let
     };
   };
   # The headset objects pass `tally check` and stay: the mic key (with
-  # recording) and the mic dial, the headset's setup key (with
-  # pauseMedia), and the mix dial.
+  # recording and needs) and the mic dial, the headset's setup key (with
+  # pauseMedia and autoSwitch), and the mix dial.
   headset = eval {
     enable = true;
     settings = settings // {
@@ -83,6 +83,7 @@ let
           // {
             headset.role = "mic";
             recording = true;
+            needs.vocaster_hostmic = "alsa_input.usb-Focusrite_Vocaster_Two_USB-00.pro-input-0";
           }
         else if i == 2 then
           k
@@ -91,6 +92,10 @@ let
               role = "output";
               batteryLow = 30;
               pauseMedia = true;
+              autoSwitch = {
+                on = [ "audio-switch" "Arctis Nova 3X" ];
+                off = [ "audio-switch" "Speakers" ];
+              };
             };
           }
         else
@@ -158,7 +163,7 @@ pkgs.runCommand "tally-home-eval" { } ''
   # The checked config of the headset settings still has the headset.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${headsetStart})
   grep -q '"batteryLow": *30' "$config" || { echo "no headset in $config"; cat "$config"; exit 1; }
-  for want in '"recording": *true' '"pauseMedia": *true' '"role": *"mix"'; do
+  for want in '"recording": *true' '"pauseMedia": *true' '"role": *"mix"' '"vocaster_hostmic": *"alsa_input' '"autoSwitch"'; do
     grep -q "$want" "$config" || { echo "no $want in $config"; cat "$config"; exit 1; }
   done
   touch $out

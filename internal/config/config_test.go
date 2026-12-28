@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -81,7 +82,7 @@ func withTheme(msg string) string {
 	}
 	const command = "expected one of kind, press, status, states, refresh, icon, label, sub, tone"
 	if strings.HasSuffix(msg, command) {
-		return strings.TrimSuffix(msg, command) + "expected one of kind, press, status, states, refresh, headset, recording, icon, label, sub, tone"
+		return strings.TrimSuffix(msg, command) + "expected one of kind, press, status, states, refresh, headset, recording, needs, icon, label, sub, tone"
 	}
 	const dial = "expected one of turn, directions, step, press, status, refresh, panel"
 	if strings.HasSuffix(msg, dial) {
@@ -558,7 +559,7 @@ func TestHeadset(t *testing.T) {
 		t.Errorf("HeadsetKeys = %d, %d", o, m)
 	}
 	k := cfg.Keys[1].(*CommandKey)
-	if k.Headset != (Headset{Role: HeadsetOutput, BatteryLow: 25, BatteryCritical: 12}) {
+	if !reflect.DeepEqual(k.Headset, Headset{Role: HeadsetOutput, BatteryLow: 25, BatteryCritical: 12}) {
 		t.Errorf("output %+v", k.Headset)
 	}
 	if cfg.Dials[0].Headset.Role != HeadsetMic {
@@ -584,7 +585,7 @@ func TestHeadset(t *testing.T) {
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 10.5}}]}`, `config.keys[0].headset.batteryLow: must be a whole number of percent`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 101}}]}`, `config.keys[0].headset.batteryLow: must be from 0 to 100`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryCritical": 30}}]}`, `config.keys[0].headset.batteryCritical: 30 is more than batteryLow`},
-		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "volume": 1}}]}`, `config.keys[0].headset.volume: unknown field; expected one of role, batteryLow, batteryCritical, pauseMedia, chat`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "volume": 1}}]}`, `config.keys[0].headset.volume: unknown field; expected one of role, batteryLow, batteryCritical, pauseMedia, chat, autoSwitch`},
 		{`{"keys": [{"headset": {"role": "mic", "pauseMedia": true}}]}`, `config.keys[0].headset.pauseMedia: is only for the role "output"`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "pauseMedia": 1}}]}`, `config.keys[0].headset.pauseMedia: must be true or false`},
 		{`{"keys": [` + out + `, ` + out + `]}`, `config.keys[1].headset.role: key 0 already has the role "output"`},
@@ -628,6 +629,61 @@ func TestRecording(t *testing.T) {
 		{`{"keys": [{"kind": "media", "recording": true}]}`, `config.keys[0].recording: unknown field`},
 	} {
 		_, err := Parse([]byte(c.text))
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
+		}
+	}
+}
+
+func TestNeeds(t *testing.T) {
+	const raw = "alsa_input.usb-Focusrite_Vocaster-00.pro-input-0"
+	cfg := mustParse(t, `{"keys": [{"status": ["s"], "needs": {"vocaster_hostmic": "`+raw+`"}}, {"press": ["p"]}]}`)
+	if k := cfg.Keys[0].(*CommandKey); !reflect.DeepEqual(k.Needs, map[string]string{"vocaster_hostmic": raw}) {
+		t.Errorf("needs %v", k.Needs)
+	}
+	if k := cfg.Keys[1].(*CommandKey); k.Needs != nil {
+		t.Errorf("key 1 needs %v", k.Needs)
+	}
+	if !cfg.UsesNeeds() {
+		t.Error("the config does not use needs")
+	}
+	if mustParse(t, `{"keys": [{"press": ["p"]}]}`).UsesNeeds() {
+		t.Error("a plain config uses needs")
+	}
+	for _, c := range []struct{ text, want string }{
+		{`{"keys": [{"needs": ["raw"]}]}`, `config.keys[0].needs: must be an object from the name of a default input`},
+		{`{"keys": [{"needs": {"mic": 1}}]}`, `config.keys[0].needs.mic: must be a string`},
+		{`{"keys": [{"needs": {"mic": ""}}]}`, `config.keys[0].needs.mic: must be the name of an input`},
+		{`{"keys": [{"needs": {"": "raw"}}]}`, `config.keys[0].needs: has an empty input name`},
+		{`{"keys": [{"kind": "media", "needs": {"mic": "raw"}}]}`, `config.keys[0].needs: unknown field`},
+	} {
+		_, err := Parse([]byte(c.text))
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
+		}
+	}
+}
+
+func TestAutoSwitch(t *testing.T) {
+	const out = `{"status": ["s"], "headset": {"role": "output", "autoSwitch": %s}}`
+	parse := func(a string) *CommandKey {
+		return mustParse(t, `{"keys": [`+strings.Replace(out, "%s", a, 1)+`]}`).Keys[0].(*CommandKey)
+	}
+	k := parse(`{"on": ["audio-switch", "Headset"], "off": ["audio-switch", "Speakers"]}`)
+	if want := (AutoSwitch{On: Argv{"audio-switch", "Headset"}, Off: Argv{"audio-switch", "Speakers"}}); !reflect.DeepEqual(k.Headset.AutoSwitch, want) {
+		t.Errorf("autoSwitch %+v", k.Headset.AutoSwitch)
+	}
+	if k := parse(`{"off": ["audio-switch", "Speakers"]}`); k.Headset.AutoSwitch.On != nil || k.Headset.AutoSwitch.Off == nil {
+		t.Errorf("only off: %+v", k.Headset.AutoSwitch)
+	}
+	for _, c := range []struct{ text, want string }{
+		{strings.Replace(out, "%s", `{}`, 1), `config.keys[0].headset.autoSwitch: needs "on", "off" or both`},
+		{strings.Replace(out, "%s", `["a"]`, 1), `config.keys[0].headset.autoSwitch: must be an object`},
+		{strings.Replace(out, "%s", `{"on": []}`, 1), `config.keys[0].headset.autoSwitch.on: must be a non-empty list of strings`},
+		{strings.Replace(out, "%s", `{"up": ["a"]}`, 1), `config.keys[0].headset.autoSwitch.up: unknown field; expected one of on, off`},
+		{`{"headset": {"role": "mic", "autoSwitch": {"on": ["a"]}}}`, `config.keys[0].headset.autoSwitch: is only for the role "output"`},
+	} {
+		_, err := Parse([]byte(`{"keys": [` + c.text + `]}`))
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
 			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
 		}

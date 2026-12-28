@@ -117,6 +117,11 @@ type CommandKey struct {
 	// Recording: while the status picks the state "live", the key tells
 	// if a program records, and which one.
 	Recording bool
+	// Needs maps the name of a default input of the sound server to the
+	// name of an input that must be there while it is the default: the
+	// real device behind a virtual input. While it is not there, the
+	// key shows NO MIC. nil is no check.
+	Needs map[string]string
 }
 
 // HeadsetRole tells what a key or dial does with the headset.
@@ -154,6 +159,14 @@ type Headset struct {
 	// ChatRight, for the role mix: the chat is the right side of the
 	// balance, not the left side.
 	ChatRight bool
+	// AutoSwitch, for the output key: the commands that tally runs when
+	// the headset turns on (On) and off (Off). nil runs nothing.
+	AutoSwitch AutoSwitch
+}
+
+// AutoSwitch is the "autoSwitch" object of the output key.
+type AutoSwitch struct {
+	On, Off Argv
 }
 
 // The default battery percents of the "headset" object.
@@ -276,6 +289,16 @@ func (c *Config) HeadsetKeys() (output, mic int) {
 func (c *Config) UsesRecording() bool {
 	for _, k := range c.Keys {
 		if k, ok := k.(*CommandKey); ok && k.Recording {
+			return true
+		}
+	}
+	return false
+}
+
+// UsesNeeds tells if a key checks that an input is there.
+func (c *Config) UsesNeeds() bool {
+	for _, k := range c.Keys {
+		if k, ok := k.(*CommandKey); ok && len(k.Needs) > 0 {
 			return true
 		}
 	}

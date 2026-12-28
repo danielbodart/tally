@@ -36,14 +36,21 @@ import (
 
 //
 // With pauseMedia on the output key, while the headset is the active
-// setup: when the headset goes to Bluetooth mode or off, tally pauses
-// the active player if it plays, and remembers that pause. When the
-// headset comes back (out of Bluetooth mode, or on again) and is still
-// the active setup, tally plays that player again, but only if its
-// pause still holds: the same player is the active one and it stayed
-// paused. A play of the player between the two, another active player,
-// or another setup makes tally forget the pause. tally never plays a
-// player that it did not pause.
+// setup: when the headset goes to Bluetooth mode, tally pauses the
+// active player if it plays, and remembers that pause. When the headset
+// comes out of Bluetooth mode and is still the active setup, tally plays
+// that player again, but only if its pause still holds: the same player
+// is the active one and it stayed paused. A play of the player between
+// the two, another active player, another setup, or the headset going
+// off makes tally forget the pause. tally never plays a player that it
+// did not pause. The power of the headset does not pause or play.
+//
+// With autoSwitch on the output key: when the headset turns on, tally
+// runs the "on" command; when it turns off, the "off" command. Only a
+// change of the headset's link to the dongle counts: not the Bluetooth
+// mode, not a plug or unplug of the dongle, and not the first state at
+// the start. After the command, the keys and dials that follow the
+// audio run their status again.
 
 // headsetState is the engine's view of the headset.
 type headsetState struct {
@@ -111,12 +118,22 @@ func (e *Engine) headset(s provider.HeadsetState) {
 	}
 	if h.pauses() {
 		switch {
-		case onDongle(prev) && s.Present && s.Bluetooth:
+		case onDongle(prev) && s.Present && s.Connected && s.Bluetooth:
 			e.pauseMedia("the headset went to Bluetooth mode")
-		case onDongle(prev) && s.Present && !s.Connected:
-			e.pauseMedia("the headset went off")
-		case !onDongle(prev) && prev.Present && onDongle(s):
+		case prev.Present && prev.Connected && prev.Bluetooth && onDongle(s):
 			e.resumeMedia()
+		case prev.Connected && !s.Connected && h.paused != "":
+			e.log("headset: the headset is off; tally forgets its pause of " + mpName(h.paused))
+			e.forgetPause()
+		}
+	}
+	if h.output != nil && prev.Present && s.Present && prev.Connected != s.Connected {
+		a := h.output.k.Headset.AutoSwitch
+		if s.Connected && a.On != nil {
+			e.autoSwitch(a.On, "the headset turned on")
+		}
+		if !s.Connected && a.Off != nil {
+			e.autoSwitch(a.Off, "the headset turned off")
 		}
 	}
 	if prev.Present != s.Present {
@@ -132,6 +149,41 @@ func (e *Engine) headset(s provider.HeadsetState) {
 	if h.mic != nil {
 		h.mic.draw()
 	}
+}
+
+// autoSwitch runs a command of autoSwitch, and then the status of each
+// key and dial that follows the audio, or uses the headset or "needs".
+// A failure shows on the output key.
+func (e *Engine) autoSwitch(argv config.Argv, why string) {
+	e.log("headset: " + why + "; switch the setup: " + provider.Show(argv))
+	e.run(argv, func(r provider.Result) {
+		if r.Code != 0 {
+			e.log(failure("headset: the switch", argv, r))
+			if out := e.hs.output; out != nil {
+				out.w.warn()
+			}
+		}
+		for _, k := range e.keys {
+			if c, ok := k.(*commandKey); ok && (c.k.Headset.Role != config.HeadsetNone || len(c.k.Needs) > 0 || hasAudio(c.k.Refresh)) {
+				c.refresh.run(nil)
+			}
+		}
+		for _, d := range e.dials {
+			if d != nil && (d.d.Headset.Role == config.HeadsetMic || hasAudio(d.d.Refresh)) {
+				d.refresh.run(nil)
+			}
+		}
+	})
+}
+
+// hasAudio tells if a refresh list has the audio trigger.
+func hasAudio(ts []config.Trigger) bool {
+	for _, t := range ts {
+		if t.Kind == config.TriggerAudio {
+			return true
+		}
+	}
+	return false
 }
 
 // headsetStatus takes a new status of the output key: it tells if the

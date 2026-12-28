@@ -121,6 +121,9 @@ type Engine struct {
 	hs headsetState
 	// rec tells if a program records, for the keys with "recording".
 	rec provider.Recording
+	// inputs are the inputs of the sound server, for the keys with
+	// "needs".
+	inputs provider.Inputs
 }
 
 type control interface {
@@ -197,6 +200,47 @@ func (e *Engine) Recording(r provider.Recording) {
 			}
 		}
 	})
+}
+
+// Inputs tells the engine the inputs of the sound server. It never
+// blocks and is safe from any goroutine.
+func (e *Engine) Inputs(in provider.Inputs) {
+	e.post(func() {
+		if in.Equal(e.inputs) {
+			return
+		}
+		was := make(map[int]bool)
+		for i, k := range e.keys {
+			if c, ok := k.(*commandKey); ok && len(c.k.Needs) > 0 {
+				was[i] = e.missing(c.k)
+			}
+		}
+		e.inputs = in
+		for i, k := range e.keys {
+			c, ok := k.(*commandKey)
+			if !ok || len(c.k.Needs) == 0 {
+				continue
+			}
+			now := e.missing(c.k)
+			switch {
+			case now && !was[i]:
+				e.log(keyName(i) + ": the input " + c.k.Needs[in.Default] + " is not there; the key shows NO MIC")
+			case !now && was[i]:
+				e.log(keyName(i) + ": no input is missing; the key shows its status")
+			}
+			c.draw()
+		}
+	})
+}
+
+// missing tells if the input that a key needs for the default input is
+// not there. While the inputs are not known, nothing is missing.
+func (e *Engine) missing(k *config.CommandKey) bool {
+	if !e.inputs.Known {
+		return false
+	}
+	need, ok := k.Needs[e.inputs.Default]
+	return ok && !e.inputs.Has(need)
 }
 
 // Feed gives the engine an input event. It never blocks and is safe from

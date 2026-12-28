@@ -90,7 +90,7 @@ tally theme --reset                          # remove the values that the config
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`. A key with `needs` also gets `key-<n>-needs-missing.png`.
 
 ## The layout
 
@@ -127,6 +127,7 @@ A command is always a list of strings, for example `["playerctl", "next"]`. tall
 | `refresh` | The triggers that run `status` again. See below. |
 | `headset` | The key uses the headset: `{"role": "output"}` or `{"role": "mic"}`. See [Headset](#headset). |
 | `recording` | `true`: while the mic is live, the key tells which program records. See [The programs that record](#the-programs-that-record). |
+| `needs` | A map from a default input to the input that must be there. See [A mic that is not there](#a-mic-that-is-not-there). |
 
 How tally selects the state:
 
@@ -203,6 +204,27 @@ Give the mic key `"recording": true`. Its status still tells live or muted, as `
 The other states, such as `muted`, show as the config gives them. A key without `recording` works as before.
 
 tally uses the rule of the mic indicator of GNOME Shell, so the deck and the top bar agree. A program records when a source that is not a monitor runs, and a recording stream is there that is not `org.gnome.VolumeControl` or `org.PulseAudio.pavucontrol`. The name comes from a stream of the default source, if there is one, and from an uncorked stream before a corked one. tally follows the sources and the recording streams over the PulseAudio protocol (PipeWire's pulse server too). It gets an event at each change, and does not poll.
+
+### A mic that is not there
+
+A virtual input can stay when its device goes. For example, a loopback source reads the channel of a USB interface. When the interface is off or unplugged, the loopback source is still there. The mic key then shows a mic that sends no sound.
+
+Give the mic key a `needs` object. Each entry maps the name of a default input to the name of the input that must be there:
+
+```json
+{
+  "needs": {
+    "vocaster_hostmic": "alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0"
+  }
+}
+```
+
+The names are the node names, as `pactl list short sources` prints them. While the default input is `vocaster_hostmic` and the other input is not there, the key is dim with the crossed-out mic and the words NO MIC. A program that records from the virtual input does not make it green. When the device comes back, the key shows its status again.
+
+- An entry applies only while its input is the default. With another default input, the key works as usual.
+- The headset faces of the mic key come first. See [Headset](#headset).
+- tally follows the inputs over the PulseAudio protocol. It gets an event when an input comes or goes, or when the default changes. It does not poll. Without a connection to the sound server, the key shows its status.
+- tally writes one line to the journal when the input goes, and one when it comes back.
 
 ### Triggers
 
@@ -373,7 +395,8 @@ Two keys and a dial can use the headset. Give each one a `headset` object with a
 | `batteryLow` | `25` | At or below this percent, the battery is amber. Only for `"output"`. |
 | `batteryCritical` | `12` | At or below this percent, the battery is red. Only for `"output"`. It must not be more than `batteryLow`. |
 | `chat` | `"left"` | The side of the balance panel that is the chat. The other side is the game. Only for `"mix"`. |
-| `pauseMedia` | `false` | `true`: pause the media when the headset goes to Bluetooth mode or off, and play it again when it comes back. Only for `"output"`. See below. |
+| `pauseMedia` | `false` | `true`: pause the media when the headset goes to Bluetooth mode, and play it again when it comes out of it. Only for `"output"`. See below. |
+| `autoSwitch` | | `{"on": [command...], "off": [command...]}`: the commands to run when the headset turns on and off. Give one or both. Only for `"output"`. See below. |
 
 Only one key can have each role. The role `"mic"` needs a key with the role `"output"`. A mic dial needs a mic key.
 
@@ -386,11 +409,32 @@ Only one key can have each role. The role `"mic"` needs a key with the role `"ou
 
 **Pause the media.** With `"pauseMedia": true` on the output key, while the headset is the active setup:
 
-- When the headset goes to Bluetooth mode, or goes off or out of range, tally pauses the active player if it plays. This is the player of playerctld, as for the media key. tally does not change the audio setup.
-- When the headset comes back (out of Bluetooth mode, or on again) and is still the active setup, tally plays that player again. It does this only if its pause still holds: the same player is the active one, and it stayed paused.
-- If you play the player in the meantime, if another player becomes the active one, or if another setup becomes active, tally forgets its pause. It never plays a player that it did not pause.
+- When the headset goes to Bluetooth mode, tally pauses the active player if it plays. This is the player of playerctld, as for the media key. tally does not change the audio setup.
+- When the headset comes out of Bluetooth mode and is still the active setup, tally plays that player again. It does this only if its pause still holds: the same player is the active one, and it stayed paused.
+- If you play the player in the meantime, if another player becomes the active one, if another setup becomes active, or if the headset goes off, tally forgets its pause. It never plays a player that it did not pause.
+- The power of the headset does not pause or play. A headset that goes off or out of range, or comes on again, does not change the player.
 
 tally writes one line to the journal at each pause and each return.
+
+**Switch the setup.** With `autoSwitch` on the output key, tally runs a command when the headset turns on or off:
+
+```json
+{
+  "headset": {
+    "role": "output",
+    "autoSwitch": {
+      "on": ["audio-switch", "Arctis Nova 3X"],
+      "off": ["audio-switch", "Speakers"]
+    }
+  }
+}
+```
+
+- When the headset turns on, tally runs `on`. It does this also when you chose another setup by hand.
+- When the headset turns off or goes out of range, tally runs `off`. It does this also when the device of the other setup is not there.
+- Only the link between the headset and the dongle counts. The Bluetooth mode does not switch. A plug or an unplug of the dongle does not switch. The state at the start of tally does not switch.
+- After the command, the keys and dials that refresh on `audio`, or that use the headset or `needs`, run their status again.
+- tally writes one line to the journal for each switch, with the reason. A command that fails shows FAILED on the output key.
 
 **The mic key and the mic dial.** While the headset is the active setup, the switch on the headset wins:
 

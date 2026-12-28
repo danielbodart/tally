@@ -118,12 +118,31 @@ func TestBluetoothPausesAndTheReturnPlays(t *testing.T) {
 	wantCalls(t, p, "pause "+spotify, "play "+spotify, "pause "+spotify, "play "+spotify)
 }
 
-func TestOffPausesAndOnPlays(t *testing.T) {
+// The power of the headset does not pause or play.
+func TestOffAndOnDoNotPauseOrPlay(t *testing.T) {
 	g, _, p := newPauseRig(t, pauseConfig, "Arctis")
 	g.headset(headsetOff)
-	wantCalls(t, p, "pause "+spotify)
 	g.headset(on(provider.MicLive))
-	wantCalls(t, p, "pause "+spotify, "play "+spotify)
+	wantCalls(t, p)
+}
+
+// A headset that goes off in Bluetooth mode makes tally forget its
+// pause: the return in dongle mode plays nothing.
+func TestOffInBluetoothForgetsThePause(t *testing.T) {
+	g, _, p := newPauseRig(t, pauseConfig, "Arctis")
+	g.headset(bluetooth())
+	g.headset(headsetOff)
+	g.headset(on(provider.MicLive))
+	wantCalls(t, p, "pause "+spotify)
+	if got := g.logs.all(); !slices.Contains(got, "headset: the headset is off; tally forgets its pause of spotify") {
+		t.Errorf("logs %q", got)
+	}
+	// Back in Bluetooth mode and out of it, while it plays again: a new
+	// pause and play.
+	p.set(spotify, "Playing")
+	g.headset(bluetooth())
+	g.headset(on(provider.MicLive))
+	wantCalls(t, p, "pause "+spotify, "pause "+spotify, "play "+spotify)
 }
 
 func TestNothingPlaysNothingPauses(t *testing.T) {
@@ -179,7 +198,7 @@ func TestAnotherSetupForgetsThePause(t *testing.T) {
 
 func TestTheReturnWithAnotherSetupDoesNotPlay(t *testing.T) {
 	g, a, p := newPauseRig(t, pauseConfig, "Arctis")
-	g.headset(headsetOff)
+	g.headset(bluetooth())
 	g.switchTo(a, "Speakers")
 	g.headset(on(provider.MicLive))
 	wantCalls(t, p, "pause "+spotify)
@@ -222,8 +241,8 @@ func TestASkippedPauseLogsWhy(t *testing.T) {
 	g.e.Start()
 	g.settle()
 	g.headset(on(provider.MicLive))
-	g.headset(headsetOff)
-	if got := g.logs.all(); !slices.Contains(got, "headset: the headset went off; cannot pause the player on this system") {
+	g.headset(bluetooth())
+	if got := g.logs.all(); !slices.Contains(got, "headset: the headset went to Bluetooth mode; cannot pause the player on this system") {
 		t.Errorf("no player: logs %q", got)
 	}
 	g.headset(on(provider.MicLive))

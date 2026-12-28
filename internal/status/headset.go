@@ -63,28 +63,46 @@ func BatteryOf(hs provider.HeadsetState, h config.Headset) view.Battery {
 // with the word NO MIC; in Bluetooth mode, it is blue with the word
 // BLUETOOTH and the Bluetooth rune, as the mic of the dongle then sends
 // no sound; with the switch on the headset muted, it is red with the word
-// HEADSET and a headset badge. Else, and with flash off, it is the
-// CommandFace. With flash on, it is PRESS ON HEADSET: a press on the
+// HEADSET and a headset badge. Else, while the input that "needs" names
+// is not there (missing), it is NoMic. Else, and with flash off, it is
+// the CommandFace. With flash on, it is PRESS ON HEADSET: a press on the
 // deck cannot unmute the switch.
-func MicFace(k *config.CommandKey, stdout string, hs provider.HeadsetState, active, flash bool, rec provider.Recording) view.Face {
+func MicFace(k *config.CommandKey, stdout string, hs provider.HeadsetState, active, flash, missing bool, rec provider.Recording) view.Face {
 	if flash {
 		return PressOnHeadset()
 	}
-	f := CommandFace(k, stdout, rec)
-	if !active || !hs.Present {
-		return f
+	if active && hs.Present {
+		switch {
+		case !hs.Connected:
+			return NoMic(k, stdout)
+		case hs.Bluetooth:
+			f := SelectFace(k.Face, k.States, stdout)
+			f.Tone, f.Icon, f.Sub, f.Badge = "bluetooth", config.BuiltinIcon("mic"), "Bluetooth", view.BadgeBluetooth
+			return f
+		case hs.Mic == provider.MicMuted:
+			f := SelectFace(k.Face, k.States, stdout)
+			f.Tone, f.Icon, f.Sub, f.Badge = "alert", config.BuiltinIcon("mic-off"), "Headset", view.BadgeHeadset
+			return f
+		}
 	}
-	switch {
-	case !hs.Connected:
-		f = SelectFace(k.Face, k.States, stdout)
-		f.Tone, f.Icon, f.Sub = "dim", config.BuiltinIcon("mic-off"), "No mic"
-	case hs.Bluetooth:
-		f = SelectFace(k.Face, k.States, stdout)
-		f.Tone, f.Icon, f.Sub, f.Badge = "bluetooth", config.BuiltinIcon("mic"), "Bluetooth", view.BadgeBluetooth
-	case hs.Mic == provider.MicMuted:
-		f = SelectFace(k.Face, k.States, stdout)
-		f.Tone, f.Icon, f.Sub, f.Badge = "alert", config.BuiltinIcon("mic-off"), "Headset", view.BadgeHeadset
+	return KeyFace(k, stdout, missing, rec)
+}
+
+// KeyFace is the face of a command key that is not a headset key: NoMic
+// while the input that "needs" names is not there (missing), else the
+// CommandFace.
+func KeyFace(k *config.CommandKey, stdout string, missing bool, rec provider.Recording) view.Face {
+	if missing {
+		return NoMic(k, stdout)
 	}
+	return CommandFace(k, stdout, rec)
+}
+
+// NoMic is the face of a mic key with no mic: dim, with the crossed-out
+// mic and the word NO MIC. A program that records does not change it.
+func NoMic(k *config.CommandKey, stdout string) view.Face {
+	f := SelectFace(k.Face, k.States, stdout)
+	f.Tone, f.Icon, f.Sub = "dim", config.BuiltinIcon("mic-off"), "No mic"
 	return f
 }
 

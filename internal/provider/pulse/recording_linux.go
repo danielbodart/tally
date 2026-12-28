@@ -111,6 +111,13 @@ var errServerWent = errors.New("the sound server went")
 // watchRecording follows one connection until it fails (it gives the
 // error) or ctx ends (it gives nil).
 func watchRecording(ctx context.Context, tell func(provider.Recording)) error {
+	return watch(ctx, recordMask, countsForRecording, queryRecording, tell)
+}
+
+// watch follows one connection until it fails (it gives the error) or
+// ctx ends (it gives nil). It subscribes to mask, and at the start and
+// at each event that counts it queries the state and tells it.
+func watch[T any](ctx context.Context, mask proto.SubscriptionMask, counts func(proto.SubscriptionEventType) bool, query func(*proto.Client) (T, error), tell func(T)) error {
 	changed := make(chan struct{}, 1)
 	lost := make(chan struct{})
 	var once sync.Once
@@ -126,7 +133,7 @@ func watchRecording(ctx context.Context, tell func(provider.Recording)) error {
 	c, conn, err := open(ctx, func(msg any) {
 		switch msg := msg.(type) {
 		case *proto.SubscribeEvent:
-			if countsForRecording(msg.Event) {
+			if counts(msg.Event) {
 				ping()
 			}
 		case *proto.ConnectionClosed:
@@ -137,7 +144,7 @@ func watchRecording(ctx context.Context, tell func(provider.Recording)) error {
 		return err
 	}
 	defer conn.Close()
-	if err := c.Request(&proto.Subscribe{Mask: recordMask}, nil); err != nil {
+	if err := c.Request(&proto.Subscribe{Mask: mask}, nil); err != nil {
 		return err
 	}
 	ping()
@@ -148,7 +155,7 @@ func watchRecording(ctx context.Context, tell func(provider.Recording)) error {
 		case <-lost:
 			return errServerWent
 		case <-changed:
-			s, err := queryRecording(c)
+			s, err := query(c)
 			if err != nil {
 				return err
 			}

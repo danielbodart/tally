@@ -31,6 +31,8 @@ type Set struct {
 	Mute provider.SourceMute
 	// Recorders tells when a program records. It can be nil.
 	Recorders provider.Recorders
+	// Sources tells which inputs the sound server has. It can be nil.
+	Sources provider.Sources
 	// Close ends the connections that the providers keep. Call it once,
 	// at the end. It can be nil.
 	Close func()
@@ -41,7 +43,8 @@ type Set struct {
 // MPRIS on the session bus, the ATEM over UDP, the decks over hidraw, and
 // the GNOME display over Mutter's DisplayConfig on the session bus, the
 // SteelSeries Arctis headset over hidraw, and the mute of the default
-// input and the programs that record over the PulseAudio protocol.
+// input, the programs that record and the inputs over the PulseAudio
+// protocol.
 func New(log func(string)) Set {
 	media := &mpris.Media{Log: log}
 	return Set{
@@ -56,6 +59,7 @@ func New(log func(string)) Set {
 		Headset:   &arctis.Headset{Log: log},
 		Mute:      pulse.Mute{},
 		Recorders: pulse.Recorders{Log: log},
+		Sources:   pulse.Sources{Log: log},
 		Close:     func() { _ = media.Close() },
 	}
 }
