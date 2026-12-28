@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -75,7 +76,11 @@ func TestParse(t *testing.T) {
 		{"connection on again", on(), "b9 03 03", live, true},
 		{"battery", on(), "b7 43", st(true, 67, provider.ChargeBattery, provider.MicLive, false), false},
 		{"charge", on(), "bb 01", st(true, 66, provider.ChargeCharging, provider.MicLive, false), false},
-		{"chatmix", on(), "45 64 64", live, false},
+		{"chatmix at the position of the status", on(), "45 64 64", live, false},
+		{"chatmix moves", on(), "45 64 5c", withMix(live, 100, 92), false},
+		{"chatmix to the other side", on(), "45 1d 64", withMix(live, 29, 100), false},
+		{"chatmix out of range", on(), "45 65 64", live, false},
+		{"chatmix while off", newTracker(), "45 64 5c", off, false},
 		{"eq", on(), "a5 00 00 46 6c 61 74", live, false},
 		{"eq bands", on(), "34 20 00 01 00 86 05", live, false},
 		{"unknown", on(), "77 01 02", live, false},
@@ -91,6 +96,117 @@ func TestParse(t *testing.T) {
 			}
 			if again != tc.again {
 				t.Errorf("again = %v, want %v", again, tc.again)
+			}
+		})
+	}
+}
+
+func withMix(s provider.HeadsetState, game, chat int) provider.HeadsetState {
+	s.Mix = provider.ChatMix{Known: true, Game: game, Chat: chat}
+	return s
+}
+
+// The dongle sends a 45 event at each connect of the headset, also when
+// the wheel is not in ChatMix mode. It is not a move; the next one is.
+func TestTheChatMixOfAConnectIsNotAMove(t *testing.T) {
+	tr := newTracker()
+	tr.apply(msg("b9 03 02"))
+	tr.apply(msg("45 64 1f"))
+	if got := tr.state().Mix; got.Known {
+		t.Fatalf("the connect is a move: %+v", got)
+	}
+	// A later status with another position does not change the base.
+	tr.apply(msg("b0 03 03 42 03 64 20"))
+	tr.apply(msg("45 64 20"))
+	if got := tr.state().Mix; got != (provider.ChatMix{Known: true, Game: 100, Chat: 32}) {
+		t.Fatalf("the move: %+v", got)
+	}
+	// A disconnect forgets the position.
+	tr.apply(msg("b9 02 02"))
+	tr.apply(msg("b9 03 02"))
+	tr.apply(msg("45 64 64"))
+	if got := tr.state().Mix; got.Known {
+		t.Errorf("after a connect again: %+v", got)
+	}
+}
+
+func TestChatMixCommand(t *testing.T) {
+	if q := query(cmdChatMix, 1); len(q) != 65 || q[0] != 0 || q[1] != 0x49 || q[2] != 1 || !bytes.Equal(q[3:], make([]byte, 62)) {
+		t.Errorf("49 01 = % x", q)
+	}
+	x := startWith(t, provider.HeadsetOptions{ChatMix: true})
+	cmd, ev := x.pair()
+	got := writes(t, cmd, 4)
+	if !bytes.Equal(got[0], query(cmdChatMix, 1)) {
+		t.Errorf("the first write is % x, want 49 01", got[0])
+	}
+	wantQueries(t, got[1:])
+	// The headset goes and comes: 49 01 again, then the queries.
+	x.give(ev, msg("b9 02 02"))
+	x.give(ev, msg("b9 03 02"))
+	got = writes(t, cmd, 4)
+	if !bytes.Equal(got[0], query(cmdChatMix, 1)) {
+		t.Errorf("after the connect, the first write is % x, want 49 01", got[0])
+	}
+	wantQueries(t, got[1:])
+	// The safety poll sends only the queries.
+	x.clk.Advance(pollEvery)
+	wantQueries(t, writes(t, cmd, 3))
+	x.give(ev, msg("b7 42"))
+	if len(cmd.wrote) != 0 {
+		t.Errorf("%d more writes", len(cmd.wrote))
+	}
+}
+
+// TestChatMixReplay replays two records of the wheel in ChatMix mode on
+// Dan's headset: each 45 event with a new position is a move, and the
+// last move is the position at the end.
+func TestChatMixReplay(t *testing.T) {
+	for _, name := range []string{"chatmix2.txt", "chatmix3.txt"} {
+		t.Run(name, func(t *testing.T) {
+			data, err := os.ReadFile("testdata/" + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			x := startWith(t, provider.HeadsetOptions{ChatMix: true})
+			cmd, ev := x.pair()
+			var got, want []provider.ChatMix
+			var last provider.ChatMix
+			base := false
+			for _, line := range strings.Split(string(data), "\n") {
+				fields := strings.Fields(line)
+				if len(fields) < 3 || fields[1] == "OUT" {
+					continue
+				}
+				node := cmd
+				if fields[1] == "if5" {
+					node = ev
+				}
+				m := msg(strings.Join(fields[2:], ""))
+				switch {
+				case m[0] == cmdStatus && !base:
+					last, base = provider.ChatMix{Known: true, Game: int(m[5]), Chat: int(m[6])}, true
+				case m[0] == evChatMix:
+					p := provider.ChatMix{Known: true, Game: int(m[1]), Chat: int(m[2])}
+					if p != last {
+						want = append(want, p)
+					}
+					last = p
+				}
+				x.give(node, m)
+				select {
+				case s := <-x.out:
+					if s.Mix.Known && (len(got) == 0 || got[len(got)-1] != s.Mix) {
+						got = append(got, s.Mix)
+					}
+				default:
+				}
+			}
+			if len(want) < 20 {
+				t.Fatalf("only %d moves in the record", len(want))
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("moves\n %v\nwant\n %v", got, want)
 			}
 		})
 	}
@@ -246,7 +362,9 @@ type harness struct {
 	logs  []string
 }
 
-func start(t *testing.T) *harness {
+func start(t *testing.T) *harness { return startWith(t, provider.HeadsetOptions{}) }
+
+func startWith(t *testing.T, opts provider.HeadsetOptions) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	x := &harness{
 		t:     t,
@@ -275,7 +393,7 @@ func start(t *testing.T) *harness {
 		},
 		seen: func(m []byte) { x.seen <- m },
 	}
-	x.out = h.Changes(ctx)
+	x.out = h.Changes(ctx, opts)
 	t.Cleanup(func() {
 		cancel()
 		for range x.out {
@@ -547,7 +665,7 @@ func TestNoDongle(t *testing.T) {
 	clk := clock.NewFake(time.Now())
 	var logs []string
 	h := &Headset{Log: func(s string) { logs = append(logs, s) }, Clock: clk, sys: fstest.MapFS{}}
-	out := h.Changes(ctx)
+	out := h.Changes(ctx, provider.HeadsetOptions{})
 	if got := <-out; got != absent {
 		t.Errorf("state = %+v, want %+v", got, absent)
 	}

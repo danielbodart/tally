@@ -584,14 +584,19 @@ func TestHeadset(t *testing.T) {
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 10.5}}]}`, `config.keys[0].headset.batteryLow: must be a whole number of percent`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 101}}]}`, `config.keys[0].headset.batteryLow: must be from 0 to 100`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryCritical": 30}}]}`, `config.keys[0].headset.batteryCritical: 30 is more than batteryLow`},
-		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "volume": 1}}]}`, `config.keys[0].headset.volume: unknown field; expected one of role, batteryLow, batteryCritical, pauseMedia`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "volume": 1}}]}`, `config.keys[0].headset.volume: unknown field; expected one of role, batteryLow, batteryCritical, pauseMedia, chat`},
 		{`{"keys": [{"headset": {"role": "mic", "pauseMedia": true}}]}`, `config.keys[0].headset.pauseMedia: is only for the role "output"`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "pauseMedia": 1}}]}`, `config.keys[0].headset.pauseMedia: must be true or false`},
 		{`{"keys": [` + out + `, ` + out + `]}`, `config.keys[1].headset.role: key 0 already has the role "output"`},
 		{`{"keys": [` + out + `, {"headset": {"role": "mic"}}, {"headset": {"role": "mic"}}]}`, `config.keys[2].headset.role: key 1 already has the role "mic"`},
 		{`{"keys": [{"headset": {"role": "mic"}}]}`, `config.keys[0].headset.role: "mic" needs a key with the role "output"`},
 		{`{"keys": [` + out + `], "dials": [{"headset": {"role": "mic"}}]}`, `config.dials[0].headset.role: "mic" needs a key with the role "mic"`},
-		{`{"dials": [{"headset": {"role": "output"}}]}`, `config.dials[0].headset.role: must be "mic"`},
+		{`{"dials": [{"headset": {"role": "output"}}]}`, `config.dials[0].headset.role: must be "mic" or "mix"`},
+		{`{"keys": [{"headset": {"role": "mix"}}]}`, `config.keys[0].headset.role: must be "output" or "mic"`},
+		{`{"dials": [{"turn": ["t"], "headset": {"role": "mix"}}]}`, `config.dials[0].headset.role: "mix" needs a balance panel and a turn command`},
+		{`{"dials": [{"panel": {"kind": "balance", "left": "L", "right": "R"}, "headset": {"role": "mix"}}]}`, `config.dials[0].headset.role: "mix" needs a balance panel and a turn command`},
+		{`{"dials": [{"turn": ["t"], "panel": {"kind": "balance", "left": "L", "right": "R"}, "headset": {"role": "mix", "chat": "up"}}]}`, `config.dials[0].headset.chat: must be "left" or "right"`},
+		{`{"dials": [{"headset": {"role": "mic", "chat": "left"}}]}`, `config.dials[0].headset.chat: is only for the role "mix"`},
 		{`{"keys": [{"kind": "media", "headset": {"role": "mic"}}]}`, `config.keys[0].headset: unknown field`},
 	} {
 		_, err := Parse([]byte(c.text))
@@ -626,5 +631,23 @@ func TestRecording(t *testing.T) {
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
 			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
 		}
+	}
+}
+
+func TestMixDial(t *testing.T) {
+	const mix = `{"turn": ["mix", "{direction}", "{step}"], "panel": {"kind": "balance", "left": "L", "right": "R"}, "headset": {"role": "mix"%s}}`
+	cfg := mustParse(t, `{"dials": [`+strings.Replace(mix, "%s", "", 1)+`]}`)
+	if h := cfg.Dials[0].Headset; h.Role != HeadsetMix || h.ChatRight {
+		t.Errorf("the mix dial: %+v", h)
+	}
+	if !cfg.UsesChatMix() || !cfg.UsesHeadset() {
+		t.Error("a mix dial alone does not use the headset")
+	}
+	cfg = mustParse(t, `{"dials": [`+strings.Replace(mix, "%s", `, "chat": "right"`, 1)+`]}`)
+	if !cfg.Dials[0].Headset.ChatRight {
+		t.Error("chat right is left")
+	}
+	if mustParse(t, `{"dials": [{"panel": {"kind": "balance", "left": "L", "right": "R"}}]}`).UsesChatMix() {
+		t.Error("a plain balance dial uses ChatMix")
 	}
 }

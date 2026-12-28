@@ -224,7 +224,7 @@ tally uses the rule of the mic indicator of GNOME Shell, so the deck and the top
 | `status` | The command that tells the state. Its output feeds the panel. |
 | `refresh` | Triggers, as for keys. |
 | `panel` | What the LCD segment shows. |
-| `headset` | `{"role": "mic"}` for the dial of the mic. See [Headset](#headset). |
+| `headset` | `{"role": "mic"}` for the dial of the mic, or `{"role": "mix"}` for a balance dial that the ChatMix wheel sets. See [Headset](#headset). |
 
 The panels:
 
@@ -359,7 +359,7 @@ tally reads the `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig` on the sessi
 
 ### Headset
 
-tally reads a SteelSeries Arctis Nova 3X (USB `1038:226d`) through its USB dongle. It reads the battery, the charge, the mute switch of the mic and the audio mode (2.4 GHz or Bluetooth). It sends only status queries to the dongle. It changes no setting of the headset.
+tally reads a SteelSeries Arctis Nova 3X (USB `1038:226d`) through its USB dongle. It reads the battery, the charge, the mute switch of the mic, the audio mode (2.4 GHz or Bluetooth) and the ChatMix wheel. It sends status queries to the dongle. With a mix dial, it also sends `49 01`, which turns the software ChatMix on. The dongle does not save it, so tally sends it again at each open of the dongle and each connect of the headset. tally changes no other setting of the headset.
 
 Two keys and a dial can use the headset. Give each one a `headset` object with a `role`:
 
@@ -369,9 +369,10 @@ Two keys and a dial can use the headset. Give each one a `headset` object with a
 
 | Field | Default | What it does |
 |---|---|---|
-| `role` | | `"output"` for the key of the headset's audio setup. `"mic"` for the mic key or the mic dial. A dial can only have `"mic"`. |
+| `role` | | `"output"` for the key of the headset's audio setup. `"mic"` for the mic key or the mic dial. `"mix"` for a balance dial that the ChatMix wheel sets. A dial can only have `"mic"` or `"mix"`. |
 | `batteryLow` | `25` | At or below this percent, the battery is amber. Only for `"output"`. |
 | `batteryCritical` | `12` | At or below this percent, the battery is red. Only for `"output"`. It must not be more than `batteryLow`. |
+| `chat` | `"left"` | The side of the balance panel that is the chat. The other side is the game. Only for `"mix"`. |
 | `pauseMedia` | `false` | `true`: pause the media when the headset goes to Bluetooth mode or off, and play it again when it comes back. Only for `"output"`. See below. |
 
 Only one key can have each role. The role `"mic"` needs a key with the role `"output"`. A mic dial needs a mic key.
@@ -402,6 +403,13 @@ tally writes one line to the journal at each pause and each return.
 tally acts only on a change of the switch that it sees. A headset that comes on with the switch open does not unmute the input. When the headset becomes the active setup while its switch mutes the mic, tally mutes the input. With another setup active, the mic key works as usual.
 
 tally sets the mute of `@DEFAULT_SOURCE@` over the PulseAudio protocol (PipeWire's pulse server too).
+
+**The mix dial and the ChatMix wheel.** Give a balance dial `"headset": {"role": "mix"}`. The dial needs a `turn` command and a balance panel. Hold the wheel of the headset for 2 s to put it in ChatMix mode. The wheel then has one axis: at one end the chat is off, in the middle both are at 100 %, and at the other end the game is off. tally sets the dial to the position of the wheel:
+
+- The chat is the `chat` side of the panel (left by default), and the game is the other side. So the middle is the centre, 0. The chat at 30 % is the left side at 30 %, a position of -70.
+- At each move of the wheel, tally runs the turn command once, with a step of the distance from the position on the panel to the new position. A left turn must raise the position (move the marker to the left), and a right turn lower it. The panel shows the new position at once. Moves in a burst merge, as dial turns do.
+- The dial still turns as before. The next move of the wheel wins, so the dial can jump.
+- tally acts only on a move of the wheel. The position at a connect, and the position in the status of the dongle, do not move the dial: tally cannot know if the wheel is in ChatMix mode. The headset has no command to set the wheel, so the dial cannot move the wheel.
 
 **Access.** The dongle's hidraw nodes belong to root. Give them to the user at the seat with a udev rule. On NixOS:
 

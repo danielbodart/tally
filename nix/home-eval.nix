@@ -70,27 +70,41 @@ let
       };
     };
   };
-  # The headset objects pass `tally check` and stay: the mic key and the
-  # mic dial, and the headset's setup key.
+  # The headset objects pass `tally check` and stay: the mic key (with
+  # recording) and the mic dial, the headset's setup key (with
+  # pauseMedia), and the mix dial.
   headset = eval {
     enable = true;
     settings = settings // {
       keys = lib.imap0 (
         i: k:
         if i == 0 then
-          k // { headset.role = "mic"; }
+          k
+          // {
+            headset.role = "mic";
+            recording = true;
+          }
         else if i == 2 then
           k
           // {
             headset = {
               role = "output";
               batteryLow = 30;
+              pauseMedia = true;
             };
           }
         else
           k
       ) settings.keys;
-      dials = lib.imap0 (i: d: if i == 0 then d // { headset.role = "mic"; } else d) settings.dials;
+      dials = lib.imap0 (
+        i: d:
+        if i == 0 then
+          d // { headset.role = "mic"; }
+        else if i == 2 then
+          d // { headset.role = "mix"; }
+        else
+          d
+      ) settings.dials;
     };
   };
   noPlayerctld = eval {
@@ -144,5 +158,8 @@ pkgs.runCommand "tally-home-eval" { } ''
   # The checked config of the headset settings still has the headset.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${headsetStart})
   grep -q '"batteryLow": *30' "$config" || { echo "no headset in $config"; cat "$config"; exit 1; }
+  for want in '"recording": *true' '"pauseMedia": *true' '"role": *"mix"'; do
+    grep -q "$want" "$config" || { echo "no $want in $config"; cat "$config"; exit 1; }
+  done
   touch $out
 ''

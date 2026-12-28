@@ -59,7 +59,10 @@ var _ provider.Headset = (*Headset)(nil)
 // sends a state with Present false and looks for the dongle again,
 // after 1 s, doubling to 30 s. A value that the reader did not take yet
 // is replaced by the newest. The channel closes when ctx ends.
-func (h *Headset) Changes(ctx context.Context) <-chan provider.HeadsetState {
+//
+// With opts.ChatMix, it sends 49 01 at each open and each connect of
+// the headset, and the state has the position of the ChatMix wheel.
+func (h *Headset) Changes(ctx context.Context, opts provider.HeadsetOptions) <-chan provider.HeadsetState {
 	out := make(chan provider.HeadsetState, 1)
 	log := h.Log
 	if log == nil {
@@ -87,7 +90,7 @@ func (h *Headset) Changes(ctx context.Context) <-chan provider.HeadsetState {
 	go func() {
 		defer close(out)
 		retry.Loop(ctx, clk, func() bool {
-			h.run(ctx, clk, log, tell)
+			h.run(ctx, clk, log, opts, tell)
 			if ctx.Err() != nil {
 				return false
 			}
@@ -100,7 +103,7 @@ func (h *Headset) Changes(ctx context.Context) <-chan provider.HeadsetState {
 
 // run finds and opens the dongle, and follows it until it goes or ctx
 // ends.
-func (h *Headset) run(ctx context.Context, clk clock.Clock, log func(string), tell func(provider.HeadsetState)) {
+func (h *Headset) run(ctx context.Context, clk clock.Clock, log func(string), opts provider.HeadsetOptions, tell func(provider.HeadsetState)) {
 	sys, dev, open := h.sys, h.dev, h.open
 	if sys == nil {
 		sys = os.DirFS("/sys/class/hidraw")
@@ -131,7 +134,7 @@ func (h *Headset) run(ctx context.Context, clk clock.Clock, log func(string), te
 	h.lastErr = ""
 	h.mu.Unlock()
 	log("arctis: the headset dongle is open")
-	err = h.session(ctx, clk, cmd, ev, tell)
+	err = h.session(ctx, clk, cmd, ev, opts, tell)
 	if ctx.Err() == nil {
 		log("arctis: the headset dongle went: " + err.Error())
 	}
@@ -157,7 +160,7 @@ func (h *Headset) openFailed(log func(string), path string, err error) {
 
 // session follows an open dongle until a read or a write fails (it
 // gives the error) or ctx ends (it gives nil). It closes both nodes.
-func (h *Headset) session(ctx context.Context, clk clock.Clock, cmd, ev io.ReadWriteCloser, tell func(provider.HeadsetState)) error {
+func (h *Headset) session(ctx context.Context, clk clock.Clock, cmd, ev io.ReadWriteCloser, opts provider.HeadsetOptions, tell func(provider.HeadsetState)) error {
 	msgs := make(chan []byte)
 	errs := make(chan error, 2)
 	done := make(chan struct{})
@@ -207,6 +210,15 @@ func (h *Headset) session(ctx context.Context, clk clock.Clock, cmd, ev io.ReadW
 		wg.Wait()
 	}()
 
+	// chatMix turns the software ChatMix on: at the open and at each
+	// connect of the headset, as the dongle does not keep it.
+	chatMix := func() error {
+		if !opts.ChatMix {
+			return nil
+		}
+		_, err := cmd.Write(query(cmdChatMix, 1))
+		return err
+	}
 	ask := func() error {
 		for _, c := range queries {
 			if _, err := cmd.Write(query(c)); err != nil {
@@ -220,6 +232,9 @@ func (h *Headset) session(ctx context.Context, clk clock.Clock, cmd, ev io.ReadW
 	// after settleWait: not a short "headset off" at each open.
 	waiting := map[byte]bool{cmdStatus: true, cmdMic: true}
 	settled := false
+	if err := chatMix(); err != nil {
+		return err
+	}
 	if err := ask(); err != nil {
 		return err
 	}
@@ -249,6 +264,9 @@ func (h *Headset) session(ctx context.Context, clk clock.Clock, cmd, ev io.ReadW
 				h.seen(m)
 			}
 			if again {
+				if err := chatMix(); err != nil {
+					return err
+				}
 				if err := ask(); err != nil {
 					return err
 				}

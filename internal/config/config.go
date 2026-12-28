@@ -134,6 +134,9 @@ const (
 	// headset's setup is active, the switch on the headset mutes and
 	// unmutes the mic, and a press cannot unmute it.
 	HeadsetMic
+	// HeadsetMix is a dial with a balance panel: the ChatMix wheel of
+	// the headset sets its position.
+	HeadsetMix
 )
 
 // Headset is the "headset" object of a key or dial.
@@ -148,6 +151,9 @@ type Headset struct {
 	// Bluetooth mode or off, and plays it again when the headset comes
 	// back.
 	PauseMedia bool
+	// ChatRight, for the role mix: the chat is the right side of the
+	// balance, not the left side.
+	ChatRight bool
 }
 
 // The default battery percents of the "headset" object.
@@ -227,7 +233,8 @@ type Dial struct {
 	Status  Status
 	Refresh []Trigger
 	Panel   Panel
-	// Headset is HeadsetMic for the dial of the mic, or HeadsetNone.
+	// Headset is HeadsetMic for the dial of the mic, HeadsetMix for the
+	// dial that the ChatMix wheel sets, or HeadsetNone.
 	Headset Headset
 }
 
@@ -275,10 +282,20 @@ func (c *Config) UsesRecording() bool {
 	return false
 }
 
-// UsesHeadset tells if a key uses the headset.
+// UsesHeadset tells if a key or a dial uses the headset.
 func (c *Config) UsesHeadset() bool {
 	output, _ := c.HeadsetKeys()
-	return output >= 0
+	return output >= 0 || c.UsesChatMix()
+}
+
+// UsesChatMix tells if a dial follows the ChatMix wheel.
+func (c *Config) UsesChatMix() bool {
+	for _, d := range c.Dials {
+		if d != nil && d.Headset.Role == HeadsetMix {
+			return true
+		}
+	}
+	return false
 }
 
 // Sleep is the "sleep" object: the deck sleeps while the display is off.

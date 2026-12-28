@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"strconv"
 	"time"
 
@@ -301,7 +302,44 @@ func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
 		}
 		c.act(TurnArgv(d.Turn, d.Directions, d.Step, ticks), "turn", done)
 	})
+	if d.Headset.Role == config.HeadsetMix {
+		c.turns.aim = c.aim
+	}
 	return c
+}
+
+// aim turns a balance dial to a position, for the ChatMix wheel: one
+// turn command, with a step of the distance from the position that the
+// panel shows. A left turn moves the position up (the marker to the
+// left), as the panel draws it. When the panel shows no position, the
+// status runs first.
+func (c *dialControl) aim(target float64, done func()) {
+	from, ok := status.ParseBalance(c.stdout)
+	if !ok {
+		c.refresh.run(func() {
+			if from, ok := status.ParseBalance(c.stdout); ok {
+				c.turnTo(from, target, done)
+				return
+			}
+			c.e.log("dial " + strconv.Itoa(c.i) + ": the panel shows no position; cannot follow the ChatMix wheel")
+			done()
+		})
+		return
+	}
+	c.turnTo(from, target, done)
+}
+
+func (c *dialControl) turnTo(from, target float64, done func()) {
+	delta := target - from
+	if delta == 0 {
+		done()
+		return
+	}
+	ticks := 1
+	if delta > 0 {
+		ticks = -1
+	}
+	c.act(TurnArgv(c.d.Turn, c.d.Directions, math.Abs(delta), ticks), "ChatMix", done)
 }
 
 // readable tells if the panel can read an output.

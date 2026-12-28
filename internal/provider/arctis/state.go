@@ -1,8 +1,12 @@
 // Package arctis follows a SteelSeries Arctis Nova 3X headset through
 // its USB dongle (1038:226d), on the hidraw nodes of Linux. Interface 3
 // of the dongle takes queries and gives the replies. Interface 5 gives
-// events. The package sends only the three queries b0 (status), 52
-// (mic) and ab (audio mode). It never writes other commands.
+// events. The package sends the three queries b0 (status), 52 (mic) and
+// ab (audio mode). With the ChatMix option, it also sends 49 01: it
+// turns the software ChatMix on, so that the wheel sends its position
+// (45 events). The dongle does not save 49 01, so the package sends it
+// at each open and each connect of the headset. It never writes other
+// commands.
 package arctis
 
 import "github.com/danielbodart/tally/internal/provider"
@@ -17,7 +21,11 @@ const (
 	evBattery    = 0xb7 // b7 <battery%>
 	evCharge     = 0xbb // bb <charging>
 	evBluetooth  = 0xaa // aa <on>
+	evChatMix    = 0x45 // 45 <game> <chat>, 0..100 each
 )
+
+// cmdChatMix is the command 49 <on>: the software ChatMix.
+const cmdChatMix = 0x49
 
 // queries are the only commands that the package sends, in order.
 var queries = []byte{cmdStatus, cmdMic, cmdMode}
@@ -30,10 +38,11 @@ const connConnected = 3
 const reportSize = 64
 
 // query gives the 65 bytes to write for a command: no report ID (0),
-// the command, then zeros.
-func query(cmd byte) []byte {
+// the command, its arguments, then zeros.
+func query(cmd byte, args ...byte) []byte {
 	b := make([]byte, reportSize+1)
 	b[1] = cmd
+	copy(b[2:], args)
 	return b
 }
 
@@ -47,6 +56,11 @@ type tracker struct {
 	charge    provider.Charge
 	mic       provider.MicSwitch
 	bluetooth bool
+	mix       provider.ChatMix
+	// wheel is the last position that the headset told, from the first
+	// b0 reply or a 45 event: a 45 event with another position is a
+	// move of the wheel. It is not known after a connect.
+	wheel provider.ChatMix
 }
 
 func newTracker() tracker { return tracker{battery: -1} }
@@ -65,6 +79,7 @@ func (t *tracker) state() provider.HeadsetState {
 		Charge:    t.charge,
 		Mic:       t.mic,
 		Bluetooth: t.bluetooth,
+		Mix:       t.mix,
 	}
 }
 
@@ -83,6 +98,11 @@ func (t *tracker) apply(msg []byte) bool {
 		t.link(at(1))
 		t.battery = battery(at(3))
 		t.charge = charge(at(4))
+		// Only the first: a later reply can come before the 45 event
+		// of the same move, and the move would then be lost.
+		if p, ok := position(at(5), at(6)); ok && t.connected && !t.wheel.Known {
+			t.wheel = p
+		}
 	case cmdMic:
 		t.mic = mic(at(2))
 	case cmdMode, evBluetooth:
@@ -94,6 +114,18 @@ func (t *tracker) apply(msg []byte) bool {
 		t.battery = battery(at(1))
 	case evCharge:
 		t.charge = charge(at(1))
+	case evChatMix:
+		// Only a move counts. The b0 status holds the position too, and
+		// the dongle sends a 45 event at each connect of the headset,
+		// also when the wheel is not in ChatMix mode: neither is a move.
+		p, ok := position(at(1), at(2))
+		if !ok || !t.connected {
+			break
+		}
+		if t.wheel.Known && p != t.wheel {
+			t.mix = p
+		}
+		t.wheel = p
 	}
 	return false
 }
@@ -107,6 +139,14 @@ func (t *tracker) link(conn byte) {
 		return
 	}
 	t.connected = true
+}
+
+// position gives a ChatMix position of two values from 0 to 100.
+func position(game, chat byte) (provider.ChatMix, bool) {
+	if game > 100 || chat > 100 {
+		return provider.ChatMix{}, false
+	}
+	return provider.ChatMix{Known: true, Game: int(game), Chat: int(chat)}, true
 }
 
 // battery gives a percent, or -1 for a value over 100.

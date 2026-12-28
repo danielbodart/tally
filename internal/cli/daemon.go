@@ -7,6 +7,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/triggers"
 )
@@ -66,10 +67,11 @@ func (e *env) daemon(path string) error {
 			}
 		}()
 	}
-	// The keys with a "headset" object follow the headset.
+	// The keys and dials with a "headset" object follow the headset. A
+	// mix dial turns the software ChatMix on.
 	if cfg.UsesHeadset() && set.Headset != nil {
 		go func() {
-			for s := range set.Headset.Changes(ctx) {
+			for s := range set.Headset.Changes(ctx, provider.HeadsetOptions{ChatMix: cfg.UsesChatMix()}) {
 				eng.Headset(s)
 			}
 		}()

@@ -11,6 +11,11 @@ import (
 
 // The headset: the keys and dials with a "headset" object.
 //
+// A balance dial with the role mix follows the ChatMix wheel of the
+// headset: at each move of the wheel, tally turns the dial to the
+// position of the wheel. Moves in a burst merge, as turns of the dial
+// do. The dial still turns as before; the next move of the wheel wins.
+//
 // The output key shows the battery, the Bluetooth mode and when the
 // headset is off. Its status tells if the headset is the active setup.
 //
@@ -94,6 +99,13 @@ func (e *Engine) headset(s provider.HeadsetState) {
 				e.setSourceMute(true, "the headset switch muted the mic")
 			case s.Mic == provider.MicLive && last == provider.MicMuted:
 				e.setSourceMute(false, "the headset switch unmuted the mic")
+			}
+		}
+	}
+	if s.Mix.Known && s.Mix != prev.Mix {
+		for _, d := range e.dials {
+			if d != nil && d.d.Headset.Role == config.HeadsetMix {
+				d.turns.to(MixPosition(s.Mix, d.d.Headset.ChatRight))
 			}
 		}
 	}
@@ -301,3 +313,16 @@ func (e *Engine) forgetPause() {
 // mpName gives the name of a player for the log: "spotify" for
 // org.mpris.MediaPlayer2.spotify.
 func mpName(bus string) string { return strings.TrimPrefix(bus, "org.mpris.MediaPlayer2.") }
+
+// MixPosition gives the balance position of a ChatMix position: the
+// chat is the left side (or the right side with chatRight), and the
+// game the other side. 100/100 is 0, the centre. A side at 30 % is a
+// position of -70 for the left side, or 70 for the right side, as the
+// balance panel reads them.
+func MixPosition(m provider.ChatMix, chatRight bool) float64 {
+	left, right := m.Chat, m.Game
+	if chatRight {
+		left, right = right, left
+	}
+	return float64(max(-100, min(100, left-right)))
+}

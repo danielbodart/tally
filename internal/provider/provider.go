@@ -144,6 +144,26 @@ type HeadsetState struct {
 	// Bluetooth tells that the headset plays its Bluetooth link, not the
 	// dongle. The mic of the dongle then does not send sound.
 	Bluetooth bool
+	// Mix is the last position of the ChatMix wheel, from an event of
+	// the wheel in ChatMix mode. It is not known until such an event.
+	Mix ChatMix
+}
+
+// ChatMix is a position of a headset's ChatMix wheel: the level of the
+// game (the music) and of the chat, in percent. One axis: in the middle
+// both are 100; toward one end the chat goes down to 0, toward the other
+// end the game goes down to 0.
+type ChatMix struct {
+	// Known tells that the wheel sent a position.
+	Known      bool
+	Game, Chat int
+}
+
+// HeadsetOptions are what Changes asks of the headset.
+type HeadsetOptions struct {
+	// ChatMix turns the software ChatMix of the dongle on, so that the
+	// wheel can send its position. It is not saved in the headset.
+	ChatMix bool
 }
 
 // Headset follows a wireless headset through its dongle.
@@ -153,7 +173,7 @@ type Headset interface {
 	// and it opens the dongle again when it comes back. Values that the
 	// reader did not take yet merge into the newest. The channel closes
 	// when ctx ends.
-	Changes(ctx context.Context) <-chan HeadsetState
+	Changes(ctx context.Context, opts HeadsetOptions) <-chan HeadsetState
 }
 
 // Recording tells if a program records from an input of the sound

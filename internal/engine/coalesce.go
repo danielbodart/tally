@@ -54,10 +54,28 @@ func (s *serial) loop() {
 // coalescer adds up encoder ticks while a send runs: when it ends, one
 // send takes them all. The first tick sends at once. Ticks that add up to
 // zero send nothing.
+//
+// It also takes targets: a position to go to, for the ChatMix wheel. A
+// target drops the ticks before it, and only the newest target goes to
+// aim. Ticks after a target go after it.
 type coalescer struct {
 	send    func(ticks int, done func())
+	aim     func(target float64, done func())
 	pending int
+	target  float64
+	aimed   bool // target waits
 	running bool
+}
+
+// to asks to go to a target. Without aim, it does nothing.
+func (c *coalescer) to(target float64) {
+	if c.aim == nil {
+		return
+	}
+	c.target, c.aimed, c.pending = target, true, 0
+	if !c.running {
+		c.drain()
+	}
 }
 
 func newCoalescer(send func(ticks int, done func())) *coalescer { return &coalescer{send: send} }
@@ -70,6 +88,11 @@ func (c *coalescer) add(ticks int) {
 }
 
 func (c *coalescer) drain() {
+	if c.aimed {
+		c.running, c.aimed = true, false
+		c.aim(c.target, c.drain)
+		return
+	}
 	if c.pending == 0 {
 		c.running = false
 		return

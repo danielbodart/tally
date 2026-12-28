@@ -481,28 +481,45 @@ func dial(v any, path string) *Dial {
 	d.Refresh = triggers(o.get("refresh"), path+".refresh")
 	d.Panel = panel(o.get("panel"), path+".panel")
 	d.Headset = headset(o.get("headset"), path+".headset", false)
+	if d.Headset.Role == HeadsetMix && (d.Panel.Kind != PanelBalance || d.Turn == nil) {
+		fail(path+".headset.role", `"mix" needs a balance panel and a turn command: tally turns the dial to the position of the wheel`)
+	}
 	if len(d.Refresh) > 0 && !d.Status.IsSet() {
 		fail(path+".refresh", "needs a status command to run")
 	}
 	return d
 }
 
-// headset reads a "headset" object. A dial can only have the role mic.
+// headset reads a "headset" object. A dial can have the role mic or mix.
 func headset(v any, path string, isKey bool) Headset {
 	if v == undefined {
 		return Headset{}
 	}
 	h := Headset{BatteryLow: DefaultBatteryLow, BatteryCritical: DefaultBatteryCritical}
-	o := obj(v, path, "role", "batteryLow", "batteryCritical", "pauseMedia")
+	o := obj(v, path, "role", "batteryLow", "batteryCritical", "pauseMedia", "chat")
 	switch role := o.get("role"); {
 	case role == "output" && isKey:
 		h.Role = HeadsetOutput
 	case role == "mic":
 		h.Role = HeadsetMic
+	case role == "mix" && !isKey:
+		h.Role = HeadsetMix
 	case isKey:
 		fail(path+".role", `must be "output" or "mic"`)
 	default:
-		fail(path+".role", `must be "mic"`)
+		fail(path+".role", `must be "mic" or "mix"`)
+	}
+	if c := o.get("chat"); c != undefined {
+		if h.Role != HeadsetMix {
+			fail(path+".chat", `is only for the role "mix"`)
+		}
+		switch c {
+		case "left":
+		case "right":
+			h.ChatRight = true
+		default:
+			fail(path+".chat", `must be "left" or "right"`)
+		}
 	}
 	for _, f := range []string{"batteryLow", "batteryCritical", "pauseMedia"} {
 		if o.has(f) && h.Role != HeadsetOutput {
