@@ -1,7 +1,7 @@
 // Package provider holds the interfaces between tally and the system it
-// runs on: commands, audio events, the media player and the ATEM. The
-// implementations are in the packages below this one, and only package
-// platform knows which ones a system gets. This package has no
+// runs on: commands, audio events, the media player, the ATEM and the
+// display. The implementations are in the packages below this one, and
+// only package platform knows which ones a system gets. This package has no
 // implementation, except Show, a pure function that the logs use.
 package provider
 
@@ -79,6 +79,15 @@ type Fade interface {
 	Toggle(ctx context.Context) error
 	// Close disconnects. States closes.
 	Close() error
+}
+
+// Display tells when the monitors go off and on again.
+type Display interface {
+	// Changes sends true when the monitors go off, and false when they
+	// come on. It sends the state at each (re)connect, and false when
+	// the source of the state goes. Values that the reader did not take
+	// yet merge into the newest. The channel closes when ctx ends.
+	Changes(ctx context.Context) <-chan bool
 }
 
 var plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
