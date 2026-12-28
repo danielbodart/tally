@@ -65,3 +65,80 @@ func TestHeadsetFaces(t *testing.T) {
 		t.Errorf("battery not known: %+v", f)
 	}
 }
+
+func micKey(t *testing.T, recording bool) *config.CommandKey {
+	t.Helper()
+	rec := ""
+	if recording {
+		rec = `, "recording": true`
+	}
+	cfg, err := config.Parse([]byte(`{"keys": [{"icon": "mic", "label": "Mic", "status": ["s"],
+		"states": {"live": {"sub": "Live", "tone": "live"}, "muted": {"icon": "mic-off", "sub": "Muted", "tone": "alert"}},
+		"headset": {"role": "mic"}` + rec + `}, {"status": ["o"], "headset": {"role": "output"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg.Keys[0].(*config.CommandKey)
+}
+
+func TestMicFaces(t *testing.T) {
+	rec := micKey(t, true)
+	plain := micKey(t, false)
+	on := provider.HeadsetState{Present: true, Connected: true, Battery: 66, Mic: provider.MicLive}
+	with := func(f func(*provider.HeadsetState)) provider.HeadsetState { s := on; f(&s); return s }
+	firefox := provider.Recording{On: true, App: "Firefox"}
+	type want struct {
+		tone, sub, fallback, icon string
+		badge                     view.BadgeKind
+	}
+	for _, c := range []struct {
+		name   string
+		k      *config.CommandKey
+		stdout string
+		hs     provider.HeadsetState
+		active bool
+		rec    provider.Recording
+		want   want
+	}{
+		{"a program records", rec, "live 80", on, true, firefox, want{"active", "Firefox", "Live", "mic", view.BadgeNone}},
+		{"a program with no name", rec, "live 80", on, true, provider.Recording{On: true}, want{"active", "Live", "", "mic", view.BadgeNone}},
+		{"nothing records", rec, "live 80", on, true, provider.Recording{}, want{"idle", "Ready", "", "mic", view.BadgeNone}},
+		{"muted on the deck: no name", rec, "muted 80", on, true, firefox, want{"alert", "Muted", "", "mic-off", view.BadgeNone}},
+		{"muted on the headset", rec, "muted 80", with(func(s *provider.HeadsetState) { s.Mic = provider.MicMuted }), true, firefox,
+			want{"alert", "Headset", "", "mic-off", view.BadgeHeadset}},
+		{"Bluetooth", rec, "live 80", with(func(s *provider.HeadsetState) { s.Bluetooth = true }), true, firefox,
+			want{"bluetooth", "Bluetooth", "", "mic", view.BadgeBluetooth}},
+		{"Bluetooth, the headset is not the setup", rec, "live 80", with(func(s *provider.HeadsetState) { s.Bluetooth = true }), false, firefox,
+			want{"active", "Firefox", "Live", "mic", view.BadgeNone}},
+		{"the headset off", rec, "live 80", provider.HeadsetState{Present: true, Battery: -1}, true, firefox,
+			want{"dim", "No mic", "", "mic-off", view.BadgeNone}},
+		{"no recording field", plain, "live 80", on, true, firefox, want{"live", "Live", "", "mic", view.BadgeNone}},
+	} {
+		f := MicFace(c.k, c.stdout, c.hs, c.active, false, c.rec)
+		icon := ""
+		for _, n := range []string{"mic", "mic-off"} {
+			if f.Icon != nil && *f.Icon == *config.BuiltinIcon(n) {
+				icon = n
+			}
+		}
+		got := want{f.Tone, f.Sub, f.SubFallback, icon, f.Badge}
+		if got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestCommandFaceWithoutTheHeadset(t *testing.T) {
+	cfg, err := config.Parse([]byte(`{"keys": [{"label": "Mic", "status": ["s"], "recording": true,
+		"states": {"live": {"sub": "Live", "tone": "live"}, "muted": {"sub": "Muted", "tone": "alert"}}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := cfg.Keys[0].(*config.CommandKey)
+	if f := CommandFace(k, "live", provider.Recording{On: true, App: "Slack"}); f.Tone != "active" || f.Sub != "Slack" {
+		t.Errorf("Slack records: %+v", f)
+	}
+	if f := CommandFace(k, "muted", provider.Recording{On: true, App: "Slack"}); f != SelectFace(k.Face, k.States, "muted") {
+		t.Errorf("muted: %+v", f)
+	}
+}

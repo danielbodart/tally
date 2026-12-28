@@ -114,6 +114,9 @@ type CommandKey struct {
 	// Headset tells what the key shows of the headset. The zero value
 	// is nothing.
 	Headset Headset
+	// Recording: while the status picks the state "live", the key tells
+	// if a program records, and which one.
+	Recording bool
 }
 
 // HeadsetRole tells what a key or dial does with the headset.
@@ -255,6 +258,16 @@ func (c *Config) HeadsetKeys() (output, mic int) {
 		}
 	}
 	return output, mic
+}
+
+// UsesRecording tells if a key shows the programs that record.
+func (c *Config) UsesRecording() bool {
+	for _, k := range c.Keys {
+		if k, ok := k.(*CommandKey); ok && k.Recording {
+			return true
+		}
+	}
+	return false
 }
 
 // UsesHeadset tells if a key uses the headset.

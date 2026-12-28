@@ -60,23 +60,51 @@ func BatteryOf(hs provider.HeadsetState, h config.Headset) view.Battery {
 
 // MicFace is the face of the mic key. While the headset is the active
 // setup (active) and the dongle is there: with the headset off, it is dim
-// with the word NO MIC; with the switch on the headset muted, it is red
-// with the word HEADSET and a headset badge. Else, and with flash
-// off, it is the face of the status. With flash on, it is PRESS ON
-// HEADSET: a press on the deck cannot unmute the switch.
-func MicFace(k *config.CommandKey, stdout string, hs provider.HeadsetState, active, flash bool) view.Face {
+// with the word NO MIC; in Bluetooth mode, it is blue with the word
+// BLUETOOTH and the Bluetooth rune, as the mic of the dongle then sends
+// no sound; with the switch on the headset muted, it is red with the word
+// HEADSET and a headset badge. Else, and with flash off, it is the
+// CommandFace. With flash on, it is PRESS ON HEADSET: a press on the
+// deck cannot unmute the switch.
+func MicFace(k *config.CommandKey, stdout string, hs provider.HeadsetState, active, flash bool, rec provider.Recording) view.Face {
 	if flash {
 		return PressOnHeadset()
 	}
-	f := SelectFace(k.Face, k.States, stdout)
+	f := CommandFace(k, stdout, rec)
 	if !active || !hs.Present {
 		return f
 	}
 	switch {
 	case !hs.Connected:
+		f = SelectFace(k.Face, k.States, stdout)
 		f.Tone, f.Icon, f.Sub = "dim", config.BuiltinIcon("mic-off"), "No mic"
+	case hs.Bluetooth:
+		f = SelectFace(k.Face, k.States, stdout)
+		f.Tone, f.Icon, f.Sub, f.Badge = "bluetooth", config.BuiltinIcon("mic"), "Bluetooth", view.BadgeBluetooth
 	case hs.Mic == provider.MicMuted:
+		f = SelectFace(k.Face, k.States, stdout)
 		f.Tone, f.Icon, f.Sub, f.Badge = "alert", config.BuiltinIcon("mic-off"), "Headset", view.BadgeHeadset
+	}
+	return f
+}
+
+// CommandFace is the face of a command key: the face of the state that
+// the status picks. With "recording", while the status picks the state
+// "live", the face tells if a program records: green with the name of
+// the program (LIVE when there is no name, or when the name is too
+// wide), or grey with the word READY when nothing records.
+func CommandFace(k *config.CommandKey, stdout string, rec provider.Recording) view.Face {
+	f := SelectFace(k.Face, k.States, stdout)
+	if !k.Recording || SelectState(k.States, stdout) != "live" {
+		return f
+	}
+	switch {
+	case !rec.On:
+		f.Tone, f.Sub = "idle", "Ready"
+	case rec.App == "":
+		f.Tone, f.Sub = "active", "Live"
+	default:
+		f.Tone, f.Sub, f.SubFallback = "active", rec.App, "Live"
 	}
 	return f
 }

@@ -71,7 +71,8 @@ func TestGoldenCases(t *testing.T) {
 
 // withTheme adds the fields that came after the port to the lists of
 // known fields in a TS message: "theme" and "sleep" at the top level,
-// and "headset" in a command key and a dial. They are the one planned
+// and "headset" (and "recording" of a command key) in a command key and
+// a dial. They are the one planned
 // change of a message.
 func withTheme(msg string) string {
 	const fields = "expected one of $schema, brightness, keyArea, keys, dials"
@@ -80,7 +81,7 @@ func withTheme(msg string) string {
 	}
 	const command = "expected one of kind, press, status, states, refresh, icon, label, sub, tone"
 	if strings.HasSuffix(msg, command) {
-		return strings.TrimSuffix(msg, command) + "expected one of kind, press, status, states, refresh, headset, icon, label, sub, tone"
+		return strings.TrimSuffix(msg, command) + "expected one of kind, press, status, states, refresh, headset, recording, icon, label, sub, tone"
 	}
 	const dial = "expected one of turn, directions, step, press, status, refresh, panel"
 	if strings.HasSuffix(msg, dial) {
@@ -587,6 +588,34 @@ func TestHeadset(t *testing.T) {
 		{`{"keys": [` + out + `], "dials": [{"headset": {"role": "mic"}}]}`, `config.dials[0].headset.role: "mic" needs a key with the role "mic"`},
 		{`{"dials": [{"headset": {"role": "output"}}]}`, `config.dials[0].headset.role: must be "mic"`},
 		{`{"keys": [{"kind": "media", "headset": {"role": "mic"}}]}`, `config.keys[0].headset: unknown field`},
+	} {
+		_, err := Parse([]byte(c.text))
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
+		}
+	}
+}
+
+func TestRecording(t *testing.T) {
+	const mic = `{"status": ["s"], "states": {"live": {"sub": "Live"}, "muted": {"sub": "Muted"}}`
+	cfg := mustParse(t, `{"keys": [`+mic+`, "recording": true}, `+mic+`}]}`)
+	if k := cfg.Keys[0].(*CommandKey); !k.Recording {
+		t.Error("key 0 has no recording")
+	}
+	if k := cfg.Keys[1].(*CommandKey); k.Recording {
+		t.Error("key 1 has recording")
+	}
+	if !cfg.UsesRecording() {
+		t.Error("the config does not use recording")
+	}
+	if mustParse(t, `{"keys": [`+mic+`}]}`).UsesRecording() {
+		t.Error("a plain config uses recording")
+	}
+	for _, c := range []struct{ text, want string }{
+		{`{"keys": [{"recording": true}]}`, `config.keys[0].recording: needs a status command and a state "live"`},
+		{`{"keys": [{"status": ["s"], "states": {"on": {}}, "recording": true}]}`, `config.keys[0].recording: needs a status command and a state "live"`},
+		{`{"keys": [` + mic + `, "recording": "yes"}]}`, `config.keys[0].recording: must be true or false`},
+		{`{"keys": [{"kind": "media", "recording": true}]}`, `config.keys[0].recording: unknown field`},
 	} {
 		_, err := Parse([]byte(c.text))
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {

@@ -405,7 +405,7 @@ func key(v any, path string) Key {
 	default:
 		fail(path+".kind", `must be "command", "media" or "atem-fade-to-black"`)
 	}
-	obj(o, path, withFace("kind", "press", "status", "states", "refresh", "headset")...)
+	obj(o, path, withFace("kind", "press", "status", "states", "refresh", "headset", "recording")...)
 	k := &CommandKey{Press: optArgv(o.get("press"), path+".press")}
 	k.Status = status(o.get("status"), path+".status")
 	k.Face = face(o, path)
@@ -414,6 +414,10 @@ func key(v any, path string) Key {
 	k.Headset = headset(o.get("headset"), path+".headset", true)
 	if k.Headset.Role == HeadsetOutput && !k.Status.IsSet() {
 		fail(path+".headset", "needs a status command: its state tells if the headset is the active setup")
+	}
+	k.Recording = boolean(o.get("recording"), path+".recording")
+	if _, live := k.States.Lookup("live"); k.Recording && (!k.Status.IsSet() || !live) {
+		fail(path+".recording", `needs a status command and a state "live": the key shows the programs that record while the mic is live`)
 	}
 	if len(k.States) > 0 && !k.Status.IsSet() {
 		fail(path+".states", "needs a status command to choose between them")

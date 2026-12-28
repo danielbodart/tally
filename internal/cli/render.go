@@ -289,7 +289,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		if err := draw("failed", failed); err != nil {
 			return "", err
 		}
-		for _, h := range headsetSamples(k, names) {
+		for _, h := range append(headsetSamples(k, names), recordingSamples(k)...) {
 			if err := draw(h.name, h.face); err != nil {
 				return "", err
 			}
@@ -314,7 +314,7 @@ type sampleFace struct {
 // as headset-*: for the output key, each state with the battery at 66%,
 // and for the active state also charging, low, critical and Bluetooth;
 // then Bluetooth when not active, and the headset off. For the mic key,
-// the switch muted, the headset off and the flash.
+// the switch muted, Bluetooth mode, the headset off and the flash.
 func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 	on := provider.HeadsetState{Present: true, Connected: true, Battery: 66, Charge: provider.ChargeBattery, Mic: provider.MicLive}
 	var out []sampleFace
@@ -354,10 +354,36 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 	case config.HeadsetMic:
 		muted := on
 		muted.Mic = provider.MicMuted
+		bt := on
+		bt.Bluetooth = true
+		none := provider.Recording{}
 		out = append(out,
-			sampleFace{"headset-muted", status.MicFace(k, "muted", muted, true, false)},
-			sampleFace{"headset-off", status.MicFace(k, "", provider.HeadsetState{Present: true, Battery: -1}, true, false)},
-			sampleFace{"headset-press", status.MicFace(k, "", muted, true, true)})
+			sampleFace{"headset-muted", status.MicFace(k, "muted", muted, true, false, none)},
+			sampleFace{"headset-bluetooth", status.MicFace(k, "live", bt, true, false, none)},
+			sampleFace{"headset-off", status.MicFace(k, "", provider.HeadsetState{Present: true, Battery: -1}, true, false, none)},
+			sampleFace{"headset-press", status.MicFace(k, "", muted, true, true, none)})
+	}
+	return out
+}
+
+// recordingSamples are the sample faces of a key with "recording", as
+// recording-*: Firefox records, a program with no name, a name that is
+// too wide, and nothing records.
+func recordingSamples(k *config.CommandKey) []sampleFace {
+	if !k.Recording {
+		return nil
+	}
+	var out []sampleFace
+	for _, s := range []struct {
+		name string
+		rec  provider.Recording
+	}{
+		{"firefox", provider.Recording{On: true, App: "Firefox"}},
+		{"no-name", provider.Recording{On: true}},
+		{"too-wide", provider.Recording{On: true, App: "Microsoft Teams (Preview)"}},
+		{"ready", provider.Recording{}},
+	} {
+		out = append(out, sampleFace{"recording-" + s.name, status.CommandFace(k, "live", s.rec)})
 	}
 	return out
 }

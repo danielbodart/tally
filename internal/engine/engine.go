@@ -116,6 +116,8 @@ type Engine struct {
 	sleep sleep
 	// hs is the state of the headset.
 	hs headsetState
+	// rec tells if a program records, for the keys with "recording".
+	rec provider.Recording
 }
 
 type control interface {
@@ -176,6 +178,22 @@ func (e *Engine) Start() {
 	e.mu.Unlock()
 	go e.loop()
 	e.post(e.start)
+}
+
+// Recording tells the engine if a program records. It never blocks and
+// is safe from any goroutine.
+func (e *Engine) Recording(r provider.Recording) {
+	e.post(func() {
+		if r == e.rec {
+			return
+		}
+		e.rec = r
+		for _, k := range e.keys {
+			if c, ok := k.(*commandKey); ok && c.k.Recording {
+				c.draw()
+			}
+		}
+	})
 }
 
 // Feed gives the engine an input event. It never blocks and is safe from

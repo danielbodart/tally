@@ -73,6 +73,14 @@ func (e *env) daemon(path string) error {
 			}
 		}()
 	}
+	// The keys with "recording" follow the programs that record.
+	if cfg.UsesRecording() && set.Recorders != nil {
+		go func() {
+			for r := range set.Recorders.Changes(ctx) {
+				eng.Recording(r)
+			}
+		}()
+	}
 	ran := make(chan struct{})
 	go func() {
 		defer close(ran)

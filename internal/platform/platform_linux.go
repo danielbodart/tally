@@ -27,6 +27,8 @@ type Set struct {
 	Headset provider.Headset
 	// Mute sets the mute of the default input. It can be nil.
 	Mute provider.SourceMute
+	// Recorders tells when a program records. It can be nil.
+	Recorders provider.Recorders
 	// Close ends the connections that the providers keep. Call it once,
 	// at the end. It can be nil.
 	Close func()
@@ -37,19 +39,20 @@ type Set struct {
 // MPRIS on the session bus, the ATEM over UDP, the decks over hidraw, and
 // the GNOME display over Mutter's DisplayConfig on the session bus, the
 // SteelSeries Arctis headset over hidraw, and the mute of the default
-// input over the PulseAudio protocol.
+// input and the programs that record over the PulseAudio protocol.
 func New(log func(string)) Set {
 	media := &mpris.Media{Log: log}
 	return Set{
-		Runner:   command.Runner{},
-		Follower: command.Follower{Log: log},
-		Audio:    pulse.Events{Log: log},
-		Media:    media,
-		Fade:     func(host string) provider.Fade { return provatem.New(host, log) },
-		Decks:    surface.HID{},
-		Display:  &screen.Display{Log: log},
-		Headset:  &arctis.Headset{Log: log},
-		Mute:     pulse.Mute{},
-		Close:    func() { _ = media.Close() },
+		Runner:    command.Runner{},
+		Follower:  command.Follower{Log: log},
+		Audio:     pulse.Events{Log: log},
+		Media:     media,
+		Fade:      func(host string) provider.Fade { return provatem.New(host, log) },
+		Decks:     surface.HID{},
+		Display:   &screen.Display{Log: log},
+		Headset:   &arctis.Headset{Log: log},
+		Mute:      pulse.Mute{},
+		Recorders: pulse.Recorders{Log: log},
+		Close:     func() { _ = media.Close() },
 	}
 }

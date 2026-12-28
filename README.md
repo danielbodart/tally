@@ -90,7 +90,7 @@ tally theme --reset                          # remove the values that the config
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`.
 
 ## The layout
 
@@ -126,6 +126,7 @@ A command is always a list of strings, for example `["playerctl", "next"]`. tall
 | `states` | A map from status output to a face. See below. |
 | `refresh` | The triggers that run `status` again. See below. |
 | `headset` | The key uses the headset: `{"role": "output"}` or `{"role": "mic"}`. See [Headset](#headset). |
+| `recording` | `true`: while the mic is live, the key tells which program records. See [The programs that record](#the-programs-that-record). |
 
 How tally selects the state:
 
@@ -191,6 +192,17 @@ tally gets each cover in the background, with a timeout of 10 s. It keeps 16 cov
 Use `"status": "media"` in place of a command, on any key or dial. tally then reads the player over MPRIS on the session bus, and makes one line of eight fields, separated by tabs: status, player, URL, title, artist, position (µs), length (µs) and cover URL. This is the line that the now-playing panel and the media key read. It is the line that `playerctl --player playerctld metadata` gives with the same fields.
 
 playerctld follows the player that was active last. tally asks playerctld for its list of players, and reads the first. "playerctld" never shows.
+
+### The programs that record
+
+Give the mic key `"recording": true`. Its status still tells live or muted, as `live 40` or `muted 40`. The key needs a state `live`. While the status selects `live`, tally adds what records:
+
+- A program records: green (tone `active`), with the name of the program as the state word, for example FIREFOX or SLACK. The name is the `application.name` of the recording stream, as the sound server gives it. When the stream has no name, or the name is too wide for the key, the word is LIVE.
+- Nothing records: grey (tone `idle`), with the word READY.
+
+The other states, such as `muted`, show as the config gives them. A key without `recording` works as before.
+
+tally uses the rule of the mic indicator of GNOME Shell, so the deck and the top bar agree. A program records when a source that is not a monitor runs, and a recording stream is there that is not `org.gnome.VolumeControl` or `org.PulseAudio.pavucontrol`. The name comes from a stream of the default source, if there is one, and from an uncorked stream before a corked one. tally follows the sources and the recording streams over the PulseAudio protocol (PipeWire's pulse server too). It gets an event at each change, and does not poll.
 
 ### Triggers
 
@@ -375,6 +387,7 @@ Only one key can have each role. The role `"mic"` needs a key with the role `"ou
 - When you mute the mic on the headset, tally also mutes the default input. The key is red with the word HEADSET and a small headset.
 - When you unmute the mic on the headset, tally also unmutes the default input, also after a mute from the deck. So one push on the headset always makes you live.
 - While the headset mutes the mic, a press of the mic key or the mic dial does nothing. The key shows PRESS ON HEADSET for 1.5 s.
+- In Bluetooth mode, the key is blue with the word BLUETOOTH and the Bluetooth rune. The mic of the dongle then sends no sound.
 - With the headset off, the key is dim with the words NO MIC.
 
 tally acts only on a change of the switch that it sees. A headset that comes on with the switch open does not unmute the input. When the headset becomes the active setup while its switch mutes the mic, tally mutes the input. With another setup active, the mic key works as usual.
@@ -583,7 +596,7 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | Commands, PulseAudio events and mute, MPRIS, the ATEM, the GNOME display and the Arctis headset, behind interfaces. |
+| `internal/provider/...` | Commands, PulseAudio events, mute and recording streams, MPRIS, the ATEM, the GNOME display and the Arctis headset, behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |
