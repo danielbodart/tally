@@ -564,6 +564,9 @@ func TestHeadset(t *testing.T) {
 	if cfg.Dials[0].Headset.Role != HeadsetMic {
 		t.Errorf("dial %+v", cfg.Dials[0].Headset)
 	}
+	if k := mustParse(t, `{"keys": [{"status": ["s"], "headset": {"role": "output", "pauseMedia": true}}]}`).Keys[0].(*CommandKey); !k.Headset.PauseMedia {
+		t.Error("no pauseMedia")
+	}
 	cfg = mustParse(t, `{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 30, "batteryCritical": 30}}]}`)
 	if h := cfg.Keys[0].(*CommandKey).Headset; h.BatteryLow != 30 || h.BatteryCritical != 30 {
 		t.Errorf("levels %+v", h)
@@ -581,7 +584,9 @@ func TestHeadset(t *testing.T) {
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 10.5}}]}`, `config.keys[0].headset.batteryLow: must be a whole number of percent`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryLow": 101}}]}`, `config.keys[0].headset.batteryLow: must be from 0 to 100`},
 		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "batteryCritical": 30}}]}`, `config.keys[0].headset.batteryCritical: 30 is more than batteryLow`},
-		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "volume": 1}}]}`, `config.keys[0].headset.volume: unknown field; expected one of role, batteryLow, batteryCritical`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "volume": 1}}]}`, `config.keys[0].headset.volume: unknown field; expected one of role, batteryLow, batteryCritical, pauseMedia`},
+		{`{"keys": [{"headset": {"role": "mic", "pauseMedia": true}}]}`, `config.keys[0].headset.pauseMedia: is only for the role "output"`},
+		{`{"keys": [{"status": ["s"], "headset": {"role": "output", "pauseMedia": 1}}]}`, `config.keys[0].headset.pauseMedia: must be true or false`},
 		{`{"keys": [` + out + `, ` + out + `]}`, `config.keys[1].headset.role: key 0 already has the role "output"`},
 		{`{"keys": [` + out + `, {"headset": {"role": "mic"}}, {"headset": {"role": "mic"}}]}`, `config.keys[2].headset.role: key 1 already has the role "mic"`},
 		{`{"keys": [{"headset": {"role": "mic"}}]}`, `config.keys[0].headset.role: "mic" needs a key with the role "output"`},

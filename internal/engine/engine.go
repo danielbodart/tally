@@ -75,6 +75,9 @@ type Deps struct {
 	// Mute sets the mute of the default input, for the headset's mic
 	// switch. nil cannot.
 	Mute provider.SourceMute
+	// Player pauses and plays the active media player, for the output
+	// key's pauseMedia. nil cannot.
+	Player provider.Player
 }
 
 // Engine runs the controls of one config.
@@ -331,6 +334,7 @@ func (e *Engine) log(msg string) { e.d.Log(msg) }
 
 func (e *Engine) start() {
 	e.drawAll()
+	e.startHeadset()
 	for _, k := range e.keys {
 		if k != nil {
 			k.start()

@@ -372,6 +372,7 @@ Two keys and a dial can use the headset. Give each one a `headset` object with a
 | `role` | | `"output"` for the key of the headset's audio setup. `"mic"` for the mic key or the mic dial. A dial can only have `"mic"`. |
 | `batteryLow` | `25` | At or below this percent, the battery is amber. Only for `"output"`. |
 | `batteryCritical` | `12` | At or below this percent, the battery is red. Only for `"output"`. It must not be more than `batteryLow`. |
+| `pauseMedia` | `false` | `true`: pause the media when the headset goes to Bluetooth mode or off, and play it again when it comes back. Only for `"output"`. See below. |
 
 Only one key can have each role. The role `"mic"` needs a key with the role `"output"`. A mic dial needs a mic key.
 
@@ -381,6 +382,14 @@ Only one key can have each role. The role `"mic"` needs a key with the role `"ou
 - Bluetooth mode: blue, with the word BLUETOOTH and the Bluetooth rune. It is light blue when the setup is active, and dark blue when not. In Bluetooth mode the mic of the dongle sends no sound, so the colour is a warning.
 - The headset off or out of range: dim, with the word OFF.
 - No dongle, or no access to it: the face of the state only.
+
+**Pause the media.** With `"pauseMedia": true` on the output key, while the headset is the active setup:
+
+- When the headset goes to Bluetooth mode, or goes off or out of range, tally pauses the active player if it plays. This is the player of playerctld, as for the media key. tally does not change the audio setup.
+- When the headset comes back (out of Bluetooth mode, or on again) and is still the active setup, tally plays that player again. It does this only if its pause still holds: the same player is the active one, and it stayed paused.
+- If you play the player in the meantime, if another player becomes the active one, or if another setup becomes active, tally forgets its pause. It never plays a player that it did not pause.
+
+tally writes one line to the journal at each pause and each return.
 
 **The mic key and the mic dial.** While the headset is the active setup, the switch on the headset wins:
 

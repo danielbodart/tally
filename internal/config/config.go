@@ -143,6 +143,11 @@ type Headset struct {
 	// at or below them, the battery shows amber or red. The defaults are
 	// 25 and 12.
 	BatteryLow, BatteryCritical int
+	// PauseMedia, for the output key: while the headset is the active
+	// setup, tally pauses the active player when the headset goes to
+	// Bluetooth mode or off, and plays it again when the headset comes
+	// back.
+	PauseMedia bool
 }
 
 // The default battery percents of the "headset" object.

@@ -5,7 +5,8 @@
 // The TS asked `playerctl --player playerctld metadata` for the track and
 // busctl for the player's name, and followed two `playerctl --follow`
 // processes for changes. This package asks the same D-Bus objects that
-// they asked.
+// they asked. The package also pauses and plays the active player, for
+// the headset.
 package mpris
 
 import (
@@ -114,6 +115,45 @@ func (m *Media) Now(ctx context.Context) (provider.MediaTrack, bool, error) {
 		return provider.MediaTrack{}, false, nil
 	}
 	return Track(PlayerName(names[0]), props), true, nil
+}
+
+// Active gives the first player of playerctld's PlayerNames, and its
+// PlaybackStatus. ok is false when playerctld or the player is not
+// there, or playerctld has no player.
+func (m *Media) Active(ctx context.Context) (bus, status string, ok bool, err error) {
+	conn, err := m.bus()
+	if err != nil {
+		return "", "", false, err
+	}
+	var names []string
+	err = conn.Object(Playerctld, Path).CallWithContext(ctx, propsIface+".Get", 0, PlayerctldIface, "PlayerNames").Store(&names)
+	if err != nil {
+		return "", "", false, absent(err)
+	}
+	if len(names) == 0 {
+		return "", "", false, nil
+	}
+	var v dbus.Variant
+	err = conn.Object(names[0], Path).CallWithContext(ctx, propsIface+".Get", 0, PlayerIface, "PlaybackStatus").Store(&v)
+	if err != nil {
+		return "", "", false, absent(err)
+	}
+	status, _ = v.Value().(string)
+	return names[0], status, true, nil
+}
+
+// Pause calls Pause of the player with this bus name.
+func (m *Media) Pause(ctx context.Context, bus string) error { return m.call(ctx, bus, "Pause") }
+
+// Play calls Play of the player with this bus name.
+func (m *Media) Play(ctx context.Context, bus string) error { return m.call(ctx, bus, "Play") }
+
+func (m *Media) call(ctx context.Context, bus, method string) error {
+	conn, err := m.bus()
+	if err != nil {
+		return err
+	}
+	return conn.Object(bus, Path).CallWithContext(ctx, PlayerIface+"."+method, 0).Err
 }
 
 // Plays tells if playerctl's metadata command takes a player: CanPlay is
@@ -374,4 +414,7 @@ func Counts(s *dbus.Signal) bool {
 	return false
 }
 
-var _ provider.Media = (*Media)(nil)
+var (
+	_ provider.Media  = (*Media)(nil)
+	_ provider.Player = (*Media)(nil)
+)

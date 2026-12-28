@@ -53,6 +53,7 @@ func (e *env) daemon(path string) error {
 		Base:     &base,
 		Save:     func(l config.Look) error { return saveOverrides(file, base, l) },
 		Mute:     set.Mute,
+		Player:   set.Player,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

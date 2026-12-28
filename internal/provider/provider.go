@@ -61,6 +61,19 @@ type Media interface {
 	Now(ctx context.Context) (t MediaTrack, ok bool, err error)
 }
 
+// Player controls the last active media player, as playerctld follows
+// it.
+type Player interface {
+	// Active gives the bus name of the active player and its
+	// PlaybackStatus: "Playing", "Paused" or "Stopped". ok is false when
+	// there is no player.
+	Active(ctx context.Context) (bus, status string, ok bool, err error)
+	// Pause pauses the player with this bus name.
+	Pause(ctx context.Context, bus string) error
+	// Play plays the player with this bus name.
+	Play(ctx context.Context, bus string) error
+}
+
 // FadeState is the state of an ATEM's fade to black.
 type FadeState string
 

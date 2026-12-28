@@ -2,6 +2,7 @@ package engine
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/provider"
@@ -28,6 +29,17 @@ import (
 // is safe to do without a push. When the headset becomes the active
 // setup while the switch mutes the mic, tally mutes the input.
 
+//
+// With pauseMedia on the output key, while the headset is the active
+// setup: when the headset goes to Bluetooth mode or off, tally pauses
+// the active player if it plays, and remembers that pause. When the
+// headset comes back (out of Bluetooth mode, or on again) and is still
+// the active setup, tally plays that player again, but only if its
+// pause still holds: the same player is the active one and it stayed
+// paused. A play of the player between the two, another active player,
+// or another setup makes tally forget the pause. tally never plays a
+// player that it did not pause.
+
 // headsetState is the engine's view of the headset.
 type headsetState struct {
 	now provider.HeadsetState
@@ -39,6 +51,30 @@ type headsetState struct {
 	active bool
 	// output and mic are the keys with these roles, or nil.
 	output, mic *commandKey
+	// paused is the bus name of the player that tally paused, while that
+	// pause holds, or "". sawPaused tells that a check after the pause
+	// saw the player paused: a play after that is the user's.
+	paused    string
+	sawPaused bool
+	// pauseGen counts the pauses, so that a late check of an old pause
+	// changes nothing.
+	pauseGen int
+}
+
+// onDongle tells that the headset is on and plays the dongle's link.
+func onDongle(s provider.HeadsetState) bool { return s.Present && s.Connected && !s.Bluetooth }
+
+// pauses tells if the output key pauses the media.
+func (h *headsetState) pauses() bool { return h.output != nil && h.output.k.Headset.PauseMedia }
+
+// startHeadset subscribes to the player trigger when the output key
+// pauses the media: each change of the player checks a pause that tally
+// holds.
+func (e *Engine) startHeadset() {
+	if !e.hs.pauses() || e.d.Triggers == nil || e.d.Player == nil {
+		return
+	}
+	e.d.Triggers.On(config.Trigger{Kind: config.TriggerPlayer}, func() { e.post(e.checkPause) })
 }
 
 // Headset tells the engine the new state of the headset. It never
@@ -59,6 +95,16 @@ func (e *Engine) headset(s provider.HeadsetState) {
 			case s.Mic == provider.MicLive && last == provider.MicMuted:
 				e.setSourceMute(false, "the headset switch unmuted the mic")
 			}
+		}
+	}
+	if h.pauses() && e.d.Player != nil {
+		switch {
+		case onDongle(prev) && s.Present && s.Bluetooth:
+			e.pauseMedia("the headset went to Bluetooth mode")
+		case onDongle(prev) && s.Present && !s.Connected:
+			e.pauseMedia("the headset went off")
+		case !onDongle(prev) && prev.Present && onDongle(s):
+			e.resumeMedia()
 		}
 	}
 	if prev.Present != s.Present {
@@ -85,6 +131,10 @@ func (e *Engine) headsetStatus(stdout string) {
 		return
 	}
 	h.active = active
+	if !active && h.paused != "" {
+		e.log("headset: another setup is active; tally forgets its pause of " + mpName(h.paused))
+		e.forgetPause()
+	}
 	if active && h.now.Mic == provider.MicMuted {
 		e.setSourceMute(true, "the headset is the active setup, and its switch mutes the mic")
 	}
@@ -149,3 +199,105 @@ func (e *Engine) setSourceMute(muted bool, why string) {
 }
 
 func keyName(i int) string { return "key " + strconv.Itoa(i) }
+
+// pauseMedia pauses the active player if it plays, while the headset is
+// the active setup, and remembers the pause.
+func (e *Engine) pauseMedia(why string) {
+	h := &e.hs
+	if !h.active {
+		return
+	}
+	e.forgetPause()
+	gen := h.pauseGen
+	p, ctx := e.d.Player, e.ctx
+	e.spawn(func() func() {
+		bus, st, ok, err := p.Active(ctx)
+		playing := err == nil && ok && st == "Playing"
+		if playing {
+			err = p.Pause(ctx, bus)
+		}
+		return func() {
+			switch {
+			case err != nil:
+				e.log("headset: " + why + "; cannot pause the player: " + err.Error())
+			case !playing:
+				e.log("headset: " + why + "; nothing plays")
+			default:
+				e.log("headset: " + why + "; paused " + mpName(bus))
+				if gen == h.pauseGen {
+					h.paused, h.sawPaused = bus, false
+				}
+			}
+		}
+	})
+}
+
+// resumeMedia plays the player that tally paused, if the headset is the
+// active setup and the pause still holds.
+func (e *Engine) resumeMedia() {
+	h := &e.hs
+	bus := h.paused
+	// Also a pause that runs now is not kept: the headset is back.
+	e.forgetPause()
+	if bus == "" || !h.active {
+		return
+	}
+	p, ctx := e.d.Player, e.ctx
+	e.spawn(func() func() {
+		now, st, ok, err := p.Active(ctx)
+		holds := err == nil && ok && now == bus && st == "Paused"
+		if holds {
+			err = p.Play(ctx, bus)
+		}
+		return func() {
+			switch {
+			case err != nil:
+				e.log("headset: the headset is back; cannot play " + mpName(bus) + ": " + err.Error())
+			case !holds:
+				e.log("headset: the headset is back; the pause of " + mpName(bus) + " does not hold, so tally does not play it")
+			default:
+				e.log("headset: the headset is back; plays " + mpName(bus) + " again")
+			}
+		}
+	})
+}
+
+// checkPause runs at a change of the player: tally forgets its pause when
+// another player is the active one, or when the player plays after a
+// check saw it paused.
+func (e *Engine) checkPause() {
+	h := &e.hs
+	if h.paused == "" {
+		return
+	}
+	gen, bus := h.pauseGen, h.paused
+	p, ctx := e.d.Player, e.ctx
+	e.spawn(func() func() {
+		now, st, ok, err := p.Active(ctx)
+		return func() {
+			if err != nil || gen != h.pauseGen || h.paused != bus {
+				return
+			}
+			switch {
+			case !ok || now != bus:
+				e.log("headset: another player is active; tally forgets its pause of " + mpName(bus))
+				e.forgetPause()
+			case st == "Paused":
+				h.sawPaused = true
+			case st == "Playing" && h.sawPaused:
+				e.log("headset: " + mpName(bus) + " plays again; tally forgets its pause")
+				e.forgetPause()
+			}
+		}
+	})
+}
+
+func (e *Engine) forgetPause() {
+	h := &e.hs
+	h.paused, h.sawPaused = "", false
+	h.pauseGen++
+}
+
+// mpName gives the name of a player for the log: "spotify" for
+// org.mpris.MediaPlayer2.spotify.
+func mpName(bus string) string { return strings.TrimPrefix(bus, "org.mpris.MediaPlayer2.") }

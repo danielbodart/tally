@@ -493,7 +493,7 @@ func headset(v any, path string, isKey bool) Headset {
 		return Headset{}
 	}
 	h := Headset{BatteryLow: DefaultBatteryLow, BatteryCritical: DefaultBatteryCritical}
-	o := obj(v, path, "role", "batteryLow", "batteryCritical")
+	o := obj(v, path, "role", "batteryLow", "batteryCritical", "pauseMedia")
 	switch role := o.get("role"); {
 	case role == "output" && isKey:
 		h.Role = HeadsetOutput
@@ -504,11 +504,12 @@ func headset(v any, path string, isKey bool) Headset {
 	default:
 		fail(path+".role", `must be "mic"`)
 	}
-	for _, f := range []string{"batteryLow", "batteryCritical"} {
+	for _, f := range []string{"batteryLow", "batteryCritical", "pauseMedia"} {
 		if o.has(f) && h.Role != HeadsetOutput {
 			fail(path+"."+f, `is only for the role "output"`)
 		}
 	}
+	h.PauseMedia = boolean(o.get("pauseMedia"), path+".pauseMedia")
 	if l := o.get("batteryLow"); l != undefined {
 		h.BatteryLow = percent(l, path+".batteryLow")
 	}

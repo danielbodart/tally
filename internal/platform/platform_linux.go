@@ -19,8 +19,10 @@ type Set struct {
 	Follower provider.Follower
 	Audio    provider.AudioEvents
 	Media    provider.Media
-	Fade     func(host string) provider.Fade
-	Decks    surface.Opener
+	// Player pauses and plays the active player. It can be nil.
+	Player provider.Player
+	Fade   func(host string) provider.Fade
+	Decks  surface.Opener
 	// Display tells when the monitors go off. It can be nil.
 	Display provider.Display
 	// Headset follows the headset's dongle. It can be nil.
