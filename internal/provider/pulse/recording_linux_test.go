@@ -68,6 +68,17 @@ func TestRecordingOf(t *testing.T) {
 			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", "Firefox", false)}, off},
 		{"only a monitor runs", []*proto.GetSourceInfoReply{source(1, "mic", idle, false), source(3, "out.monitor", running, true)},
 			[]*proto.GetSourceOutputInfoReply{output(5, 3, "", "OBS", false)}, off},
+		// Dan's machine at rest: the monitors of the sinks run, the mics
+		// are suspended, and capsper and the loopbacks record.
+		{"a running monitor and a suspended mic", []*proto.GetSourceInfoReply{
+			source(83, "music.monitor", running, true),
+			source(15884, "mic", suspended, false),
+			source(16007, "capsper_transcribe.monitor", idle, true),
+		}, []*proto.GetSourceOutputInfoReply{
+			output(16050, 16007, "", "", false),
+			output(17304, 15884, "", "", false),
+			output(53, 15884, "", "", true),
+		}, off},
 		{"the level meters only", []*proto.GetSourceInfoReply{mic}, []*proto.GetSourceOutputInfoReply{
 			output(5, 1, "org.PulseAudio.pavucontrol", "pavucontrol", false),
 			output(6, 1, "org.gnome.VolumeControl", "Settings", false),
