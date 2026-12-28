@@ -208,22 +208,27 @@ func (r Renderer) design(face view.Face) string {
 	}
 
 	// Two lines of label take room from the icon, so the whole still fits.
-	iconSize := 0.0
+	// The slot is the room of the icon in the stack.
+	slot := 0.0
 	if face.Icon != nil {
-		iconSize = k.Icon
-		if face.Badge != view.BadgeNone && badge {
-			iconSize = math.Max(math.Min(k.MinIcon, k.Icon), k.Icon-BadgeIconCut)
-		}
+		slot = k.Icon
 	}
 	room := size - 2*k.PadY
 	gap := 0.0
 	if face.Icon != nil && textHeight != 0 {
 		gap = k.IconToLabel
 	}
-	if iconSize+gap+textHeight > room {
-		iconSize = math.Max(math.Min(k.MinIcon, k.Icon), room-gap-textHeight)
+	if slot+gap+textHeight > room {
+		slot = math.Max(math.Min(k.MinIcon, k.Icon), room-gap-textHeight)
 	}
-	total := iconSize + gap + textHeight
+	// A badge makes the icon smaller, so that the two do not touch. The
+	// icon sits at the bottom of its slot, so the words stay where a face
+	// with no badge has them.
+	iconSize := slot
+	if face.Icon != nil && face.Badge != view.BadgeNone && badge {
+		iconSize = math.Min(slot, math.Max(math.Min(k.MinIcon, k.Icon), k.Icon-BadgeIconCut))
+	}
+	total := slot + gap + textHeight
 	y := (size - total) / 2
 
 	var b strings.Builder
@@ -246,8 +251,8 @@ func (r Renderer) design(face view.Face) string {
 			`" stroke-width="` + jsfmt.String(k.Border) + `"/>`)
 	}
 	if face.Icon != nil {
-		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y, iconSize, k.StrokeWidth, tone.Icon))
-		y += iconSize + gap
+		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y+slot-iconSize, iconSize, k.StrokeWidth, tone.Icon))
+		y += slot + gap
 	}
 	for i, line := range lines {
 		w := r.M.Width(line, fitSize, labelWeight, k.LetterSpacing)
