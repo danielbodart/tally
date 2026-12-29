@@ -6,6 +6,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/camera"
+	"github.com/danielbodart/tally/internal/modules/cec"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/denon"
 	"github.com/danielbodart/tally/internal/modules/display"
@@ -19,9 +20,10 @@ import (
 // UDP, Denon receivers over telnet, the use of a camera over PipeWire
 // and /proc, the sound server over the PulseAudio protocol, the
 // SteelSeries Arctis headset over hidraw, the media players over MPRIS
-// on the session bus, the GNOME display over Mutter's DisplayConfig, the
-// IR emitters over LIRC (/dev/lirc*), and the decks over hidraw. It does
-// no I/O: each driver opens when its module mounts.
+// on the session bus, the GNOME display over Mutter's DisplayConfig,
+// HDMI-CEC over the kernel CEC API (/dev/cec*), the IR emitters over
+// LIRC (/dev/lirc*), and the decks over hidraw. It does no I/O: each
+// driver opens when its module mounts.
 func New(log func(string)) cli.System {
 	players, closeBus := media.Linux(log)
 	return cli.System{
@@ -34,6 +36,7 @@ func New(log func(string)) cli.System {
 			headset.New(headset.Linux(log)),
 			media.New(players),
 			display.New(display.Linux(log)),
+			cec.New(cec.Kernel()),
 			ir.New(ir.LIRC()),
 		},
 		Decks: surface.HID{},

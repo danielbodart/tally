@@ -16,8 +16,8 @@
 // internal/, so only code in this repository can use them. The drivers
 // and the look are public: driver/streamdeck drives the deck, and
 // look/render, look/render/raster and look/jpeg444 draw a key. The
-// denon module uses the public driver driver/denon; the cec and ir
-// modules will use public drivers below driver/ too.
+// denon and cec modules use the public drivers driver/denon and
+// driver/cec; the ir module will use a public driver below driver/ too.
 package main
 
 import (
@@ -25,6 +25,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/cli"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/cec"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/denon"
 	"github.com/danielbodart/tally/internal/modules/ir"
@@ -51,9 +52,10 @@ func wiring(func(string)) cli.System {
 			// The input, power, volume, mute and sound mode of the Denon
 			// AVR-X2300W over telnet.
 			denon.New(denon.Options{Dial: denon.Net}),
-			// TODO: the cec module: the power of each device, the active
-			// source and the remote keys, over /dev/cec0. The deck's
-			// sleep will follow the power of the projector.
+			// The power of each device by its HDMI path, the active
+			// source, standby and the remote keys, over /dev/cec*. The
+			// deck's sleep can follow the power of the projector.
+			cec.New(cec.Kernel()),
 			// The one IR queue of the room and its code library, over
 			// /dev/lirc0: the Sky puck's power and keys.
 			ir.New(ir.LIRC()),

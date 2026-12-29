@@ -351,5 +351,15 @@
         ]
       }
     }
-  ]
+  ],
+  "cec": {
+    "devices": {
+      "projector": {"path": "0.0.0.0", "absent": "warming"},
+      "denon": {"path": "1.0.0.0"},
+      "sky": {"path": "1.1.0.0"},
+      "bluray": {"path": "1.3.0.0"},
+      "switch": {"path": "1.4.0.0"},
+      "googletv": {"path": "1.5.0.0"}
+    }
+  }
 }
