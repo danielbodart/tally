@@ -73,38 +73,11 @@ func (e *Engine) initHost() {
 // wiring.
 func (e *Engine) mount() {
 	h := host{e}
-	for _, m := range e.d.Modules.Used(uses(e.cfg)) {
+	for _, m := range e.d.Modules.Used(e.cfg.Names()) {
 		if stop := m.Mount(h, e.cfg.Sections[m.Section().Key]); stop != nil {
 			e.unmount = append(e.unmount, stop)
 		}
 	}
-}
-
-// uses gives the names that the config uses, for the choice of the
-// modules (see config.Names). The output key's pauseMedia uses the media
-// module's actions. The mic key's headset switch mutes the input with
-// the audio module's actions.
-//
-// TODO(step 8): the headset module names the actions of the media and
-// audio modules.
-func uses(cfg *config.Config) map[string]bool {
-	names := cfg.Names()
-	for _, k := range cfg.Keys {
-		k, ok := k.(*config.CommandKey)
-		if !ok {
-			continue
-		}
-		switch {
-		case k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia:
-			names[mediaPause] = true
-			names[mediaResume] = true
-			names[mediaForget] = true
-		case k.Headset.Role == config.HeadsetMic:
-			names[muteInput] = true
-			names[unmuteInput] = true
-		}
-	}
-	return names
 }
 
 func (h host) Clock() clock.Clock { return h.e.d.Clock }

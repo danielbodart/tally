@@ -9,8 +9,6 @@
 // commands.
 package arctis
 
-import "github.com/danielbodart/tally/internal/provider"
-
 // The first bytes of the messages that the package reads. The first
 // three are also the queries.
 const (
@@ -47,23 +45,23 @@ func query(cmd byte, args ...byte) []byte {
 }
 
 // absent is the state when there is no dongle.
-var absent = provider.HeadsetState{Battery: -1}
+var absent = State{Battery: -1}
 
 // tracker keeps what the messages of an open dongle tell.
 type tracker struct {
 	connected bool
 	battery   int
-	charge    provider.Charge
-	mic       provider.MicSwitch
+	charge    Charge
+	mic       MicSwitch
 	bluetooth bool
 	// modeKnown tells that an ab reply or an aa event told the mode
 	// since the connect.
 	modeKnown bool
-	mix       provider.ChatMix
+	mix       ChatMix
 	// wheel is the last position that the headset told, from the first
 	// b0 reply or a 45 event: a 45 event with another position is a
 	// move of the wheel. It is not known after a connect.
-	wheel provider.ChatMix
+	wheel ChatMix
 }
 
 func newTracker() tracker { return tracker{battery: -1} }
@@ -72,11 +70,11 @@ func newTracker() tracker { return tracker{battery: -1} }
 // connected, it gives only Present: Battery is -1, and Charge, Mic and
 // Bluetooth are not known (unknown, unknown, false). The mode is known
 // after an ab reply or an aa event; a disconnect forgets it.
-func (t *tracker) state() provider.HeadsetState {
+func (t *tracker) state() State {
 	if !t.connected {
-		return provider.HeadsetState{Present: true, Battery: -1}
+		return State{Present: true, Battery: -1}
 	}
-	return provider.HeadsetState{
+	return State{
 		Present:   true,
 		Connected: true,
 		Battery:   t.battery,
@@ -148,11 +146,11 @@ func (t *tracker) link(conn byte) {
 }
 
 // position gives a ChatMix position of two values from 0 to 100.
-func position(game, chat byte) (provider.ChatMix, bool) {
+func position(game, chat byte) (ChatMix, bool) {
 	if game > 100 || chat > 100 {
-		return provider.ChatMix{}, false
+		return ChatMix{}, false
 	}
-	return provider.ChatMix{Known: true, Game: int(game), Chat: int(chat)}, true
+	return ChatMix{Known: true, Game: int(game), Chat: int(chat)}, true
 }
 
 // battery gives a percent, or -1 for a value over 100.
@@ -163,26 +161,26 @@ func battery(v byte) int {
 	return int(v)
 }
 
-func charge(v byte) provider.Charge {
+func charge(v byte) Charge {
 	switch v {
 	case 1:
-		return provider.ChargeCharging
+		return ChargeCharging
 	case 2:
-		return provider.ChargePlugged
+		return ChargePlugged
 	case 3:
-		return provider.ChargeBattery
+		return ChargeBattery
 	}
-	return provider.ChargeUnknown
+	return ChargeUnknown
 }
 
 // mic reads <mute>: 1 muted, 0 live, other values (0xff when the
 // headset is off) not known.
-func mic(v byte) provider.MicSwitch {
+func mic(v byte) MicSwitch {
 	switch v {
 	case 0:
-		return provider.MicLive
+		return MicLive
 	case 1:
-		return provider.MicMuted
+		return MicMuted
 	}
-	return provider.MicUnknown
+	return MicUnknown
 }

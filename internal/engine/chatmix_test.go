@@ -8,14 +8,14 @@ import (
 
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/headset"
 )
 
 // mixConfig is Dan's Mix dial: voices on the left, music on the right,
 // as audio-mix does it. A left turn ("voices") raises the position.
-const mixConfig = `{"dials": [{"turn": ["mix", "{direction}", "{step}"], "directions": {"left": "voices", "right": "music"},
+const mixConfig = `{"dials": [{"id": "mix", "turn": ["mix", "{direction}", "{step}"], "directions": {"left": "voices", "right": "music"},
 	"step": 5, "press": ["mix", "reset"], "status": ["mix", "status"],
-	"panel": {"kind": "balance", "left": "Voices", "right": "Music"}, "headset": {"role": "mix"}}]}`
+	"panel": {"kind": "balance", "left": "Voices", "right": "Music"}}], "headset": {"mix": "mix"}}`
 
 // mixer is audio-mix: a position in -100..100.
 type mixer struct {
@@ -57,12 +57,12 @@ func newMixRig(t *testing.T) (*rig, *mixer) {
 	m.g = g
 	g.e.Start()
 	g.settle()
-	g.headset(provider.HeadsetState{Present: true, Connected: true, Battery: 66})
+	g.headset(headset.State{Present: true, Connected: true, Battery: 66})
 	return g, m
 }
 
-func chatWheel(game, chat int) provider.HeadsetState {
-	return provider.HeadsetState{Present: true, Connected: true, Battery: 66, Mix: provider.ChatMix{Known: true, Game: game, Chat: chat}}
+func chatWheel(game, chat int) headset.State {
+	return headset.State{Present: true, Connected: true, Battery: 66, Mix: headset.ChatMix{Known: true, Game: game, Chat: chat}}
 }
 
 func (g *rig) position() float64 {
@@ -87,7 +87,7 @@ func TestMixPosition(t *testing.T) {
 		{100, 70, true, 30},
 		{45, 100, true, -55},
 	} {
-		if got := MixPosition(provider.ChatMix{Known: true, Game: c.game, Chat: c.chat}, c.right); got != c.want {
+		if got := headset.MixPosition(headset.ChatMix{Known: true, Game: c.game, Chat: c.chat}, c.right); got != c.want {
 			t.Errorf("%d/%d right %v: %v, want %v", c.game, c.chat, c.right, got, c.want)
 		}
 	}
@@ -140,8 +140,8 @@ func TestOnlyAMoveOfTheWheelCounts(t *testing.T) {
 		t.Errorf("calls %q after no move", c[n:])
 	}
 	// A state with no wheel position runs nothing.
-	g.headset(provider.HeadsetState{Present: true, Battery: -1})
-	g.headset(provider.HeadsetState{Present: true, Connected: true, Battery: 66})
+	g.headset(headset.State{Present: true, Battery: -1})
+	g.headset(headset.State{Present: true, Connected: true, Battery: 66})
 	if c := g.r.took(); len(c) != n {
 		t.Errorf("calls %q without a position", c[n:])
 	}
@@ -159,10 +159,10 @@ func TestWheelMovesInABurstMerge(t *testing.T) {
 	m.mu.Lock()
 	m.hold = hold
 	m.mu.Unlock()
-	g.e.Headset(chatWheel(100, 90))
+	g.dongle.Set(chatWheel(100, 90))
 	waitParked(g.e, 1)
 	for _, c := range []int{80, 70, 60} {
-		g.e.Headset(chatWheel(100, c))
+		g.dongle.Set(chatWheel(100, c))
 	}
 	g.settle()
 	release(g.e, hold)
@@ -178,7 +178,7 @@ func TestWheelMovesInABurstMerge(t *testing.T) {
 	}
 }
 
-func TestADialWithoutTheRoleIgnoresTheWheel(t *testing.T) {
+func TestADialThatTheSectionDoesNotNameIgnoresTheWheel(t *testing.T) {
 	m := &mixer{}
 	cfg := `{"dials": [{"turn": ["mix", "{direction}", "{step}"], "directions": {"left": "voices", "right": "music"},
 		"status": ["mix", "status"], "panel": {"kind": "balance", "left": "Voices", "right": "Music"}}]}`

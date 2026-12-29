@@ -4,10 +4,10 @@
 // the log. Each fake writes what it gets to a Tape as text lines, so
 // that a test can compare a whole run with a golden file.
 //
-// The fakes know only the interfaces of package provider, the contract
-// of package module, the drivers of the modules and the method sets of
-// the engine's Surface and ArtCache. They do not import the engine, so a test outside the engine
-// can use them.
+// The fakes know only the contract of package module, the drivers of
+// the modules and the method sets of the engine's Surface and ArtCache.
+// They do not import the engine, so a test outside the engine can use
+// them.
 // Every fake is safe for use by many goroutines.
 package testkit
 

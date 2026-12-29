@@ -11,8 +11,7 @@ import (
 // needsConfig is headsetConfig with a mic key that shows the programs
 // that record, and needs the raw Vocaster node while the virtual host
 // mic is the default input.
-var needsConfig = `{"audio": {"recording": ["mic"], "needs": {"mic": {"vmic": "raw"}}}, ` + strings.TrimPrefix(
-	strings.Replace(headsetConfig, `"headset": {"role": "mic"}},`, `"headset": {"role": "mic"}, "id": "mic"},`, 1), "{")
+var needsConfig = `{"audio": {"recording": ["mic"], "needs": {"mic": {"vmic": "raw"}}}, ` + strings.TrimPrefix(headsetConfig, "{")
 
 func (g *rig) inputs(def string, names ...string) {
 	g.sound.tellInputs(audiomod.Inputs{Known: true, Default: def, Names: names})

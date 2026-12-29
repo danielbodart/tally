@@ -8,17 +8,16 @@ import (
 	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/display"
+	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/provider"
-	"github.com/danielbodart/tally/internal/provider/arctis"
 	"github.com/danielbodart/tally/internal/surface"
 )
 
 // Set is the providers of one system.
 //
-// TODO(step 8): Headset moves into the headset module. The
-// commands are the command module, and the sound server, the media, the
-// display, the ATEM and the camera drivers the Options of their modules.
+// TODO(step 9): a list of modules for each system in place of Set.
+// The commands are the command module, and the drivers are the Options
+// of their modules.
 type Set struct {
 	// Audio is the driver of the audio module.
 	Audio audio.Options
@@ -30,8 +29,8 @@ type Set struct {
 	Decks  surface.Opener
 	// Display is the driver of the display module.
 	Display display.Options
-	// Headset follows the headset's dongle. It can be nil.
-	Headset provider.Headset
+	// Headset is the driver of the headset module.
+	Headset headset.Options
 	// Close ends the connections that the providers keep. Call it once,
 	// at the end. It can be nil.
 	Close func()
@@ -51,7 +50,7 @@ func New(log func(string)) Set {
 		Camera:  camera.Linux(log),
 		Decks:   surface.HID{},
 		Display: display.Linux(log),
-		Headset: &arctis.Headset{Log: log},
+		Headset: headset.Linux(log),
 		Close:   func() { _ = player.Close() },
 	}
 }

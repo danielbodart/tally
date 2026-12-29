@@ -19,9 +19,9 @@ import (
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
+	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/platform"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/testkit"
@@ -97,10 +97,11 @@ func (d fakeDisplay) Watch(ctx context.Context, _ func(display.Power)) {
 	stream[struct{}](d.s, ctx, "display")
 }
 
-type fakeHeadset struct{ s *seen }
+// fakeDongle is the headset module's driver: it tells no state.
+type fakeDongle struct{ s *seen }
 
-func (h fakeHeadset) Changes(ctx context.Context, o provider.HeadsetOptions) <-chan provider.HeadsetState {
-	return stream[provider.HeadsetState](h.s, ctx, "headset chatmix="+strconv.FormatBool(o.ChatMix))
+func (d fakeDongle) Watch(ctx context.Context, chatMix bool, _ func(headset.State)) {
+	stream[struct{}](d.s, ctx, "headset chatmix="+strconv.FormatBool(chatMix))
 }
 
 type fakeCameras struct{ s *seen }
@@ -201,7 +202,7 @@ func fullPlatform(s *seen) platform.Set {
 		Camera:  camera.Options{Uses: fakeCameras{s}},
 		Decks:   drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
 		Display: display.Options{Watcher: fakeDisplay{s}},
-		Headset: fakeHeadset{s},
+		Headset: headset.Options{Dongle: fakeDongle{s}},
 		Close:   func() { s.add("platform close") },
 	}
 }
@@ -282,6 +283,8 @@ func TestDaemonStartsOnlyWhatTheConfigUses(t *testing.T) {
 
 // The camera's overlay gives a whole face while its key is held, so it
 // comes before the audio module's overlays in the wiring: they go on top.
+// The headset's faces of the mic key win over the audio module's, so it
+// comes after it.
 func TestOverlayOrder(t *testing.T) {
 	mods, err := modules(command.Options{}, platform.Set{})
 	if err != nil {
@@ -291,7 +294,7 @@ func TestOverlayOrder(t *testing.T) {
 	for i, m := range mods.Modules() {
 		at[m.Name()] = i
 	}
-	if at["camera"] > at["audio"] {
+	if at["camera"] > at["audio"] || at["audio"] > at["headset"] {
 		t.Errorf("the order of the wiring: %v", at)
 	}
 }

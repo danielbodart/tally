@@ -20,10 +20,8 @@ import (
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/platform"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/status"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -317,7 +315,6 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 			if err := draw("failed", failed); err != nil {
 				return "", err
 			}
-			hs = append(headsetSamples(k, names), hs...)
 		}
 		if k.LongPress != nil && len(faces.own) == 0 {
 			for _, p := range holdSamples {
@@ -345,71 +342,6 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 type sampleFace struct {
 	name string
 	face view.Face
-}
-
-// headsetSamples are the sample faces of a key with a "headset" object,
-// as headset-*: for the output key, each state with the battery at 66%,
-// and for the active state also charging, low, critical and Bluetooth;
-// then Bluetooth when not active, and the headset off. For the mic key,
-// the switch muted, Bluetooth mode, the headset off and the flash.
-func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
-	on := provider.HeadsetState{Present: true, Connected: true, Battery: 66, Charge: provider.ChargeBattery, Mic: provider.MicLive}
-	var out []sampleFace
-	switch k.Headset.Role {
-	case config.HeadsetOutput:
-		active := ""
-		for _, name := range names {
-			line := name
-			if name == "default" {
-				line = ""
-			} else if active == "" {
-				active = name
-			}
-			out = append(out, sampleFace{"headset-" + slug(name), headsetFace(k, state.New(line), on)})
-		}
-		with := func(f func(*provider.HeadsetState)) provider.HeadsetState {
-			s := on
-			f(&s)
-			return s
-		}
-		for _, s := range []struct {
-			name, line string
-			state      provider.HeadsetState
-		}{
-			{"charging", active, with(func(s *provider.HeadsetState) { s.Charge = provider.ChargeCharging })},
-			{"low", active, with(func(s *provider.HeadsetState) { s.Battery = k.Headset.BatteryLow })},
-			{"critical", active, with(func(s *provider.HeadsetState) { s.Battery = k.Headset.BatteryCritical })},
-			{"bluetooth", active, with(func(s *provider.HeadsetState) { s.Bluetooth = true })},
-			{"bluetooth-idle", "", with(func(s *provider.HeadsetState) { s.Bluetooth = true })},
-			{"off", active, provider.HeadsetState{Present: true, Battery: -1}},
-		} {
-			if s.line == "" && s.name != "bluetooth-idle" {
-				continue
-			}
-			out = append(out, sampleFace{"headset-" + s.name, headsetFace(k, state.New(s.line), s.state)})
-		}
-		base := headsetFace(k, state.New(active), on)
-		out = append(out, sampleFace{"headset-hint-off", status.HeadsetOff(base)}, sampleFace{"headset-hint-bluetooth", status.BluetoothMode(base)})
-	case config.HeadsetMic:
-		muted := on
-		muted.Mic = provider.MicMuted
-		bt := on
-		bt.Bluetooth = true
-		mic := func(st state.State, hs provider.HeadsetState, flash bool) view.Face {
-			return status.MicFace(k, st, hs, true, flash, face.Select(k.Face, k.States, st))
-		}
-		out = append(out,
-			sampleFace{"headset-muted", mic(state.New("muted"), muted, false)},
-			sampleFace{"headset-bluetooth", mic(state.New("live"), bt, false)},
-			sampleFace{"headset-off", mic(state.New(""), provider.HeadsetState{Present: true, Battery: -1}, false)},
-			sampleFace{"headset-press", mic(state.New(""), muted, true)})
-	}
-	return out
-}
-
-// headsetFace is the face of the output key, with no overlay.
-func headsetFace(k *config.CommandKey, st state.State, hs provider.HeadsetState) view.Face {
-	return status.HeadsetFace(k, face.Select(k.Face, k.States, st), st, hs)
 }
 
 // keyFaces are the sample faces that the modules give a key

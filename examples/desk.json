@@ -43,9 +43,6 @@
   },
   "dials": [
     {
-      "headset": {
-        "role": "mic"
-      },
       "id": "mic-level",
       "panel": {
         "badge": true,
@@ -105,9 +102,6 @@
         "left": "voices",
         "right": "music"
       },
-      "headset": {
-        "role": "mix"
-      },
       "id": "mix",
       "panel": {
         "kind": "balance",
@@ -165,6 +159,25 @@
       ]
     }
   ],
+  "headset": {
+    "autoSwitch": {
+      "off": [
+        "/run/current-system/sw/bin/audio-switch",
+        "Speakers"
+      ],
+      "on": [
+        "/run/current-system/sw/bin/audio-switch",
+        "Arctis Nova 3X"
+      ]
+    },
+    "mic": [
+      "mic",
+      "mic-level"
+    ],
+    "mix": "mix",
+    "output": "headset",
+    "pauseMedia": true
+  },
   "keyArea": {
     "inset": 4,
     "offset": {
@@ -174,9 +187,6 @@
   },
   "keys": [
     {
-      "headset": {
-        "role": "mic"
-      },
       "icon": "mic",
       "id": "mic",
       "label": "Mic",
@@ -237,20 +247,6 @@
       ]
     },
     {
-      "headset": {
-        "autoSwitch": {
-          "off": [
-            "/run/current-system/sw/bin/audio-switch",
-            "Speakers"
-          ],
-          "on": [
-            "/run/current-system/sw/bin/audio-switch",
-            "Arctis Nova 3X"
-          ]
-        },
-        "pauseMedia": true,
-        "role": "output"
-      },
       "icon": "headset",
       "id": "headset",
       "label": "Headset",

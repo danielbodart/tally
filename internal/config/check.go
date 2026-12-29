@@ -145,7 +145,6 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	for i, d := range dials {
 		cfg.Dials[i] = c.dial(d, "config.dials["+itoa(i)+"]")
 	}
-	headsetRoles(cfg)
 	env := module.CheckEnv{
 		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
 		HasSource: mods.HasSource,
@@ -563,10 +562,7 @@ func withFace(extra ...string) []string {
 }
 
 // genericKeyFields are the fields of the generic key.
-//
-// TODO(step 8): headset moves to the section of the headset module.
-var genericKeyFields = withFace("id", "press", "longPress", "doubleTap", "status", "states", "refresh", "image", "imageOverlay",
-	"headset")
+var genericKeyFields = withFace("id", "press", "longPress", "doubleTap", "status", "states", "refresh", "image", "imageOverlay")
 
 func (c *checker) key(v any, path string) Key {
 	if v == nil {
@@ -596,10 +592,6 @@ func (c *checker) key(v any, path string) Key {
 	}
 	k.States = states(o.Get("states"), path+".states")
 	k.Refresh = c.triggers(o.Get("refresh"), path+".refresh")
-	k.Headset = headset(o.Get("headset"), path+".headset", true)
-	if k.Headset.Role == HeadsetOutput && !k.Status.IsSet() {
-		jsonx.Fail(path+".headset", "needs a status: its state tells if the headset is the active setup")
-	}
 	if len(k.States) > 0 && !k.Status.IsSet() {
 		jsonx.Fail(path+".states", "needs a status to choose between them")
 	}
@@ -662,7 +654,7 @@ func (c *checker) dial(v any, path string) *Dial {
 	if v == nil {
 		return nil
 	}
-	o := c.obj(v, path, "dial", "id", "turn", "directions", "step", "press", "status", "refresh", "panel", "headset")
+	o := c.obj(v, path, "dial", "id", "turn", "directions", "step", "press", "status", "refresh", "panel")
 	d := &Dial{ID: c.id(o.Get("id"), path+".id"), Directions: Directions{Left: "down", Right: "up"}, Step: 1}
 	if dv := o.Get("directions"); jsonx.Defined(dv) {
 		do := jsonx.Obj(dv, path+".directions", "left", "right")
@@ -677,111 +669,10 @@ func (c *checker) dial(v any, path string) *Dial {
 	d.Status = c.status(o.Get("status"), path+".status")
 	d.Refresh = c.triggers(o.Get("refresh"), path+".refresh")
 	d.Panel = c.panelSpec(o.Get("panel"), path+".panel")
-	d.Headset = headset(o.Get("headset"), path+".headset", false)
-	if d.Headset.Role == HeadsetMix && (d.Panel.Kind != panel.Balance || d.Turn == nil) {
-		jsonx.Fail(path+".headset.role", `"mix" needs a balance panel and a turn: tally turns the dial to the position of the wheel`)
-	}
 	if len(d.Refresh) > 0 && !d.Status.IsSet() {
 		jsonx.Fail(path+".refresh", "needs a status to run")
 	}
 	return d
-}
-
-// headset reads a "headset" object. A dial can have the role mic or mix.
-//
-// TODO(step 8): the headset module's section.
-func headset(v any, path string, isKey bool) Headset {
-	if !jsonx.Defined(v) {
-		return Headset{}
-	}
-	h := Headset{BatteryLow: DefaultBatteryLow, BatteryCritical: DefaultBatteryCritical}
-	o := jsonx.Obj(v, path, "role", "batteryLow", "batteryCritical", "pauseMedia", "chat", "autoSwitch")
-	switch role := o.Get("role"); {
-	case role == "output" && isKey:
-		h.Role = HeadsetOutput
-	case role == "mic":
-		h.Role = HeadsetMic
-	case role == "mix" && !isKey:
-		h.Role = HeadsetMix
-	case isKey:
-		jsonx.Fail(path+".role", `must be "output" or "mic"`)
-	default:
-		jsonx.Fail(path+".role", `must be "mic" or "mix"`)
-	}
-	if c := o.Get("chat"); jsonx.Defined(c) {
-		if h.Role != HeadsetMix {
-			jsonx.Fail(path+".chat", `is only for the role "mix"`)
-		}
-		switch c {
-		case "left":
-		case "right":
-			h.ChatRight = true
-		default:
-			jsonx.Fail(path+".chat", `must be "left" or "right"`)
-		}
-	}
-	for _, f := range []string{"batteryLow", "batteryCritical", "pauseMedia", "autoSwitch"} {
-		if o.Has(f) && h.Role != HeadsetOutput {
-			jsonx.Fail(path+"."+f, `is only for the role "output"`)
-		}
-	}
-	h.PauseMedia = jsonx.Bool(o.Get("pauseMedia"), path+".pauseMedia")
-	if a := o.Get("autoSwitch"); jsonx.Defined(a) {
-		ao := jsonx.Obj(a, path+".autoSwitch", "on", "off")
-		h.AutoSwitch.On = jsonx.OptArgv(ao.Get("on"), path+".autoSwitch.on")
-		h.AutoSwitch.Off = jsonx.OptArgv(ao.Get("off"), path+".autoSwitch.off")
-		if h.AutoSwitch.On == nil && h.AutoSwitch.Off == nil {
-			jsonx.Fail(path+".autoSwitch", `needs "on", "off" or both: the command that tally runs when the headset turns on or off`)
-		}
-	}
-	if l := o.Get("batteryLow"); jsonx.Defined(l) {
-		h.BatteryLow = percent(l, path+".batteryLow")
-	}
-	if c := o.Get("batteryCritical"); jsonx.Defined(c) {
-		h.BatteryCritical = percent(c, path+".batteryCritical")
-	}
-	if h.BatteryCritical > h.BatteryLow {
-		jsonx.Fail(path+".batteryCritical", itoa(h.BatteryCritical)+" is more than batteryLow: it must be from 0 to "+itoa(h.BatteryLow))
-	}
-	return h
-}
-
-func percent(v any, path string) int {
-	return jsonx.Whole(v, path, 0, 100, "percent")
-}
-
-// headsetRoles checks the roles together: one output key and one mic key
-// at most, and a mic needs the output key; a mic dial also needs the mic
-// key, which shows why a press does nothing.
-func headsetRoles(cfg *Config) {
-	output, mic := -1, -1
-	for i, k := range cfg.Keys {
-		k, ok := k.(*CommandKey)
-		if !ok {
-			continue
-		}
-		path := "config.keys[" + itoa(i) + "].headset.role"
-		switch k.Headset.Role {
-		case HeadsetOutput:
-			if output >= 0 {
-				jsonx.Fail(path, `key `+itoa(output)+` already has the role "output"; only one key can have it`)
-			}
-			output = i
-		case HeadsetMic:
-			if mic >= 0 {
-				jsonx.Fail(path, `key `+itoa(mic)+` already has the role "mic"; only one key can have it`)
-			}
-			mic = i
-		}
-	}
-	if mic >= 0 && output < 0 {
-		jsonx.Fail("config.keys["+itoa(mic)+"].headset.role", `"mic" needs a key with the role "output", to know when the headset is the active setup`)
-	}
-	for i, d := range cfg.Dials {
-		if d != nil && d.Headset.Role == HeadsetMic && mic < 0 {
-			jsonx.Fail("config.dials["+itoa(i)+"].headset.role", `"mic" needs a key with the role "mic", to show why a press does nothing`)
-		}
-	}
 }
 
 // list checks a list of at most max entries and pads it with null.

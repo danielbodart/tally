@@ -13,9 +13,9 @@ import (
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
+	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/platform"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/surface"
 )
 
@@ -62,15 +62,6 @@ func (e *env) daemon(path string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	eng.Start()
-	// The keys and dials with a "headset" object follow the headset. A
-	// mix dial turns the software ChatMix on.
-	if cfg.UsesHeadset() && set.Headset != nil {
-		go func() {
-			for s := range set.Headset.Changes(ctx, provider.HeadsetOptions{ChatMix: cfg.UsesChatMix()}) {
-				eng.Headset(s)
-			}
-		}()
-	}
 	ran := make(chan struct{})
 	go func() {
 		defer close(ran)
@@ -96,10 +87,13 @@ func modules(commands command.Options, set platform.Set) (*module.Registry, erro
 		command.New(commands),
 		// The camera overlay gives a whole face while a key is held, so
 		// it comes before the overlays of the audio module, which go on
-		// top of it.
+		// top of it. The headset faces of the mic key win over NO MIC
+		// and the program that records, so the headset comes after the
+		// audio module.
 		atem.New(set.Atem),
 		camera.New(set.Camera),
 		audio.New(set.Audio),
+		headset.New(set.Headset),
 		media.New(set.Media),
 		display.New(set.Display),
 	)

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	audiomod "github.com/danielbodart/tally/internal/modules/audio"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -27,7 +27,7 @@ func TestTheMicKeyShowsTheProgramThatRecords(t *testing.T) {
 	g := newRig(t, recordingConfig, a.answers(), func(d *rigSetup) { d.Audio = a })
 	g.e.Start()
 	g.settle()
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	if f := g.face(0); f.Tone != "idle" || f.Sub != "Ready" {
 		t.Errorf("nothing records: %+v", f)
 	}
@@ -42,18 +42,18 @@ func TestTheMicKeyShowsTheProgramThatRecords(t *testing.T) {
 	}
 	g.keyDown(0)
 	// The headset switch wins over the program.
-	g.headset(on(provider.MicMuted))
+	g.headset(on(headset.MicMuted))
 	if f := g.face(0); f.Sub != "Headset" || f.Badge != view.BadgeHeadset {
 		t.Errorf("muted on the headset: %+v", f)
 	}
-	g.headset(on(provider.MicLive))
-	bt := on(provider.MicLive)
+	g.headset(on(headset.MicLive))
+	bt := on(headset.MicLive)
 	bt.Bluetooth = true
 	g.headset(bt)
 	if f := g.face(0); f.Tone != "bluetooth" || f.Sub != "Bluetooth" || f.Badge != view.BadgeBluetooth {
 		t.Errorf("Bluetooth: %+v", f)
 	}
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	g.recording(audiomod.Recording{})
 	if f := g.face(0); f.Sub != "Ready" {
 		t.Errorf("the program stopped: %+v", f)

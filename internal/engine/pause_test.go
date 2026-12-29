@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/headset"
 )
 
 const spotify = "org.mpris.MediaPlayer2.spotify"
@@ -54,7 +54,7 @@ func (p *fakePlayer) got() []string {
 	return slices.Clone(p.calls)
 }
 
-var pauseConfig = strings.Replace(headsetConfig, `"headset": {"role": "output"}`, `"headset": {"role": "output", "pauseMedia": true}`, 1)
+var pauseConfig = strings.Replace(headsetConfig, `"output": "headset",`, `"output": "headset", "pauseMedia": true,`, 1)
 
 func newPauseRig(t *testing.T, cfg, setup string) (*rig, *audio, *fakePlayer) {
 	t.Helper()
@@ -63,17 +63,17 @@ func newPauseRig(t *testing.T, cfg, setup string) (*rig, *audio, *fakePlayer) {
 	g := newRig(t, cfg, a.answers(), func(d *rigSetup) { d.Audio = a; d.Player = p })
 	g.e.Start()
 	g.settle()
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	return g, a, p
 }
 
-func bluetooth() provider.HeadsetState {
-	s := on(provider.MicLive)
+func bluetooth() headset.State {
+	s := on(headset.MicLive)
 	s.Bluetooth = true
 	return s
 }
 
-var headsetOff = provider.HeadsetState{Present: true, Battery: -1}
+var headsetOff = headset.State{Present: true, Battery: -1}
 
 // player fires the player trigger, as a change of the player does.
 func (g *rig) player() {
@@ -101,7 +101,7 @@ func TestBluetoothPausesAndTheReturnPlays(t *testing.T) {
 	g.headset(s)
 	g.player() // the pause itself
 	wantCalls(t, p, "pause "+spotify)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify, "play "+spotify)
 	want := []string{
 		"headset: the dongle is there",
@@ -113,7 +113,7 @@ func TestBluetoothPausesAndTheReturnPlays(t *testing.T) {
 	}
 	// A second return plays nothing.
 	g.headset(bluetooth())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify, "play "+spotify, "pause "+spotify, "play "+spotify)
 }
 
@@ -121,7 +121,7 @@ func TestBluetoothPausesAndTheReturnPlays(t *testing.T) {
 func TestOffAndOnDoNotPauseOrPlay(t *testing.T) {
 	g, _, p := newPauseRig(t, pauseConfig, "Arctis")
 	g.headset(headsetOff)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p)
 }
 
@@ -131,7 +131,7 @@ func TestOffInBluetoothForgetsThePause(t *testing.T) {
 	g, _, p := newPauseRig(t, pauseConfig, "Arctis")
 	g.headset(bluetooth())
 	g.headset(headsetOff)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify)
 	if got := g.logs.all(); !slices.Contains(got, "headset: the headset is off; tally forgets its pause of spotify") {
 		t.Errorf("logs %q", got)
@@ -140,7 +140,7 @@ func TestOffInBluetoothForgetsThePause(t *testing.T) {
 	// pause and play.
 	p.set(spotify, "Playing")
 	g.headset(bluetooth())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify, "pause "+spotify, "play "+spotify)
 }
 
@@ -148,7 +148,7 @@ func TestNothingPlaysNothingPauses(t *testing.T) {
 	g, _, p := newPauseRig(t, pauseConfig, "Arctis")
 	p.set(spotify, "Paused")
 	g.headset(bluetooth())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p)
 	if got := g.logs.all(); !slices.Contains(got, "headset: the headset went to Bluetooth mode; nothing plays") {
 		t.Errorf("logs %q", got)
@@ -163,7 +163,7 @@ func TestAPlayInBetweenForgetsThePause(t *testing.T) {
 	g.player() // the user plays
 	p.set(spotify, "Paused")
 	g.player() // and pauses again
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify)
 }
 
@@ -173,7 +173,7 @@ func TestAnotherPlayerForgetsThePause(t *testing.T) {
 	p.set("org.mpris.MediaPlayer2.firefox", "Paused")
 	g.player()
 	p.set(spotify, "Paused")
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify)
 }
 
@@ -182,7 +182,7 @@ func TestAnotherPlayerAtTheReturnIsNotPlayed(t *testing.T) {
 	g.headset(bluetooth())
 	// No player event: the check at the return sees the other player.
 	p.set("org.mpris.MediaPlayer2.firefox", "Paused")
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify)
 }
 
@@ -191,7 +191,7 @@ func TestAnotherSetupForgetsThePause(t *testing.T) {
 	g.headset(bluetooth())
 	g.switchTo(a, "Speakers")
 	g.switchTo(a, "Arctis")
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify)
 }
 
@@ -199,21 +199,21 @@ func TestTheReturnWithAnotherSetupDoesNotPlay(t *testing.T) {
 	g, a, p := newPauseRig(t, pauseConfig, "Arctis")
 	g.headset(bluetooth())
 	g.switchTo(a, "Speakers")
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p, "pause "+spotify)
 }
 
 func TestNoPauseWithAnotherSetup(t *testing.T) {
 	g, _, p := newPauseRig(t, pauseConfig, "Speakers")
 	g.headset(bluetooth())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p)
 }
 
 func TestNoPauseWithoutPauseMedia(t *testing.T) {
 	g, _, p := newPauseRig(t, headsetConfig, "Arctis")
 	g.headset(bluetooth())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p)
 }
 
@@ -224,7 +224,7 @@ func TestTheDongleAtTheStartPlaysNothing(t *testing.T) {
 	g.e.Start()
 	g.settle()
 	g.headset(headsetOff)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantCalls(t, p)
 }
 
@@ -239,10 +239,10 @@ func TestASkippedPauseLogsWhy(t *testing.T) {
 	g = newRig(t, pauseConfig, a.answers(), func(d *rigSetup) { d.Audio = a })
 	g.e.Start()
 	g.settle()
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	g.headset(bluetooth())
 	if got := g.logs.all(); !slices.Contains(got, "headset: the headset went to Bluetooth mode; cannot pause the player on this system") {
 		t.Errorf("no player: logs %q", got)
 	}
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 }

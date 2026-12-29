@@ -115,8 +115,6 @@ type Engine struct {
 	sleep sleep
 	// blink is the shared clock of the blinking keys.
 	blink blinker
-	// hs is the state of the headset.
-	hs headsetState
 	// gest is the state of the gestures of each key.
 	gest [config.KeyCount]keyGesture
 	// waits are the waiting rings of the keys.
@@ -166,14 +164,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	for i, k := range cfg.Keys {
 		switch k := k.(type) {
 		case *config.CommandKey:
-			c := newCommandKey(e, i, k)
-			e.keys[i] = c
-			switch k.Headset.Role {
-			case config.HeadsetOutput:
-				e.hs.output = c
-			case config.HeadsetMic:
-				e.hs.mic = c
-			}
+			e.keys[i] = newCommandKey(e, i, k)
 		}
 	}
 	for i, dl := range cfg.Dials {
@@ -376,6 +367,12 @@ func (e *Engine) after(d time.Duration, f func()) clock.Timer {
 }
 
 func (e *Engine) log(msg string) { e.d.Log(msg) }
+
+// keyName names key i in the log: its id, else "key i".
+func (e *Engine) keyName(i int) string { return e.cfg.KeySlot(i) }
+
+// dialName names dial i in the log: its id, else "dial i".
+func (e *Engine) dialName(i int) string { return e.cfg.DialSlot(i) }
 
 func (e *Engine) start() {
 	e.mount()

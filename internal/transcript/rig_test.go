@@ -21,8 +21,8 @@ import (
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
+	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/testkit"
 )
 
@@ -44,6 +44,7 @@ type rig struct {
 	audio   *testkit.Audio
 	dial    *testkit.Dial
 	cameras *testkit.Cameras
+	dongle  *dongle
 }
 
 func newRig(t *testing.T, path string) *rig {
@@ -53,11 +54,12 @@ func newRig(t *testing.T, path string) *rig {
 	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
 		topics: testkit.NewTopics(), clk: clk, media: testkit.NewMedia(tape),
 		player: testkit.NewPlayer(tape), audio: testkit.NewAudio(tape), screen: &fakeDisplay{},
-		dial: testkit.NewDial(tape), cameras: testkit.NewCameras()}
+		dial: testkit.NewDial(tape), cameras: testkit.NewCameras(), dongle: &dongle{}}
 	// The order of cli's wiring.
 	mods, err := module.NewRegistry(command.New(command.Options{Run: g.runner.Output}),
 		atem.New(atem.Options{Dial: g.dial.Dial}), camera.New(camera.Options{Uses: g.cameras}),
-		g.topics.Wrap(audio.New(audio.Options{Server: g.audio})), media.New(media.Options{Media: g.media, Player: g.player}),
+		g.topics.Wrap(audio.New(audio.Options{Server: g.audio})), headset.New(headset.Options{Dongle: g.dongle}),
+		media.New(media.Options{Media: g.media, Player: g.player}),
 		display.New(display.Options{Watcher: g.screen}))
 	if err != nil {
 		t.Fatal(err)
@@ -141,9 +143,9 @@ func (g *rig) advance(d time.Duration) {
 	}
 }
 
-func (g *rig) headset(s provider.HeadsetState) { g.e.Headset(s) }
-func (g *rig) recording(r audio.Recording)     { g.audio.SetRecording(r) }
-func (g *rig) inputs(in audio.Inputs)          { g.audio.SetInputs(in) }
+func (g *rig) headset(s headset.State)     { g.dongle.Set(s) }
+func (g *rig) recording(r audio.Recording) { g.audio.SetRecording(r) }
+func (g *rig) inputs(in audio.Inputs)      { g.audio.SetInputs(in) }
 
 // fakeDisplay is the driver of the display module: the script sets the
 // power. It writes nothing to the tape.
@@ -183,3 +185,36 @@ func (g *rig) failFade(host, msg string)          { g.fadeOf(host).Fail(msg) }
 func (g *rig) answer(cmd string, r command.Output) { g.runner.Answer(cmd, r) }
 func (g *rig) setMedia(t media.Track, ok bool)     { g.media.Set(t, ok) }
 func (g *rig) setPlayer(bus, status string)        { g.player.Set(bus, status) }
+
+// dongle is a fake headset dongle: the driver of the headset module.
+// Set tells the module a state at once, on the test's goroutine, so a
+// settle after it sees the state. A state before the module watches
+// comes at the start of the watch. It writes nothing to the tape.
+type dongle struct {
+	mu      sync.Mutex
+	tell    func(headset.State)
+	has     bool
+	last    headset.State
+	chatMix bool
+}
+
+func (d *dongle) Watch(_ context.Context, chatMix bool, tell func(headset.State)) {
+	d.mu.Lock()
+	d.tell, d.chatMix = tell, chatMix
+	has, last := d.has, d.last
+	d.mu.Unlock()
+	if has {
+		tell(last)
+	}
+}
+
+// Set tells the module s.
+func (d *dongle) Set(s headset.State) {
+	d.mu.Lock()
+	d.has, d.last = true, s
+	tell := d.tell
+	d.mu.Unlock()
+	if tell != nil {
+		tell(s)
+	}
+}

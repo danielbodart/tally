@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -52,8 +51,6 @@ type Headset struct {
 	lastErr    string // the last other open error in the log
 }
 
-var _ provider.Headset = (*Headset)(nil)
-
 // Changes finds and opens the dongle, and sends the state at each
 // change, and first the state at the start. When the dongle goes, it
 // sends a state with Present false and looks for the dongle again,
@@ -62,8 +59,8 @@ var _ provider.Headset = (*Headset)(nil)
 //
 // With opts.ChatMix, it sends 49 01 at each open and each connect of
 // the headset, and the state has the position of the ChatMix wheel.
-func (h *Headset) Changes(ctx context.Context, opts provider.HeadsetOptions) <-chan provider.HeadsetState {
-	out := make(chan provider.HeadsetState, 1)
+func (h *Headset) Changes(ctx context.Context, opts Options) <-chan State {
+	out := make(chan State, 1)
 	log := h.Log
 	if log == nil {
 		log = func(string) {}
@@ -74,9 +71,9 @@ func (h *Headset) Changes(ctx context.Context, opts provider.HeadsetOptions) <-c
 	}
 	// Only this goroutine sends, so after the drain there is room. The
 	// first value always goes.
-	var last provider.HeadsetState
+	var last State
 	sent := false
-	tell := func(s provider.HeadsetState) {
+	tell := func(s State) {
 		if sent && s == last {
 			return
 		}
@@ -103,7 +100,7 @@ func (h *Headset) Changes(ctx context.Context, opts provider.HeadsetOptions) <-c
 
 // run finds and opens the dongle, and follows it until it goes or ctx
 // ends.
-func (h *Headset) run(ctx context.Context, clk clock.Clock, log func(string), opts provider.HeadsetOptions, tell func(provider.HeadsetState)) {
+func (h *Headset) run(ctx context.Context, clk clock.Clock, log func(string), opts Options, tell func(State)) {
 	sys, dev, open := h.sys, h.dev, h.open
 	if sys == nil {
 		sys = os.DirFS("/sys/class/hidraw")
@@ -160,7 +157,7 @@ func (h *Headset) openFailed(log func(string), path string, err error) {
 
 // session follows an open dongle until a read or a write fails (it
 // gives the error) or ctx ends (it gives nil). It closes both nodes.
-func (h *Headset) session(ctx context.Context, clk clock.Clock, cmd, ev io.ReadWriteCloser, opts provider.HeadsetOptions, tell func(provider.HeadsetState)) error {
+func (h *Headset) session(ctx context.Context, clk clock.Clock, cmd, ev io.ReadWriteCloser, opts Options, tell func(State)) error {
 	msgs := make(chan []byte)
 	errs := make(chan error, 2)
 	done := make(chan struct{})

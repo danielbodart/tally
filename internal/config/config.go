@@ -91,63 +91,7 @@ type CommandKey struct {
 	Face    face.Spec
 	States  face.States
 	Refresh []Trigger
-	// Headset tells what the key shows of the headset. The zero value
-	// is nothing.
-	//
-	// TODO(step 8): the headset module's section.
-	Headset Headset
 }
-
-// HeadsetRole tells what a key or dial does with the headset.
-type HeadsetRole int
-
-const (
-	// HeadsetNone: the key or dial does not use the headset.
-	HeadsetNone HeadsetRole = iota
-	// HeadsetOutput is the key of the headset's audio setup. It shows
-	// the battery, the Bluetooth mode and when the headset is off. Its
-	// status tells if the setup is the active one: any state but
-	// "default".
-	HeadsetOutput
-	// HeadsetMic is the mic key, or the dial of the mic. While the
-	// headset's setup is active, the switch on the headset mutes and
-	// unmutes the mic, and a press cannot unmute it.
-	HeadsetMic
-	// HeadsetMix is a dial with a balance panel: the ChatMix wheel of
-	// the headset sets its position.
-	HeadsetMix
-)
-
-// Headset is the "headset" object of a key or dial.
-type Headset struct {
-	Role HeadsetRole
-	// BatteryLow and BatteryCritical are percents, for the output key:
-	// at or below them, the battery shows amber or red. The defaults are
-	// 25 and 12.
-	BatteryLow, BatteryCritical int
-	// PauseMedia, for the output key: while the headset is the active
-	// setup, tally pauses the active player when the headset goes to
-	// Bluetooth mode or off, and plays it again when the headset comes
-	// back.
-	PauseMedia bool
-	// ChatRight, for the role mix: the chat is the right side of the
-	// balance, not the left side.
-	ChatRight bool
-	// AutoSwitch, for the output key: the commands that tally runs when
-	// the headset turns on (On) and off (Off). nil runs nothing.
-	AutoSwitch AutoSwitch
-}
-
-// AutoSwitch is the "autoSwitch" object of the output key.
-type AutoSwitch struct {
-	On, Off Argv
-}
-
-// The default battery percents of the "headset" object.
-const (
-	DefaultBatteryLow      = 25
-	DefaultBatteryCritical = 12
-)
 
 func (*CommandKey) isKey() {}
 
@@ -170,11 +114,6 @@ type Dial struct {
 	Status  Status
 	Refresh []Trigger
 	Panel   panel.Spec
-	// Headset is HeadsetMic for the dial of the mic, HeadsetMix for the
-	// dial that the ChatMix wheel sets, or HeadsetNone.
-	//
-	// TODO(step 8): the headset module's section.
-	Headset Headset
 }
 
 // Config is the whole layout.
@@ -219,7 +158,7 @@ func (c *Config) DialSlot(i int) string {
 // gesture and turn (each leaf of a composite action), the topics of the
 // refresh lists, "follow" for a follow trigger, the source of the
 // sleep, and the keys of the sections, with the names that a section
-// uses (module.Uses). The legacy headset commands use "exec".
+// uses (module.Uses).
 func (c *Config) Names() map[string]bool {
 	names := map[string]bool{}
 	status := func(s Status) {
@@ -253,9 +192,6 @@ func (c *Config) Names() map[string]bool {
 			action(k.LongPress)
 			action(k.DoubleTap)
 			triggers(k.Refresh)
-			if k.Headset.AutoSwitch.On != nil || k.Headset.AutoSwitch.Off != nil {
-				names[core.ExecAction] = true
-			}
 		}
 	}
 	for _, d := range c.Dials {
@@ -278,48 +214,6 @@ func (c *Config) Names() map[string]bool {
 		}
 	}
 	return names
-}
-
-// HeadsetKeys gives the index of the output key and of the mic key, or
-// -1 for none.
-func (c *Config) HeadsetKeys() (output, mic int) {
-	output, mic = -1, -1
-	for i, k := range c.Keys {
-		if k, ok := k.(*CommandKey); ok {
-			switch k.Headset.Role {
-			case HeadsetOutput:
-				output = i
-			case HeadsetMic:
-				mic = i
-			}
-		}
-	}
-	return output, mic
-}
-
-func contains(l []string, s string) bool {
-	for _, v := range l {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
-// UsesHeadset tells if a key or a dial uses the headset.
-func (c *Config) UsesHeadset() bool {
-	output, _ := c.HeadsetKeys()
-	return output >= 0 || c.UsesChatMix()
-}
-
-// UsesChatMix tells if a dial follows the ChatMix wheel.
-func (c *Config) UsesChatMix() bool {
-	for _, d := range c.Dials {
-		if d != nil && d.Headset.Role == HeadsetMix {
-			return true
-		}
-	}
-	return false
 }
 
 // Sleep is the "sleep" object: the deck sleeps while a source has a
@@ -349,4 +243,13 @@ func (s Sleep) IsSet() bool { return s.Source.Name != "" }
 // source, and the default quiet times.
 func DefaultSleep() Sleep {
 	return Sleep{QuietMs: 250, QuietGapMs: 100, QuietMaxMs: 1000}
+}
+
+func contains(l []string, s string) bool {
+	for _, v := range l {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

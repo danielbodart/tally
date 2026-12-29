@@ -19,18 +19,17 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
 // wait is the longest real time that a test waits for a goroutine.
 const wait = 5 * time.Second
 
-func st(connected bool, bat int, ch provider.Charge, m provider.MicSwitch, bt bool) provider.HeadsetState {
-	return provider.HeadsetState{Present: true, Connected: connected, Battery: bat, Charge: ch, Mic: m, Bluetooth: bt}
+func st(connected bool, bat int, ch Charge, m MicSwitch, bt bool) State {
+	return State{Present: true, Connected: connected, Battery: bat, Charge: ch, Mic: m, Bluetooth: bt}
 }
 
-var off = st(false, -1, provider.ChargeUnknown, provider.MicUnknown, false)
+var off = st(false, -1, ChargeUnknown, MicUnknown, false)
 
 func msg(s string) []byte {
 	b, err := hex.DecodeString(strings.ReplaceAll(s, " ", ""))
@@ -49,33 +48,33 @@ func TestParse(t *testing.T) {
 		tr.apply(msg("52 01 00"))
 		return tr
 	}
-	live := st(true, 66, provider.ChargeBattery, provider.MicLive, false)
+	live := st(true, 66, ChargeBattery, MicLive, false)
 	tests := []struct {
 		name  string
 		start tracker
 		msg   string
-		want  provider.HeadsetState
+		want  State
 		again bool
 	}{
-		{"status connected", newTracker(), "b0 03 03 42 03 64 64", st(true, 66, provider.ChargeBattery, provider.MicUnknown, false), false},
-		{"status charging", newTracker(), "b0 03 03 64 01", st(true, 100, provider.ChargeCharging, provider.MicUnknown, false), false},
-		{"status plugged", newTracker(), "b0 03 03 64 02", st(true, 100, provider.ChargePlugged, provider.MicUnknown, false), false},
-		{"status bad battery", newTracker(), "b0 03 03 ff 00", st(true, -1, provider.ChargeUnknown, provider.MicUnknown, false), false},
+		{"status connected", newTracker(), "b0 03 03 42 03 64 64", st(true, 66, ChargeBattery, MicUnknown, false), false},
+		{"status charging", newTracker(), "b0 03 03 64 01", st(true, 100, ChargeCharging, MicUnknown, false), false},
+		{"status plugged", newTracker(), "b0 03 03 64 02", st(true, 100, ChargePlugged, MicUnknown, false), false},
+		{"status bad battery", newTracker(), "b0 03 03 ff 00", st(true, -1, ChargeUnknown, MicUnknown, false), false},
 		{"status dongle only", on(), "b0 02 02 42 03 64 64", off, false},
 		{"status searching", on(), "b0 01", off, false},
 		{"status not paired", on(), "b0 00", off, false},
-		{"mic muted", on(), "52 01 01", st(true, 66, provider.ChargeBattery, provider.MicMuted, false), false},
+		{"mic muted", on(), "52 01 01", st(true, 66, ChargeBattery, MicMuted, false), false},
 		{"mic live", on(), "52 01 00", live, false},
-		{"mic off", on(), "52 ff ff", st(true, 66, provider.ChargeBattery, provider.MicUnknown, false), false},
-		{"mode bluetooth", on(), "ab 01", known(st(true, 66, provider.ChargeBattery, provider.MicLive, true)), false},
+		{"mic off", on(), "52 ff ff", st(true, 66, ChargeBattery, MicUnknown, false), false},
+		{"mode bluetooth", on(), "ab 01", known(st(true, 66, ChargeBattery, MicLive, true)), false},
 		{"mode dongle", on(), "ab 00", known(live), false},
-		{"bluetooth on", on(), "aa 01", known(st(true, 66, provider.ChargeBattery, provider.MicLive, true)), false},
+		{"bluetooth on", on(), "aa 01", known(st(true, 66, ChargeBattery, MicLive, true)), false},
 		{"bluetooth off", on(), "aa 00", known(live), false},
 		{"connection off", on(), "b9 02 02", off, false},
-		{"connection on", newTracker(), "b9 03 02", st(true, -1, provider.ChargeUnknown, provider.MicUnknown, false), true},
+		{"connection on", newTracker(), "b9 03 02", st(true, -1, ChargeUnknown, MicUnknown, false), true},
 		{"connection on again", on(), "b9 03 03", live, true},
-		{"battery", on(), "b7 43", st(true, 67, provider.ChargeBattery, provider.MicLive, false), false},
-		{"charge", on(), "bb 01", st(true, 66, provider.ChargeCharging, provider.MicLive, false), false},
+		{"battery", on(), "b7 43", st(true, 67, ChargeBattery, MicLive, false), false},
+		{"charge", on(), "bb 01", st(true, 66, ChargeCharging, MicLive, false), false},
 		{"chatmix at the position of the status", on(), "45 64 64", live, false},
 		{"chatmix moves", on(), "45 64 5c", withMix(live, 100, 92), false},
 		{"chatmix to the other side", on(), "45 1d 64", withMix(live, 29, 100), false},
@@ -102,7 +101,7 @@ func TestParse(t *testing.T) {
 }
 
 // known gives a state with the mode known.
-func known(s provider.HeadsetState) provider.HeadsetState {
+func known(s State) State {
 	s.ModeKnown = true
 	return s
 }
@@ -131,8 +130,8 @@ func TestTheModeIsKnownPerConnect(t *testing.T) {
 	}
 }
 
-func withMix(s provider.HeadsetState, game, chat int) provider.HeadsetState {
-	s.Mix = provider.ChatMix{Known: true, Game: game, Chat: chat}
+func withMix(s State, game, chat int) State {
+	s.Mix = ChatMix{Known: true, Game: game, Chat: chat}
 	return s
 }
 
@@ -148,7 +147,7 @@ func TestTheChatMixOfAConnectIsNotAMove(t *testing.T) {
 	// A later status with another position does not change the base.
 	tr.apply(msg("b0 03 03 42 03 64 20"))
 	tr.apply(msg("45 64 20"))
-	if got := tr.state().Mix; got != (provider.ChatMix{Known: true, Game: 100, Chat: 32}) {
+	if got := tr.state().Mix; got != (ChatMix{Known: true, Game: 100, Chat: 32}) {
 		t.Fatalf("the move: %+v", got)
 	}
 	// A disconnect forgets the position.
@@ -164,7 +163,7 @@ func TestChatMixCommand(t *testing.T) {
 	if q := query(cmdChatMix, 1); len(q) != 65 || q[0] != 0 || q[1] != 0x49 || q[2] != 1 || !bytes.Equal(q[3:], make([]byte, 62)) {
 		t.Errorf("49 01 = % x", q)
 	}
-	x := startWith(t, provider.HeadsetOptions{ChatMix: true})
+	x := startWith(t, Options{ChatMix: true})
 	cmd, ev := x.pair()
 	got := writes(t, cmd, 4)
 	if !bytes.Equal(got[0], query(cmdChatMix, 1)) {
@@ -198,10 +197,10 @@ func TestChatMixReplay(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			x := startWith(t, provider.HeadsetOptions{ChatMix: true})
+			x := startWith(t, Options{ChatMix: true})
 			cmd, ev := x.pair()
-			var got, want []provider.ChatMix
-			var last provider.ChatMix
+			var got, want []ChatMix
+			var last ChatMix
 			base := false
 			for _, line := range strings.Split(string(data), "\n") {
 				fields := strings.Fields(line)
@@ -215,9 +214,9 @@ func TestChatMixReplay(t *testing.T) {
 				m := msg(strings.Join(fields[2:], ""))
 				switch {
 				case m[0] == cmdStatus && !base:
-					last, base = provider.ChatMix{Known: true, Game: int(m[5]), Chat: int(m[6])}, true
+					last, base = ChatMix{Known: true, Game: int(m[5]), Chat: int(m[6])}, true
 				case m[0] == evChatMix:
-					p := provider.ChatMix{Known: true, Game: int(m[1]), Chat: int(m[2])}
+					p := ChatMix{Known: true, Game: int(m[1]), Chat: int(m[2])}
 					if p != last {
 						want = append(want, p)
 					}
@@ -384,7 +383,7 @@ type opened struct {
 type harness struct {
 	t     *testing.T
 	clk   *clock.Fake
-	out   <-chan provider.HeadsetState
+	out   <-chan State
 	opens chan opened
 	calls chan string
 	seen  chan []byte
@@ -392,9 +391,9 @@ type harness struct {
 	logs  []string
 }
 
-func start(t *testing.T) *harness { return startWith(t, provider.HeadsetOptions{}) }
+func start(t *testing.T) *harness { return startWith(t, Options{}) }
 
-func startWith(t *testing.T, opts provider.HeadsetOptions) *harness {
+func startWith(t *testing.T, opts Options) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	x := &harness{
 		t:     t,
@@ -440,14 +439,14 @@ func (x *harness) pair() (cmd, ev *fakeNode) {
 	return cmd, ev
 }
 
-func (x *harness) next() provider.HeadsetState {
+func (x *harness) next() State {
 	x.t.Helper()
 	select {
 	case s := <-x.out:
 		return s
 	case <-time.After(wait):
 		x.t.Fatal("no state")
-		return provider.HeadsetState{}
+		return State{}
 	}
 }
 
@@ -512,7 +511,7 @@ func TestReplay(t *testing.T) {
 	defer f.Close()
 	x := start(t)
 	cmd, ev := x.pair()
-	var got []provider.HeadsetState
+	var got []State
 	s := bufio.NewScanner(f)
 	for s.Scan() {
 		fields := strings.Fields(s.Text())
@@ -527,18 +526,18 @@ func TestReplay(t *testing.T) {
 		default:
 		}
 	}
-	battery := provider.ChargeBattery
-	want := []provider.HeadsetState{
-		st(true, 66, battery, provider.MicLive, false),
-		st(true, 66, battery, provider.MicMuted, false),
-		st(true, 66, battery, provider.MicLive, false),
+	battery := ChargeBattery
+	want := []State{
+		st(true, 66, battery, MicLive, false),
+		st(true, 66, battery, MicMuted, false),
+		st(true, 66, battery, MicLive, false),
 		off,
-		st(true, 66, battery, provider.MicUnknown, false),
-		st(true, 67, battery, provider.MicUnknown, false),
-		st(true, 67, battery, provider.MicLive, false),
-		known(st(true, 67, battery, provider.MicLive, true)),
-		known(st(true, 67, battery, provider.MicLive, false)),
-		known(st(true, 66, battery, provider.MicLive, false)),
+		st(true, 66, battery, MicUnknown, false),
+		st(true, 67, battery, MicUnknown, false),
+		st(true, 67, battery, MicLive, false),
+		known(st(true, 67, battery, MicLive, true)),
+		known(st(true, 67, battery, MicLive, false)),
+		known(st(true, 66, battery, MicLive, false)),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d states, want %d:\n%+v", len(got), len(want), got)
@@ -605,7 +604,7 @@ func TestUnplugReplug(t *testing.T) {
 	cmd, ev := x.pair()
 	x.give(cmd, msg("b0 03 03 42 03 64 64"))
 	x.give(cmd, msg("52 01 00"))
-	live := st(true, 66, provider.ChargeBattery, provider.MicLive, false)
+	live := st(true, 66, ChargeBattery, MicLive, false)
 	if got := x.next(); got != live {
 		t.Fatalf("state = %+v, want %+v", got, live)
 	}
@@ -618,7 +617,7 @@ func TestUnplugReplug(t *testing.T) {
 	x.clk.Advance(retry.First)
 	x.give(cmd2, msg("b0 03 03 42 03 64 64"))
 	x.give(cmd2, msg("52 01 01"))
-	muted := st(true, 66, provider.ChargeBattery, provider.MicMuted, false)
+	muted := st(true, 66, ChargeBattery, MicMuted, false)
 	if got := x.next(); got != muted {
 		t.Fatalf("state = %+v, want %+v", got, muted)
 	}
@@ -695,7 +694,7 @@ func TestNoDongle(t *testing.T) {
 	clk := clock.NewFake(time.Now())
 	var logs []string
 	h := &Headset{Log: func(s string) { logs = append(logs, s) }, Clock: clk, sys: fstest.MapFS{}}
-	out := h.Changes(ctx, provider.HeadsetOptions{})
+	out := h.Changes(ctx, Options{})
 	if got := <-out; got != absent {
 		t.Errorf("state = %+v, want %+v", got, absent)
 	}

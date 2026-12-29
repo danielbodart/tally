@@ -6,17 +6,17 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/headset"
 )
 
-var autoConfig = strings.Replace(headsetConfig, `"headset": {"role": "output"}`,
-	`"headset": {"role": "output", "pauseMedia": true, "autoSwitch": {"on": ["switch", "Arctis"], "off": ["switch", "Speakers"]}}`, 1)
+var autoConfig = strings.Replace(headsetConfig, `"output": "headset",`,
+	`"output": "headset", "pauseMedia": true, "autoSwitch": {"on": ["switch", "Arctis"], "off": ["switch", "Speakers"]},`, 1)
 
 // newAutoRig starts with the setup, and the dongle with the headset in
 // the first state. The switch commands change the setup, as
 // audio-switch does, but fire no trigger: the engine must run the
 // statuses itself.
-func newAutoRig(t *testing.T, cfg, setup string, first provider.HeadsetState) (*rig, *audio, *fakePlayer) {
+func newAutoRig(t *testing.T, cfg, setup string, first headset.State) (*rig, *audio, *fakePlayer) {
 	t.Helper()
 	if cfg == headsetConfig {
 		t.Fatal("the config has no autoSwitch")
@@ -59,7 +59,7 @@ func wantSwitches(t *testing.T, g *rig, want ...string) {
 func TestPowerOnAndOffSwitchTheSetup(t *testing.T) {
 	g, _, _ := newAutoRig(t, autoConfig, "Speakers", headsetOff)
 	wantSwitches(t, g)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Arctis")
 	if f := g.face(2); f.Sub != "Active" {
 		t.Errorf("on: the headset key is %+v", f)
@@ -84,16 +84,16 @@ func TestPowerOnAndOffSwitchTheSetup(t *testing.T) {
 
 // The switch wins over a setup that Dan chose by hand.
 func TestOnSwitchesAfterAManualChoice(t *testing.T) {
-	g, a, _ := newAutoRig(t, autoConfig, "Arctis", on(provider.MicLive))
+	g, a, _ := newAutoRig(t, autoConfig, "Arctis", on(headset.MicLive))
 	g.switchTo(a, "Speakers")
 	g.headset(headsetOff)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Speakers", "switch Arctis")
 }
 
 // Going into Bluetooth mode does not switch.
 func TestBluetoothDoesNotSwitch(t *testing.T) {
-	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(provider.MicLive))
+	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(headset.MicLive))
 	g.headset(bluetooth())
 	wantSwitches(t, g)
 	// The Bluetooth pause stays as it was.
@@ -103,10 +103,10 @@ func TestBluetoothDoesNotSwitch(t *testing.T) {
 // The first state at the start, and the state when the dongle comes,
 // are no turn on or off.
 func TestTheStartAndTheDongleDoNotSwitch(t *testing.T) {
-	g, _, _ := newAutoRig(t, autoConfig, "Speakers", on(provider.MicLive))
-	g.headset(provider.HeadsetState{Battery: -1}) // unplugged
-	g.headset(on(provider.MicLive))               // plugged in, the headset on
-	g.headset(provider.HeadsetState{Battery: -1})
+	g, _, _ := newAutoRig(t, autoConfig, "Speakers", on(headset.MicLive))
+	g.headset(headset.State{Battery: -1}) // unplugged
+	g.headset(on(headset.MicLive))        // plugged in, the headset on
+	g.headset(headset.State{Battery: -1})
 	g.headset(headsetOff)
 	wantSwitches(t, g)
 	g, _, _ = newAutoRig(t, autoConfig, "Arctis", headsetOff)
@@ -115,24 +115,24 @@ func TestTheStartAndTheDongleDoNotSwitch(t *testing.T) {
 
 // The power of the headset does not pause or play: it only switches.
 func TestPowerSwitchesDoNotPauseOrPlay(t *testing.T) {
-	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(provider.MicLive))
+	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(headset.MicLive))
 	g.headset(headsetOff)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Speakers", "switch Arctis")
 	wantCalls(t, p)
 }
 
 func TestOnlyOff(t *testing.T) {
 	cfg := strings.Replace(autoConfig, `"on": ["switch", "Arctis"], `, "", 1)
-	g, _, _ := newAutoRig(t, cfg, "Arctis", on(provider.MicLive))
+	g, _, _ := newAutoRig(t, cfg, "Arctis", on(headset.MicLive))
 	g.headset(headsetOff)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Speakers")
 }
 
 func TestAFailedSwitchWarns(t *testing.T) {
 	cfg := strings.Replace(autoConfig, `"off": ["switch", "Speakers"]`, `"off": ["broken"]`, 1)
-	g, _, _ := newAutoRig(t, cfg, "Arctis", on(provider.MicLive))
+	g, _, _ := newAutoRig(t, cfg, "Arctis", on(headset.MicLive))
 	g.headset(headsetOff)
 	if k, _ := g.s.key(2); !k.Face.Warn {
 		t.Errorf("the headset key does not warn: %+v", k.Face)
@@ -144,8 +144,8 @@ func TestAFailedSwitchWarns(t *testing.T) {
 
 // connected is the state just after a connect: the dongle tells the
 // connect before the mode.
-func connected() provider.HeadsetState {
-	s := on(provider.MicLive)
+func connected() headset.State {
+	s := on(headset.MicLive)
 	s.ModeKnown = false
 	return s
 }
@@ -156,13 +156,13 @@ func TestOnWaitsForTheMode(t *testing.T) {
 	g, _, _ := newAutoRig(t, autoConfig, "Speakers", headsetOff)
 	g.headset(connected())
 	wantSwitches(t, g)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Arctis")
 	// More states, the poll's ab reply too, switch nothing more.
-	s := on(provider.MicLive)
+	s := on(headset.MicLive)
 	s.Battery = 60
 	g.headset(s)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Arctis")
 }
 
@@ -170,7 +170,7 @@ func TestOnWaitsForTheMode(t *testing.T) {
 // provider merges states that the engine did not take yet.
 func TestOnWithTheModeInTheSameState(t *testing.T) {
 	g, _, _ := newAutoRig(t, autoConfig, "Speakers", headsetOff)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Arctis")
 }
 
@@ -181,9 +181,9 @@ func TestOnInBluetoothSwitchesWhenBluetoothEnds(t *testing.T) {
 	g.headset(connected())
 	g.headset(bluetooth())
 	wantSwitches(t, g)
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Arctis")
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Arctis")
 	want := "headset: the headset left Bluetooth mode; switch the setup: switch Arctis"
 	if got := g.logs.all(); !slices.Contains(got, want) {
@@ -208,9 +208,9 @@ func TestOnInBluetoothWithoutTheEndDoesNotSwitch(t *testing.T) {
 // The end of Bluetooth mode while the headset is already the active
 // setup runs "on" again: the command does nothing then.
 func TestTheEndOfBluetoothOnTheHeadsetSetup(t *testing.T) {
-	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(provider.MicLive))
+	g, _, p := newAutoRig(t, autoConfig, "Arctis", on(headset.MicLive))
 	g.headset(bluetooth())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g, "switch Arctis")
 	if f := g.face(2); f.Sub != "Active" {
 		t.Errorf("the headset key is %+v", f)
@@ -223,10 +223,10 @@ func TestTheEndOfBluetoothOnTheHeadsetSetup(t *testing.T) {
 // the start: no switch.
 func TestTheModeAfterTheOpenDoesNotSwitch(t *testing.T) {
 	g, _, _ := newAutoRig(t, autoConfig, "Speakers", connected())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g)
-	g.headset(provider.HeadsetState{Battery: -1})
+	g.headset(headset.State{Battery: -1})
 	g.headset(connected())
-	g.headset(on(provider.MicLive))
+	g.headset(on(headset.MicLive))
 	wantSwitches(t, g)
 }

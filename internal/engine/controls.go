@@ -11,7 +11,6 @@ import (
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/status"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -86,10 +85,6 @@ type commandKey struct {
 	now state.State
 	src *binding
 	w   warner
-	// flash shows PRESS ON HEADSET on the mic key, and HEADSET OFF or
-	// BLUETOOTH MODE (as hint tells) on the output key, for WarnFor.
-	flash warner
-	hint  headsetHint
 	// refusal shows the face of a refused press (refusalFace) for
 	// WarnFor; see Engine.refused.
 	refusal     warner
@@ -101,7 +96,6 @@ type commandKey struct {
 func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 	c := &commandKey{e: e, i: i, k: k}
 	c.w = warner{e: e, redraw: c.draw}
-	c.flash = warner{e: e, redraw: c.draw}
 	c.refusal = warner{e: e, redraw: c.draw}
 	return c
 }
@@ -113,9 +107,6 @@ func (c *commandKey) took(s state.State) {
 	c.now = s
 	c.followBusy()
 	c.feedKeySource()
-	if c.k.Headset.Role == config.HeadsetOutput {
-		c.e.headsetStatus(s)
-	}
 	c.draw()
 	c.e.loadImage(face.Image(c.k.Face, s), func(url string) {
 		if face.Image(c.k.Face, c.now) == url {
@@ -124,25 +115,11 @@ func (c *commandKey) took(s state.State) {
 	})
 }
 
-// draw draws the face of the state, with the overlays of the modules.
-// The headset faces come over them.
-//
-// TODO(step 8): the headset faces are the headset module's overlays.
+// draw draws the face of the state, with the overlays of the modules,
+// and the face of a refused press over them.
 func (c *commandKey) draw() {
 	selected := face.SelectState(c.k.States, c.now)
 	f := c.e.overlayKey(c.i, c.k, face.Select(c.k.Face, c.k.States, c.now), c.now, selected)
-	switch c.k.Headset.Role {
-	case config.HeadsetOutput:
-		f = status.HeadsetFace(c.k, f, c.now, c.e.hs.now)
-		switch {
-		case c.flash.on && c.hint == hintBluetooth:
-			f = status.BluetoothMode(f)
-		case c.flash.on:
-			f = status.HeadsetOff(f)
-		}
-	case config.HeadsetMic:
-		f = status.MicFace(c.k, c.now, c.e.hs.now, c.e.hs.active, c.flash.on, f)
-	}
 	warn := c.w.on
 	if c.refusal.on {
 		if c.refusalFace == nil {
@@ -185,18 +162,11 @@ func (c *commandKey) press() {
 	if c.e.refused(c.e.keyName(c.i), module.GesturePress, c.now) {
 		return
 	}
-	if c.k.Headset.Role == config.HeadsetMic && c.e.refuseMicPress(c.e.keyName(c.i)+" press") {
-		return
-	}
-	if c.k.Headset.Role == config.HeadsetOutput && c.e.refuseOutputPress(c) {
-		return
-	}
 	c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.src)
 }
 
 func (c *commandKey) stop() {
 	c.w.stop()
-	c.flash.stop()
 	c.refusal.stop()
 	c.endBusy = nil // stopControls takes the rings away
 }
@@ -384,9 +354,6 @@ func (c *dialControl) act(a core.ActionRef, vars core.Vars, what string, done fu
 
 // press runs the press command. A dial with none does nothing.
 func (c *dialControl) press() {
-	if c.d.Headset.Role == config.HeadsetMic && c.e.refuseMicPress(c.e.dialName(c.i)+" press") {
-		return
-	}
 	if c.e.refused(c.e.dialName(c.i), module.GesturePress, c.now) {
 		return
 	}

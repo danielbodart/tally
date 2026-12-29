@@ -14,8 +14,8 @@ import (
 	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/provider"
 )
 
 var update = flag.Bool("update", false, "write the golden files of the transcript tests again")
@@ -196,7 +196,7 @@ func step(g *rig, s string) error {
 		g.inputs(audio.Inputs{})
 		return nil
 	case "headset absent":
-		g.headset(provider.HeadsetState{})
+		g.headset(headset.State{})
 		return nil
 	}
 	switch arg(0) {
@@ -209,7 +209,7 @@ func step(g *rig, s string) error {
 		}
 		g.advance(d)
 	case "headset":
-		h, err := headset(w[1:])
+		h, err := headsetOf(w[1:])
 		if err != nil {
 			return err
 		}
@@ -269,8 +269,8 @@ func answer(g *rig, s string) error {
 	return nil
 }
 
-func headset(w []string) (provider.HeadsetState, error) {
-	h := provider.HeadsetState{Present: true, Battery: -1}
+func headsetOf(w []string) (headset.State, error) {
+	h := headset.State{Present: true, Battery: -1}
 	for _, f := range w {
 		k, v, _ := strings.Cut(f, "=")
 		switch k {
@@ -285,20 +285,20 @@ func headset(w []string) (provider.HeadsetState, error) {
 		case "charge":
 			switch v {
 			case "battery":
-				h.Charge = provider.ChargeBattery
+				h.Charge = headset.ChargeBattery
 			case "charging":
-				h.Charge = provider.ChargeCharging
+				h.Charge = headset.ChargeCharging
 			case "plugged":
-				h.Charge = provider.ChargePlugged
+				h.Charge = headset.ChargePlugged
 			default:
 				return h, fmt.Errorf("unknown charge %q", v)
 			}
 		case "mic":
 			switch v {
 			case "live":
-				h.Mic = provider.MicLive
+				h.Mic = headset.MicLive
 			case "muted":
-				h.Mic = provider.MicMuted
+				h.Mic = headset.MicMuted
 			default:
 				return h, fmt.Errorf("unknown mic %q", v)
 			}
@@ -318,7 +318,7 @@ func headset(w []string) (provider.HeadsetState, error) {
 			if !ok || err1 != nil || err2 != nil {
 				return h, fmt.Errorf("want mix=<game>/<chat>")
 			}
-			h.Mix = provider.ChatMix{Known: true, Game: gn, Chat: cn}
+			h.Mix = headset.ChatMix{Known: true, Game: gn, Chat: cn}
 		default:
 			return h, fmt.Errorf("unknown headset field %q", f)
 		}

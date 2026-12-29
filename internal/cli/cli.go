@@ -47,7 +47,7 @@ type env struct {
 	mu      sync.Mutex // one line at a time on stdout and stderr
 	stdout  io.Writer
 	stderr  io.Writer
-	// platform gives the providers. Only the daemon, calibrate on the
+	// platform gives the drivers. Only the daemon, calibrate on the
 	// deck and render --live call it.
 	platform func(log func(string)) platform.Set
 	// commands are the parts of the command module. The zero value runs
