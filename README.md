@@ -126,7 +126,7 @@ A command is always a list of strings, for example `["playerctl", "next"]`. tall
 | `longPress` | The command to run when you hold the key. See [Gestures](#gestures). |
 | `doubleTap` | The command to run when you tap the key two times. See [Gestures](#gestures). |
 | `status` | The command that tells the state, or `"media"`. Its stdout selects a state. |
-| `icon`, `label`, `sub`, `tone` | The key's own face. A state replaces these field by field. |
+| `icon`, `label`, `sub`, `tone`, `accent` | The key's own face. A state replaces these field by field. |
 | `states` | A map from status output to a face. See below. |
 | `refresh` | The triggers that run `status` again. See below. |
 | `headset` | The key uses the headset: `{"role": "output"}` or `{"role": "mic"}`. See [Headset](#headset). |
@@ -148,6 +148,7 @@ The fields of a face:
 - `label`: the name, in capitals. A long label goes on two lines, and gets smaller if it must.
 - `sub`: the state word below the label.
 - `tone`: the colours.
+- `accent`: the key's own colour, as `#RRGGBB`. Only the `colours` [preset](#presets) uses it. The other presets ignore it.
 - `blink`: only in a state. `true` makes the key blink while it is in the state. `false` stops the blink of a built-in state, such as FTB of the camera key. The key swaps between the state's tone and the `idle` tone. The icon and the words stay. All blinking keys blink together, at the rate of `theme.blink`. The failure face does not blink. A face that tally sets in place of the state, such as OFF and BLUETOOTH of the headset or NO MIC, does not blink. While the deck sleeps, no key blinks.
 
 ```json
@@ -163,6 +164,8 @@ The fields of a face:
 | `alert` | red `#D61F26` | black, muted |
 | `dim` | faded grey | not there: no player, offline |
 | `pending` | dark grey, red state word | a change in progress |
+
+The table gives the colours of the `native` preset. The other [presets](#presets) give other colours to the same tones.
 
 ### Gestures
 
@@ -403,7 +406,7 @@ The panels:
 
 ### Theme
 
-The `theme` object changes the sizes, the spaces and the font weights of the keys and the panels, the blink rate, the times of the gestures and the colours. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
+The `theme` object selects a preset, and changes the sizes, the spaces and the font weights of the keys and the panels, the blink rate, the times of the gestures and the colours. It applies to all keys and all panels. A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default, so a config with no `theme` draws the design as it is.
 
 ```json
 "theme": {
@@ -411,6 +414,33 @@ The `theme` object changes the sizes, the spaces and the font weights of the key
   "panel": { "padY": 16, "nowPlaying": { "titleSize": 21 } }
 }
 ```
+
+#### Presets
+
+A preset is a set of colours for the tones and the strip, and a live style. `theme.preset` selects it. The default is `native`.
+
+```json
+"theme": { "preset": "night", "colors": { "on": "#C9661F" } }
+```
+
+| Preset | Look |
+|---|---|
+| `native` | The design: the tone fills the key. |
+| `night` | Night ink, for a dark room. The keys are near-black, with no fills. A lit key has an amber outline and amber words. The strip is amber on black. All colours are warm. |
+| `colours` | Source colours. The design, and each key can have its own `accent`. A lit key (`active`) fills with its accent. A key that is on (`on`, `live`) shows a bar of its accent along its top edge, and its state word in the accent. A faded key (`dim`) shows a hint of its accent in its icon. A key with no accent keeps the colours of its tone. |
+
+The other fields of `theme` apply on top of the preset. A colour in `theme.colors` replaces the colour of the preset. A colour that is the same as the preset's colour follows the preset when the preset changes. The `color`, `leftColor` and `rightColor` of a dial panel have priority over the preset.
+
+The lit tones are `active`, `on`, `alert` and the headset's Bluetooth tone. `theme.key.liveStyle` sets how they show:
+
+- `fill`: the colour of the tone fills the key. This is the style of `native` and `colours`.
+- `outline`: the key is dark. A line of `borderWidth` along its edge and its words have the colour of the tone. This is the style of `night`.
+
+Without `liveStyle`, the key uses the style of the preset.
+
+`testdata/render-presets/sheet.png` shows Dan's desk with each preset, from left to right: `native`, `night`, `colours`.
+
+#### The other fields
 
 This theme gives the sizes of the first design (`theme.Original()`). These sizes were the defaults before the defaults were tuned on the deck. Add it to a config and run `tally render` to see the result.
 
@@ -444,7 +474,8 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 | `linePitch` | 1.05 | 0.8 to 2 | The distance between the two lines of a label, in em (times the label size). |
 | `letterSpacing` | 0.04 | 0 to 0.3 | The letter spacing of the label and the state word, in em. |
 | `cornerRadius` | 12 | 0 to 30 | The radius of the corners of the face. |
-| `borderWidth` | 5 | 1 to 10 | The width of the ring and of the FAILED border. The theme of the first design sets 3, the width of the TypeScript tally. |
+| `borderWidth` | 5 | 1 to 10 | The width of the ring, of the FAILED border, of an outline and of the accent bar. The theme of the first design sets 3, the width of the TypeScript tally. |
+| `liveStyle` | the preset's | `"fill"` or `"outline"` | How the lit tones show. See [Presets](#presets). |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 
@@ -521,7 +552,7 @@ With Nix: `theme.gestures.longPress = 600;` in `services.tally.settings`.
 | `doubleTap` | 250 | 100 to 1000 | How long a key waits after a tap for a second tap. |
 | `holdFrom` | 200 | 0 to 1950 | When the ring of a hold starts. It must be less than `longPress`. |
 
-`theme.colors`: the main colours, as `#RRGGBB`. Each key tone has one main colour. tally sets the other colours of the tone.
+`theme.colors`: the main colours, as `#RRGGBB`. Each key tone has one main colour. tally sets the other colours of the tone. The defaults in the table are those of `native`. A preset can have other defaults.
 
 ```json
 "theme": {
@@ -552,7 +583,7 @@ With Nix: `theme.colors.active = "#14C8B4";` in `services.tally.settings`.
 | `batteryLow` | #FFB000 | A low battery. |
 | `batteryCritical` | #FF5A5F | A very low battery. |
 
-tally sets the ink of a background: the icon, the label and the state word. It uses a dark ink (a very dark colour of the same hue) or white, whichever gives the higher contrast (WCAG 2). The `idle` and `bluetoothIdle` keys keep a softer state word, and the `dim` keys keep a faint ink. A colour that is the default keeps the inks of the design exactly. A `color` of a dial panel (`color`, `leftColor`, `rightColor`) has priority over `level`, `left` and `right`.
+tally sets the ink of a background: the icon, the label and the state word. It uses a dark ink (a very dark colour of the same hue) or white, whichever gives the higher contrast (WCAG 2). The `idle` and `bluetoothIdle` keys keep a softer state word, and the `dim` keys keep a faint ink. A colour that is the preset's colour keeps the inks of the preset exactly. A `color` of a dial panel (`color`, `leftColor`, `rightColor`) has priority over `level`, `left` and `right`.
 
 A short form and one of its long forms cannot be in the same object. For example, `padX` with `padLeft` is an error. `padX` with `padTop` is correct.
 
@@ -690,7 +721,7 @@ Without access, tally writes one line to the journal and goes on. The headset fa
 
 ## Configuration mode
 
-The configuration mode lets you tune the theme (also its colours), the key area and the brightness on the deck. The keys show your real faces, and they change as you turn a dial.
+The configuration mode lets you tune the theme (also its preset and its colours), the key area and the brightness on the deck. The keys show your real faces, and they change as you turn a dial.
 
 ### Enter and leave
 
@@ -725,6 +756,7 @@ In the Colours section, dial 3 and dial 4 do other things. See [Colours](#colour
 
 The sections:
 
+- **Theme**: Preset and Live style. Preset selects `native` (Native), `night` (Night ink) or `colours` (Colours). The keys and the strip change at once. Live style is Fill or Outline. When you change the preset, a live style that you did not set follows the preset. This section is first, so dial 3 changes the preset when the mode starts.
 - **Keys**: Zoom, then every value of `theme.key`. Zoom changes the icon size, the label sizes, the state word size and the spaces between them together, from 70 % to 140 %. It starts at 100 % each time. tally saves the values that it sets, not the zoom.
 - **Panels**: every value of `theme.panel`.
 - **Now playing**: every value of `theme.panel.nowPlaying`.
@@ -756,7 +788,7 @@ To compare your edits with the config, hold any key. While a key is down, the de
 
 ### Where tally saves the values
 
-tally saves only the values that are not the config's values. It writes them to `$XDG_STATE_HOME/tally/theme.json` (by default `~/.local/state/tally/theme.json`), in the shape of the config. At start, tally reads this file on top of the config, with the same checks. If the file is not correct, tally writes one line to the log and ignores the file.
+tally saves only the values that are not the config's values. It writes them to `$XDG_STATE_HOME/tally/theme.json` (by default `~/.local/state/tally/theme.json`), in the shape of the config. It writes a changed preset by its name, with the colours and the live style that the preset does not give. At start, tally reads this file on top of the config, with the same checks. If the file is not correct, tally writes one line to the log and ignores the file.
 
 To keep the values in your config:
 

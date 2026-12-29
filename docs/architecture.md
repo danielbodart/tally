@@ -48,7 +48,7 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/status` | The faces of the media, ATEM, camera and headset keys. `ParseTrack` reads a now-playing line. The built-in "media" status. |
 | `internal/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`. Comparable with `==`, so optional values use `Has...` flags, not pointers. |
 | `internal/input` | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
-| `internal/theme` | Tones, icons, colours, the fixed tokens, and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
+| `internal/theme` | Tones, icons, colours, the fixed tokens, the presets (`native`, `night`, `colours`) and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
 | `internal/fonts` | The three Barlow Condensed TTFs and OFL, embedded. |
 | `internal/render` | View to SVG. `Measurer`, `Rasterizer`, `Renderer`, `FitLabel`, `Ellipsize`. |
 | `internal/render/sfnt` | TrueType reader and shaper, standard library only: `liga` and `kern`. Only for the embedded, trusted fonts. |
@@ -141,6 +141,7 @@ G5 and G7 use Dan's desk (`examples/desk.json`) with the defaults. Go writes the
 | G3 Pixels | `raster` on each golden SVG, at each scale in `cases.json` | `golden.ComparePixels(...).Pass()` (below) for every case |
 | G4 JPEG | `jpeg444` on each scale-1 PNG that has a JPEG | SOF0 sampling factors `0x11` for all three components; decoded pixels within 3 per channel of `jpeg/<case>.jpg` |
 | G5 End to end | `internal/cli` `TestRenderParity`: `tally render` on `examples/desk.json`, with and without `--faces`, against `testdata/render` | Same file list (`files.json`), in order; each SVG equal to `svg/<file>.svg`; each PNG passes the pixel rule against `png/<file>` |
+| G5 Presets | `internal/cli` `TestRenderPresets`: `tally render` on `examples/desk.json` with the `night` and `colours` presets, against `testdata/render-presets/<preset>` | As G5, for the run without `--faces` |
 | G6 Behaviour | Config cases and vectors | Messages and values equal |
 | G7 Transcript | `internal/transcript`: each `testdata/transcript/*.script` on Dan's desk config | Text equal to its `.golden` file |
 
@@ -177,6 +178,18 @@ Known residual: the stroker of `render/raster` is not Skia's. So some faces with
 `testdata/render` holds the files of `tally render --faces` on `examples/desk.json`. Go writes them.
 To write them again, run `mise exec -- go test ./internal/cli -run TestRenderParity -update`.
 Look at the new PNG files, and review the diff before you commit it.
+
+### Presets
+
+A preset is fixed data in `internal/theme/presets.go`: the colours of each tone and of the strip, the live style, and what the accent of a key does in each tone.
+`theme.Colors.Preset` names the preset. `""` is `native`, the default. The main colours of `Colors` apply on top of the preset.
+`KeyLayout.LiveStyle` is `fill`, `outline` or `""`. `""` follows the preset. Use `Layout.LiveStyle()` to read it.
+A value that is the same as the preset's value is stored as `""`. So it follows the preset when the preset changes.
+The `native` preset is the design. Its renders must stay byte for byte the same: G1 to G5 and G7 check this.
+
+`testdata/render-presets` holds the files of `tally render` on Dan's desk with `night` and with `colours`. The `colours` run gives the first four keys an accent, because the desk has none.
+To write them again, run `mise exec -- go test ./internal/cli -run TestRenderPresets -update`. This also writes `sheet.png`: the three decks side by side.
+Look at the PNG files and `sheet.png`, and review the diff before you commit it.
 
 ### Transcripts (G7)
 
