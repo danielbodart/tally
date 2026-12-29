@@ -278,7 +278,48 @@ func (c *checker) status(v any, path string) Status {
 	if !jsonx.Defined(v) {
 		return Status{}
 	}
-	return Status{c.sourceRef(v, path)}
+	if o, ok := v.(*jsonx.Object); ok && o.Has(FirstStatus) {
+		return c.first(o, path)
+	}
+	return Status{SourceRef: c.sourceRef(v, path)}
+}
+
+// first reads a First status: {"first": [rule, ...]}. A rule is a status
+// with "when": a list of state names. The last rule has no "when".
+func (c *checker) first(v *jsonx.Object, path string) Status {
+	o := jsonx.Obj(v, path, FirstStatus)
+	p := path + "." + FirstStatus
+	l, ok := o.Get(FirstStatus).([]any)
+	if !ok || len(l) < 2 {
+		jsonx.Fail(p, `must be a list of two rules or more, such as [{"source": "a", "when": ["live"]}, {"source": "b"}]`)
+	}
+	s := Status{SourceRef: core.SourceRef{Name: FirstStatus}}
+	for i, item := range l {
+		ip := p + "[" + itoa(i) + "]"
+		var r StatusRule
+		if ro, ok := item.(*jsonx.Object); ok && ro.Has("when") {
+			jsonx.Obj(ro, ip, "source", "args", "cmd", "when")
+			r.When = jsonx.Argv(ro.Get("when"), ip+".when")
+			rest := jsonx.NewObject()
+			for _, k := range ro.Keys() {
+				if k != "when" {
+					rest.Set(k, ro.Get(k))
+				}
+			}
+			item = rest
+		}
+		r.SourceRef = c.sourceRef(item, ip)
+		last := i == len(l)-1
+		switch {
+		case last && r.When != nil:
+			jsonx.Fail(ip+".when", `the last rule has no "when": it gives the state when no rule before it matches`)
+		case !last && r.When == nil:
+			jsonx.Fail(ip, `needs "when": the state names that match; only the last rule has no "when"`)
+		}
+		s.First = append(s.First, r)
+		s.Args = append(s.Args, r.Key()+"\x01"+strings.Join(r.When, "\x01"))
+	}
+	return s
 }
 
 func (c *checker) sourceRef(v any, path string) core.SourceRef {
@@ -732,7 +773,7 @@ func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
 	if !o.Has("source") || !o.Has("select") {
 		jsonx.Fail(path, `needs "source" and "select": the source of the items, and the action of a press, such as {"action": "denon.input", "args": ["{value}"]}`)
 	}
-	src := Status{c.namedSource(o.Get("source"), path+".source")}
+	src := Status{SourceRef: c.namedSource(o.Get("source"), path+".source")}
 	p := panel.Spec{Kind: panel.List, Label: jsonx.Str(orEmpty(o.Get("label")), path+".label"), List: panel.DefaultList}
 	for _, f := range []struct {
 		name string
@@ -813,7 +854,7 @@ func keyStatus(cfg *Config, id string) (core.SourceRef, bool) {
 		return core.SourceRef{}, false
 	}
 	for _, k := range cfg.AllKeys() {
-		if ck, ok := k.(*CommandKey); ok && ck.ID == id && ck.Status.IsSet() {
+		if ck, ok := k.(*CommandKey); ok && ck.ID == id && ck.Status.IsSet() && ck.Status.First == nil {
 			return ck.Status.SourceRef, true
 		}
 	}

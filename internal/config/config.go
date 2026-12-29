@@ -53,7 +53,25 @@ type Trigger struct {
 
 // Status is the source of a slot's state: a command (the source
 // "exec") or a source of a module. The zero Status is no status.
-type Status struct{ core.SourceRef }
+//
+// A status can also be First: an ordered list of rules over some
+// sources. The state of the first rule that matches is the state of the
+// slot. Then SourceRef names the list ("first", with the keys of the
+// rules), so slots with the same list share one binding.
+type Status struct {
+	core.SourceRef
+	First []StatusRule
+}
+
+// FirstStatus is the name of a First status.
+const FirstStatus = "first"
+
+// StatusRule is one rule of a First status: it matches when its source
+// shows one of When. The last rule has no When: it matches any state.
+type StatusRule struct {
+	core.SourceRef
+	When []string
+}
 
 // IsSet tells if there is a status.
 func (s Status) IsSet() bool { return s.Name != "" }
@@ -240,7 +258,10 @@ func (c *Config) DialSlot(i int) string {
 func (c *Config) Names() map[string]bool {
 	names := map[string]bool{}
 	status := func(s Status) {
-		if s.IsSet() {
+		for _, r := range s.First {
+			names[r.Name] = true
+		}
+		if s.IsSet() && s.First == nil {
 			names[s.Name] = true
 		}
 	}
@@ -284,11 +305,11 @@ func (c *Config) Names() map[string]bool {
 		}
 	}
 	if c.Sleep.IsSet() {
-		status(Status{c.Sleep.Source})
+		status(Status{SourceRef: c.Sleep.Source})
 	}
 	for _, p := range c.Pages {
 		if p.When.IsSet() {
-			status(Status{p.When.Source})
+			status(Status{SourceRef: p.When.Source})
 		}
 	}
 	for k, v := range c.Sections {

@@ -196,6 +196,23 @@ The state is `live`, with the field `level` = `88`. The status of a balance dial
 
 A key selects its face by the name of the state. If no state of the key has the name, the key uses the state `default`, if it has one. `{field}` in a `label`, a `sub` or an `image` becomes the value of that field. If the state does not have the field, `{field}` becomes empty, and then the field of the key itself shows.
 
+#### A status from more sources
+
+A key can show one state from two sources or more. `first` is a list of rules. Each rule is a status with `when`: a list of state names. The key shows the state of the first rule whose source shows one of its names. The last rule has no `when`: it gives the state when no rule before it matches. The state keeps the name and the fields of its source.
+
+```json
+"status": {
+  "first": [
+    { "source": "denon.live", "args": ["SAT/CBL"], "when": ["live"] },
+    { "source": "cec.power", "args": ["sky"] }
+  ]
+}
+```
+
+This key shows `live` when the receiver shows the Sky input. Else it shows the power of the Sky puck: `on`, `standby`, `warming` and so on. Give a face for each state name that can come.
+
+Each rule's source runs as a status of its own: other keys can use the same source. The key waits until each rule up to the one that matches has a state. A refresh runs the source of each rule again. A `first` cannot be in a rule.
+
 A failed status shows the default state, and tally writes the failure to the journal. Some keys or dials can use the same status. Then the status runs one time, and tally writes one line with no key name: `status: deck-output-status exited 1: ...`.
 
 ### Actions

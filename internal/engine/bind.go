@@ -170,11 +170,83 @@ func (e *Engine) bindStatus(s config.Status, ts []config.Trigger, hook func(stat
 		return nil
 	}
 	ref := s.SourceRef
-	b := e.open(ref.Key(), ref)
+	var b *binding
+	if s.First != nil {
+		b = e.openFirst(s)
+	} else {
+		b = e.open(ref.Key(), ref)
+	}
 	b.slots = append(b.slots, hook)
 	e.subscribe(b, ts)
 	return b
 }
+
+// openFirst gives the binding of a First status, and opens it the first
+// time: a binding over the bindings of its rules. At each state of a
+// rule's source it takes the state of the first rule that matches. It
+// waits until each rule up to that one has a state, so a rule never
+// shows before a rule above it is known. Its refresh refreshes each
+// rule's source.
+func (e *Engine) openFirst(s config.Status) *binding {
+	key := s.Key()
+	if b := e.bindings[key]; b != nil {
+		return b
+	}
+	b := &binding{ref: s.SourceRef, watchers: map[int]func(state.State){}, triggers: map[string]bool{}}
+	e.bindings[key] = b
+	subs := make([]*binding, len(s.First))
+	pick := func() {
+		for i, r := range s.First {
+			sub := subs[i]
+			if !sub.has {
+				return
+			}
+			if r.When == nil || slices.Contains(r.When, sub.now.Name) {
+				e.emitted(b, sub.now)
+				return
+			}
+		}
+	}
+	for i, r := range s.First {
+		subs[i] = e.open(r.Key(), r.SourceRef)
+		e.addWatcher(r.SourceRef, func(state.State) { pick() }, false)
+	}
+	b.h = firstHandle{e: e, subs: subs}
+	// A rule's source that already has a state does not emit again:
+	// pick once its slots are bound.
+	e.post(pick)
+	return b
+}
+
+// firstHandle refreshes the sources of a First status.
+type firstHandle struct {
+	e    *Engine
+	subs []*binding
+}
+
+// Refresh refreshes each rule's source once; done runs after the last.
+func (h firstHandle) Refresh(done func()) {
+	seen := map[*binding]bool{}
+	var list []*binding
+	for _, b := range h.subs {
+		if !seen[b] {
+			seen[b] = true
+			list = append(list, b)
+		}
+	}
+	left := len(list)
+	for _, b := range list {
+		b.refresh(func() {
+			left--
+			if left == 0 && done != nil {
+				done()
+			}
+		})
+	}
+}
+
+// Close does nothing: the engine closes the rules' sources.
+func (h firstHandle) Close() {}
 
 // subscribe makes each trigger of a refresh list refresh the binding,
 // once for each different trigger.
