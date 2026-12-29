@@ -12,7 +12,6 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/jsfmt"
-	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -30,10 +29,11 @@ func (e *env) calibrate(args []string) error {
 	}
 	var cfg *config.Config
 	if hasPath {
-		mods, err := modules(e.commands, platform.Set{})
+		mods, done, err := e.modules()
 		if err != nil {
 			return err
 		}
+		defer done()
 		if cfg, err = config.Load(path, mods); err != nil {
 			return err
 		}
@@ -115,9 +115,9 @@ func (e *env) calibrateDeck(brightness int, layout theme.Layout, start view.KeyA
 	r.Layout = layout
 	sigs, stopSignals := e.signals()
 	defer stopSignals()
-	set := e.platform(e.log)
-	if set.Close != nil {
-		defer set.Close()
+	sys := e.system(e.log)
+	if sys.Close != nil {
+		defer sys.Close()
 	}
 	var mu sync.Mutex
 	area := start
@@ -145,7 +145,7 @@ func (e *env) calibrateDeck(brightness int, layout theme.Layout, start view.KeyA
 		e.print(keyAreaJSON(area))
 		draw(area)
 	}
-	deck = surface.New(set.Decks, r, rs, brightness, feed, e.log)
+	deck = surface.New(sys.Decks, r, rs, brightness, feed, e.log)
 	mu.Lock()
 	draw(area)
 	e.print(keyAreaJSON(area))

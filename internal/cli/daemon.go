@@ -7,15 +7,6 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/modules/atem"
-	"github.com/danielbodart/tally/internal/modules/audio"
-	"github.com/danielbodart/tally/internal/modules/camera"
-	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/modules/display"
-	"github.com/danielbodart/tally/internal/modules/headset"
-	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/surface"
 )
 
@@ -23,13 +14,12 @@ import (
 // before the first log line. At a signal it stops the triggers and the
 // engine, clears the deck and ends with code 0.
 func (e *env) daemon(path string) error {
-	set := e.platform(e.log)
-	if set.Close != nil {
-		defer set.Close()
-	}
-	mods, err := modules(e.commands, set)
+	sys, mods, err := e.open()
 	if err != nil {
 		return err
+	}
+	if sys.Close != nil {
+		defer sys.Close()
 	}
 	cfg, err := config.Load(path, mods)
 	if err != nil {
@@ -49,7 +39,7 @@ func (e *env) daemon(path string) error {
 	var eng *engine.Engine
 	// The brightness is cut to a whole number, as the Uint8Array of the
 	// TS deck library cut it.
-	deck := surface.New(set.Decks, r, rs, int(cfg.Brightness), func(ev input.Event) { eng.Feed(ev) }, e.log)
+	deck := surface.New(sys.Decks, r, rs, int(cfg.Brightness), func(ev input.Event) { eng.Feed(ev) }, e.log)
 	eng = engine.New(cfg, engine.Deps{
 		Surface: deck,
 		Modules: mods,
@@ -76,25 +66,4 @@ func (e *env) daemon(path string) error {
 	<-ran
 	e.log("stopped")
 	return nil
-}
-
-// modules gives the modules of the daemon, in the order of the wiring.
-// The engine mounts those that the config uses. The drivers of set can
-// be nil: `tally check` gives an empty set, as only the names and the
-// sections of the modules count there.
-func modules(commands command.Options, set platform.Set) (*module.Registry, error) {
-	return module.NewRegistry(
-		command.New(commands),
-		// The camera overlay gives a whole face while a key is held, so
-		// it comes before the overlays of the audio module, which go on
-		// top of it. The headset faces of the mic key win over NO MIC
-		// and the program that records, so the headset comes after the
-		// audio module.
-		atem.New(set.Atem),
-		camera.New(set.Camera),
-		audio.New(set.Audio),
-		headset.New(set.Headset),
-		media.New(set.Media),
-		display.New(set.Display),
-	)
 }

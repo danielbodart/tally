@@ -485,3 +485,17 @@ func (*mod) Samples(src string) []module.Sample {
 		{Name: "no-player", State: state.New("none")},
 	}
 }
+
+// Read reads the media source once, for `tally render --live`. No
+// player gives the state "none".
+func (m *mod) Read(ctx context.Context, parsed any, ref core.SourceRef) (state.State, bool) {
+	if ref.Name != Source {
+		return state.State{}, false
+	}
+	hosts, _ := parsed.(map[string]string)
+	if hosts == nil {
+		hosts = DefaultHosts()
+	}
+	s, _ := Read(ctx, m.o.Media, hosts)
+	return s, true
+}

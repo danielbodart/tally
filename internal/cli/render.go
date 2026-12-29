@@ -13,13 +13,9 @@ import (
 
 	"github.com/danielbodart/tally/internal/art"
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/panel"
-	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/view"
@@ -40,18 +36,11 @@ func (e *env) render(args []string, path string) error {
 	if !ok {
 		return usageError("render needs --out DIR")
 	}
-	set := platform.Set{}
-	isLive := slices.Contains(args, "--live")
-	if isLive {
-		set = e.platform(e.log)
-		if set.Close != nil {
-			defer set.Close()
-		}
-	}
-	mods, err := modules(e.commands, set)
+	mods, done, err := e.modules()
 	if err != nil {
 		return err
 	}
+	defer done()
 	cfg, err := config.Load(path, mods)
 	if err != nil {
 		return err
@@ -61,12 +50,8 @@ func (e *env) render(args []string, path string) error {
 		return err
 	}
 	o := renderOptions{faces: slices.Contains(args, "--faces"), configMode: slices.Contains(args, "--config-mode"), mods: mods}
-	if isLive {
-		run := e.commands.Run
-		if run == nil {
-			run = command.Run
-		}
-		o.live = &live{run: run, media: set.Media.Media, art: art.New(e.artDir(), e.log)}
+	if slices.Contains(args, "--live") {
+		o.live = &live{art: art.New(e.artDir(), e.log)}
 	}
 	files, err := renderAll(cfg, out, r, rs, o)
 	if err != nil {
@@ -76,11 +61,10 @@ func (e *env) render(args []string, path string) error {
 	return nil
 }
 
-// live is what render --live reads the state with.
+// live is what render --live gets the covers with. The states come
+// from the modules that read their sources once (module.Reader).
 type live struct {
-	run   func(argv []string) command.Output
-	media media.Media
-	art   interface {
+	art interface {
 		Get(url string, done func(uri string))
 	}
 }
@@ -152,27 +136,19 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 		}
 		return image, nil
 	}
-	// now reads a status once, for --live: a command, or the media
-	// source. ok is false without --live, without a status, or for
-	// another source.
+	// now reads a status once, for --live, with the module that gives
+	// its source (module.Reader). ok is false without --live, without a
+	// status, or for a source that no module reads once.
 	now := func(s config.Status) (state.State, bool) {
 		if o.live == nil || !s.IsSet() {
 			return state.State{}, false
 		}
-		switch s.Name {
-		case core.ExecSource:
-			out := o.live.run(s.Args)
-			if out.Code != 0 {
-				return state.State{}, true
+		for _, m := range o.mods.Modules() {
+			rd, ok := m.(module.Reader)
+			if !ok || !slices.Contains(m.Provides().Sources, s.Name) {
+				continue
 			}
-			return command.Parse(out.Stdout), true
-		case media.Source:
-			hosts, _ := cfg.Sections[media.Name].(map[string]string)
-			if hosts == nil {
-				hosts = media.DefaultHosts()
-			}
-			st, _ := media.Read(context.Background(), o.live.media, hosts)
-			return st, true
+			return rd.Read(context.Background(), cfg.Sections[m.Section().Key], s.SourceRef)
 		}
 		return state.State{}, false
 	}

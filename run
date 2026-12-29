@@ -32,10 +32,11 @@ VERSION_VAR=main.version
 check() {
   [ -z "$(gofmt -l .)" ] || die "not gofmt'd: $(gofmt -l .)"
   go vet ./...
-  # The pure packages must build for Windows too. Only cli and platform
-  # know the system, and main imports cli. Packages with only Linux files
-  # drop out by themselves.
-  GOOS=windows GOARCH=amd64 go vet $(GOOS=windows go list -e ./... | grep -v -x -e github.com/danielbodart/tally -e ".*/internal/cli" -e ".*/internal/platform")
+  # Every package builds for Windows and macOS too: each system has its
+  # own wiring file in internal/app. Packages with only Linux files drop
+  # out by themselves.
+  GOOS=windows GOARCH=amd64 go vet $(GOOS=windows go list -e ./...)
+  GOOS=darwin GOARCH=arm64 go build ./...
   # Only the modules that the README allows may link.
   modules=$(go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v -x -e github.com/danielbodart/tally -e github.com/godbus/dbus/v5 -e github.com/jfreymuth/pulse || true)
   [ -z "$modules" ] || die "modules that the README does not allow: $modules"

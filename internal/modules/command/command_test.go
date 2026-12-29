@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/module/modtest"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/state"
@@ -245,5 +246,27 @@ func TestParse(t *testing.T) {
 		if got := command.Parse(c.out); !got.Equal(c.want) {
 			t.Errorf("Parse(%q) = %+v, want %+v", c.out, got, c.want)
 		}
+	}
+}
+
+// The module runs a status command once for `tally render --live`. A
+// failed command gives the default state. It reads no other source.
+func TestReader(t *testing.T) {
+	run := func(argv []string) command.Output {
+		if argv[0] == "fail" {
+			return command.Output{Code: 1, Stdout: "live\n"}
+		}
+		return command.Output{Stdout: "live\nlevel=16\n"}
+	}
+	m := command.New(command.Options{Run: run}).(module.Reader)
+	s, ok := m.Read(context.Background(), nil, core.SourceRef{Name: command.ExecSource, Args: []string{"status"}})
+	if !ok || !s.Equal(state.New("live", "level", "16")) {
+		t.Errorf("read: %+v %v", s, ok)
+	}
+	if s, ok := m.Read(context.Background(), nil, core.SourceRef{Name: command.ExecSource, Args: []string{"fail"}}); !ok || !s.Equal(state.State{}) {
+		t.Errorf("failed: %+v %v", s, ok)
+	}
+	if _, ok := m.Read(context.Background(), nil, core.SourceRef{Name: command.FollowSource, Args: []string{"x"}}); ok {
+		t.Error("read the follow source")
 	}
 }

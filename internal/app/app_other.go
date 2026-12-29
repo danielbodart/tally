@@ -1,0 +1,36 @@
+//go:build !linux
+
+package app
+
+import (
+	"github.com/danielbodart/tally/internal/cli"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
+	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
+	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/display"
+	"github.com/danielbodart/tally/internal/modules/headset"
+	"github.com/danielbodart/tally/internal/modules/media"
+	"github.com/danielbodart/tally/internal/surface"
+)
+
+// New gives the wiring of the other systems. Commands and the ATEM work
+// everywhere. The other modules have no driver here yet, so their
+// sources stay "none" and their actions fail, with no log: a config for
+// Linux still checks. The decks need a transport of the system; on
+// Windows that is the next step (docs/building-blocks.md, "Windows").
+func New(func(string)) cli.System {
+	return cli.System{
+		Modules: []module.Module{
+			command.New(command.Options{}),
+			atem.New(atem.Options{Dial: atem.Net}),
+			camera.New(camera.Options{}),
+			audio.New(audio.Options{}),
+			headset.New(headset.Options{}),
+			media.New(media.Options{}),
+			display.New(display.Options{}),
+		},
+		Decks: surface.HID{},
+	}
+}

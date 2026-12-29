@@ -6,9 +6,13 @@ import (
 	"github.com/danielbodart/tally/internal/driver/mpris"
 )
 
-// Linux gives the drivers of Linux over one MPRIS driver: the media of
-// playerctld, and its player control.
-func Linux(m *mpris.Media) Options { return Options{Media: linuxMedia{m}, Player: m} }
+// Linux gives the drivers of Linux over one MPRIS driver on the session
+// bus: the media of playerctld, and its player control. It connects at
+// the first use. closeBus ends the connection; call it once, at the end.
+func Linux(log func(string)) (o Options, closeBus func()) {
+	m := &mpris.Media{Log: log}
+	return Options{Media: linuxMedia{m}, Player: m}, func() { _ = m.Close() }
+}
 
 type linuxMedia struct{ m *mpris.Media }
 

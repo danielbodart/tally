@@ -121,6 +121,22 @@ func TestRead(t *testing.T) {
 	}
 }
 
+// The module reads its source once for `tally render --live`, with the
+// hosts of its section, and no other source.
+func TestReader(t *testing.T) {
+	m := New(Options{Media: fake{t: Track{Status: "Playing", URL: "https://www.youtube.com/watch?v=1"}, ok: true}}).(module.Reader)
+	s, ok := m.Read(context.Background(), map[string]string{"youtube.com": "Tube"}, core.SourceRef{Name: Source})
+	if got, _ := s.Get("source"); !ok || s.Name != "playing" || got != "Tube" {
+		t.Errorf("read: %+v %v", s, ok)
+	}
+	if s, ok := New(Options{}).(module.Reader).Read(context.Background(), nil, core.SourceRef{Name: Source}); !ok || s.Name != "none" {
+		t.Errorf("no driver: %+v %v", s, ok)
+	}
+	if _, ok := m.Read(context.Background(), nil, core.SourceRef{Name: "exec"}); ok {
+		t.Error("read another source")
+	}
+}
+
 // player is playerctld's active player. A pause or a play changes its
 // status.
 type player struct {

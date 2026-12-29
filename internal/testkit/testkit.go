@@ -1,30 +1,22 @@
 // Package testkit holds fakes of the things that the engine uses: the
-// deck surface, the command runner, the topics, the ATEM fade, the use
-// of a camera, the media player, the sound server, the cover cache and
-// the log. Each fake writes what it gets to a Tape as text lines, so
-// that a test can compare a whole run with a golden file.
+// deck surface, the topics, the cover cache and the log. Each fake
+// writes what it gets to a Tape as text lines, so that a test can
+// compare a whole run with a golden file. The fakes of a module's
+// drivers are in the module, for example modules/atem/atemtest, so a
+// delete of the module leaves testkit whole.
 //
-// The fakes know only the contract of package module, the drivers of
-// the modules and the method sets of the engine's Surface and ArtCache.
-// They do not import the engine, so a test outside the engine can use
-// them.
+// The fakes know only the contract of package module and the method
+// sets of the engine's Surface and ArtCache. They do not import the
+// engine, so a test outside the engine can use them.
 // Every fake is safe for use by many goroutines.
 package testkit
 
 import (
-	"context"
-	"errors"
 	"sort"
 	"strconv"
 	"sync"
 
-	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/modules/atem"
-	"github.com/danielbodart/tally/internal/modules/audio"
-	"github.com/danielbodart/tally/internal/modules/camera"
-	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -135,40 +127,6 @@ func (s *Surface) Take() {
 	s.keyDraws, s.panelDraws = map[int]int{}, map[int]int{}
 }
 
-// Runner is a fake command runner. It answers a command by its argv as
-// core.Show gives it. An unknown command gives code 127 and "not
-// found", as a command that cannot start.
-type Runner struct {
-	mu      sync.Mutex
-	answers map[string]command.Output
-	tape    *Tape
-}
-
-// NewRunner gives a Runner that writes "run <argv>" to tape.
-func NewRunner(tape *Tape) *Runner {
-	return &Runner{answers: map[string]command.Output{}, tape: tape}
-}
-
-// Answer sets the result of a command, as core.Show gives it.
-func (r *Runner) Answer(cmd string, res command.Output) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.answers[cmd] = res
-}
-
-// Output runs a command, for the command module.
-func (r *Runner) Output(argv []string) command.Output {
-	cmd := core.Show(argv)
-	r.tape.Write("run " + cmd)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	res, ok := r.answers[cmd]
-	if !ok {
-		return command.Output{Code: 127, Stderr: "not found"}
-	}
-	return res
-}
-
 // Topics gives fake topics, each as a module with the topic's name. The
 // test fires them, and also the topics of other modules, such as
 // "media", through the host of a mounted fake. A fire runs the listeners at once, with no debounce,
@@ -243,270 +201,6 @@ func (m topicModule) Mount(h module.Host, _ any) func() {
 	m.t.mu.Lock()
 	defer m.t.mu.Unlock()
 	m.t.hosts[m.name] = h
-	return nil
-}
-
-// Fade is a fake ATEM fade to black. A toggle only writes to the tape;
-// the test moves the state with Set.
-type Fade struct {
-	mu     sync.Mutex
-	host   string
-	states chan atem.Status
-	closed bool
-	err    error
-	tape   *Tape
-}
-
-// NewFade gives the Fade of one host.
-func NewFade(host string, tape *Tape) *Fade {
-	return &Fade{host: host, states: make(chan atem.Status), tape: tape}
-}
-
-func (f *Fade) States() <-chan atem.Status { return f.states }
-
-// Set sends a status to the reader of States, and waits until the
-// reader took it. The channel has no buffer, and Set sends the status
-// two times: the reader takes the second one only after it acted on the
-// first. A status that is the same as the one before must change
-// nothing, as the real ATEM can send it too.
-func (f *Fade) Set(s atem.Status) {
-	f.states <- s
-	f.states <- s
-}
-
-// Fail makes each toggle fail with msg, or succeed again with "".
-func (f *Fade) Fail(msg string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.err = nil
-	if msg != "" {
-		f.err = errors.New(msg)
-	}
-}
-
-func (f *Fade) Toggle(context.Context) error {
-	f.tape.Write("fade toggle " + f.host)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.err
-}
-
-func (f *Fade) Close() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if !f.closed {
-		f.closed = true
-		close(f.states)
-	}
-	return nil
-}
-
-// Dial gives the Dial of the atem module: it opens a Fade for each
-// host, writes "fade open <host>" and keeps the Fade for Of.
-type Dial struct {
-	mu    sync.Mutex
-	tape  *Tape
-	fades map[string]*Fade
-}
-
-// NewDial gives a Dial that writes to tape.
-func NewDial(tape *Tape) *Dial { return &Dial{tape: tape, fades: map[string]*Fade{}} }
-
-// Dial is the atem module's Options.Dial.
-func (d *Dial) Dial(host string, _ func(string)) atem.Conn {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.tape.Write("fade open " + host)
-	f := NewFade(host, d.tape)
-	d.fades[host] = f
-	return f
-}
-
-// Of gives the Fade of a host, or nil when it is not open.
-func (d *Dial) Of(host string) *Fade {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.fades[host]
-}
-
-// Cameras is a fake of the programs that use a camera: the test sets
-// the use of each device.
-type Cameras struct {
-	mu   sync.Mutex
-	subs map[string][]chan camera.Use
-}
-
-// NewCameras gives a Cameras with no use.
-func NewCameras() *Cameras { return &Cameras{subs: map[string][]chan camera.Use{}} }
-
-// Changes sends the zero use first, as the driver does for a camera
-// that is not there, and then each use that Set gives.
-func (c *Cameras) Changes(ctx context.Context, device string) <-chan camera.Use {
-	ch := make(chan camera.Use)
-	c.mu.Lock()
-	c.subs[device] = append(c.subs[device], ch)
-	c.mu.Unlock()
-	go func() {
-		<-ctx.Done()
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		for i, s := range c.subs[device] {
-			if s == ch {
-				c.subs[device] = append(c.subs[device][:i], c.subs[device][i+1:]...)
-				close(ch)
-				return
-			}
-		}
-	}()
-	return ch
-}
-
-// Set sends a use to each reader of the device, and waits until they
-// took it. The channel has no buffer, and Set sends the use two times:
-// a reader takes the second one only after it acted on the first.
-func (c *Cameras) Set(device string, u camera.Use) {
-	c.mu.Lock()
-	subs := append([]chan camera.Use(nil), c.subs[device]...)
-	c.mu.Unlock()
-	for _, ch := range subs {
-		ch <- u
-		ch <- u
-	}
-}
-
-// Media is a fake media provider: the track that the test sets.
-type Media struct {
-	mu    sync.Mutex
-	track media.Track
-	ok    bool
-	tape  *Tape
-}
-
-// NewMedia gives a Media with no player.
-func NewMedia(tape *Tape) *Media { return &Media{tape: tape} }
-
-// Set sets the track, or no player with ok false.
-func (m *Media) Set(t media.Track, ok bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.track, m.ok = t, ok
-}
-
-// Changes never sends: the test fires the media topic.
-func (m *Media) Changes(ctx context.Context) <-chan struct{} {
-	ch := make(chan struct{})
-	go func() {
-		<-ctx.Done()
-		close(ch)
-	}()
-	return ch
-}
-
-func (m *Media) Now(context.Context) (media.Track, bool, error) {
-	m.tape.Write("media now")
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.track, m.ok, nil
-}
-
-// Player is a fake player control. A pause or a play changes the status
-// that Active gives.
-type Player struct {
-	mu     sync.Mutex
-	bus    string
-	status string
-	tape   *Tape
-}
-
-// NewPlayer gives a Player with no active player.
-func NewPlayer(tape *Tape) *Player { return &Player{tape: tape} }
-
-// Set sets the active player, or none with bus "".
-func (p *Player) Set(bus, status string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.bus, p.status = bus, status
-}
-
-func (p *Player) Active(context.Context) (string, string, bool, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.bus, p.status, p.bus != "", nil
-}
-
-func (p *Player) Pause(_ context.Context, bus string) error {
-	p.tape.Write("player pause " + bus)
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if bus == p.bus {
-		p.status = "Paused"
-	}
-	return nil
-}
-
-func (p *Player) Play(_ context.Context, bus string) error {
-	p.tape.Write("player play " + bus)
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if bus == p.bus {
-		p.status = "Playing"
-	}
-	return nil
-}
-
-// Audio is a fake sound server for the audio module. Its events never
-// fire: the test fires the audio topic. The test sets the recording and
-// the inputs, and the module gets them at once, on the test's goroutine,
-// so a settle after the set sees them. A mute writes "mute input <bool>"
-// to the tape.
-type Audio struct {
-	tape   *Tape
-	mu     sync.Mutex
-	rec    func(audio.Recording)
-	inputs func(audio.Inputs)
-}
-
-// NewAudio gives an Audio that writes to tape.
-func NewAudio(tape *Tape) *Audio { return &Audio{tape: tape} }
-
-func (a *Audio) Changes(context.Context, func()) {}
-
-func (a *Audio) Recording(_ context.Context, tell func(audio.Recording)) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.rec = tell
-}
-
-func (a *Audio) Inputs(_ context.Context, tell func(audio.Inputs)) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.inputs = tell
-}
-
-// SetRecording tells the module a recording state. Before the module
-// follows the recording, it does nothing.
-func (a *Audio) SetRecording(r audio.Recording) {
-	a.mu.Lock()
-	tell := a.rec
-	a.mu.Unlock()
-	if tell != nil {
-		tell(r)
-	}
-}
-
-// SetInputs tells the module the inputs. Before the module follows the
-// inputs, it does nothing.
-func (a *Audio) SetInputs(in audio.Inputs) {
-	a.mu.Lock()
-	tell := a.inputs
-	a.mu.Unlock()
-	if tell != nil {
-		tell(in)
-	}
-}
-
-func (a *Audio) SetInputMute(_ context.Context, muted bool) error {
-	a.tape.Write("mute input " + strconv.FormatBool(muted))
 	return nil
 }
 

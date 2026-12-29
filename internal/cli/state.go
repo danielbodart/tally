@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/platform"
 )
 
 // The overrides of the configuration mode: the values that differ from
@@ -106,10 +105,11 @@ func (e *env) theme(args []string) error {
 		return err
 	}
 	if hasPath {
-		mods, err := modules(e.commands, platform.Set{})
+		mods, done, err := e.modules()
 		if err != nil {
 			return err
 		}
+		defer done()
 		cfg, err := config.Load(path, mods)
 		if err != nil {
 			return err

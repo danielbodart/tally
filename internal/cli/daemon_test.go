@@ -15,13 +15,16 @@ import (
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/modules/atem"
+	"github.com/danielbodart/tally/internal/modules/atem/atemtest"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/audio/audiotest"
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/command/commandtest"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/platform"
+	"github.com/danielbodart/tally/internal/modules/media/mediatest"
 	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/testkit"
@@ -113,7 +116,7 @@ func (c fakeCameras) Changes(ctx context.Context, dev string) <-chan camera.Use 
 // fakeAudio is the sound server of the audio module: each watch tells
 // that it started.
 type fakeAudio struct {
-	*testkit.Audio
+	*audiotest.Audio
 	s *seen
 }
 
@@ -130,7 +133,7 @@ func (f fakeFollower) Lines(ctx context.Context, argv []string) <-chan struct{} 
 // fakeMedia is the testkit Media, and it tells when the media module
 // follows it.
 type fakeMedia struct {
-	*testkit.Media
+	*mediatest.Media
 	s *seen
 }
 
@@ -140,7 +143,7 @@ func (m fakeMedia) Changes(ctx context.Context) <-chan struct{} {
 
 // seenRunner is the testkit Runner, and it tells each command.
 type seenRunner struct {
-	*testkit.Runner
+	*commandtest.Runner
 	s *seen
 }
 
@@ -184,27 +187,28 @@ func (o drawOpener) List() ([]streamdeck.Info, error)  { return []streamdeck.Inf
 func (o drawOpener) Open(string) (surface.Deck, error) { return o.d, nil }
 
 // fakeCommands gives the command module's parts as fakes.
-func fakeCommands(s *seen, runner *testkit.Runner) command.Options {
+func fakeCommands(s *seen, runner *commandtest.Runner) command.Options {
 	return command.Options{Run: seenRunner{runner, s}.output, Lines: fakeFollower{s}.Lines}
 }
 
-// fullPlatform gives a platform.Set with a fake in every field.
-func fullPlatform(s *seen) platform.Set {
+// fullSystem gives the test wiring with a fake for every driver.
+func fullSystem(s *seen, cmds command.Options) System {
 	tape := &testkit.Tape{}
-	player := testkit.NewPlayer(tape)
-	return platform.Set{
-		Audio: audio.Options{Server: fakeAudio{testkit.NewAudio(tape), s}},
-		Media: media.Options{Media: fakeMedia{testkit.NewMedia(tape), s}, Player: player},
-		Atem: atem.Options{Dial: func(host string, _ func(string)) atem.Conn {
+	player := mediatest.NewPlayer(tape)
+	return testSystem(parts{
+		command: cmds,
+		audio:   audio.Options{Server: fakeAudio{audiotest.NewAudio(tape), s}},
+		media:   media.Options{Media: fakeMedia{mediatest.NewMedia(tape), s}, Player: player},
+		atem: atem.Options{Dial: func(host string, _ func(string)) atem.Conn {
 			s.add("fade open " + host)
-			return testkit.NewFade(host, tape)
+			return atemtest.NewFade(host, tape)
 		}},
-		Camera:  camera.Options{Uses: fakeCameras{s}},
-		Decks:   drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
-		Display: display.Options{Watcher: fakeDisplay{s}},
-		Headset: headset.Options{Dongle: fakeDongle{s}},
-		Close:   func() { s.add("platform close") },
-	}
+		camera:  camera.Options{Uses: fakeCameras{s}},
+		decks:   drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
+		display: display.Options{Watcher: fakeDisplay{s}},
+		headset: headset.Options{Dongle: fakeDongle{s}},
+		close:   func() { s.add("system close") },
+	})
 }
 
 // runDaemon runs the daemon on a config with every provider faked. It
@@ -213,12 +217,11 @@ func runDaemon(t *testing.T, config string, answers map[string]string, want ...s
 	t.Helper()
 	f := newFixture(t)
 	s := newSeen()
-	runner := testkit.NewRunner(&testkit.Tape{})
+	runner := commandtest.NewRunner(&testkit.Tape{})
 	for cmd, out := range answers {
 		runner.Answer(cmd, command.Output{Stdout: out})
 	}
-	f.env.platform = func(func(string)) platform.Set { return fullPlatform(s) }
-	f.env.commands = fakeCommands(s, runner)
+	f.env.system = func(func(string)) System { return fullSystem(s, fakeCommands(s, runner)) }
 	code := make(chan int)
 	go func() { code <- f.run("--config", config) }()
 	s.wait(t, want...)
@@ -226,7 +229,7 @@ func runDaemon(t *testing.T, config string, answers map[string]string, want ...s
 	if c := <-code; c != 0 {
 		t.Errorf("code %d; log:\n%s", c, f.stderr.text())
 	}
-	s.wait(t, "clear", "close", "platform close")
+	s.wait(t, "clear", "close", "system close")
 	return s
 }
 
@@ -278,23 +281,5 @@ func TestDaemonStartsOnlyWhatTheConfigUses(t *testing.T) {
 	}
 	if len(started) > 0 {
 		t.Errorf("started with a plain key: %s", strings.Join(started, ", "))
-	}
-}
-
-// The camera's overlay gives a whole face while its key is held, so it
-// comes before the audio module's overlays in the wiring: they go on top.
-// The headset's faces of the mic key win over the audio module's, so it
-// comes after it.
-func TestOverlayOrder(t *testing.T) {
-	mods, err := modules(command.Options{}, platform.Set{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := map[string]int{}
-	for i, m := range mods.Modules() {
-		at[m.Name()] = i
-	}
-	if at["camera"] > at["audio"] || at["audio"] > at["headset"] {
-		t.Errorf("the order of the wiring: %v", at)
 	}
 }

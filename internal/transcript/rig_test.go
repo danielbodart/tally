@@ -17,12 +17,17 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/atem"
+	"github.com/danielbodart/tally/internal/modules/atem/atemtest"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/audio/audiotest"
 	"github.com/danielbodart/tally/internal/modules/camera"
+	"github.com/danielbodart/tally/internal/modules/camera/cameratest"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/command/commandtest"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
+	"github.com/danielbodart/tally/internal/modules/media/mediatest"
 	"github.com/danielbodart/tally/internal/testkit"
 )
 
@@ -35,15 +40,15 @@ type rig struct {
 	e       *engine.Engine
 	tape    *testkit.Tape
 	surface *testkit.Surface
-	runner  *testkit.Runner
+	runner  *commandtest.Runner
 	topics  *testkit.Topics
 	clk     *clock.Fake
-	media   *testkit.Media
-	player  *testkit.Player
+	media   *mediatest.Media
+	player  *mediatest.Player
 	screen  *fakeDisplay
-	audio   *testkit.Audio
-	dial    *testkit.Dial
-	cameras *testkit.Cameras
+	audio   *audiotest.Audio
+	dial    *atemtest.Dial
+	cameras *cameratest.Cameras
 	dongle  *dongle
 }
 
@@ -51,10 +56,10 @@ func newRig(t *testing.T, path string) *rig {
 	t.Helper()
 	tape := &testkit.Tape{}
 	clk := clock.NewFake(t0)
-	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
-		topics: testkit.NewTopics(), clk: clk, media: testkit.NewMedia(tape),
-		player: testkit.NewPlayer(tape), audio: testkit.NewAudio(tape), screen: &fakeDisplay{},
-		dial: testkit.NewDial(tape), cameras: testkit.NewCameras(), dongle: &dongle{}}
+	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: commandtest.NewRunner(tape),
+		topics: testkit.NewTopics(), clk: clk, media: mediatest.NewMedia(tape),
+		player: mediatest.NewPlayer(tape), audio: audiotest.NewAudio(tape), screen: &fakeDisplay{},
+		dial: atemtest.NewDial(tape), cameras: cameratest.NewCameras(), dongle: &dongle{}}
 	// The order of cli's wiring.
 	mods, err := module.NewRegistry(command.New(command.Options{Run: g.runner.Output}),
 		atem.New(atem.Options{Dial: g.dial.Dial}), camera.New(camera.Options{Uses: g.cameras}),
@@ -79,7 +84,7 @@ func newRig(t *testing.T, path string) *rig {
 	return g
 }
 
-func (g *rig) fadeOf(host string) *testkit.Fade {
+func (g *rig) fadeOf(host string) *atemtest.Fade {
 	f := g.dial.Of(host)
 	if f == nil {
 		g.t.Fatalf("no ATEM %s is open", host)

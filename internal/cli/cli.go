@@ -16,11 +16,11 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/platform"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/render/raster"
 	"github.com/danielbodart/tally/internal/render/textwidth"
+	"github.com/danielbodart/tally/internal/surface"
 )
 
 // Usage is the usage text, as the TS wrote it.
@@ -35,10 +35,30 @@ const Usage = `usage:
                                             configuration mode, or remove them
   tally --version`
 
+// System is the wiring of one system: the modules and the decks. A
+// main.go gives it to Main. The library level of tally is a main.go
+// with its own System; see examples/avdeck.
+type System struct {
+	// Modules are the modules, in the order of the wiring: the overlays
+	// of a slot apply in this order (see module.Overlay). The config
+	// chooses which of them mount.
+	Modules []module.Module
+	// Decks finds and opens the decks.
+	Decks surface.Opener
+	// Close ends the connections of the drivers. Call it once, at the
+	// end. It can be nil.
+	Close func()
+}
+
 // Main runs tally with the arguments (without the program name) and
-// gives the exit code: 0 success, 1 an error, 2 a usage error.
-func Main(version string, args []string, stdout, stderr io.Writer) int {
-	return newEnv(version, stdout, stderr).main(args)
+// gives the exit code: 0 success, 1 an error, 2 a usage error. system
+// gives the wiring. It must do no I/O: a driver opens only when its
+// module mounts or reads, so `tally check` and `tally render` touch no
+// device.
+func Main(version string, system func(log func(string)) System, args []string, stdout, stderr io.Writer) int {
+	e := newEnv(version, stdout, stderr)
+	e.system = system
+	return e.main(args)
 }
 
 // env is what a command uses from the system. Tests replace its parts.
@@ -47,12 +67,8 @@ type env struct {
 	mu      sync.Mutex // one line at a time on stdout and stderr
 	stdout  io.Writer
 	stderr  io.Writer
-	// platform gives the drivers. Only the daemon, calibrate on the
-	// deck and render --live call it.
-	platform func(log func(string)) platform.Set
-	// commands are the parts of the command module. The zero value runs
-	// commands with os/exec.
-	commands command.Options
+	// system gives the wiring.
+	system func(log func(string)) System
 	// signals gives the channel of SIGINT and SIGTERM, and a function
 	// that stops it.
 	signals func() (<-chan os.Signal, func())
@@ -65,10 +81,9 @@ type env struct {
 
 func newEnv(version string, stdout, stderr io.Writer) *env {
 	return &env{
-		version:  version,
-		stdout:   stdout,
-		stderr:   stderr,
-		platform: platform.New,
+		version: version,
+		stdout:  stdout,
+		stderr:  stderr,
 		signals: func() (<-chan os.Signal, func()) {
 			c := make(chan os.Signal, 2)
 			signal.Notify(c, syscall.SIGINT, syscall.SIGTERM)
@@ -152,10 +167,11 @@ func (e *env) dispatch(args []string) error {
 	case "run":
 		return e.daemon(path)
 	case "check":
-		mods, err := modules(e.commands, platform.Set{})
+		mods, done, err := e.modules()
 		if err != nil {
 			return err
 		}
+		defer done()
 		if _, err := config.Load(path, mods); err != nil {
 			return err
 		}
@@ -166,6 +182,31 @@ func (e *env) dispatch(args []string) error {
 	default:
 		return usageError("'" + command + "' is not a command")
 	}
+}
+
+// open gives the wiring and the registry of its modules. Call the
+// System's Close once, at the end.
+func (e *env) open() (System, *module.Registry, error) {
+	sys := e.system(e.log)
+	mods, err := module.NewRegistry(sys.Modules...)
+	if err != nil && sys.Close != nil {
+		sys.Close()
+	}
+	return sys, mods, err
+}
+
+// modules gives the registry of the modules, for the commands that only
+// check or draw the config. done ends the drivers; they never open.
+func (e *env) modules() (mods *module.Registry, done func(), err error) {
+	sys, mods, err := e.open()
+	if err != nil {
+		return nil, nil, err
+	}
+	return mods, func() {
+		if sys.Close != nil {
+			sys.Close()
+		}
+	}, nil
 }
 
 // flag gives the value after the first name in args. A missing value, or

@@ -437,6 +437,16 @@ type Sample struct {
 	State state.State
 }
 
+// Reader is a module that can read one of its sources once, with no
+// Host and no mount: `tally render --live` draws the state now with it.
+type Reader interface {
+	// Read gives the state of the source of ref now. ok is false for a
+	// source that the module cannot read once. parsed is what the
+	// module's Section.Check gave, or nil. Read blocks; it runs off the
+	// loop.
+	Read(ctx context.Context, parsed any, ref core.SourceRef) (s state.State, ok bool)
+}
+
 // SampleArt is the image URL of a sample: `tally render` shows a sample
 // image for it.
 const SampleArt = "sample:art"

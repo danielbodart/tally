@@ -94,11 +94,29 @@ func Parse(stdout string) state.State {
 	return s
 }
 
-func (m mod) Mount(h module.Host, _ any) func() {
-	run := m.o.Run
-	if run == nil {
-		run = Run
+// run gives the Run of the options, else Run.
+func (m mod) run() func([]string) Output {
+	if m.o.Run != nil {
+		return m.o.Run
 	}
+	return Run
+}
+
+// Read runs a status command once, for `tally render --live`. A failed
+// command gives the default state.
+func (m mod) Read(_ context.Context, _ any, ref core.SourceRef) (state.State, bool) {
+	if ref.Name != ExecSource {
+		return state.State{}, false
+	}
+	out := m.run()(ref.Args)
+	if out.Code != 0 {
+		return state.State{}, true
+	}
+	return Parse(out.Stdout), true
+}
+
+func (m mod) Mount(h module.Host, _ any) func() {
+	run := m.run()
 	lines := m.o.Lines
 	if lines == nil {
 		lines = Follower{Log: h.Log, Clock: h.Clock()}.Lines

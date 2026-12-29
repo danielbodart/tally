@@ -20,7 +20,6 @@ import (
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/surface"
@@ -85,10 +84,9 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{stdout: newLines(), stderr: newLines(), sigs: make(chan os.Signal, 2), decks: &opener{}, runner: &runner{}}
 	f.env = newEnv("1.2.3", f.stdout, f.stderr)
-	f.env.platform = func(log func(string)) platform.Set {
-		return platform.Set{Decks: f.decks}
+	f.env.system = func(func(string)) System {
+		return testSystem(parts{command: command.Options{Run: f.runner.output}, decks: f.decks})
 	}
-	f.env.commands = command.Options{Run: f.runner.output}
 	f.env.signals = func() (<-chan os.Signal, func()) { return f.sigs, func() {} }
 	f.env.clock = clock.NewFake(time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC))
 	dir := t.TempDir()
@@ -575,10 +573,10 @@ func flagIf(on bool, f string) []string {
 var itoa = strconv.Itoa
 
 // testMods are the modules of `tally check` and `tally render`: no
-// platform.
+// drivers.
 func testMods(t *testing.T) *module.Registry {
 	t.Helper()
-	mods, err := modules(command.Options{}, platform.Set{})
+	mods, err := module.NewRegistry(testSystem(parts{}).Modules...)
 	if err != nil {
 		t.Fatal(err)
 	}

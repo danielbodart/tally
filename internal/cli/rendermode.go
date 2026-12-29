@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -19,8 +17,8 @@ import (
 
 // `tally render --config-mode`: the panels of the configuration mode,
 // as the engine draws them for a few steps of a session, so the look can
-// be reviewed without the deck. It runs no command: every status gives
-// no output, so the keys show their default faces.
+// be reviewed without the deck. It mounts no module, so no source opens
+// and no command runs: the keys show their default faces.
 
 // recorder is an engine Surface that keeps the newest views.
 type recorder struct {
@@ -35,20 +33,6 @@ func (r *recorder) DrawPanel(i int, p view.Panel) { r.mu.Lock(); r.panels[i] = p
 func (r *recorder) SetLayout(l theme.Layout)      { r.mu.Lock(); r.layout = l; r.mu.Unlock() }
 func (r *recorder) SetBrightness(int)             {}
 func (r *recorder) SetAsleep(bool)                {}
-
-// quiet runs no command: each command gives no output.
-func quiet([]string) command.Output { return command.Output{} }
-
-// still starts no follow command: its channel never sends, and closes
-// at the stop.
-func still(ctx context.Context, _ []string) <-chan struct{} {
-	ch := make(chan struct{})
-	go func() {
-		<-ctx.Done()
-		close(ch)
-	}()
-	return ch
-}
 
 // modeStep is one picture of the session: the input before it, and the
 // name of its files.
@@ -101,9 +85,8 @@ var modeSteps = []modeStep{
 func renderConfigMode(cfg *config.Config, r render.Renderer, write func(name, svg string, scale float64) error) error {
 	clk := clock.NewFake(time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC))
 	rec := &recorder{layout: cfg.Theme}
-	// Only a press runs a status, as before: no trigger, and no command
-	// runs for real.
-	mods, err := module.NewRegistry(command.New(command.Options{Run: quiet, Lines: still}))
+	// No module: no source, no trigger and no action.
+	mods, err := module.NewRegistry()
 	if err != nil {
 		return err
 	}
