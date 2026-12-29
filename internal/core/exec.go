@@ -97,15 +97,38 @@ func (x *Executor) park() func() {
 // other steps.
 func (x *Executor) all(ctx context.Context, ref ActionRef, vars Vars) Result {
 	out := Result{Name: All, Children: make([]Result, len(ref.Steps))}
-	var wg sync.WaitGroup
-	wg.Add(len(ref.Steps))
-	for i, s := range ref.Steps {
-		x.goFn(func() {
-			defer wg.Done()
-			out.Children[i] = x.Run(ctx, s, vars)
-		})
+	if len(ref.Steps) > 0 {
+		// The parent only waits for its steps: it is parked, so a step
+		// that waits (parked too) lets Settle return. It parks after the
+		// steps started, as each step counts as work from its start. The
+		// last step to end unparks the parent before that step's own
+		// goroutine ends, so its count covers the parent until the parent
+		// runs again.
+		var mu sync.Mutex
+		left := len(ref.Steps)
+		var unpark func()
+		done := make(chan struct{})
+		for i, s := range ref.Steps {
+			x.goFn(func() {
+				out.Children[i] = x.Run(ctx, s, vars)
+				mu.Lock()
+				left--
+				if left == 0 {
+					if unpark != nil {
+						unpark()
+					}
+					close(done)
+				}
+				mu.Unlock()
+			})
+		}
+		mu.Lock()
+		if left > 0 {
+			unpark = x.park()
+		}
+		mu.Unlock()
+		<-done
 	}
-	wg.Wait()
 	for _, c := range out.Children {
 		if c.Code != 0 {
 			out.Code = c.Code
@@ -208,16 +231,23 @@ func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(stat
 		s   state.State
 		err error
 	}
-	unpark := x.park()
 	ch := make(chan end, 1)
-	var once sync.Once
+	var mu sync.Mutex
+	finished := false
+	var unpark func()
 	finish := func(e end) {
-		once.Do(func() {
-			// Unpark before the waiter goes on, on the goroutine that
-			// ends the wait, so a Settle after it waits for the waiter.
+		mu.Lock()
+		defer mu.Unlock()
+		if finished {
+			return
+		}
+		finished = true
+		// Unpark before the waiter goes on, on the goroutine that ends
+		// the wait, so a Settle after it waits for the waiter.
+		if unpark != nil {
 			unpark()
-			ch <- e
-		})
+		}
+		ch <- e
 	}
 	stop := x.Watch(ref, func(s state.State) {
 		if until(s) {
@@ -225,6 +255,13 @@ func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(stat
 		}
 	})
 	defer stop()
+	// Park only after the watch is asked for: its post counts as work, so
+	// a Settle cannot return before the source is watched.
+	mu.Lock()
+	if !finished {
+		unpark = x.park()
+	}
+	mu.Unlock()
 	if timeout > 0 {
 		t := x.clock().AfterFunc(timeout, func() {
 			finish(end{err: errors.New("timed out after " + seconds(timeout) + " waiting for " + ref.String())})

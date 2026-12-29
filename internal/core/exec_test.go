@@ -439,3 +439,52 @@ func TestSourceRefKey(t *testing.T) {
 		t.Errorf("string %q", a.String())
 	}
 }
+
+// A wait inside a composite action is parked with its parents, so a
+// settle does not hang while it waits; and a settle after the change
+// returns only when the composed result is handled.
+func TestNestedWaitLetsSettleReturn(t *testing.T) {
+	waitOn := ActionRef{Name: WaitFor, Wait: Wait{Source: SourceRef{Name: "p"}, State: "on"}}
+	ok := ActionRef{Name: "ok"}
+	shapes := map[string]ActionRef{
+		"all[wait, exec]": {Name: All, Steps: []ActionRef{waitOn, ok}},
+		"then[all[wait]]": {Name: Then, Steps: []ActionRef{{Name: All, Steps: []ActionRef{waitOn}}, ok}},
+		"all[all[wait]]":  {Name: All, Steps: []ActionRef{{Name: All, Steps: []ActionRef{waitOn}}}},
+	}
+	for name, ref := range shapes {
+		t.Run(name, func(t *testing.T) {
+			w := newWork()
+			src := &fakeSource{added: make(chan struct{}, 1)}
+			x := executor(w, clock.NewFake(t0), map[string]Action{
+				"ok": fn(func(context.Context, []string) Result { return Result{} }),
+			})
+			x.Watch = src.watch
+			var mu sync.Mutex
+			handled := false
+			var got Result
+			w.goFn(func() {
+				r := x.Run(context.Background(), ref, nil)
+				mu.Lock()
+				handled, got = true, r
+				mu.Unlock()
+			})
+			<-src.added
+			w.settle() // must not hang
+			mu.Lock()
+			if handled {
+				t.Error("handled before the state came")
+			}
+			mu.Unlock()
+			src.set(state.New("on"))
+			w.settle()
+			mu.Lock()
+			defer mu.Unlock()
+			if !handled || got.Code != 0 {
+				t.Errorf("after the settle: handled %v, %+v", handled, got)
+			}
+			if busy, parked := w.counts(); busy != 0 || parked != 0 {
+				t.Errorf("busy %d parked %d", busy, parked)
+			}
+		})
+	}
+}
