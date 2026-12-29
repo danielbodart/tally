@@ -152,3 +152,18 @@ func TestStripGoesInTheConfigurationMode(t *testing.T) {
 		t.Fatalf("panel %+v", p)
 	}
 }
+
+// Coloured error output shows as plain text.
+func TestStripReasonIsPlain(t *testing.T) {
+	answers := stripAnswers()
+	answers["input sat"] = func([]string) command.Output {
+		return command.Output{Code: 1, Stderr: "\x1b[1;31merror:\x1b[0m the\treceiver\x07 is offline\n\x1b[0m"}
+	}
+	g := newRig(t, `{`+stripKey+`}`, answers)
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	if s := g.s.panel(0).Strip; s.Reason != "error: the receiver is offline" {
+		t.Fatalf("reason %q", s.Reason)
+	}
+}

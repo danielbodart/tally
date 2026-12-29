@@ -28,6 +28,13 @@ import (
 //
 // The panels keep their views below it and show again when it goes. The
 // configuration mode takes the strip: it closes the view.
+//
+// The surface draws the view later, and logs a drawing error: the deck
+// then keeps the panels that it shows. The engine does not hear of it,
+// but the view cannot stay for ever: a touch or a dial push always
+// closes it, and the error view has its time. The text of the view is
+// plain (core.Plain) and the renderer drops what an SVG cannot hold, so
+// the error output of a command cannot break the picture.
 
 // stripState is the view over the strip, if one shows.
 type stripState struct {

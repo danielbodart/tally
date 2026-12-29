@@ -123,3 +123,23 @@ func TestStripViewsAreTheGoldens(t *testing.T) {
 		}
 	}
 }
+
+// Text from outside cannot break the strip: control characters, bytes
+// that are not UTF-8 and markup still give a picture.
+func TestStripDrawsHostileText(t *testing.T) {
+	rs, err := raster.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Renderer{M: measurer(t)}
+	s := view.Strip{Kind: view.StripError, Title: "a\x00<b>", Total: 1, Count: 1, Focus: 0,
+		Reason: "\x1b[31mno\x07 \xff\xfe</text>&\"'\tend\n"}
+	s.Steps[0] = view.StripStep{Name: "cmd \x01\x1f\x7f", Status: view.StepFailed}
+	got := r.Strip(s)
+	if strings.ContainsAny(got, "\x00\x01\x07\x1b\x1f\x7f\t\n") || strings.Contains(got, "\xff") {
+		t.Fatalf("raw text in the SVG: %q", got)
+	}
+	if _, err := rs.Rasterize(got, 1); err != nil {
+		t.Fatal(err)
+	}
+}

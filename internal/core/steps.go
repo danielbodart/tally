@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // The steps of an action: its leaves in order, with their paths and
@@ -76,9 +77,9 @@ func leafStepName(ref ActionRef, vars Vars) string {
 		return waitName(ref.Wait)
 	case ExecAction:
 		// A command shows as a shell shows it, as its result names it.
-		return Show(vars.Fill(ref.Args))
+		return Plain(Show(vars.Fill(ref.Args)))
 	}
-	return leafName(ref.Name, vars.Fill(ref.Args))
+	return Plain(leafName(ref.Name, vars.Fill(ref.Args)))
 }
 
 // StepsOf gives the leaves of an action with the status that its result
@@ -103,7 +104,7 @@ func StepsOf(ref ActionRef, vars Vars, r Result) []Step {
 		}
 		st := Step{Path: path, Name: leafStepName(ref, vars), Status: StepDone}
 		if r.Name != "" && !skipped {
-			st.Name = r.Name
+			st.Name = Plain(r.Name)
 		}
 		switch {
 		case skipped:
@@ -118,15 +119,78 @@ func StepsOf(ref ActionRef, vars Vars, r Result) []Step {
 }
 
 // Reason gives why a result failed, for a person: the last line of its
-// error output, else its notice, else "exited N".
+// error output that has text, else its notice, else "exited N". The
+// text is plain (Plain).
 func Reason(r Result) string {
-	if s := strings.TrimSpace(r.Stderr); s != "" {
-		return s[strings.LastIndexByte(s, '\n')+1:]
+	lines := strings.Split(r.Stderr, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if s := strings.TrimSpace(Plain(lines[i])); s != "" {
+			return s
+		}
 	}
-	if r.Notice != "" {
-		return r.Notice
+	if s := strings.TrimSpace(Plain(r.Notice)); s != "" {
+		return s
 	}
 	return "exited " + strconv.Itoa(r.Code)
+}
+
+// Plain gives text that a panel can show: with no ANSI escape sequences
+// (such as the colours of a command's output), no control characters (a
+// tab becomes a space) and no bytes that are not UTF-8.
+func Plain(text string) string {
+	var b strings.Builder
+	for i := 0; i < len(text); {
+		c := text[i]
+		switch {
+		case c == 0x1b:
+			i = escapeEnd(text, i)
+			continue
+		case c == '\t':
+			b.WriteByte(' ')
+		case c < 0x20 || c == 0x7f:
+		case c < utf8.RuneSelf:
+			b.WriteByte(c)
+		default:
+			r, n := utf8.DecodeRuneInString(text[i:])
+			if r != utf8.RuneError || n > 1 {
+				b.WriteString(text[i : i+n])
+			}
+			i += n
+			continue
+		}
+		i++
+	}
+	return b.String()
+}
+
+// escapeEnd gives the index after the escape sequence at i: a CSI (ESC
+// [, parameters, a final byte from @ to ~), an OSC (ESC ], ended by BEL
+// or ESC \), or ESC and one more byte.
+func escapeEnd(text string, i int) int {
+	i++
+	if i >= len(text) {
+		return i
+	}
+	switch text[i] {
+	case '[':
+		for i++; i < len(text); i++ {
+			if c := text[i]; c >= 0x40 && c <= 0x7e {
+				return i + 1
+			}
+		}
+		return i
+	case ']':
+		for i++; i < len(text); i++ {
+			switch {
+			case text[i] == 0x07:
+				return i + 1
+			case text[i] == 0x1b && i+1 < len(text) && text[i+1] == '\\':
+				return i + 2
+			}
+		}
+		return i
+	}
+	return i + 1
 }
 
 // Progress hears the steps of an action while it runs: each leaf as it

@@ -8,6 +8,7 @@ package render
 import (
 	"image"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/danielbodart/tally/jsfmt"
 	"github.com/danielbodart/tally/look/theme"
@@ -118,14 +119,24 @@ func (r Renderer) Deck(keys [8]string, panels [4]string) string {
 
 func num(i int) string { return jsfmt.String(float64(i)) }
 
-// esc replaces & < > " ' with their numeric character references.
+// esc replaces & < > " ' with their numeric character references. It
+// drops what an SVG cannot hold: control characters (a tab becomes a
+// space) and bytes that are not UTF-8. So text from outside, such as the
+// error output of a command, cannot break the picture.
 func esc(text string) string {
-	if !strings.ContainsAny(text, `&<>"'`) {
+	if !strings.ContainsAny(text, `&<>"'`) && plainText(text) {
 		return text
 	}
 	var b strings.Builder
-	for _, r := range text {
+	for i, r := range text {
 		switch r {
+		case utf8.RuneError:
+			if _, n := utf8.DecodeRuneInString(text[i:]); n == 1 {
+				continue
+			}
+			b.WriteRune(r)
+		case '\t':
+			b.WriteByte(' ')
 		case '&':
 			b.WriteString("&#38;")
 		case '<':
@@ -137,10 +148,23 @@ func esc(text string) string {
 		case '\'':
 			b.WriteString("&#39;")
 		default:
+			if r < 0x20 || r == 0x7f {
+				continue
+			}
 			b.WriteRune(r)
 		}
 	}
 	return b.String()
+}
+
+// plainText tells if text is UTF-8 with no control characters.
+func plainText(text string) bool {
+	for _, r := range text {
+		if r < 0x20 || r == 0x7f || r == utf8.RuneError {
+			return false
+		}
+	}
+	return true
 }
 
 type textRun struct {

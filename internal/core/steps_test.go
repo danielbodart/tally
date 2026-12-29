@@ -70,9 +70,31 @@ func TestReason(t *testing.T) {
 		{Result{Code: 2, Stderr: "a\nb\n"}, "b"},
 		{Result{Code: 2, Notice: "Busy"}, "Busy"},
 		{Result{Code: 3}, "exited 3"},
+		// Coloured error output: the colours go, and a last line with
+		// only a reset is no reason.
+		{Result{Code: 1, Stderr: "\x1b[1;31merror:\x1b[0m no\tplayer\n\x1b[0m\n"}, "error: no player"},
+		{Result{Code: 1, Stderr: "bad \xff\xfebyte\x07s"}, "bad bytes"},
 	} {
 		if got := Reason(c.r); got != c.want {
 			t.Errorf("%+v: %q", c.r, got)
+		}
+	}
+}
+
+func TestPlain(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain":                      "plain",
+		"\x1b[38;5;196mred\x1b[m":    "red",
+		"\x1b]0;title\x07after":      "after",
+		"\x1b]8;;http://x\x1b\\link": "link",
+		"a\x1bcb":                    "ab",
+		"cut \x1b[31":                "cut ",
+		"tab\there\r\n":              "tab here",
+		"ünï €":                      "ünï €",
+		"bad\xc3":                    "bad",
+	} {
+		if got := Plain(in); got != want {
+			t.Errorf("Plain(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
