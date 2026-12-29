@@ -10,7 +10,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // cameraKey is the camera key of Dan's desk: a generic key on the camera

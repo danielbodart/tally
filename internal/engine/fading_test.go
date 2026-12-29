@@ -8,7 +8,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/camera"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // newFadeRig is a camera key with the power on, the ATEM in state s and

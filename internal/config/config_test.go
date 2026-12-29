@@ -29,8 +29,8 @@ import (
 	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/panel"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // testMods are the modules of the tests: the command, audio and media

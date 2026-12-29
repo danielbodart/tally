@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danielbodart/tally/internal/render/raster"
-	"github.com/danielbodart/tally/internal/render/textwidth"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/render/textwidth"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 func measurer(t *testing.T) *textwidth.Measurer {

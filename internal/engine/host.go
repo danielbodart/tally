@@ -11,7 +11,7 @@ import (
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The engine is the module.Host of its modules. host is the view of

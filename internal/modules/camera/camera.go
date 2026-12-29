@@ -27,9 +27,9 @@ import (
 	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The names of the module, and the names that it uses.

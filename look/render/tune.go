@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The tune panel of the configuration mode: a band with a sample of the

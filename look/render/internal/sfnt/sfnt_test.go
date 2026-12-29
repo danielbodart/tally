@@ -3,7 +3,7 @@ package sfnt
 import (
 	"testing"
 
-	"github.com/danielbodart/tally/internal/fonts"
+	"github.com/danielbodart/tally/look/fonts"
 )
 
 func font(t *testing.T, w int) *Font {

@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The waiting ring: a ring that laps round the edge of a key while

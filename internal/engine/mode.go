@@ -8,9 +8,9 @@ import (
 
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The configuration mode: a menu along the LCD strip. Dial 1 picks the

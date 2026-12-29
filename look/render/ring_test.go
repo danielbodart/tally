@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danielbodart/tally/internal/render/raster"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The faces of the camera key and of a hold. Their golden files are

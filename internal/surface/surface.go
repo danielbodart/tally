@@ -23,10 +23,10 @@ import (
 	"github.com/danielbodart/tally/driver/streamdeck"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/jpeg444"
-	"github.com/danielbodart/tally/internal/render"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/jpeg444"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // PollEvery is the time between two looks for the deck.

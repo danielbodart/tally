@@ -16,7 +16,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // waitFor waits until a test of the surface is true. It is for the

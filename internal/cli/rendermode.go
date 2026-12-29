@@ -10,9 +10,9 @@ import (
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/render"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // `tally render --config-mode`: the panels of the configuration mode,

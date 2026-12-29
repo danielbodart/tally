@@ -11,7 +11,7 @@ import (
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // warner shows the failure face for WarnFor after a failed press or

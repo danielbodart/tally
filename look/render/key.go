@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // FitLabelIn gives the label (upper case) in at most two lines that fit

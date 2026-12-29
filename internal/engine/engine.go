@@ -15,8 +15,8 @@ import (
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // WarnFor is how long the failure face shows, in milliseconds.

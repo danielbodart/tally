@@ -4,8 +4,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
 )
 
 // edge is the line along the edge of the face that borderSVG draws: a

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 func TestViewLevelAndBalance(t *testing.T) {

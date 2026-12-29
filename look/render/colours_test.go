@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 func withColors(c theme.Colors) theme.Layout {

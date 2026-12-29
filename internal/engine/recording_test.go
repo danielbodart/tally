@@ -6,7 +6,7 @@ import (
 
 	audiomod "github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/headset"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // recordingConfig is headsetConfig with the mic key in the "recording"

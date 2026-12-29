@@ -17,8 +17,8 @@ import (
 	"sync"
 
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // Tape keeps the lines that the fakes write. Take gives the lines since

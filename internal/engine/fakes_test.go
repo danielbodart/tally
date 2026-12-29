@@ -21,8 +21,8 @@ import (
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/testkit"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)

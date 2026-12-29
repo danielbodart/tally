@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/fonts"
-	"github.com/danielbodart/tally/internal/render/sfnt"
+	"github.com/danielbodart/tally/look/fonts"
+	"github.com/danielbodart/tally/look/render/internal/sfnt"
 )
 
 // Text, as usvg-text-layout 0.34 lays it out: rustybuzz shaping (here

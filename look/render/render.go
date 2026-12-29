@@ -9,9 +9,9 @@ import (
 	"image"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // Measurer gives the width of a line of text in px, as opentype.js

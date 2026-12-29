@@ -19,9 +19,9 @@ import (
 	"github.com/danielbodart/tally/driver/streamdeck"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/render"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)

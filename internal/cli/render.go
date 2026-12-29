@@ -16,9 +16,9 @@ import (
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/panel"
-	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // `tally render`: every face of a layout as PNG files, to review the

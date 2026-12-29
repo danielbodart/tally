@@ -12,7 +12,7 @@ import (
 	audiomod "github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/headset"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // headsetConfig is Dan's top row: the mic, the speakers, the headset;

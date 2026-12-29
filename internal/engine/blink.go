@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The blink: a key whose state has "blink" swaps between the tone of its

@@ -12,8 +12,8 @@ package textwidth
 import (
 	"fmt"
 
-	"github.com/danielbodart/tally/internal/fonts"
-	"github.com/danielbodart/tally/internal/render/sfnt"
+	"github.com/danielbodart/tally/look/fonts"
+	"github.com/danielbodart/tally/look/render/internal/sfnt"
 )
 
 // Measurer measures text. It is safe for use by many goroutines.

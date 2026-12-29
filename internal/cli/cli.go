@@ -17,10 +17,10 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/render"
-	"github.com/danielbodart/tally/internal/render/raster"
-	"github.com/danielbodart/tally/internal/render/textwidth"
 	"github.com/danielbodart/tally/internal/surface"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/render/textwidth"
 )
 
 // Usage is the usage text, as the TS wrote it.

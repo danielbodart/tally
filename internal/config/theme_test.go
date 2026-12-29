@@ -3,7 +3,7 @@ package config
 import (
 	"testing"
 
-	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/look/theme"
 )
 
 func TestThemeAbsentIsTheDefault(t *testing.T) {

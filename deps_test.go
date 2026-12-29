@@ -97,7 +97,15 @@ type allowOnly struct {
 }
 
 // public are the trees of the public packages, below the module root.
-var public = []string{"clock", "retry", "jsfmt", "driver"}
+// They import no package of internal/: see docs/building-blocks.md,
+// "Public packages".
+var public = []string{"clock", "retry", "jsfmt", "driver", "look"}
+
+// isPublic tells whether pkg is a public package.
+func isPublic(pkg string) bool {
+	first, _, _ := strings.Cut(pkg, "/")
+	return slices.Contains(public, first)
+}
 
 // The core building blocks import only these tally packages
 // (docs/architecture.md, "Dependency rules").
@@ -105,15 +113,18 @@ var coreRules = []allowOnly{
 	{"internal/state", nil},
 	{"internal/jsonx", []string{"jsfmt"}},
 	{"internal/core", []string{"clock", "internal/state"}},
-	{"internal/module", []string{"internal/core", "internal/state", "clock", "internal/jsonx", "jsfmt", "internal/view"}},
-	{"internal/face", []string{"internal/view", "internal/theme", "jsfmt", "internal/state"}},
-	{"internal/panel", []string{"internal/view", "internal/face", "jsfmt", "internal/state"}},
+	{"internal/module", []string{"internal/core", "internal/state", "clock", "internal/jsonx", "jsfmt", "look/view"}},
+	{"internal/face", []string{"look/view", "look/theme", "jsfmt", "internal/state"}},
+	{"internal/panel", []string{"look/view", "internal/face", "jsfmt", "internal/state"}},
+	// The look turns a view into pixels. It knows no tally package but
+	// the JavaScript formats of its numbers.
+	{"look", []string{"look", "jsfmt"}},
 	// A driver knows no tally package but the clock and the restart loop.
 	{"driver", []string{"clock", "retry"}},
 	// A module imports the contracts, the look of its overlays and a
 	// driver. The driver rules are in TestModuleIndependence.
 	{"internal/modules", []string{"internal/core", "internal/module", "internal/state", "clock", "retry",
-		"internal/jsonx", "jsfmt", "internal/view", "internal/theme", "driver"}},
+		"internal/jsonx", "jsfmt", "look/view", "look/theme", "driver"}},
 }
 
 // never are the tally packages that the packages below dir never import.
@@ -121,18 +132,16 @@ var never = []struct {
 	dir   string
 	never []string
 }{
-	{"internal/engine", []string{"internal/modules", "driver", "internal/render", "driver/streamdeck",
-		"internal/surface", "internal/cli", "internal/app"}},
-	{"internal/config", []string{"internal/modules", "driver", "internal/engine", "internal/render",
-		"driver/streamdeck", "internal/surface", "internal/cli", "internal/app"}},
+	{"internal/engine", []string{"internal/modules", "driver", "look/render", "internal/surface", "internal/cli", "internal/app"}},
+	{"internal/config", []string{"internal/modules", "driver", "internal/engine", "look/render", "internal/surface",
+		"internal/cli", "internal/app"}},
 	{"internal/cli", []string{"internal/modules", "driver", "internal/app"}},
 }
 
 // pure are the packages with no system integration: no command, no
 // D-Bus, no HID, no network.
-var pure = []string{"internal/view", "internal/input", "internal/theme", "jsfmt", "clock",
-	"internal/jsonx", "internal/state", "internal/core", "internal/module", "internal/face", "internal/panel",
-	"internal/config", "internal/engine", "internal/render", "internal/jpeg444"}
+var pure = []string{"look", "jsfmt", "clock", "retry", "internal/input", "internal/jsonx", "internal/state",
+	"internal/core", "internal/module", "internal/face", "internal/panel", "internal/config", "internal/engine"}
 
 // system tells whether an import is a system integration.
 func system(imp string) bool {
@@ -142,7 +151,7 @@ func system(imp string) bool {
 		return true
 	}
 	p := own(imp)
-	return under(p, "driver/streamdeck") || under(p, "driver")
+	return under(p, "driver")
 }
 
 // TestModuleIndependence enforces the delete test: a module is its
@@ -190,9 +199,8 @@ func violations(files []goFile) []string {
 			if under(p, "driver/streamdeck") && !under(f.pkg, "driver/streamdeck") && f.pkg != "internal/surface" {
 				bad(f, imp, "only internal/surface imports driver/streamdeck")
 			}
-			if under(p, "internal/render/sfnt") && !under(f.pkg, "internal/render/sfnt") &&
-				f.pkg != "internal/render/textwidth" && f.pkg != "internal/render/raster" {
-				bad(f, imp, "only render/textwidth and render/raster import render/sfnt")
+			if isPublic(f.pkg) && under(p, "internal") {
+				bad(f, imp, "a public package imports no package of internal/")
 			}
 			for _, r := range coreRules {
 				// A package may import its own children, and a test
@@ -293,10 +301,14 @@ func TestViolations(t *testing.T) {
 		{m("driver/pulse", "pulse_linux.go", "internal/state"), "driver imports only"},
 		{m("driver/pulse", "pulse_linux.go", "internal/modules/audio"), "only the wiring"},
 		{m("internal/core", "core.go", "internal/config"), "internal/core imports only"},
-		{m("internal/state", "state.go", "internal/view"), "internal/state imports only"},
+		{m("internal/state", "state.go", "look/view"), "internal/state imports only"},
 		{m("internal/engine", "engine.go", "os/exec"), "uses no system integration"},
-		{m("internal/view", "view.go", "driver/streamdeck"), "only internal/surface imports"},
-		{m("internal/render", "render.go", "internal/render/sfnt"), "only render/textwidth"},
+		{m("look/view", "view.go", "driver/streamdeck"), "only internal/surface imports"},
+		{m("look/render", "render.go", "internal/face"), "a public package imports no package of internal/"},
+		{m("driver/atem", "atem.go", "internal/core"), "a public package imports no package of internal/"},
+		{m("clock", "clock.go", "internal/testkit"), "a public package imports no package of internal/"},
+		{m("look/render", "render.go", "driver/atem"), "look imports only"},
+		{m("look/render", "render.go", "os/exec"), "uses no system integration"},
 		{m("internal/testkit", "testkit.go", "internal/modules/atem"), "only the wiring"},
 		{m("internal/modules/atem/atemtest", "atemtest.go", "internal/modules/media"), "a module never imports another module"},
 	} {
@@ -317,6 +329,8 @@ func TestViolations(t *testing.T) {
 		m("internal/modules/atem/atemtest", "atemtest.go", "internal/modules/atem", "internal/testkit"),
 		m("internal/module/modtest", "modtest.go", "internal/module"),
 		m("internal/app", "app_linux.go", "internal/modules/audio", "internal/cli"),
+		m("look/render/raster", "text.go", "look/render/internal/sfnt", "look/fonts"),
+		m("look/render", "render.go", "look/view", "look/theme", "jsfmt"),
 	} {
 		if v := violations([]goFile{f}); len(v) > 0 {
 			t.Errorf("allowed: %q", v)

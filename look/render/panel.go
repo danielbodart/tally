@@ -4,9 +4,9 @@ import (
 	"math"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // BalanceLevels is the level of each side, in percent, and the marker, as

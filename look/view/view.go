@@ -3,7 +3,7 @@
 // Every type is comparable with ==.
 package view
 
-import "github.com/danielbodart/tally/internal/theme"
+import "github.com/danielbodart/tally/look/theme"
 
 // KeyArea is where the face goes in the key's 120 x 120 image. The face
 // is Inset smaller on each side and then moved by X and Y. All else is

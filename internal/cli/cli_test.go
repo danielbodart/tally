@@ -21,9 +21,9 @@ import (
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/surface"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // example is Dan's real desk config, the one example of the repository.

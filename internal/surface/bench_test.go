@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/jpeg444"
-	"github.com/danielbodart/tally/internal/render"
-	"github.com/danielbodart/tally/internal/render/raster"
-	"github.com/danielbodart/tally/internal/render/textwidth"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/jpeg444"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/render/textwidth"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The work of one image for the deck: the SVG, the pixels and the JPEG.

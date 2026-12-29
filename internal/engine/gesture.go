@@ -5,7 +5,7 @@ import (
 
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The key gestures: a long press and a double tap, per key, opt in.

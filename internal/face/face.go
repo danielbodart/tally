@@ -7,9 +7,9 @@ import (
 	"regexp"
 
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/view"
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // Spec is a face as the config gives it: each field may be absent. A

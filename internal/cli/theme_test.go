@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/look/theme"
 )
 
 // originalTheme is the theme block that gives theme.Original(): the sizes

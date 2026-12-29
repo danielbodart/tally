@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/golden"
-	"github.com/danielbodart/tally/internal/render/textwidth"
-	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/look/render/textwidth"
+	"github.com/danielbodart/tally/look/theme"
 )
 
 // replay gives the widths the TS measured, and fails on a call the TS

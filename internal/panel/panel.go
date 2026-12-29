@@ -12,7 +12,7 @@ package panel
 
 import (
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // Kind tells what a dial's LCD panel shows.
