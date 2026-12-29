@@ -11,7 +11,7 @@ import (
 )
 
 func TestBackoff(t *testing.T) {
-	var b Backoff
+	var b backoff
 	var got []time.Duration
 	for range 7 {
 		got = append(got, b.Next(time.Second))
