@@ -1,11 +1,12 @@
 # tally as building blocks
 
-This document is the design for the next shape of tally: a set of building blocks with clean contracts between them.
+This document gives the shape of tally: a set of building blocks with clean contracts between them.
 It is the preparation for two new uses: the AV deck on a Raspberry Pi (`av-control.md`) and tally on Windows.
 
 ## Status
 
-This is a plan. No code exists yet.
+The v2 refactor is done: steps 0 to 10 of its build sequence. The contracts, the modules, the wiring and the public packages exist.
+What remains is the AV modules (`denon`, `cec`, `ir`) and Windows. See "Order of work".
 The rules of `architecture.md` and the library rules of `libraries/PLANS.md` apply.
 
 ## Aim
@@ -35,21 +36,12 @@ The test of a clean contract is the **delete test**: to remove a feature, a user
 7. **Public packages in the one tally module first.** See "Public packages".
 8. **Windows has the same behaviour, not the same config file.** Each system has its own config. Commands are a good escape hatch. Judge each built-in action by its cost. See "Windows".
 
-## What is generic and what is specific today
+## Open points
 
-| Part | Today | Problem |
-|---|---|---|
-| `streamdeck`, `atem`, `render`, `raster`, `sfnt`, `jpeg444` | Standard library only, no tally imports | None. These are good blocks now. |
-| `engine` | The loop, controls, gestures, triggers, modes, sleep | Also has feature logic: `headset.go` (458 lines), the recording state, `needs`, the auto switch and the ChatMix. |
-| `config` | One schema | `CommandKey` and `Dial` have fields for one headset (`Headset`, `Recording`, `Needs`). The `camera` key kind is a feature in the core schema too. Each new device adds fields to the core types. |
-| `provider` | Interfaces | Good, but one interface for each device (`Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`, `Fade`, ...). The list grows with each device. |
-| `platform` | One wiring file for Linux | `Set` has one field for each provider (14 now). Each new device adds a field. |
-| `surface` and `config` | 8 keys and 4 dials | Fixed to the Stream Deck +. |
-| Example configs | Commands such as `pactl` and `playerctl` | These run only on Linux. A config cannot move to Windows. |
+- `surface` and `config` know 8 keys and 4 dials: the Stream Deck +.
+- The example configs use Linux commands, such as `pactl` and `playerctl`. A config cannot move to Windows.
 
-The core knows too much about Dan's desk. The AV deck would add a Denon, CEC and a projector in the same way, and the core would grow again.
-
-## Target layers
+## Layers
 
 ```
   app        cli, config schema, one wiring file per system or deck
@@ -58,24 +50,25 @@ The core knows too much about Dan's desk. The AV deck would add a Denon, CEC and
    |
   core       engine, triggers, controls, modes, sleep      (contracts only)
    |
-  look       theme, fonts, render, raster, sfnt, jpeg444   (view in, pixels out)
+  look       look/*: view, theme, fonts, render, jpeg444   (view in, pixels out)
 
-  drivers    streamdeck, atem, denon, cec, arctis           (no tally imports)
+  drivers    driver/*: streamdeck, atem, arctis, ...        (no internal/ imports)
 ```
 
 ### Drivers
 
 A driver talks to one device or one protocol. Examples: `streamdeck`, `atem`, `denon`, `cec`, `arctis`.
 
-- It imports nothing from tally.
-- It uses the standard library only.
+- It imports no tally package but `clock` and `retry`.
+- It uses the standard library, or one of the two allowed modules (`godbus/dbus/v5`, `jfreymuth/pulse`).
 - It has a small API, its own tests, and a fake or recorded data for tests without hardware.
-- It is a candidate for a public package. See "Public packages".
+- It is a public package: `driver/<name>`. See "Public packages".
 
 ### Look
 
-The look turns a view into pixels: `theme`, `fonts`, `render`, `raster`, `sfnt` and `jpeg444`.
+The look turns a view into pixels: `look/view`, `look/theme`, `look/fonts`, `look/render` (with `textwidth` and `raster`) and `look/jpeg444`.
 A user who wants a different design changes or replaces this layer only.
+It is public. It imports no tally package but `jsfmt`.
 
 ### Core
 
@@ -100,7 +93,7 @@ A module is one feature. It joins a driver to the contracts. Examples:
 | `cec` | `cec` | Device power, the active source, and remote keys |
 
 - A module does not import another module.
-- The headset logic in `engine/headset.go` moves to the `headset` module.
+- The headset logic is in the `headset` module, not in the engine.
 
 ### App
 
@@ -113,16 +106,16 @@ The app is the program that a user runs: the CLI, the config schema and the wiri
 
 ## Contracts
 
-The core uses five contracts. The first two exist now.
+The core uses five contracts. They are in `internal/core`, `internal/module` and `internal/engine`. `architecture.md` gives the details.
 
-### 1. Surface (exists)
+### 1. Surface
 
 `engine.Surface`: draw a key, draw a panel, set the layout, the brightness and sleep.
 
 Later, a surface can describe its own slots (keys, dials, strip), so that other decks and a network display can join.
 This is not necessary for the AV deck, which is a second Stream Deck +.
 
-### 2. Input events (exists)
+### 2. Input events
 
 `input.Event`: key and dial down and up, turns and strip taps, each with a time.
 
@@ -131,24 +124,18 @@ This is not necessary for the AV deck, which is a second Stream Deck +.
 A source gives named state, and tells when it changes.
 
 ```go
-// State is what a source shows now. Name selects the face of a key,
-// as the first line of a status command does today. Values carries
-// the numbers and the text of a panel, for example "level" or "label".
-type State struct {
-	Name   string
-	Values map[string]string
-}
-
 type Source interface {
-	// Run sends the state at start and at each change, until ctx ends.
-	Run(ctx context.Context, emit func(State))
+	// Open starts the source. It emits the state at the start and at
+	// each change.
+	Open(env Env, emit func(state.State)) Handle
 }
 ```
 
-- A status command is a source: its first line is `Name`.
-- The built-in media and ATEM keys become sources.
-- The Denon gives sources such as `denon.input` and `denon.volume`. CEC gives `cec.power` for each device.
-- A key binds to a source by name and maps each state name to a face, as states do today.
+- `state.State` has a `Name`, which selects the face of a key, and named `Values`, such as `level` or `title`.
+- A status command is a source: its first line is `Name`, and each later `key=value` line is a value.
+- The media, ATEM, camera, headset and display modules give sources.
+- The Denon will give sources such as `denon.input` and `denon.volume`. CEC will give `cec.power` for each device.
+- A key binds to a source by name and maps each state name to a face.
 
 ### 4. Action
 
@@ -156,33 +143,34 @@ An action does one thing when a key or dial asks for it.
 
 ```go
 type Action interface {
-	Do(ctx context.Context, args []string) Result
+	Do(ctx context.Context, x Exec, args []string) Result
 }
 ```
 
-- `exec` is an action: it runs a command. A JSON array in a `press` field stays a shortcut for `exec`.
-- Modules add named actions, for example `denon.input SAT/CBL`, `cec.key play` or `audio.volume +5`.
+- `exec` is an action: it runs a command. A JSON array in a `press` field is a shortcut for `exec`.
+- Modules add named actions, for example `atem.fade`, `audio.mute-input`, and later `denon.input SAT/CBL` or `cec.key play`.
+- The core composes actions: `all`, `then` and `wait`.
 - Built-in actions are good when they cost little or when they need state that a command cannot give. A command is a good escape hatch for the rest.
 
 ### 5. Rule
 
 A rule watches sources and runs actions without a press. Examples: the headset auto switch, the pause when the headset goes to Bluetooth, and the deck sleep when the projector is off.
 
-- A rule runs on the engine loop, with a narrow API: read a state, run an action, set a timer.
+- A rule is module code that uses `module.Host`: read a state, run an action, set a timer. It runs on the engine loop.
 - The rule belongs to its module, not to the core.
 
 ### Shared services
 
-Each module gets a clock (`clock.Clock`), a log function and a context. Tests use `clock.Fake`, as today.
+Each module gets a clock (`clock.Clock`), a log function and a context. Tests use `clock.Fake`.
 
 ## Config
 
-- The JSON config keeps the layout: keys, dials, faces, states, the theme and sleep. It also lists the modules to start.
-- New fields bind keys to sources and actions by name: `"status": {"source": "denon.input"}` and `"press": {"action": "denon.input", "args": ["SAT/CBL"]}`.
-- A module checks its own part of the config, so its error messages stay with its code.
-- The old fields (`Headset`, `Recording`, `Needs`) go in the same commit that adds their replacement. Dan's config moves in the same step. tally gives a "moved; use ..." error for each one.
-- The config has a `"version"` field.
-- `tally check` still fails a bad config at build time.
+- The JSON config keeps the layout: keys, dials, faces, states, the theme and sleep. A module mounts only when the config uses it.
+- Fields bind keys to sources and actions by name: `"status": {"source": "media"}` and `"press": {"action": "camera.toggle", "args": ["camera"]}`.
+- A module checks its own section of the config, so its error messages stay with its code.
+- A removed field gives a "moved; use ..." error from the module that owns it.
+- The config has `"version": 2`.
+- `tally check` fails a bad config at build time.
 
 ## Windows
 
@@ -264,42 +252,74 @@ The Mix dial is a balance between a named list of apps and everything else.
 
 ## Public packages
 
-Decided: start with public packages in the one tally module.
+Decided: public packages in the one tally module. There is no second `go.mod` and no second repository.
 
-1. Move the drivers and the look from `internal/` to public packages in the same module, for example `github.com/danielbodart/tally/streamdeck`.
-2. Keep the core, the modules and the app in `internal/` until their contracts settle.
-3. Give a package its own `go.mod` only when someone needs it without tally's dependencies. `streamdeck` is the most likely.
-4. Move a package to its own repository only when it has its own users.
+### The rule
+
+A package is public when both are true:
+
+1. It is a driver, a part of the look, or a small helper that the API of a driver or of the look needs.
+2. It imports no package of `internal/`.
+
+The core, the module host, the modules, the engine, the config, the CLI and the app stay in `internal/` until their contracts settle.
+`TestModuleIndependence` enforces rule 2: a public package imports no package of `internal/`.
+
+### The packages
+
+| Import path | What it is |
+|---|---|
+| `github.com/danielbodart/tally/driver/streamdeck` | The Stream Deck + over hidraw. Standard library only. |
+| `github.com/danielbodart/tally/driver/atem` | The ATEM protocol: the session and the fade to black. Standard library only. |
+| `github.com/danielbodart/tally/driver/arctis` | The Arctis Nova 3X dongle over hidraw. |
+| `github.com/danielbodart/tally/driver/camuse` | Which program uses a camera (Linux). |
+| `github.com/danielbodart/tally/driver/mpris` | The active media player over D-Bus (Linux). |
+| `github.com/danielbodart/tally/driver/mutter` | The GNOME display power over D-Bus (Linux). |
+| `github.com/danielbodart/tally/driver/pulse` | PulseAudio and PipeWire's pulse server (Linux). |
+| `github.com/danielbodart/tally/look/view` | The views: plain data from the engine to the renderer. |
+| `github.com/danielbodart/tally/look/theme` | The design tokens, the icons and the presets. |
+| `github.com/danielbodart/tally/look/fonts` | The embedded Barlow Condensed fonts and their licence. |
+| `github.com/danielbodart/tally/look/render` | A view to SVG. |
+| `github.com/danielbodart/tally/look/render/textwidth` | Text widths with the embedded fonts. |
+| `github.com/danielbodart/tally/look/render/raster` | The SVG of `render` to pixels. |
+| `github.com/danielbodart/tally/look/jpeg444` | A 4:4:4 JPEG encoder. |
+| `github.com/danielbodart/tally/clock` | The clock, timers and the fake clock for tests. A driver's options take a `clock.Clock`. |
+| `github.com/danielbodart/tally/retry` | The restart loop of the drivers: 1 s, doubling to 30 s. |
+| `github.com/danielbodart/tally/jsfmt` | The JavaScript number and text formats of the SVG and the messages. |
+
+### Why this layout
+
+- The two groups `driver/` and `look/` are the layers of this document. An import path tells the layer.
+- The internal layout was already `internal/driver/<name>`, so a path changed only its prefix.
+- `streamdeck` is a driver too. Only `internal/surface` imports it, not a module.
+- `clock`, `retry` and `jsfmt` are at the root: both groups and the internal packages use them.
+- The TrueType reader is `look/render/internal/sfnt`. It is safe only for the embedded, trusted fonts. So it is not public, and Go lets only `look/render/...` import it.
+
+### What stays internal
+
+- `face` and `panel`: they read a `state.State`, and `state` is a core contract.
+- `input`: a core contract between the surface and the engine.
+- `surface`: it reads the config.
+- `art`: the cover cache of the engine. It is I/O plumbing, not a driver of a device.
+- `core`, `state`, `module`, `engine`, `config`, `jsonx`, `cli`, `app`, the modules, `golden`, `testkit` and `transcript`.
+
+### The API
+
+- A public API is what a user needs: what tally uses, and the types, errors and options of that API.
+- The parsers of a wire format, the test seams and the constants for use inside a package are not exported.
+- A public package has no package state that a user can change. `theme.LCD()`, `theme.Now()` and `theme.Weights()` are functions, and the key sizes are constants.
+- `driver/atem`, `driver/streamdeck`, `look/render` and `clock` have an example (`example_test.go`).
+
+### Later
+
+1. Give a package its own `go.mod` only when someone needs it without tally's dependencies. `streamdeck` is the most likely.
+2. Move a package to its own repository only when it has its own users.
 
 This keeps one repository, one CI and one version. A user who imports one package gets tally's `go.mod` in their `go.sum`, but the linker leaves out the code that they do not use.
 Many users will copy a package or fork the repository, not import it. The public API is fixed from the first day, so keep it small.
 
 ## Order of work
 
-1. **Contracts.** Add `Source` and `Action`. Make the status command and `exec` the first implementations. No change of behaviour: the golden tests and Dan's config must pass as they are.
-2. **Built-in keys.** Make the media, ATEM and camera keys sources and actions.
-3. **Headset and recording.** Move their logic from `engine` to modules, with rules. Remove the old config fields, and move Dan's config in the same commit.
-4. **Wiring.** Replace `platform.Set` with a list of modules for each system.
-5. **Public packages.** Move the drivers and the look out of `internal/`.
-6. **Windows.** Follow the order in "Windows".
-7. **AV deck.** Add the `denon` and `cec` modules and the Pi wiring (`av-control.md`).
+1. **AV deck.** Add the `denon`, `cec` and `ir` modules, one commit each, in the slots of `examples/avdeck`, with the Pi wiring (`av-control.md`).
+2. **Windows.** Follow the order in "Windows".
 
-Steps 6 and 7 do not depend on each other. Either can come first.
-
-### Status of the v2 refactor
-
-The refactor follows the build sequence of the v2 design. Its steps are not the steps above.
-
-| Step | What | Status |
-|---|---|---|
-| 0 to 3 | Safety net, example swap, pure extractions, contracts and the command module | Done |
-| 4 | The state model, config schema version 2, the media module, `{field}` fills. Dan's scripts and config moved. | Done |
-| 5 | The audio module: recording, needs, the mute of the input, the `audio` topic. The engine applies the overlays of the modules. Dan's config moved. | Done |
-| 6 | The display module: the `display` source and topic. The core's `sleep` follows any source by name: `"sleep": {"source": "display", "state": "off"}`. | Done |
-| 7 | The ATEM and camera modules: the `atem` section, source and `atem.fade` action, with the fade state machine and a device lane for each switcher; the `camera` section, source, actions and overlay. The camera key is a plain key. Dan's config moved. | Done |
-| 8 | The headset module: the `headset` section (the slots by id), source, rules (the auto switch, the mute switch, the ChatMix wheel, the pause of the media by the media module's actions), overlays and guards. The Arctis protocol is `driver/arctis`. `internal/status` and `internal/provider` are gone. Dan's config moved. | Done |
-| 9 | The wiring: `internal/app` lists the modules of each system, and `cli` takes the list (`cli.System`). `platform` is gone. `examples/avdeck` shows the library level. `TestModuleIndependence` checks the import rules and the delete test. The fakes of each module's drivers are in the module (`atemtest`, ...). | Done |
-| 10 | Public packages: the drivers and the look out of `internal/` | Next |
-| 11 | The AV modules: `denon`, `cec` and `ir`, one commit each, in the slots of `examples/avdeck` | |
-
-Nothing from version 1 stays.
+These two do not depend on each other. Either can come first.

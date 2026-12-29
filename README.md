@@ -1147,13 +1147,13 @@ On dan-desktop, the screen sits to the right and low. Its key area is `{"inset":
 
 ## The design
 
-The tokens are in [`internal/theme`](internal/theme). `theme.Defaults()` gives the sizes, and the `theme` object of the config changes them (see [Theme](#theme)). The approved mockup drew a key at 182 px. A real key is 120 px. `theme.Original()` gives the first sizes: the mockup scaled by 120/182, with a larger label and state word. The defaults are larger again. They were tuned on the deck with the [configuration mode](#configuration-mode), so the text is easy to read on the 14 mm key and on the LCD strip.
+The tokens are in [`look/theme`](look/theme). `theme.Defaults()` gives the sizes, and the `theme` object of the config changes them (see [Theme](#theme)). The approved mockup drew a key at 182 px. A real key is 120 px. `theme.Original()` gives the first sizes: the mockup scaled by 120/182, with a larger label and state word. The defaults are larger again. They were tuned on the deck with the [configuration mode](#configuration-mode), so the text is easy to read on the 14 mm key and on the LCD strip.
 
 - Font: Barlow Condensed, 500, 600 and 700. Labels in capitals, letter spacing 0.04 em.
 - Icons: 24-unit stroke icons, stroke 2, round caps and joins. Play, previous and next are filled.
 - The LCD: background `#050506`, separators `#1E1F22`, text `#F4F4F5`, muted `#A5A8AE`, track `#26282C`.
 
-tally draws each face as SVG and makes pixels with its own rasterizer in pure Go ([`internal/render/raster`](internal/render/raster)). It loads only the fonts in the binary, so a face looks the same on every machine.
+tally draws each face as SVG and makes pixels with its own rasterizer in pure Go ([`look/render/raster`](look/render/raster)). It loads only the fonts in the binary, so a face looks the same on every machine.
 
 ## Development
 
@@ -1202,15 +1202,16 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/modules/atem` | The ATEM module: the `atem` source and the `atem.fade` action, the fade state machine, and the lanes of the switchers. |
 | `internal/modules/camera` | The camera module: the `camera` source, its actions and the overlay of the camera key. |
 | `internal/modules/headset` | The headset module: the `headset` source and section, its rules (the auto switch, the mute switch, the ChatMix wheel, the pause of the media), and the overlays and guards of the output and mic keys. |
-| `internal/driver/...` | The drivers of the modules: PulseAudio (`pulse`), MPRIS and GNOME's Mutter on D-Bus, the ATEM protocol for fade to black (`atem`), which program uses a camera (`camuse`, PipeWire and `/proc`), and the Arctis Nova 3X dongle over hidraw (`arctis`). |
-| `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
-| `internal/jpeg444` | The JPEG encoder for the deck. |
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
-| `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/art` | The cover cache. |
-| `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |
+| `driver/streamdeck` | Public. The Stream Deck + protocol over hidraw. |
+| `driver/...` | Public. The drivers of the modules: PulseAudio (`pulse`), MPRIS and GNOME's Mutter on D-Bus, the ATEM protocol for fade to black (`atem`), which program uses a camera (`camuse`, PipeWire and `/proc`), and the Arctis Nova 3X dongle over hidraw (`arctis`). |
+| `look/render` | Public. Makes the SVG of each face and panel. `look/render/textwidth` measures text, and `look/render/raster` makes the pixels. |
+| `look/view`, `look/theme`, `look/fonts` | Public. The views that the engine sends, the design tokens, the icons and the fonts. |
+| `look/jpeg444` | Public. The JPEG encoder for the deck. |
+| `clock`, `retry`, `jsfmt` | Public. The clock and its fake for tests, the restart loop of the drivers, and the JavaScript number formats. |
 
-The engine, the config and the render packages do not run commands, and use no D-Bus, HID or network. All packages build for Windows and macOS. `./run check` checks this. `TestModuleIndependence` checks the import rules of [`docs/architecture.md`](docs/architecture.md).
+The engine, the config and the look do not run commands, and use no D-Bus, HID or network. All packages build for Windows and macOS. `./run check` checks this. `TestModuleIndependence` checks the import rules of [`docs/architecture.md`](docs/architecture.md).
 
 ### Library level
 
@@ -1224,8 +1225,10 @@ go run ./examples/avdeck check --config examples/avdeck/layout.json
 
 To remove a module, delete its package and its line in each wiring file.
 
+The packages outside `internal/` are public: the drivers (`driver/...`), the look (`look/...`), `clock`, `retry` and `jsfmt`. You can import one of them alone, for example `github.com/danielbodart/tally/driver/streamdeck` to drive a deck with your own code. The core, the modules and the app stay in `internal/` until their contracts are stable.
+
 Only two modules outside the standard library link: `github.com/godbus/dbus/v5` (pinned at v5.1.0, because v5.2 needs `golang.org/x/sys`) and `github.com/jfreymuth/pulse`. `./run check` fails if another module links. The renderer uses the standard library only.
 
 ## Licence
 
-MIT. The Barlow fonts in [`internal/fonts/`](internal/fonts/) are by The Barlow Project Authors, under the [SIL Open Font License 1.1](internal/fonts/OFL.txt).
+MIT. The Barlow fonts in [`look/fonts/`](look/fonts/) are by The Barlow Project Authors, under the [SIL Open Font License 1.1](look/fonts/OFL.txt).

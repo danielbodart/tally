@@ -11,6 +11,12 @@
 //
 // The layout is JSON, as for the tally binary. Only the modules of this
 // list can mount.
+//
+// The wiring (cli, module, surface) and the modules are still in
+// internal/, so only code in this repository can use them. The drivers
+// and the look are public: driver/streamdeck drives the deck, and
+// look/render, look/render/raster and look/jpeg444 draw a key. The
+// denon, cec and ir modules will use public drivers below driver/.
 package main
 
 import (

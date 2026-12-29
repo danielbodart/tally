@@ -1,17 +1,17 @@
 # Architecture and rules
 
 This file gives the rules, the packages, the dependency and concurrency rules, and the test gates of tally.
-`building-blocks.md` gives the planned next shape of the code.
+`building-blocks.md` gives the building blocks, their contracts and the public packages.
 
 ## Rules
 
 These are Dan's decisions. They override the design documents.
 
-1. Rendering is pure Go with the standard library only: own font, shaping and raster code (`render/sfnt`, `render/raster`).
+1. Rendering is pure Go with the standard library only: own font, shaping and raster code (`look/render/internal/sfnt`, `look/render/raster`).
    Do not use `golang.org/x/image` or `github.com/go-text/typesetting`: they bring in `golang.org/x/text` and `golang.org/x/sys`.
    No wasm, no resvg, no Rust, no cgo.
-2. `internal/streamdeck` and `internal/driver/atem` use the standard library only.
-   Write them so that they can become libraries: no package state, no `init` work, no reflection, a small API, own tests.
+2. `driver/streamdeck` and `driver/atem` use the standard library only.
+   A public package has no package state that can change, no `init` work, no reflection, a small API and its own tests.
 3. Commands have no timeout.
 4. Allowed third-party modules: `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. Nothing else. See "Third-party modules".
 5. Providers are behind interfaces, with one wiring file per system (`internal/app`). Every package must build for `GOOS=windows`.
@@ -31,6 +31,9 @@ Tests must not sleep for time. Use `clock.Fake`.
 
 ## Packages
 
+The packages outside `internal/` are public: the drivers (`driver/*`), the look (`look/*`) and the helpers `clock`, `retry` and `jsfmt`.
+A public package imports no package of `internal/`. `building-blocks.md` ("Public packages") gives the rule.
+
 | Package | What it is |
 |---|---|
 | `main.go` | Calls `cli.Main` with `app.New`. `-ldflags "-X main.version=..."` sets the version. |
@@ -47,32 +50,32 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/modules/audio` | The audio module: the `audio` topic, the `audio.recording` source (`on` or `off`, the field `app`), the `audio.needs` source (`missing` with the field `input`, or `ok`), the `audio.mute-input` and `audio.unmute-input` actions (only with a sound server), the `audio` section (`recording` and `needs` by key id) with its overlays (the program that records, NO MIC), and the "moved" errors of the old key fields. `Linux` adapts `driver/pulse`. |
 | `internal/modules/media` | The media module: the `media` source (name `playing`, `paused`, `stopped` or `none`, and the track fields), the `media` topic, the `media.pause-playing`, `media.resume` and `media.forget-pause` actions (the module holds the pause, and forgets it when it does not hold), the `media` section (`hosts`), and the "moved" errors of the old media key. `Linux` adapts `driver/mpris`. |
 | `internal/modules/display` | The display module: the `display` source (name `on`, `off`, or `none` with no session bus or no Mutter, no fields) and the `display` topic. It only tells the state; the core's `sleep` follows it by name. A missing bus is a state: one log line, then quiet retries. `Linux` adapts `driver/mutter`. |
-| `internal/driver/mutter` | The GNOME display driver with `godbus/dbus/v5` (Linux only): `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig`, as `On`, `Off` or `None`. It does not poll. It logs a failure only when it differs from the last one. |
-| `internal/driver/pulse` | The PulseAudio driver with `jfreymuth/pulse` (Linux only; PipeWire's pulse server too): device events, the programs that record (the GNOME Shell rule), the inputs, the mute of the default input. Live test: `-tags live`. |
+| `driver/mutter` | The GNOME display driver with `godbus/dbus/v5` (Linux only): `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig`, as `On`, `Off` or `None`. It does not poll. It logs a failure only when it differs from the last one. |
+| `driver/pulse` | The PulseAudio driver with `jfreymuth/pulse` (Linux only; PipeWire's pulse server too): device events, the programs that record (the GNOME Shell rule), the inputs, the mute of the default input. Live test: `-tags live`. |
 | `internal/modules/atem` | The ATEM module: the `atem` section (the switchers by name), the `atem` source (name `offline`, `live`, `black` or `fading`, with `host`, `switcher`, `to` and `progress`), the `atem.fade` action, and the fade state machine. Each switcher has its device lane (its name) and a transport lane (its connection). `Net` adapts `driver/atem`. The "moved" errors of the old ATEM key and of `host`. |
 | `internal/modules/camera` | The camera module: the `camera` section (the camera of a key, by the key's id), the `camera` source, the `camera.toggle` and `camera.power` actions, and the overlay of the key: the ring of a fade, the words of a hold, the name of the program and the failure face. It links to `exec`, `atem` and `atem.fade` by name. `Linux` adapts `driver/camuse`. The "moved" errors of the old camera key, of `power` and of `device`. |
 | `internal/modules/headset` | The headset module: the `headset` section (`output`, `mic`, `mix`, `chat`, `batteryLow`, `batteryCritical`, `pauseMedia`, `autoSwitch`; the slots by id), the `headset` source (`none`, `off`, `on` or `bluetooth`, with `battery`, `charge`, `mic`, `game`, `chat`), the rules (the auto switch, the mute switch to `audio.mute-input` and `audio.unmute-input`, the ChatMix wheel to `Host.Aim`, the pause by `media.pause-playing`, `media.resume` and `media.forget-pause`), the overlays and guards of the output and mic keys, and the "moved" errors of `headset` on keys and dials. It reads the output key's state from `key:<id>`. `Linux` adapts `driver/arctis`. With no dongle, the state is `none` and the module is quiet. |
-| `internal/driver/arctis` | The Arctis Nova 3X dongle over hidraw: battery, power, mode, mute switch, ChatMix. Its own types; it knows no engine. |
-| `internal/driver/atem` | The ATEM protocol: the session layer and the fade to black commands. Standard library only. |
-| `internal/driver/camuse` | Which program uses a camera: PipeWire links and `/dev/video*` users (Linux only). |
-| `internal/driver/mpris` | The MPRIS driver with `godbus/dbus/v5` (Linux only): `Media` (the track and its changes) and the player control. Follows playerctl 2.4 rules. Live test: `-tags live`. |
+| `driver/arctis` | The Arctis Nova 3X dongle over hidraw: battery, power, mode, mute switch, ChatMix. Its own types; it knows no engine. |
+| `driver/atem` | The ATEM protocol: the session layer and the fade to black commands. Standard library only. |
+| `driver/camuse` | Which program uses a camera: PipeWire links and `/dev/video*` users (Linux only). |
+| `driver/mpris` | The MPRIS driver with `godbus/dbus/v5` (Linux only): `Media` (the track and its changes) and the player control. Follows playerctl 2.4 rules. Live test: `-tags live`. |
 | `internal/state` | `State`: the name that picks a face, named fields, `Busy`, `Quick`. Every source emits one. The engine keeps one for each slot. |
 | `internal/face` | A face as the config gives it (`Spec`, `State`, `States`, `Image`), `Merge`, and the rules that pick and fill a face from a state (`Select`, `SelectState`, `Fill`, `Image`). |
 | `internal/panel` | A dial's panel as the config gives it (`Spec`, `Kind`), `Track`, and `View`: the panel view from a state (`LevelOf`, `BalanceOf`, `TrackOf`). |
-| `internal/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`. Comparable with `==`, so optional values use `Has...` flags, not pointers. |
+| `look/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`. Comparable with `==`, so optional values use `Has...` flags, not pointers. |
 | `internal/input` | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
-| `internal/theme` | Tones, icons, colours, the fixed tokens, the presets (`native`, `night`, `colours`) and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
-| `internal/fonts` | The three Barlow Condensed TTFs and OFL, embedded. |
-| `internal/render` | View to SVG. `Measurer`, `Rasterizer`, `Renderer`, `FitLabel`, `Ellipsize`. |
-| `internal/render/sfnt` | TrueType reader and shaper, standard library only: `liga` and `kern`. Only for the embedded, trusted fonts. |
-| `internal/render/textwidth` | Text widths over `sfnt`. |
-| `internal/render/raster` | Pure Go rasteriser of the SVG that `render` writes, over `sfnt`. |
-| `internal/jpeg444` | 4:4:4 baseline JPEG at quality 100. The standard `image/jpeg` writes 4:2:0 only, which blurs saturated colours. |
-| `internal/jsfmt` | JS-compatible number and text formats, kept so that the golden fixtures stay valid. |
-| `internal/clock` | `Clock`, `Timer`, `Real()`, `Fake`. `Sleep`, `Every`. |
-| `internal/retry` | `Backoff` (1 s, doubling to 30 s; a run of more than 30 s resets it) and `Loop`: the restart loop of the providers. |
+| `look/theme` | Tones, icons, colours, the fixed tokens (`KeySize`, `LCD()`, `Now()`, `Weights()`), the presets (`native`, `night`, `colours`) and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
+| `look/fonts` | The three Barlow Condensed TTFs and OFL, embedded. |
+| `look/render` | View to SVG. `Measurer`, `Rasterizer`, `Renderer`. |
+| `look/render/internal/sfnt` | TrueType reader and shaper, standard library only: `liga` and `kern`. Only for the embedded, trusted fonts, so it is not public: only `look/render/*` can import it. |
+| `look/render/textwidth` | Text widths over `sfnt`. |
+| `look/render/raster` | Pure Go rasteriser of the SVG that `render` writes, over `sfnt`. |
+| `look/jpeg444` | 4:4:4 baseline JPEG at quality 100. The standard `image/jpeg` writes 4:2:0 only, which blurs saturated colours. |
+| `jsfmt` | JS-compatible number and text formats, kept so that the golden fixtures stay valid. |
+| `clock` | `Clock`, `Timer`, `Real()`, `Fake`. `Sleep`, `Every`. |
+| `retry` | `Loop`: the restart loop of the drivers. It waits 1 s, then doubles the wait to 30 s. A run of more than 30 s resets the wait. |
 | `internal/golden` | Test helper: reads `testdata/golden`; `ComparePixels` is the pixel rule; `Diff.Residual`; `ReadPNG`. |
-| `internal/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, the `Deck` methods, `Event`, `Parser`. `List` also gives other Elgato models, for the "found <models>" log. |
+| `driver/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, `New` (a `Transport` of another system), the `Deck` methods, `Event`, `Model`. `List` also gives other Elgato models, for the "found <models>" log. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
 | `internal/testkit` | Fakes for tests: the surface, the topics, the covers and the log. They write text lines to a `Tape`. `testkit.Main` is the `TestMain` of each package: it fails when a goroutine of the tests lives on. It imports no module. |
@@ -81,18 +84,20 @@ Tests must not sleep for time. Use `clock.Fake`.
 
 ### Dependency rules
 
-- `view`, `input`, `theme`, `jsfmt`, `clock`, `jsonx`, `state`, `core`, `module`, `face`, `panel`, `config`, `engine`, `render` and its children, and `jpeg444` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
+- `look/*`, `jsfmt`, `clock`, `retry`, `input`, `jsonx`, `state`, `core`, `module`, `face`, `panel`, `config` and `engine` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
 - The core building blocks import only these tally packages:
   `state` none; `jsonx` only `jsfmt`; `core` only `clock` and `state`; `module` only `core`, `state`, `clock`, `jsonx`, `jsfmt` and `view`; `face` only `view`, `theme`, `jsfmt` and `state`; `panel` only `view`, `face`, `jsfmt` and `state`.
   So they never import `config`, `engine`, a module or a driver. `config` imports `jsonx`, `core`, `module`, `face` and `panel`, not the reverse. It knows no module: the registry gives the names and the sections.
-- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, `view` and `theme` for its overlays, and its own driver (`internal/driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its adapter file imports the driver: a file of one system (`*_linux.go`, or a `//go:build` line), or `net.go` for a driver that runs on every system. A driver belongs to one module.
+- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, `view` and `theme` for its overlays, and its own driver (`driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its adapter file imports the driver: a file of one system (`*_linux.go`, or a `//go:build` line), or `net.go` for a driver that runs on every system. A driver belongs to one module.
 - A test helper package (its name ends in `test`, such as `modtest` or `atemtest`) is free, but it never imports another module.
-- A driver (`internal/driver/*`) imports no tally package but `clock` and `retry`. So it imports no module, no `engine` and no `config`.
-- `engine` imports `module` and `core`, never a module, a driver, `render`, `streamdeck`, `surface`, `cli` or `app`. It sends views.
-- `config` never imports a module, a driver, `engine`, `render`, `streamdeck`, `surface`, `cli` or `app`.
+- A driver (`driver/*`) imports no tally package but `clock` and `retry`. So it imports no module, no `engine` and no `config`.
+- The look (`look/*`) imports no tally package but `jsfmt` and other look packages.
+- A public package (outside `internal/`) imports no package of `internal/`.
+- `engine` imports `module` and `core`, never a module, a driver, `look/render`, `surface`, `cli` or `app`. It sends views.
+- `config` never imports a module, a driver, `engine`, `look/render`, `surface`, `cli` or `app`.
 - Only the wiring imports a module: `internal/app`, `examples/*`, and tests. `cli` imports no module and no driver. `testkit` imports no module.
-- Only a module imports a driver. Only `surface` imports `streamdeck`.
-- No package imports `x/image` or `go-text` (rule 1). Only `render/textwidth` and `render/raster` import `render/sfnt`.
+- Only a module imports a driver. The deck driver `driver/streamdeck` is the exception: only `internal/surface` imports it.
+- No package imports `x/image` or `go-text` (rule 1). Only `look/render/textwidth` and `look/render/raster` import `look/render/internal/sfnt`. Go itself enforces this.
 - The restart loop of the providers and the follow command is in `retry`.
 - `TestModuleIndependence` (`deps_test.go`, at the root) checks these rules with `go/parser`, on the files of every system. `TestViolations` plants one bad import for each rule.
 
@@ -175,7 +180,7 @@ Anti-aliasing noise passes. `internal/golden/pixels_test.go` shows both.
 Print `Diff.String()` for each case in the test log, so Dan can see the numbers.
 A change to a limit needs Dan's approval.
 
-Known residual: the stroker of `render/raster` is not Skia's. So some faces with curved stroked icons (the headset, the fade-to-black circle) and `deck.png` miss the strict rule: a flat pixel next to a stroke differs by up to 32, or the edge share is 0.994. `golden.Diff.Residual` is the limit for these cases. The tests list each such case and fail only on a case that is worse. The test flag `-g3strict` of `render/raster` fails on them too.
+Known residual: the stroker of `look/render/raster` is not Skia's. So some faces with curved stroked icons (the headset, the fade-to-black circle) and `deck.png` miss the strict rule: a flat pixel next to a stroke differs by up to 32, or the edge share is 0.994. `golden.Diff.Residual` is the limit for these cases. The tests list each such case and fail only on a case that is worse. The test flag `-g3strict` of `render/raster` fails on them too.
 
 ### Config fixtures (G6)
 
@@ -192,10 +197,10 @@ Look at the new PNG files, and review the diff before you commit it.
 
 ### Presets
 
-A preset is fixed data in `internal/theme/presets.go`: the colours of each tone and of the strip, the live style, and what the accent of a key does in each tone.
+A preset is fixed data in `look/theme/presets.go`: the colours of each tone and of the strip, the live style, and what the accent of a key does in each tone.
 `theme.Colors.Preset` names the preset. `""` is `native`, the default. The main colours of `Colors` apply on top of the preset.
 `KeyLayout.LiveStyle` is `fill`, `outline` or `""`. `""` follows the preset. Use `Layout.LiveStyle()` to read it.
-`KeyLayout.OnStyle` is `tone`, `corners` or `""`, the same way. Use `Layout.OnStyle()` to read it. `internal/render/onstyle.go` draws the corners.
+`KeyLayout.OnStyle` is `tone`, `corners` or `""`, the same way. Use `Layout.OnStyle()` to read it. `look/render/onstyle.go` draws the corners.
 A value that is the same as the preset's value is stored as `""`. So it follows the preset when the preset changes.
 The `native` preset is the design. Its renders must stay byte for byte the same: G1 to G5 and G7 check this.
 

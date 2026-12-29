@@ -14,8 +14,8 @@ The evidence is in two research reports in this folder:
 
 | Area | Decision |
 |---|---|
-| Stream Deck | An internal package in tally (`internal/streamdeck`). Extract it to its own repo when the port works well. |
-| ATEM | An internal package in tally (`internal/atem`). Extract it later if it grows. |
+| Stream Deck | A public package of tally (`driver/streamdeck`). It gets its own `go.mod` only when someone needs it without tally's dependencies. |
+| ATEM | A public package of tally (`driver/atem`). Extract it later if it grows. |
 | SVG | No SVG library in the port. tally draws its faces directly with a small internal renderer. The full SVG library is a separate project after the port. |
 | Dependencies | The Go standard library, plus `golang.org/x/image` and `github.com/go-text/typesetting` for fonts and text. Each library must keep to this. |
 
