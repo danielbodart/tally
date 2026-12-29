@@ -64,6 +64,18 @@ func (d *Debounce) Calls() int {
 	return d.calls
 }
 
+// Cancel drops a window that has not ended: fn does not run for the
+// calls before it. A later Call starts a new window.
+func (d *Debounce) Cancel() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gen++
+	if d.timer != nil {
+		d.timer.Stop()
+		d.timer = nil
+	}
+}
+
 // Stop ends the window: a window that has not ended does not call fn.
 func (d *Debounce) Stop() {
 	d.mu.Lock()

@@ -123,11 +123,7 @@ type followSource struct {
 
 func (f followSource) Open(env core.Env, emit func(state.State)) core.Handle {
 	ctx, cancel := context.WithCancel(env.Ctx)
-	n := 0
-	d := core.NewDebounce(f.h.Clock(), core.TopicDebounce, func() {
-		n++
-		emit(state.State{Name: "line"})
-	})
+	d := core.NewDebounce(f.h.Clock(), core.TopicDebounce, func() { emit(state.State{Name: "line"}) })
 	ch := f.lines(ctx, env.Args)
 	// The reader is the source's own goroutine: it does not count as
 	// work, only its emits do.

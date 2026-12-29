@@ -75,7 +75,7 @@ func (e *Engine) initHost() {
 // wiring.
 func (e *Engine) mount() {
 	h := host{e}
-	for _, m := range e.d.Modules.Used(uses(e.cfg)) {
+	for _, m := range e.d.Modules.Used(uses(e.cfg, e.d.Player != nil)) {
 		if stop := m.Mount(h, nil); stop != nil {
 			e.unmount = append(e.unmount, stop)
 		}
@@ -86,11 +86,13 @@ func (e *Engine) mount() {
 // modules: "command" when a key or a dial can run a command (an argv,
 // and the playerctl of the "media" status without MPRIS), and the
 // topics of the refresh lists. The output key's pauseMedia uses the
-// "player" topic.
+// "player" topic when there is a Player to pause.
 //
 // TODO(step 4): the config gives the names of its bindings and
-// sections.
-func uses(cfg *config.Config) map[string]bool {
+// sections. Each module declares the bare names it owns (the command
+// module owns "exec" and "follow"), and the registry asks it: no
+// guess from a prefix.
+func uses(cfg *config.Config, player bool) map[string]bool {
 	names := map[string]bool{}
 	topics := func(ts []config.Trigger) {
 		for _, t := range ts {
@@ -104,7 +106,7 @@ func uses(cfg *config.Config) map[string]bool {
 		case *config.CommandKey:
 			names[commandModule] = true
 			topics(k.Refresh)
-			if k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia {
+			if k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia && player {
 				names[config.TopicPlayer] = true
 			}
 		case *config.MediaKey:

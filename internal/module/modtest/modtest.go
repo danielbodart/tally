@@ -19,6 +19,7 @@ import (
 // Host is a fake module.Host. Make it with New.
 type Host struct {
 	clk    *clock.Fake
+	timers *counting
 	ctx    context.Context
 	cancel context.CancelFunc
 	exec   *core.Executor
@@ -67,7 +68,8 @@ var _ module.Host = (*Host)(nil)
 // end of the test.
 func New(t0 time.Time) *Host {
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Host{clk: clock.NewFake(t0), ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
+	fake := clock.NewFake(t0)
+	h := &Host{clk: fake, timers: &counting{Fake: fake}, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
 		actions: map[string]core.Action{}, sources: map[string]core.Source{}, open: map[string]*opened{},
 		topics: map[string][]func(){}, overlays: map[string][]module.Overlay{}, guards: map[string][]module.Guard{}}
 	h.cond = sync.NewCond(&h.mu)
@@ -86,7 +88,7 @@ func New(t0 time.Time) *Host {
 				f()
 			}()
 		},
-		Clock: h.clk,
+		Clock: h.timers,
 		Park:  h.Park,
 		Watch: func(ref core.SourceRef, fn func(state.State)) func() {
 			var stop func()
@@ -220,7 +222,32 @@ func (h *Host) loop() {
 	}
 }
 
-func (h *Host) Clock() clock.Clock { return h.clk }
+// Clock gives the fake clock. Each timer that is set on it counts: see
+// TimersSet.
+func (h *Host) Clock() clock.Clock { return h.timers }
+
+// TimersSet gives the number of timers set on the clock so far. A test
+// waits for it to grow, to know that a goroutine set its timer.
+func (h *Host) TimersSet() int {
+	h.timers.mu.Lock()
+	defer h.timers.mu.Unlock()
+	return h.timers.n
+}
+
+// counting is a fake clock that counts the timers that are set.
+type counting struct {
+	*clock.Fake
+	mu sync.Mutex
+	n  int
+}
+
+func (c *counting) AfterFunc(d time.Duration, f func()) clock.Timer {
+	t := c.Fake.AfterFunc(d, f)
+	c.mu.Lock()
+	c.n++
+	c.mu.Unlock()
+	return t
+}
 
 func (h *Host) Log(msg string) {
 	h.mu.Lock()
@@ -263,7 +290,7 @@ func (h *Host) Spawn(work func(ctx context.Context) func()) {
 }
 
 func (h *Host) After(d time.Duration, f func()) clock.Timer {
-	return h.clk.AfterFunc(d, func() { h.Post(f) })
+	return h.timers.AfterFunc(d, func() { h.Post(f) })
 }
 
 func (h *Host) Source(name string, s core.Source) { h.sources[name] = s }
@@ -321,7 +348,7 @@ func (h *Host) openSource(ref core.SourceRef) *opened {
 		h.Log("no source " + ref.Name)
 		return o
 	}
-	env := core.Env{Ctx: h.ctx, Clock: h.clk, Log: h.Log, Args: ref.Args,
+	env := core.Env{Ctx: h.ctx, Clock: h.timers, Log: h.Log, Args: ref.Args,
 		Report: func(r core.Result) { h.Post(func() { o.reports = append(o.reports, r) }) }}
 	o.h = s.Open(env, func(st state.State) {
 		h.Post(func() {

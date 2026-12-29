@@ -215,11 +215,15 @@ func (e *Engine) listen(name string, fn func()) {
 	t.listeners = append(t.listeners, fn)
 }
 
-// fire runs the listeners of a topic now.
+// fire runs the listeners of a topic now. It drops a debounced fire
+// that waits: the listeners run now, after the events of that fire.
 func (e *Engine) fire(name string) {
 	t := e.topics[name]
 	if t == nil {
 		return
+	}
+	if t.d != nil {
+		t.d.Cancel()
 	}
 	for _, fn := range append([]func(){}, t.listeners...) {
 		fn()

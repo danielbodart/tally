@@ -343,11 +343,7 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) prov
 	}
 	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
 		logs: &logs{}, fade: newFade(), art: newArt()}
-	run := func(argv []string) command.Output {
-		r := g.r.Run(argv)
-		return command.Output{Code: r.Code, Stdout: r.Stdout, Stderr: r.Stderr}
-	}
-	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: run})}, g.t.modules()...)...)
+	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.run})}, g.t.modules()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,6 +359,12 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) prov
 }
 
 func (g *rig) settle() { settle(g.e) }
+
+// run is the fake runner as the command module's Run.
+func (g *rig) run(argv []string) command.Output {
+	r := g.r.Run(argv)
+	return command.Output{Code: r.Code, Stdout: r.Stdout, Stderr: r.Stderr}
+}
 
 // advance moves the fake time and lets the loop take what fired.
 func (g *rig) advance(d time.Duration) {
