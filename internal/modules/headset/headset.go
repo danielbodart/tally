@@ -390,6 +390,42 @@ type rules struct {
 
 	emits map[int]func(state.State)
 	next  int
+
+	// queue are the calls of the media actions that wait, in the order
+	// of the rules; busy tells that one runs. The actions run off the
+	// loop, so the rules run one at a time: a forget after a pause
+	// comes after it, and drops its hold.
+	queue []mediaCall
+	busy  bool
+}
+
+// mediaCall is a call of a media action and what to do with its result.
+type mediaCall struct {
+	name string
+	then func(core.Result)
+}
+
+// media runs the media action name after the calls before it, and then
+// then on the loop.
+func (r *rules) media(name string, then func(core.Result)) {
+	r.queue = append(r.queue, mediaCall{name, then})
+	if !r.busy {
+		r.nextMedia()
+	}
+}
+
+func (r *rules) nextMedia() {
+	if len(r.queue) == 0 {
+		r.busy = false
+		return
+	}
+	c := r.queue[0]
+	r.queue = r.queue[1:]
+	r.busy = true
+	r.h.Do(core.ActionRef{Name: c.name}, func(res core.Result) {
+		c.then(res)
+		r.nextMedia()
+	})
 }
 
 // onDongle tells that the headset is on and plays the dongle's link.
@@ -576,7 +612,7 @@ func (r *rules) pause(why string) {
 		h.Log("headset: " + why + "; the headset is not the active setup, so tally does not pause the player")
 		return
 	}
-	h.Do(core.ActionRef{Name: pausePlaying}, func(res core.Result) {
+	r.media(pausePlaying, func(res core.Result) {
 		player, name := playerOf(res)
 		switch {
 		case res.Missing:
@@ -599,7 +635,7 @@ func (r *rules) resume() {
 		r.forget("")
 		return
 	}
-	h.Do(core.ActionRef{Name: resume}, func(res core.Result) {
+	r.media(resume, func(res core.Result) {
 		player, name := playerOf(res)
 		switch {
 		case res.Missing:
@@ -617,7 +653,7 @@ func (r *rules) resume() {
 // nothing.
 func (r *rules) forget(why string) {
 	h := r.h
-	h.Do(core.ActionRef{Name: forgetPause}, func(res core.Result) {
+	r.media(forgetPause, func(res core.Result) {
 		if player, name := playerOf(res); why != "" && name == "forgot" {
 			h.Log("headset: " + why + "; tally forgets its pause of " + player)
 		}
