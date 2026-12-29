@@ -1,5 +1,8 @@
-// Package core holds the small building blocks that the engine and the
-// modules share: Serial, Coalescer and Debounce. It knows no device.
+// Package core holds the contracts between the engine and the modules
+// (Source, Handle, Action, Exec, Result, the refs and Vars), the
+// composite actions (Executor: all, then, wait), Lane, and the small
+// building blocks that the engine and the modules share: Serial,
+// Coalescer and Debounce. It knows no device.
 package core
 
 // Serial and Coalescer run on one loop goroutine only. A task gets a done

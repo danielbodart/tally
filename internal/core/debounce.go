@@ -7,6 +7,10 @@ import (
 	"github.com/danielbodart/tally/internal/clock"
 )
 
+// TopicDebounce is the quiet time after the last event of a burst
+// before the listeners of a topic, or of a follow command, run.
+const TopicDebounce = 50 * time.Millisecond
+
 // Debounce calls fn once, a window after the last of a burst of calls.
 // Call and Stop are safe from any goroutine. fn runs on the clock's timer
 // goroutine.

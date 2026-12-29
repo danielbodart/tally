@@ -1,0 +1,179 @@
+package core
+
+import (
+	"context"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/state"
+)
+
+// The contracts between the engine and the modules. A module gives
+// sources and actions by name; the engine binds keys and dials to them.
+
+// Env is what a source gets when it opens.
+type Env struct {
+	// Ctx ends when the engine stops.
+	Ctx   context.Context
+	Clock clock.Clock
+	// Log writes one line to the log.
+	Log func(string)
+	// Args are the arguments of the binding, for example the argv of a
+	// command status.
+	Args []string
+	// Report tells the result of one observation, for the failure log of
+	// each slot that the source feeds. Code 0 is a success: it clears
+	// the last failure. A failed status logs once per new message and
+	// never warns. Report is safe from any goroutine: it posts. Call it
+	// before the emit of the same observation.
+	Report func(Result)
+}
+
+// Source gives state. Open starts it: it emits the state at the start
+// and at each change. emit is safe from any goroutine: it posts to the
+// loop. A source that keeps a goroutine of its own does not count as
+// work for Settle; only its posts do.
+type Source interface {
+	Open(env Env, emit func(state.State)) Handle
+}
+
+// Handle is an open source. Both methods run on the loop.
+type Handle interface {
+	// Refresh observes the source again. done (it may be nil) runs on
+	// the loop after the emit of the new state.
+	Refresh(done func())
+	// Close stops the source. A command that runs is not killed.
+	Close()
+}
+
+// Action does one thing. Do blocks until it ends; the engine runs it in
+// its own goroutine, never on the loop. x runs other actions and waits
+// for sources, for actions that compose.
+type Action interface {
+	Do(ctx context.Context, x Exec, args []string) Result
+}
+
+// Exec runs actions and waits for sources, off the loop. It is safe
+// from any goroutine.
+type Exec interface {
+	// Run runs an action, or a composite action, and gives its result.
+	Run(ctx context.Context, ref ActionRef, vars Vars) Result
+	// Wait waits until a state of a source makes until true: the state
+	// now, or a later one. A pending wait counts as parked, so a Settle
+	// of the engine does not wait for it. It fails when ctx ends.
+	Wait(ctx context.Context, ref SourceRef, until func(state.State) bool) (state.State, error)
+}
+
+// Result is what an action gave. A composite action has the results of
+// its steps as Children.
+type Result struct {
+	// Name is the leaf for the log, for example the command as a shell
+	// shows it.
+	Name string
+	// Code is 0 for a success.
+	Code int
+	// Stderr is the error output; the log shows its last line.
+	Stderr string
+	// State is the state that the action printed, or nil. A dial takes
+	// it as its new state when its panel can read it.
+	State *state.State
+	// Notice is a short text for the failure face, or "".
+	Notice string
+	// Children are the results of the steps of all and then.
+	Children []Result
+	// Skipped tells that a step of then did not run, because a step
+	// before it failed.
+	Skipped bool
+}
+
+// Failed tells if the result is a failure.
+func (r Result) Failed() bool { return r.Code != 0 }
+
+// The names of the composite actions. They are core: every engine has
+// them.
+const (
+	// All runs its steps at the same time. Its code is the first
+	// non-zero code of the steps, in their order. A failed step does
+	// not stop the others.
+	All = "all"
+	// Then runs its steps one after the other. It stops at the first
+	// failure; the later steps are Skipped.
+	Then = "then"
+	// WaitFor waits for a state of a source, or for a delay.
+	WaitFor = "wait"
+	// ExecAction is the action of a command: an argv in the config.
+	// The command module gives it.
+	ExecAction = "exec"
+)
+
+// ActionRef names an action and its arguments, or a composite action.
+type ActionRef struct {
+	Name string
+	Args []string
+	// Steps are the steps of All and Then.
+	Steps []ActionRef
+	// Wait is the condition of WaitFor.
+	Wait Wait
+}
+
+// ExecRef gives the ref of a command.
+func ExecRef(argv []string) ActionRef { return ActionRef{Name: ExecAction, Args: argv} }
+
+// Wait is the condition of a wait step: a state of a source, or, with
+// no source, a delay.
+type Wait struct {
+	Source SourceRef
+	// State is the state name to wait for.
+	State string
+	// Timeout ends the wait with a failure. 0 is no timeout.
+	Timeout time.Duration
+	// Delay is the time of a wait with no source.
+	Delay time.Duration
+}
+
+// SourceRef names a source and its arguments. Two bindings with equal
+// refs share one open source.
+type SourceRef struct {
+	Name string
+	Args []string
+}
+
+// Key gives a text that is equal for equal refs, for a map.
+func (r SourceRef) Key() string {
+	return r.Name + "\x00" + strings.Join(r.Args, "\x00")
+}
+
+// String gives the ref for the log.
+func (r SourceRef) String() string {
+	if len(r.Args) == 0 {
+		return r.Name
+	}
+	return r.Name + " " + Show(r.Args)
+}
+
+// Vars fill the arguments of an action: "{name}" becomes the value.
+type Vars map[string]string
+
+// Fill gives args with the vars filled. The vars go in the order of
+// their names, one after the other: a value that holds "{step}" gets
+// the step too, if "step" comes later.
+func (v Vars) Fill(args []string) []string {
+	if len(v) == 0 {
+		return args
+	}
+	names := make([]string, 0, len(v))
+	for k := range v {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	out := make([]string, len(args))
+	for i, a := range args {
+		for _, k := range names {
+			a = strings.ReplaceAll(a, "{"+k+"}", v[k])
+		}
+		out[i] = a
+	}
+	return out
+}

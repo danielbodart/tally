@@ -1,0 +1,284 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/state"
+)
+
+// Executor is the Exec of an engine. It runs the leaf actions that
+// Lookup gives, and the composite actions All, Then and WaitFor itself.
+// All of its methods are safe from any goroutine. The hooks let the
+// engine count the work, so that Settle sees it.
+type Executor struct {
+	// Lookup gives a named action. It must be safe from any goroutine.
+	Lookup func(name string) (Action, bool)
+	// Go runs f in a new goroutine that counts as work. nil is a plain
+	// go statement.
+	Go func(f func())
+	// Clock times the waits. nil is the system clock.
+	Clock clock.Clock
+	// Park tells that the caller waits for a change from outside: a test
+	// that waits for no work does not wait for it. unpark undoes it. It
+	// is called on the goroutine that ends the wait (a timer, or the
+	// loop), before the waiter goes on. nil counts nothing.
+	Park func() (unpark func())
+	// Watch calls fn on the loop with the state of a source now, if it
+	// has one, and with each later state, until stop. Watch and stop are
+	// safe from any goroutine. nil cannot wait for a source.
+	Watch func(ref SourceRef, fn func(state.State)) (stop func())
+}
+
+var _ Exec = (*Executor)(nil)
+
+// Run runs an action. An unknown action gives code 127, as a command
+// that is not there.
+func (x *Executor) Run(ctx context.Context, ref ActionRef, vars Vars) Result {
+	switch ref.Name {
+	case All:
+		return x.all(ctx, ref, vars)
+	case Then:
+		return x.then(ctx, ref, vars)
+	case WaitFor:
+		return x.wait(ctx, ref.Wait)
+	}
+	args := vars.Fill(ref.Args)
+	var a Action
+	ok := false
+	if x.Lookup != nil {
+		a, ok = x.Lookup(ref.Name)
+	}
+	if !ok {
+		return Result{Name: leafName(ref.Name, args), Code: 127, Stderr: "no action " + ref.Name}
+	}
+	r := a.Do(ctx, x, args)
+	if r.Name == "" {
+		r.Name = leafName(ref.Name, args)
+	}
+	return r
+}
+
+func leafName(name string, args []string) string {
+	if len(args) == 0 {
+		return name
+	}
+	return name + " " + Show(args)
+}
+
+func (x *Executor) goFn(f func()) {
+	if x.Go != nil {
+		x.Go(f)
+		return
+	}
+	go f()
+}
+
+func (x *Executor) clock() clock.Clock {
+	if x.Clock == nil {
+		return clock.Real()
+	}
+	return x.Clock
+}
+
+func (x *Executor) park() func() {
+	if x.Park == nil {
+		return func() {}
+	}
+	return x.Park()
+}
+
+// all runs the steps at the same time. A failure does not cancel the
+// other steps.
+func (x *Executor) all(ctx context.Context, ref ActionRef, vars Vars) Result {
+	out := Result{Name: All, Children: make([]Result, len(ref.Steps))}
+	var wg sync.WaitGroup
+	wg.Add(len(ref.Steps))
+	for i, s := range ref.Steps {
+		x.goFn(func() {
+			defer wg.Done()
+			out.Children[i] = x.Run(ctx, s, vars)
+		})
+	}
+	wg.Wait()
+	for _, c := range out.Children {
+		if c.Code != 0 {
+			out.Code = c.Code
+			break
+		}
+	}
+	return out
+}
+
+// then runs the steps in order. It stops at the first failure, and at
+// the end of ctx.
+func (x *Executor) then(ctx context.Context, ref ActionRef, vars Vars) Result {
+	out := Result{Name: Then, Children: make([]Result, 0, len(ref.Steps))}
+	for _, s := range ref.Steps {
+		if out.Code != 0 {
+			out.Children = append(out.Children, Result{Name: stepName(s), Skipped: true})
+			continue
+		}
+		if ctx.Err() != nil {
+			out.Code, out.Stderr = 1, "stopped"
+			out.Children = append(out.Children, Result{Name: stepName(s), Skipped: true})
+			continue
+		}
+		r := x.Run(ctx, s, vars)
+		out.Children = append(out.Children, r)
+		out.Code = r.Code
+	}
+	return out
+}
+
+// stepName gives the name of a step that did not run.
+func stepName(ref ActionRef) string {
+	switch ref.Name {
+	case All, Then:
+		return ref.Name
+	case WaitFor:
+		return waitName(ref.Wait)
+	}
+	return leafName(ref.Name, ref.Args)
+}
+
+func waitName(w Wait) string {
+	if w.Source.Name == "" {
+		return "wait " + w.Delay.String()
+	}
+	return "wait " + w.Source.String() + " " + w.State
+}
+
+// wait waits for a state or a delay. With a timeout, the end of the
+// time fails it.
+func (x *Executor) wait(ctx context.Context, w Wait) Result {
+	name := waitName(w)
+	if w.Source.Name == "" {
+		if !x.sleep(ctx, w.Delay) {
+			return Result{Name: name, Code: 1, Stderr: "stopped"}
+		}
+		return Result{Name: name}
+	}
+	s, err := x.waitState(ctx, w.Source, func(s state.State) bool { return s.Name == w.State }, w.Timeout)
+	if err != nil {
+		return Result{Name: name, Code: 1, Stderr: err.Error()}
+	}
+	return Result{Name: name, State: &s}
+}
+
+// sleep waits for d, parked. It is false when ctx ended.
+func (x *Executor) sleep(ctx context.Context, d time.Duration) bool {
+	unpark := x.park()
+	done := make(chan struct{})
+	var once sync.Once
+	t := x.clock().AfterFunc(d, func() {
+		once.Do(func() {
+			unpark()
+			close(done)
+		})
+	})
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		t.Stop()
+		once.Do(unpark)
+		return false
+	}
+}
+
+// Wait waits for a state of a source, with no timeout.
+func (x *Executor) Wait(ctx context.Context, ref SourceRef, until func(state.State) bool) (state.State, error) {
+	return x.waitState(ctx, ref, until, 0)
+}
+
+// ErrNoWatch is the error of a wait for a source with no Watch.
+var ErrNoWatch = errors.New("cannot wait for a source here")
+
+func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(state.State) bool, timeout time.Duration) (state.State, error) {
+	if x.Watch == nil {
+		return state.State{}, ErrNoWatch
+	}
+	type end struct {
+		s   state.State
+		err error
+	}
+	unpark := x.park()
+	ch := make(chan end, 1)
+	var once sync.Once
+	finish := func(e end) {
+		once.Do(func() {
+			// Unpark before the waiter goes on, on the goroutine that
+			// ends the wait, so a Settle after it waits for the waiter.
+			unpark()
+			ch <- e
+		})
+	}
+	stop := x.Watch(ref, func(s state.State) {
+		if until(s) {
+			finish(end{s: s})
+		}
+	})
+	defer stop()
+	if timeout > 0 {
+		t := x.clock().AfterFunc(timeout, func() {
+			finish(end{err: errors.New("timed out after " + seconds(timeout) + " waiting for " + ref.String())})
+		})
+		defer t.Stop()
+	}
+	select {
+	case e := <-ch:
+		return e.s, e.err
+	case <-ctx.Done():
+		finish(end{err: ctx.Err()})
+		e := <-ch
+		return e.s, e.err
+	}
+}
+
+func seconds(d time.Duration) string {
+	s := strconv.FormatFloat(d.Seconds(), 'f', -1, 64)
+	return s + " s"
+}
+
+// Failure is one failed leaf of a result tree, and its path: "all[2]"
+// or "then[0].all[1]". A leaf at the top has the path "".
+type Failure struct {
+	Path   string
+	Result Result
+}
+
+// Failures gives the failed leaves of a result, in order. A skipped
+// step is not a failure.
+func Failures(r Result) []Failure {
+	var out []Failure
+	var walk func(path string, r Result)
+	walk = func(path string, r Result) {
+		if r.Skipped || r.Code == 0 {
+			return
+		}
+		if len(r.Children) == 0 {
+			out = append(out, Failure{Path: path, Result: r})
+			return
+		}
+		for i, c := range r.Children {
+			p := r.Name + "[" + strconv.Itoa(i) + "]"
+			if path != "" {
+				p = path + "." + p
+			}
+			walk(p, c)
+		}
+	}
+	walk("", r)
+	return out
+}
+
+// Join gives the path and the leaf name as one text for the log.
+func (f Failure) Join() string {
+	return strings.TrimSpace(f.Path + " " + f.Result.Name)
+}
