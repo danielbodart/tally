@@ -192,8 +192,6 @@ The puck has three states. Each method works in some states only.
 - So ping is not an "off" signal. Use the CEC power status for the key state.
 - **No tested method goes from standby to on.** The IR power code is the next test.
 
-The first Wake-on-LAN test reported "on" and the active source. Nobody was in the room, so the cause is not known. The second test, with Dan in the room, stayed in standby for 2 minutes.
-
 ### IR (read, not tested)
 
 There are no official IR docs. A post on the HACF forum gives Pronto codes for the puck. A hifi-remote post agrees on the protocol.
@@ -251,11 +249,8 @@ Other choices: an IR LED and a transistor on a Pi GPIO pin (`gpio-ir-tx`), a Bro
 
 ### The deck
 
-- The deck is a second Stream Deck +, with a long USB cable to the Pi. Dan says the distance is short enough for a cable.
+- The deck is a second Stream Deck +, with a USB cable to the Pi.
   A passive USB 2.0 cable works up to 5 m. An active cable works up to about 10 to 15 m.
-- The deck declares 500 mA (2.5 W) at most. This was read from USB on dan-desktop, not measured. A USB-C power meter gives the real value.
-- Wireless choices were considered: a Pi Zero with a battery, the Elgato Network Dock, the Mirabox and AJAZZ decks, an M5Stack Dial, and the Unfolded Circle Remote 3.
-  The Stream Deck + on a cable is the choice for now. A battery gives an evening, not a week.
 
 ### Signals
 
@@ -287,19 +282,19 @@ The Denon input is the main signal for "live". CEC active source is not reliable
 | **Top row** | Sky | Google TV | Blu-ray | All off |
 | **Bottom row** | Switch | PC (Moonlight) | PlayStation | Lights (later) |
 
-All off is at the end of the top row, away from the input keys. Dan confirmed this.
+All off is at the end of the top row, away from the input keys.
 
 - **An input key does everything.** For Sky:
   1. Turn on the Denon (`PWON`), and select the input (`SISAT/CBL`).
   2. Turn on the projector over CEC. Its 12 V trigger lowers the screen.
   3. Wake the device. For Sky: Wake-on-LAN, then the IR power code when it is known.
-- **All off:** a CEC Standby to each device, or one broadcast, then `PWSTANDBY` to the Denon. Later, protect it with a long press.
+- **All off:** a CEC Standby to each device, or one broadcast, then `PWSTANDBY` to the Denon. Put it on `longPress`, so that a tap does nothing.
 - **Icons:** each key has a logo. tally reads the icon files from paths in the config. The logos stay in Dan's config, not in the public tally repository, because they are trademarks. Mock up the keys in 3 or 4 styles first.
 - **Dial 1:** AVR volume. The panel shows the level and the mute. A press mutes.
 - **Dial 2:** play and pause to the live device. A turn skips.
 - **Dial 3:** sound mode. A press steps through the modes.
 - **Dial 4:** free. Later the projector or a "more" mode.
-- **Modes:** a press of two dials opens the advanced settings, as on the desk deck.
+- **Advanced settings:** a mode that gives the dials other functions. tally has only the configuration mode now, so user modes are a new feature.
 - **Sleep:** the deck sleeps when the projector is off. There is no GNOME on the Pi.
 
 ## Plan
@@ -319,7 +314,3 @@ All off is at the end of the top row, away from the input keys. Dan confirmed th
 3. Send the power code to the puck in light and deep standby. Dan watches the screen.
 4. Test CEC play and pause on the Google TV and the Blu-ray player.
 5. Test PJLink and ESC/VP.net on the projector when the ELPAP10 arrives.
-
-## Open questions
-
-None now. "Next tests" gives the work that is still open.

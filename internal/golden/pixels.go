@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The pixel parity rule of the Go port (docs/go-port.md, "Parity metric").
+// The pixel rule of the golden tests (docs/architecture.md, "Pixel rule (G3)").
 // Two rasterisers give a little different anti-aliasing on the same
 // shapes, so edges may differ a little. Flat areas must not.
 const (

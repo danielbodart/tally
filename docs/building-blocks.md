@@ -5,9 +5,8 @@ It is the preparation for two new uses: the AV deck on a Raspberry Pi (`av-contr
 
 ## Status
 
-This is a plan. No code exists yet. The open questions were discussed with Dan on 28 December 2026. "Decisions" gives the results.
-The library rules of `libraries/PLANS.md` still apply.
-The rule of `go-port.md` that the config stays compatible applied to the port only. It does not apply now.
+This is a plan. No code exists yet.
+The rules of `architecture.md` and the library rules of `libraries/PLANS.md` apply.
 
 ## Aim
 
@@ -41,10 +40,10 @@ The test of a clean contract is the **delete test**: to remove a feature, a user
 | Part | Today | Problem |
 |---|---|---|
 | `streamdeck`, `atem`, `render`, `raster`, `sfnt`, `jpeg444` | Standard library only, no tally imports | None. These are good blocks now. |
-| `engine` | The loop, controls, triggers, modes, sleep | Also has feature logic: `headset.go` (427 lines), the recording state, `needs`, the auto switch and the ChatMix. |
-| `config` | One schema | `CommandKey` and `Dial` have fields for one headset (`Headset`, `Recording`, `Needs`). Each new device adds fields to the core types. |
-| `provider` | Interfaces | Good, but one interface for each device (`Headset`, `Recorders`, `Sources`, `SourceMute`, `Fade`, ...). The list grows with each device. |
-| `platform` | One wiring file for Linux | `Set` has one field for each provider (13 now). Each new device adds a field. |
+| `engine` | The loop, controls, gestures, triggers, modes, sleep | Also has feature logic: `headset.go` (458 lines), the recording state, `needs`, the auto switch and the ChatMix. |
+| `config` | One schema | `CommandKey` and `Dial` have fields for one headset (`Headset`, `Recording`, `Needs`). The `camera` key kind is a feature in the core schema too. Each new device adds fields to the core types. |
+| `provider` | Interfaces | Good, but one interface for each device (`Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`, `Fade`, ...). The list grows with each device. |
+| `platform` | One wiring file for Linux | `Set` has one field for each provider (14 now). Each new device adds a field. |
 | `surface` and `config` | 8 keys and 4 dials | Fixed to the Stream Deck +. |
 | Example configs | Commands such as `pactl` and `playerctl` | These run only on Linux. A config cannot move to Windows. |
 
@@ -96,6 +95,7 @@ A module is one feature. It joins a driver to the contracts. Examples:
 | `atem` | `atem` | The fade-to-black status and action |
 | `headset` | `arctis` | The battery and the mode, the mute switch, the auto switch and the pause rules |
 | `recording` | PulseAudio | Which program records |
+| `camera` | PipeWire, `/dev/video*` | Which program uses a camera, and the Camera + FTB key |
 | `denon` | `denon` | The input, power, volume, mute and sound mode, and their actions |
 | `cec` | `cec` | Device power, the active source, and remote keys |
 
@@ -276,7 +276,7 @@ Many users will copy a package or fork the repository, not import it. The public
 ## Order of work
 
 1. **Contracts.** Add `Source` and `Action`. Make the status command and `exec` the first implementations. No change of behaviour: the golden tests and Dan's config must pass as they are.
-2. **Built-in keys.** Make the media and ATEM keys sources and actions.
+2. **Built-in keys.** Make the media, ATEM and camera keys sources and actions.
 3. **Headset and recording.** Move their logic from `engine` to modules, with rules. Remove the old config fields, and move Dan's config in the same commit.
 4. **Wiring.** Replace `platform.Set` with a list of modules for each system.
 5. **Public packages.** Move the drivers and the look out of `internal/`.
@@ -284,7 +284,3 @@ Many users will copy a package or fork the repository, not import it. The public
 7. **AV deck.** Add the `denon` and `cec` modules and the Pi wiring (`av-control.md`).
 
 Steps 6 and 7 do not depend on each other. Either can come first.
-
-## Open questions
-
-None now. The four questions of the first draft are answered in "Decisions".

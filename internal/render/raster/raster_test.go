@@ -69,12 +69,12 @@ func rasterizeAll(t *testing.T) []result {
 }
 
 // strict makes TestPixelsAreTheTS fail on any case that misses the pixel
-// rule of docs/go-port.md. Without it, the test logs those cases and fails
+// rule of docs/architecture.md. Without it, the test logs those cases and fails
 // only on a case that is worse than the known residual (golden.Diff.Residual).
-var strict = flag.Bool("g3strict", false, "fail on every case that misses the pixel rule of docs/go-port.md")
+var strict = flag.Bool("g3strict", false, "fail on every case that misses the pixel rule of docs/architecture.md")
 
 // TestPixelsAreTheTS is the G3 gate: every golden case at every scale
-// against the pixel rule of docs/go-port.md.
+// against the pixel rule of docs/architecture.md.
 func TestPixelsAreTheTS(t *testing.T) {
 	results := rasterizeAll(t)
 	fails, exact := 0, 0

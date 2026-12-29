@@ -863,7 +863,7 @@ The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix 
 
 To run from the source, use `go run . --config FILE`.
 
-The tests compare the drawings with the files in [`testdata/golden`](testdata/golden). These files come from the TypeScript version of tally, before the port to Go. They use the first sizes, so these tests draw with `theme.Original()`, not with the defaults. [`docs/go-port.md`](docs/go-port.md) is the record of the port and gives the pixel rule.
+The tests compare the drawings with the files in [`testdata/golden`](testdata/golden). These files come from the TypeScript version of tally, before the port to Go. They use the first sizes, so these tests draw with `theme.Original()`, not with the defaults. [`docs/architecture.md`](docs/architecture.md) gives the pixel rule.
 
 [`docs/deck.png`](docs/deck.png) is the `deck.png` of `./run render`. When the design changes, run `./run render` and copy `dist/render/deck.png` to `docs/deck.png`.
 

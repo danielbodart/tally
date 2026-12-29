@@ -1,0 +1,140 @@
+# Architecture and rules
+
+This file gives the rules, the packages, the dependency and concurrency rules, and the test gates of tally.
+`building-blocks.md` gives the planned next shape of the code.
+
+## Rules
+
+These are Dan's decisions. They override the design documents.
+
+1. Rendering is pure Go with the standard library only: own font, shaping and raster code (`render/sfnt`, `render/raster`).
+   Do not use `golang.org/x/image` or `github.com/go-text/typesetting`: they bring in `golang.org/x/text` and `golang.org/x/sys`.
+   No wasm, no resvg, no Rust, no cgo.
+2. `internal/streamdeck` and `internal/atem` use the standard library only.
+   Write them so that they can become libraries: no package state, no `init` work, no reflection, a small API, own tests.
+3. Commands have no timeout.
+4. Allowed third-party modules: `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. Nothing else. See "Third-party modules".
+5. Providers are behind interfaces, with one wiring file per system. The pure packages must build for `GOOS=windows`.
+6. Prefer the cleaner design to compatibility. Dan is the only user, so a config change can break the schema.
+   Move Dan's config in nix-config in the same step, and give a clear error for each removed field.
+
+## Commands
+
+The README gives the commands: `./run check`, `./run test`, `./run build`, `./run release` and `./run render`.
+Run them through mise: `mise exec -- ./run test`.
+`./run check` also checks that only the allowed modules link.
+
+The race detector needs cgo, so a C compiler.
+NixOS has none on the PATH, so `./run test` runs the tests in `nix shell nixpkgs#gcc`.
+
+Tests must not sleep for time. Use `clock.Fake`.
+
+## Packages
+
+| Package | What it is |
+|---|---|
+| `main.go` | Calls `cli.Main`. `-ldflags "-X main.version=..."` sets the version. |
+| `internal/cli` | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`. |
+| `internal/config` | Ordered JSON reader, types, checks, `Error`. `Load`, `Parse`, `CheckKeyArea`. |
+| `internal/engine` | The loop, the controls, gestures, `Serial`, the tick coalescer, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. |
+| `internal/triggers` | `Hub`: audio, player, interval, follow; 50 ms debounce; shared sources. |
+| `internal/status` | Turns command output into faces, levels, balances and tracks. The faces of the media, ATEM, camera and headset keys. |
+| `internal/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`. Comparable with `==`, so optional values use `Has...` flags, not pointers. |
+| `internal/input` | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
+| `internal/theme` | Tones, icons, colours, the fixed tokens, and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
+| `internal/fonts` | The three Barlow Condensed TTFs and OFL, embedded. |
+| `internal/render` | View to SVG. `Measurer`, `Rasterizer`, `Renderer`, `FitLabel`, `Ellipsize`. |
+| `internal/render/sfnt` | TrueType reader and shaper, standard library only: `liga` and `kern`. Only for the embedded, trusted fonts. |
+| `internal/render/textwidth` | Text widths over `sfnt`. |
+| `internal/render/raster` | Pure Go rasteriser of the SVG that `render` writes, over `sfnt`. |
+| `internal/jpeg444` | 4:4:4 baseline JPEG at quality 100. The standard `image/jpeg` writes 4:2:0 only, which blurs saturated colours. |
+| `internal/jsfmt` | JS-compatible number and text formats, kept so that the golden fixtures stay valid. |
+| `internal/clock` | `Clock`, `Timer`, `Real()`, `Fake`. `Sleep`, `Every`. |
+| `internal/retry` | `Backoff` (1 s, doubling to 30 s; a run of more than 30 s resets it) and `Loop`: the restart loop of the providers. |
+| `internal/golden` | Test helper: reads `testdata/golden`; `ComparePixels` is the pixel rule; `Diff.Residual`; `ReadPNG`. |
+| `internal/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, the `Deck` methods, `Event`, `Parser`. `List` also gives other Elgato models, for the "found <models>" log. |
+| `internal/atem` | ATEM session layer and the fade to black commands. |
+| `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
+| `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
+| `internal/provider` | The provider interfaces: `Runner`, `Follower`, `AudioEvents`, `Media`, `Player`, `Fade`, `Display`, `Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`. |
+| `internal/provider/command` | `os/exec` `Runner` and `Follower`. No timeout. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
+| `internal/provider/pulse` | PulseAudio events with `jfreymuth/pulse` (Linux only). Live test: `-tags live`. |
+| `internal/provider/mpris` | `Media` and `Player` with `godbus/dbus/v5` (Linux only). Follows playerctl 2.4 rules. Live test: `-tags live`. |
+| `internal/provider/atem` | `Fade` over `internal/atem`. |
+| `internal/provider/arctis` | The Arctis Nova 3X dongle over hidraw: battery, power, mode, mute switch, ChatMix. |
+| `internal/provider/camera` | Which program uses a camera: PipeWire links and `/dev/video*` users. |
+| `internal/provider/screen` | GNOME display sleep, from `PowerSaveMode` over D-Bus. |
+| `internal/platform` | `platform_linux.go`: the providers of Linux. The only package that knows them. |
+
+### Dependency rules
+
+- `view`, `input`, `theme`, `jsfmt`, `clock`, `config`, `status`, `engine`, `triggers`, `render` and its children, and `jpeg444` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
+- `engine` does not import `render`. It sends views.
+- Only `surface` imports `streamdeck`. Only `provider/atem` imports `atem`.
+- Only `platform` and `cli` know the concrete providers.
+- No package imports `x/image` or `go-text` (rule 1). Only `render/textwidth` and `render/raster` import `render/sfnt`.
+- Providers do not import `triggers`. The restart loop is in `retry`.
+
+### Concurrency rules
+
+1. One engine loop goroutine owns all control state and runs the trigger callbacks.
+2. The engine inbox is an unbounded queue. A post never blocks.
+3. `Surface.DrawKey` and `DrawPanel` never block. They keep the newest view per slot and signal the sender. The newest wins.
+4. A command runs in its own goroutine and posts its `Result` to the inbox.
+5. Timers come from `clock.Clock`. A timer posts to the inbox.
+6. The streamdeck read loop may block on its `Events` channel. The surface reads it and posts to the engine, which never blocks. So the chain cannot deadlock.
+
+## Third-party modules
+
+`go.mod` requires `github.com/godbus/dbus/v5` v5.1.0 and `github.com/jfreymuth/pulse` v0.1.3.
+`go mod graph` shows no other module. Pin godbus at v5.1.0: v5.2.x requires `golang.org/x/sys`.
+
+Commands to check again:
+
+```sh
+mise exec -- go mod graph
+mise exec -- go list -deps ./internal/... . | grep '\.'   # third-party packages that link
+GOOS=windows mise exec -- go list -deps . | grep '\.'
+```
+
+## Golden tests
+
+`testdata/golden` is a fixed set of fixtures. The TypeScript version of tally recorded it once, before the port to Go.
+Nothing writes it now. These tests draw with `theme.Original()`, the sizes of that time.
+
+| Gate | Test | Pass rule |
+|---|---|---|
+| G1 SVG | `render` on the views of each case, with a replay `Measurer` from `widths.json.gz` (an unknown call fails), then with `textwidth` | SVG bytes equal `svg/<case>.svg` |
+| G2 Width | `textwidth` against every entry of `widths.json.gz` | float64 bits equal. Each other result needs Dan's approval, with the list. It must still give equal SVG in G1. |
+| G3 Pixels | `raster` on each golden SVG, at each scale in `cases.json` | `golden.ComparePixels(...).Pass()` (below) for every case |
+| G4 JPEG | `jpeg444` on each scale-1 PNG that has a JPEG | SOF0 sampling factors `0x11` for all three components; decoded pixels within 3 per channel of `jpeg/<case>.jpg` |
+| G5 End to end | `internal/cli` tests: `tally render` on both configs, with and without `--faces`, against the golden files | Same file list (`render-files.json`); each PNG passes G3 |
+| G6 Behaviour | Config cases and vectors | Messages and values equal |
+
+### Pixel rule (G3)
+
+Two rasterisers give a little different anti-aliasing on the same shapes. So the rule is strict on flat areas and loose on edges.
+A pixel is flat when its 3 x 3 neighbourhood in the golden image has one colour. All other pixels are edge pixels.
+The images are straight RGBA. The difference is per channel, 0..255.
+
+| Measure | Limit |
+|---|---|
+| Size | equal |
+| Largest difference on a flat pixel | 2 |
+| Largest difference on an edge pixel | 96 |
+| Share of edge pixels with a difference of 32 or less | at least 99.5 % |
+| Mean difference over all pixels and channels | 1.0 or less |
+
+A 1 px shift of an edge, a wrong colour on a flat area, or a wrong size fails.
+Anti-aliasing noise passes. `internal/golden/pixels_test.go` shows both.
+Print `Diff.String()` for each case in the test log, so Dan can see the numbers.
+A change to a limit needs Dan's approval.
+
+Known residual: the stroker of `render/raster` is not Skia's. So some faces with curved stroked icons (the headset, the fade-to-black circle) and `deck.png` miss the strict rule: a flat pixel next to a stroke differs by up to 32, or the edge share is 0.994. `golden.Diff.Residual` is the limit for these cases. The tests list each such case and fail only on a case that is worse. The test flag `-g3strict` of `render/raster` fails on them too.
+
+### Config fixtures (G6)
+
+- `config/cases.json.gz`: each case has JSON text, and either `error` (the exact message) or `parsed` (the config as `JSON.stringify` wrote it: absent fields are left out).
+- `config/load-errors.json`: tally gives `<path>: cannot read: ` and `<path>: not JSON: `, then its own reason.
+- A state named `__proto__` is kept. The fixtures lose it, so the test expects the difference.
+- The messages for an unknown field list the fields that came after the fixtures at the end. `withTheme` in `config_test.go` adds them to the fixture message.
