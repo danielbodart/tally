@@ -7,11 +7,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -134,6 +136,14 @@ func TestGoldenCases(t *testing.T) {
 // writeCases writes the cases again: the text as v2 gives it, and the
 // error or the config of this tally.
 func writeCases(t *testing.T, cases []any) {
+	if err := os.WriteFile(golden.Path("config/cases.json.gz"), caseFile(cases), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// caseFile gives the gzipped file of the cases, written again from
+// this tally. The same cases give the same bytes.
+func caseFile(cases []any) []byte {
 	var out []any
 	for _, c := range cases {
 		o := c.(*jsonx.Object)
@@ -158,8 +168,15 @@ func writeCases(t *testing.T, cases []any) {
 	w := gzip.NewWriter(&z)
 	w.Write(b.Bytes())
 	w.Close()
-	if err := os.WriteFile(golden.Path("config/cases.json.gz"), z.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
+	return z.Bytes()
+}
+
+// -update writes the same file each time: no map order gets into it.
+func TestCaseFileIsStable(t *testing.T) {
+	cases := readGolden(t, "config/cases.json").([]any)
+	first, second := caseFile(cases), caseFile(cases)
+	if !bytes.Equal(first, second) {
+		t.Error("two writes of the cases differ")
 	}
 }
 
@@ -645,10 +662,11 @@ func triggersJS(ts []Trigger) any {
 	return out
 }
 
+// hostsJS gives the hosts in sorted order, so the case file is stable.
 func hostsJS(h map[string]string) any {
 	o := newObj()
-	for k, v := range h {
-		o.Set(k, v)
+	for _, k := range slices.Sorted(maps.Keys(h)) {
+		o.Set(k, h[k])
 	}
 	return o
 }
