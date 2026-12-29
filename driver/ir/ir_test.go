@@ -40,11 +40,7 @@ func TestSkyPowerIsTheTestedPulses(t *testing.T) {
 		t.Fatalf("carrier %d, %d frames", s.Carrier, len(s.Frames))
 	}
 	for i, fr := range s.Frames {
-		want := 100 * time.Millisecond
-		if i == 4 {
-			want = 0
-		}
-		if fr.Gap != want || !slices.Equal(fr.Pulses, skyPower) {
+		if fr.Gap != 100*time.Millisecond || !slices.Equal(fr.Pulses, skyPower) {
 			t.Errorf("frame %d: gap %v, pulses %v", i, fr.Gap, fr.Pulses)
 		}
 	}
@@ -216,7 +212,7 @@ func TestNECRepeat(t *testing.T) {
 		if i == 0 && len(f.Pulses) != 67 || i > 0 && len(f.Pulses) != 3 {
 			t.Errorf("frame %d: %d pulses", i, len(f.Pulses))
 		}
-		if i < 2 && Duration(f.Pulses)+f.Gap != 108*time.Millisecond {
+		if Duration(f.Pulses)+f.Gap != 108*time.Millisecond {
 			t.Errorf("frame %d: period %v", i, Duration(f.Pulses)+f.Gap)
 		}
 	}
@@ -293,7 +289,7 @@ func TestParsePronto(t *testing.T) {
 		t.Errorf("repeat %+v", p.Repeat)
 	}
 	s := p.Signal(3)
-	if len(s.Frames) != 3 || s.Frames[0].Pulses[0] != 421 || s.Frames[2].Pulses[0] != 1262 || s.Frames[2].Gap != 0 {
+	if len(s.Frames) != 3 || s.Frames[0].Pulses[0] != 421 || s.Frames[2].Pulses[0] != 1262 || s.Frames[2].Gap != 1683*time.Microsecond {
 		t.Errorf("signal %+v", s)
 	}
 	for in, want := range map[string]string{

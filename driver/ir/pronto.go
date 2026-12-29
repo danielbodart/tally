@@ -88,8 +88,5 @@ func (p Pronto) Signal(n int) Signal {
 	for len(s.Frames) < n && len(p.Repeat.Pulses) > 0 {
 		s.Frames = append(s.Frames, p.Repeat)
 	}
-	if len(s.Frames) > 0 {
-		s.Frames[len(s.Frames)-1].Gap = 0
-	}
 	return s
 }

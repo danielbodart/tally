@@ -224,7 +224,6 @@ func (c Code) Signal(n int) (Signal, error) {
 		}
 		s.Frames = append(s.Frames, Frame{Pulses: p, Gap: gap(c.Protocol, p)})
 	}
-	s.Frames[n-1].Gap = 0
 	return s, nil
 }
 
@@ -266,7 +265,9 @@ type Frame struct {
 	// Pulses are the marks and spaces, in µs. It starts and ends with a
 	// mark, so its length is odd.
 	Pulses []uint32
-	// Gap is the space after the frame, before the next one.
+	// Gap is the space after the frame, before the next one. The gap of
+	// the last frame is the quiet time before the next press, so two
+	// presses do not merge into one.
 	Gap time.Duration
 }
 
@@ -276,7 +277,6 @@ func Repeat(pulses []uint32, carrier, n int, gap time.Duration) Signal {
 	for range max(n, 1) {
 		s.Frames = append(s.Frames, Frame{Pulses: pulses, Gap: gap})
 	}
-	s.Frames[len(s.Frames)-1].Gap = 0
 	return s
 }
 
