@@ -11,8 +11,7 @@ import (
 
 // recordingConfig is headsetConfig with the mic key in the "recording"
 // of the audio section.
-var recordingConfig = `{"audio": {"recording": ["mic"]}, ` + strings.TrimPrefix(
-	strings.Replace(headsetConfig, `"headset": {"role": "mic"}},`, `"headset": {"role": "mic"}, "id": "mic"},`, 1), "{")
+var recordingConfig = `{"audio": {"recording": ["mic"]}, ` + strings.TrimPrefix(headsetConfig, "{")
 
 func (g *rig) recording(r audiomod.Recording) {
 	g.sound.tellRecording(r)
