@@ -22,6 +22,10 @@ What is built:
 
 - **Denon**: `driver/denon` and the `denon` module. See [`modules/denon.md`](modules/denon.md).
   A read-only smoke test on 29 December 2026 read the power, input, volume, mute, sound mode and the input list of the real Denon.
+- **CEC**: `driver/cec` and the `cec` module. See [`modules/cec.md`](modules/cec.md).
+  It finds the devices by HDMI path, claims a recording address, polls the power, and follows the active source.
+  It gives `cec.standby`, `cec.on`, `cec.standbyAll`, `cec.key` and `cec.raw`.
+  A read-only scan on the Pi works (29 December 2026). See "Scan by tally (tested)".
 - **IR** (`ir` module, `driver/ir`, `driver/lirc`): the one IR queue, the emitters, the code library of the Sky puck in `examples/avdeck/layout.json`, `ir.send`, `ir.raw`, the `ir` source and `tally ir learn`. See [`modules/ir.md`](modules/ir.md).
   The decoders read the captures of 29 December 2026 as the codes in "IR (tested on dan-desktop)". The tests use these captures.
   The pulses of Sky Power are the same as the pulses of the tested script.
@@ -196,6 +200,26 @@ To send several messages:
 - When all devices are off, the projector, the Denon, the Blu-ray player and the Google TV still answer with "standby".
 - The Switch needs the **Match TV Power State** setting on to use CEC. This setting is on.
   After the Switch woke, it was on the bus only at the second scan.
+
+### Scan by tally (tested)
+
+On 29 December 2026, a test program of `driver/cec` scanned the bus from the Pi.
+It sent only Give Physical Address, Give Device Power Status and Give OSD Name.
+The Sky puck and the Switch were in deep standby.
+
+- `/dev/cec0` (`vc4-hdmi-0`) has the HDMI link, at `1.6.0.0`. `/dev/cec1` has no link (`f.f.f.f`).
+- The adapter can have one logical address. tally claimed recording 1 with the name `tally`.
+- The scan of 14 addresses and the polls of 4 devices took about 2.7 s.
+
+| Logical address | Path | Type | Power | Name |
+|---|---|---|---|---|
+| 0 | `0.0.0.0` | TV | standby | none (no answer to Give OSD Name) |
+| 5 | `1.0.0.0` | audio | standby | `AVR-X2300W` |
+| 8 | `1.3.0.0` | playback | standby | `BD` |
+| C | `1.5.0.0` | playback | standby | `Play Room TV` |
+
+- **The Google TV uses logical address C (backup 1)**, not a playback address. So a scan must ask all addresses 0 to 14.
+- The projector does not give a name.
 
 ### Rules for the client
 
@@ -461,7 +485,7 @@ All off is at the end of the top row, away from the input keys.
 1. Build the building blocks from `building-blocks.md` that this deck needs.
    These are the source and action contracts, and a platform with no desktop.
 2. Done: the `denon` driver: one telnet connection, push events, reconnect with backoff, and a fake for tests.
-3. Add the `cec` driver: kernel ioctls, a recording device address, devices by HDMI path, and recorded messages for tests.
+3. Done: the `cec` driver and module: kernel ioctls, a recording device address, devices by HDMI path, and a fake bus for tests.
 4. Done: the `ir` driver: RC6 pulses to `/dev/lirc0`, with the carrier ioctl. Also NEC, SIRC, raw, Pronto and the learn command.
 5. Add the Pi to the moonlight image: the binary, the system unit, the udev rule and the groups.
 6. Mock up the keys. Make the layout. Test it with Dan.

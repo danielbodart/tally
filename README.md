@@ -162,6 +162,7 @@ The `tally` binary has these modules. Each module adds its sources, actions, tri
 - Camera: the `camera` source, its actions, and the `camera` section. See [The camera key](#the-camera-key).
 - Headset: the `headset` source and section. See [Headset](#headset).
 - Denon: the power, input, volume, mute and sound mode of a Denon receiver, and the `denon` section. See [`docs/modules/denon.md`](docs/modules/denon.md).
+- CEC: the `cec.power` and `cec.active` sources, the CEC actions, and the `cec` section. See [`docs/modules/cec.md`](docs/modules/cec.md).
 - IR: the `ir` source, the `ir.send` and `ir.raw` actions, the `ir` section and `tally ir learn`. See [docs/modules/ir.md](docs/modules/ir.md).
 
 ### States
