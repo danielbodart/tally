@@ -6,7 +6,7 @@ It is the preparation for two new uses: the AV deck on a Raspberry Pi (`av-contr
 ## Status
 
 The v2 refactor is done: steps 0 to 10 of its build sequence. The contracts, the modules, the wiring and the public packages exist.
-What remains is the AV modules (`denon`, `cec`) and Windows. The `ir` module is built: see `modules/ir.md`. See "Order of work".
+What remains is the `cec` module and Windows. The `denon` and `ir` modules are built: see `modules/denon.md` and `modules/ir.md`. See "Order of work".
 The rules of `architecture.md` and the library rules of `libraries/PLANS.md` apply.
 
 ## Aim
