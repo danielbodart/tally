@@ -183,3 +183,28 @@ func TestStripShowsAFailedStepAfterTheRow(t *testing.T) {
 		t.Fatalf("focus %+v %q", st, s.Reason)
 	}
 }
+
+// The chord works while the strip shows: its first push closes the view
+// and still counts.
+func TestStripKeepsTheChord(t *testing.T) {
+	g := newRig(t, `{`+stripKey+`}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	if g.s.panel(0).Kind != view.PanelStrip {
+		t.Fatal("no strip")
+	}
+	g.e.Feed(input.Event{Kind: input.DialDown, Index: 0})
+	g.e.Feed(input.Event{Kind: input.DialDown, Index: 3})
+	g.e.Feed(input.Event{Kind: input.DialUp, Index: 0})
+	g.e.Feed(input.Event{Kind: input.DialUp, Index: 3})
+	g.settle()
+	if p := g.s.panel(0); p.Kind != view.PanelWheel {
+		t.Fatalf("panel %+v", p)
+	}
+	for _, c := range g.r.took() {
+		if c == "dial" {
+			t.Error("the chord pressed the dial")
+		}
+	}
+}

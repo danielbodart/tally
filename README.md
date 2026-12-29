@@ -810,7 +810,7 @@ The marks of the steps: a green dot is done, an amber dot failed, a blue ring ru
 | `progress` | `false` | Shows the progress view while a press runs. |
 | `errorMs` | `10000` | The time of the error view, in milliseconds: 1000 to 120000. |
 
-The configuration mode removes the view.
+The configuration mode removes the view. The chord works while the view shows: the first push removes the view and also starts the chord.
 
 ### Theme
 

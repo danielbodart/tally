@@ -451,6 +451,12 @@ func (e *Engine) input(ev input.Event) {
 		return
 	}
 	if e.stripInput(stripKind(ev.Kind)) {
+		if ev.Kind == input.DialDown && isChordDial(ev.Index) {
+			// The push closed the strip view. It can still be the first
+			// push of the chord.
+			e.chord(ev.Index, true)
+			e.holds[ev.Index].quiet = true
+		}
 		return
 	}
 	if e.mode != nil {

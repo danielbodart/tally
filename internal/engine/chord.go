@@ -37,6 +37,9 @@ type hold struct {
 	// chord tells that the push was part of a chord, so its release does
 	// not press.
 	chord bool
+	// quiet tells that the push closed the strip view: its release does
+	// not press, but the push can still start a chord.
+	quiet bool
 }
 
 // chord takes the push (down) or release of a chord dial.
@@ -62,7 +65,9 @@ func (e *Engine) chord(i int, down bool) {
 	}
 	h.down = false
 	if !h.chord {
-		e.press(i)
+		if !h.quiet {
+			e.press(i)
+		}
 		return
 	}
 	if m := e.mode; m != nil && m.armed {
