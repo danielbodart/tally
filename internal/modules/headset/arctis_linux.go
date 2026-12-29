@@ -21,11 +21,38 @@ func (l linuxDongle) Watch(ctx context.Context, chatMix bool, tell func(State)) 
 	ch := l.h.Changes(ctx, arctis.Options{ChatMix: chatMix})
 	go func() {
 		for s := range ch {
-			tell(State{
-				Present: s.Present, Connected: s.Connected, Battery: s.Battery,
-				Charge: Charge(s.Charge), Mic: MicSwitch(s.Mic), Bluetooth: s.Bluetooth, ModeKnown: s.ModeKnown,
-				Mix: ChatMix{Known: s.Mix.Known, Game: s.Mix.Game, Chat: s.Mix.Chat},
-			})
+			tell(stateOf(s))
 		}
 	}()
+}
+
+// stateOf gives the module's state of a state of the driver.
+func stateOf(s arctis.State) State {
+	return State{
+		Present: s.Present, Connected: s.Connected, Battery: s.Battery,
+		Charge: chargeOf(s.Charge), Mic: micOf(s.Mic), Bluetooth: s.Bluetooth, ModeKnown: s.ModeKnown,
+		Mix: ChatMix{Known: s.Mix.Known, Game: s.Mix.Game, Chat: s.Mix.Chat},
+	}
+}
+
+func chargeOf(c arctis.Charge) Charge {
+	switch c {
+	case arctis.ChargeCharging:
+		return ChargeCharging
+	case arctis.ChargePlugged:
+		return ChargePlugged
+	case arctis.ChargeBattery:
+		return ChargeBattery
+	}
+	return ChargeUnknown
+}
+
+func micOf(m arctis.MicSwitch) MicSwitch {
+	switch m {
+	case arctis.MicLive:
+		return MicLive
+	case arctis.MicMuted:
+		return MicMuted
+	}
+	return MicUnknown
 }
