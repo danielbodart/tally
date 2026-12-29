@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
@@ -257,5 +258,29 @@ func TestIntervals(t *testing.T) {
 	g.clk.Advance(time.Minute)
 	if got := g.since(&from); len(got) != 0 || g.clk.Pending() != 0 {
 		t.Errorf("after Stop: %v, %d timers", got, g.clk.Pending())
+	}
+}
+
+// With PressOnly, no trigger binds: no stream, no follow process, no
+// ticker. A press still runs the status.
+func TestPressOnlyBindsNoTrigger(t *testing.T) {
+	st := &streams{}
+	g := streamRig(t, `{"keys": [{"label": "a", "status": ["a"], "press": ["p"],
+		"refresh": ["audio", {"interval": 1}, {"follow": ["f"]}]}]}`, st)
+	g.e.d.PressOnly = true
+	g.e.Start()
+	g.settle()
+	from := 0
+	if got := g.since(&from); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("start: %v", got)
+	}
+	g.advance(time.Minute)
+	if got := st.opened(); slices.Contains(got, "f") || len(g.e.tickers) != 0 {
+		t.Errorf("opens %v, %d tickers", got, len(g.e.tickers))
+	}
+	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
+	g.settle()
+	if got := g.since(&from); !slices.Equal(got, []string{"a", "p"}) {
+		t.Errorf("press: %v", got)
 	}
 }

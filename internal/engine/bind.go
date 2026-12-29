@@ -163,6 +163,9 @@ func statusRef(s config.Status) core.SourceRef {
 // subscribe makes each trigger of a refresh list refresh the binding,
 // once for each different trigger.
 func (e *Engine) subscribe(b *binding, ts []config.Trigger) {
+	if e.d.PressOnly {
+		return
+	}
 	for _, t := range ts {
 		id := t.Topic + "\x00" + strconv.FormatFloat(t.Seconds, 'g', -1, 64) + "\x00" + strings.Join(t.Follow, "\x00")
 		if b.triggers[id] {

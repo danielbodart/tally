@@ -90,6 +90,10 @@ type Deps struct {
 	//
 	// TODO(step 8): the headset module uses the media module's actions.
 	Player provider.Player
+	// PressOnly binds no refresh trigger: no topic, interval or follow
+	// command. Only a press runs a status again. `tally render
+	// --config-mode` uses it.
+	PressOnly bool
 }
 
 // Engine runs the controls of one config.

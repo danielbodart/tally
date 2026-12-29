@@ -189,3 +189,25 @@ func TestRenderConfigMode(t *testing.T) {
 		t.Errorf("ran %q", f.runner.runs)
 	}
 }
+
+// render --config-mode starts no follow command and runs no command: a
+// follow command that would leave a file leaves none.
+func TestRenderConfigModeStartsNoFollowProcess(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "followed")
+	cfg := filepath.Join(dir, "follow.json")
+	text := `{"keys": [{"label": "A", "status": ["/bin/sh", "-c", "touch ` + marker + `.status"],
+		"refresh": [{"follow": ["/bin/sh", "-c", "touch ` + marker + `; sleep 5"]}, {"interval": 1}]}]}`
+	if err := os.WriteFile(cfg, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := f.run("render", "--config", cfg, "--out", t.TempDir(), "--config-mode"); code != 0 {
+		t.Fatal(f.stderr.text())
+	}
+	for _, p := range []string{marker, marker + ".status"} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s: a command ran: %v", p, err)
+		}
+	}
+}

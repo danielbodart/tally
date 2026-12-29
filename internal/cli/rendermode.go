@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -37,6 +38,17 @@ func (r *recorder) SetAsleep(bool)                {}
 
 // quiet runs no command: each command gives no output.
 func quiet([]string) command.Output { return command.Output{} }
+
+// still starts no follow command: its channel never sends, and closes
+// at the stop.
+func still(ctx context.Context, _ []string) <-chan struct{} {
+	ch := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		close(ch)
+	}()
+	return ch
+}
 
 // modeStep is one picture of the session: the input before it, and the
 // name of its files.
@@ -89,11 +101,13 @@ var modeSteps = []modeStep{
 func renderConfigMode(cfg *config.Config, r render.Renderer, write func(name, svg string, scale float64) error) error {
 	clk := clock.NewFake(time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC))
 	rec := &recorder{layout: cfg.Theme}
-	mods, err := module.NewRegistry(command.New(command.Options{Run: quiet}))
+	// Only a press runs a status, as before: no trigger, and no command
+	// runs for real.
+	mods, err := module.NewRegistry(command.New(command.Options{Run: quiet, Lines: still}))
 	if err != nil {
 		return err
 	}
-	eng := engine.New(cfg, engine.Deps{Surface: rec, Modules: mods, Clock: clk})
+	eng := engine.New(cfg, engine.Deps{Surface: rec, Modules: mods, Clock: clk, PressOnly: true})
 	defer eng.Stop()
 	eng.Start()
 	eng.Settle()
