@@ -21,7 +21,7 @@ func TestWiringOrder(t *testing.T) {
 	for _, m := range sys.Modules {
 		got = append(got, m.Name())
 	}
-	want := []string{"command", "atem", "camera", "audio", "headset", "media", "display"}
+	want := []string{"command", "atem", "denon", "camera", "audio", "headset", "media", "display"}
 	if !slices.Equal(got, want) {
 		t.Errorf("modules %v, want %v", got, want)
 	}

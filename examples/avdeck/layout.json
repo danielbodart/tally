@@ -1,13 +1,321 @@
 {
   "version": 2,
+  "denon": {
+    "receivers": {
+      "playroom": {
+        "host": "playroom-avr.lan"
+      }
+    }
+  },
   "keys": [
-    {"label": "Sky"},
-    {"label": "Google TV"},
-    {"label": "Blu-ray"},
-    {"label": "All off"},
-    {"label": "Switch"},
-    {"label": "PC"},
-    {"label": "PlayStation"},
-    {"label": "Lights"}
+    {
+      "label": "Sky",
+      "status": {
+        "source": "denon.live",
+        "args": [
+          "SAT/CBL"
+        ]
+      },
+      "press": {
+        "then": [
+          {
+            "action": "denon.power",
+            "args": [
+              "on"
+            ]
+          },
+          {
+            "action": "denon.input",
+            "args": [
+              "SAT/CBL"
+            ]
+          }
+        ]
+      },
+      "states": {
+        "live": {
+          "sub": "Live",
+          "tone": "live"
+        },
+        "idle": {
+          "sub": "{label}"
+        },
+        "standby": {
+          "sub": "Standby",
+          "tone": "dim"
+        },
+        "offline": {
+          "sub": "OFFLINE",
+          "tone": "dim"
+        }
+      }
+    },
+    {
+      "label": "Google TV",
+      "status": {
+        "source": "denon.live",
+        "args": [
+          "MPLAY"
+        ]
+      },
+      "press": {
+        "then": [
+          {
+            "action": "denon.power",
+            "args": [
+              "on"
+            ]
+          },
+          {
+            "action": "denon.input",
+            "args": [
+              "MPLAY"
+            ]
+          }
+        ]
+      },
+      "states": {
+        "live": {
+          "sub": "Live",
+          "tone": "live"
+        },
+        "idle": {
+          "sub": "{label}"
+        },
+        "standby": {
+          "sub": "Standby",
+          "tone": "dim"
+        },
+        "offline": {
+          "sub": "OFFLINE",
+          "tone": "dim"
+        }
+      }
+    },
+    {
+      "label": "Blu-ray",
+      "status": {
+        "source": "denon.live",
+        "args": [
+          "BD"
+        ]
+      },
+      "press": {
+        "then": [
+          {
+            "action": "denon.power",
+            "args": [
+              "on"
+            ]
+          },
+          {
+            "action": "denon.input",
+            "args": [
+              "BD"
+            ]
+          }
+        ]
+      },
+      "states": {
+        "live": {
+          "sub": "Live",
+          "tone": "live"
+        },
+        "idle": {
+          "sub": "{label}"
+        },
+        "standby": {
+          "sub": "Standby",
+          "tone": "dim"
+        },
+        "offline": {
+          "sub": "OFFLINE",
+          "tone": "dim"
+        }
+      }
+    },
+    {
+      "label": "All off",
+      "status": {
+        "source": "denon.power"
+      },
+      "longPress": {
+        "action": "denon.power",
+        "args": [
+          "standby"
+        ]
+      },
+      "states": {
+        "on": {
+          "sub": "Hold"
+        },
+        "standby": {
+          "sub": "Off",
+          "tone": "dim"
+        },
+        "offline": {
+          "sub": "OFFLINE",
+          "tone": "dim"
+        }
+      }
+    },
+    {
+      "label": "Switch",
+      "status": {
+        "source": "denon.live",
+        "args": [
+          "GAME"
+        ]
+      },
+      "press": {
+        "then": [
+          {
+            "action": "denon.power",
+            "args": [
+              "on"
+            ]
+          },
+          {
+            "action": "denon.input",
+            "args": [
+              "GAME"
+            ]
+          }
+        ]
+      },
+      "states": {
+        "live": {
+          "sub": "Live",
+          "tone": "live"
+        },
+        "idle": {
+          "sub": "{label}"
+        },
+        "standby": {
+          "sub": "Standby",
+          "tone": "dim"
+        },
+        "offline": {
+          "sub": "OFFLINE",
+          "tone": "dim"
+        }
+      }
+    },
+    {
+      "label": "PC",
+      "status": {
+        "source": "denon.live",
+        "args": [
+          "AUX2"
+        ]
+      },
+      "press": {
+        "then": [
+          {
+            "action": "denon.power",
+            "args": [
+              "on"
+            ]
+          },
+          {
+            "action": "denon.input",
+            "args": [
+              "AUX2"
+            ]
+          }
+        ]
+      },
+      "states": {
+        "live": {
+          "sub": "Live",
+          "tone": "live"
+        },
+        "idle": {
+          "sub": "{label}"
+        },
+        "standby": {
+          "sub": "Standby",
+          "tone": "dim"
+        },
+        "offline": {
+          "sub": "OFFLINE",
+          "tone": "dim"
+        }
+      }
+    },
+    {
+      "label": "PlayStation",
+      "status": {
+        "source": "denon.live",
+        "args": [
+          "DVD"
+        ]
+      },
+      "press": {
+        "then": [
+          {
+            "action": "denon.power",
+            "args": [
+              "on"
+            ]
+          },
+          {
+            "action": "denon.input",
+            "args": [
+              "DVD"
+            ]
+          }
+        ]
+      },
+      "states": {
+        "live": {
+          "sub": "Live",
+          "tone": "live"
+        },
+        "idle": {
+          "sub": "{label}"
+        },
+        "standby": {
+          "sub": "Standby",
+          "tone": "dim"
+        },
+        "offline": {
+          "sub": "OFFLINE",
+          "tone": "dim"
+        }
+      }
+    },
+    {
+      "label": "Lights"
+    }
+  ],
+  "dials": [
+    {
+      "id": "volume",
+      "panel": {
+        "kind": "level",
+        "label": "Volume"
+      },
+      "status": {
+        "source": "denon.volume"
+      },
+      "press": {
+        "action": "denon.mute",
+        "args": [
+          "toggle"
+        ]
+      },
+      "directions": {
+        "left": "-",
+        "right": "+"
+      },
+      "step": 1,
+      "turn": {
+        "action": "denon.volume",
+        "args": [
+          "{direction}{step}"
+        ]
+      }
+    }
   ]
 }
