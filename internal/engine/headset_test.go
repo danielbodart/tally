@@ -316,3 +316,31 @@ func TestTheOutputKeyRefusesAHeadsetThatCannotPlay(t *testing.T) {
 		t.Errorf("a press with no dongle switched %d times", n-1)
 	}
 }
+
+// Without a sound server, the audio module gives no mute actions: the
+// headset switch logs that it cannot mute, and the mic key does not
+// show a failure.
+func TestTheHeadsetSwitchWithNoSoundServer(t *testing.T) {
+	a := &audio{setup: "Arctis"}
+	g := newRig(t, headsetConfig, a.answers())
+	g.e.Start()
+	g.settle()
+	g.headset(on(provider.MicLive))
+	g.headset(on(provider.MicMuted))
+	const want = "; cannot mute the default input on this system"
+	var n int
+	for _, l := range g.logs.all() {
+		if len(l) > len(want) && l[len(l)-len(want):] == want {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("logs %q, want one line that ends %q", g.logs.all(), want)
+	}
+	if f := g.face(0); f.Warn || f.Sub != "Headset" {
+		t.Errorf("the mic key is %+v", f)
+	}
+	if m := a.mutes(); len(m) != 0 {
+		t.Errorf("mutes %v", m)
+	}
+}

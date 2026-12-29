@@ -215,17 +215,18 @@ func (e *Engine) followOverlays() {
 }
 
 // overlayCtx is what the overlays of a slot see.
-func (e *Engine) overlayCtx(slot string, s state.State) module.Ctx {
-	return module.Ctx{Slot: slot, State: s, Get: host{e}.Get}
+func (e *Engine) overlayCtx(slot string, s state.State, selected string) module.Ctx {
+	return module.Ctx{Slot: slot, State: s, Selected: selected, Get: host{e}.Get}
 }
 
 // overlayKey applies the overlays of a slot to the face of its state.
-func (e *Engine) overlayKey(slot string, f view.Face, s state.State) view.Face {
+// selected is the configured state that the face uses.
+func (e *Engine) overlayKey(slot string, f view.Face, s state.State, selected string) view.Face {
 	os := e.overlays[slot]
 	if len(os) == 0 {
 		return f
 	}
-	c := e.overlayCtx(slot, s)
+	c := e.overlayCtx(slot, s, selected)
 	for _, o := range os {
 		if o.Key != nil {
 			f = o.Key(f, c)
@@ -241,7 +242,7 @@ func (e *Engine) overlayPanel(slot string, p view.Panel, s state.State) view.Pan
 	if len(os) == 0 {
 		return p
 	}
-	c := e.overlayCtx(slot, s)
+	c := e.overlayCtx(slot, s, "")
 	for _, o := range os {
 		if o.Panel != nil {
 			p = o.Panel(p, c)

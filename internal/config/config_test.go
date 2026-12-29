@@ -826,6 +826,10 @@ func TestRecordingAndNeedsMoved(t *testing.T) {
 		{`{"keys": [{"status": ["s"], "recording": true}]}`, `config.keys[0].recording: moved; use "recording": [<the key's id>] in the "audio" section`},
 		{`{"keys": [{"needs": {"mic": "raw"}}]}`, `config.keys[0].needs: moved; use "needs": {<the key's id>: {...}} in the "audio" section`},
 		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "recording": true}]}`, `config.keys[0].recording: unknown field`},
+		// The section names keys with a status only: a dial or a key of a
+		// kind draws no overlays.
+		{`{"dials": [{"id": "lvl", "status": ["s"]}], "audio": {"recording": ["lvl"]}}`, `config.audio.recording[0]: "lvl" is not the id of a key`},
+		{`{"keys": [{"id": "ftb", "kind": "atem-fade-to-black", "host": "h"}], "audio": {"needs": {"ftb": {"m": "r"}}}}`, `config.audio.needs.ftb: "ftb" is not the id of a key`},
 	} {
 		_, err := parseText(c.text)
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {

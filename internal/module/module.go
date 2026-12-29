@@ -71,8 +71,10 @@ type Section struct {
 
 // CheckEnv is what a section check can ask of the rest of the config.
 type CheckEnv struct {
-	// HasSlot tells if a key or a dial has this id.
-	HasSlot func(id string) bool
+	// HasKey tells if a key with a face of its own has this id: a key
+	// with a status. Dials, and the keys of a kind, are not: they draw
+	// no overlays.
+	HasKey func(id string) bool
 	// HasSource tells if a source with this name is there.
 	HasSource func(name string) bool
 	// HasAction tells if an action with this name is there.
@@ -148,6 +150,9 @@ type Ctx struct {
 	Slot string
 	// State is the state of the slot's status.
 	State state.State
+	// Selected is the name of the slot's configured state that its face
+	// uses for State: State.Name, else "default", else "".
+	Selected string
 	// Get gives the state of a source now.
 	Get func(core.SourceRef) (state.State, bool)
 }

@@ -71,3 +71,20 @@ func TestAKeyWithoutRecordingIgnoresIt(t *testing.T) {
 		t.Errorf("the mic key is %+v", f)
 	}
 }
+
+// The program shows only when the key's face is its "live" state: a key
+// with no "live" state shows its default for "live", with no program.
+func TestRecordingFollowsTheSelectedState(t *testing.T) {
+	cfg := strings.Replace(recordingConfig, `"live": {"sub": "Live", "tone": "live"}, `, `"default": {"sub": "On"}, `, 1)
+	if cfg == recordingConfig {
+		t.Fatal("the config still has a live state")
+	}
+	a := &audio{setup: "Arctis"}
+	g := newRig(t, cfg, a.answers(), func(d *rigSetup) { d.Audio = a })
+	g.e.Start()
+	g.settle()
+	g.recording(audiomod.Recording{On: true, App: "Firefox"})
+	if f := g.face(0); f.Sub != "On" {
+		t.Errorf("the key is %+v", f)
+	}
+}

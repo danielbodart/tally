@@ -77,6 +77,9 @@ func parse(t *testing.T, text string) (*config.Config, error) {
 
 const keys = `"keys": [{"id": "mic", "status": ["s"]}, {"id": "other", "status": ["o"]}]`
 
+// power is the power of a camera key.
+const power = `"power": {"on": ["a"], "off": ["b"], "status": ["c"]}`
+
 // The section names keys by id. Its errors tell where the mistake is,
 // and the old key fields tell where they went.
 func TestSection(t *testing.T) {
@@ -99,20 +102,24 @@ func TestSection(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]string{
-		`{"version": 2, "audio": {"x": 1}}`:                                     "config.audio.x: unknown field; expected one of recording, needs",
-		`{"version": 2, "audio": []}`:                                           "config.audio: must be an object",
-		`{"version": 2, "audio": {"recording": "mic"}}`:                         `config.audio.recording: must be a list of key ids, such as ["mic"]`,
-		`{"version": 2, "audio": {"recording": ["mic"]}}`:                       `config.audio.recording[0]: "mic" is not the id of a key`,
-		`{"version": 2, ` + keys + `, "audio": {"recording": [1]}}`:             `config.audio.recording[0]: must be a string`,
-		`{"version": 2, ` + keys + `, "audio": {"recording": ["mic", "mic"]}}`:  `config.audio.recording[1]: "mic" is in the list more than once`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": ["raw"]}}`:             `config.audio.needs: must be an object from a key id to its needs`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"x": {}}}}`:           `config.audio.needs.x: "x" is not the id of a key`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": ["raw"]}}}`:    `config.audio.needs.mic: must be an object from the name of a default input`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": 1}}}}`:   `config.audio.needs.mic.m: must be a string`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": ""}}}}`:  `config.audio.needs.mic.m: must be the name of an input`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"": "r"}}}}`:  `config.audio.needs.mic: has an empty input name`,
-		`{"version": 2, "keys": [{"status": ["s"], "recording": true}]}`:        `config.keys[0].recording: moved; use "recording": [<the key's id>] in the "audio" section`,
-		`{"version": 2, "keys": [{"status": ["s"], "needs": {"vmic": "raw"}}]}`: `config.keys[0].needs: moved; use "needs": {<the key's id>: {...}} in the "audio" section`,
+		`{"version": 2, "audio": {"x": 1}}`:                                    "config.audio.x: unknown field; expected one of recording, needs",
+		`{"version": 2, "audio": []}`:                                          "config.audio: must be an object",
+		`{"version": 2, "audio": {"recording": "mic"}}`:                        `config.audio.recording: must be a list of key ids, such as ["mic"]`,
+		`{"version": 2, "audio": {"recording": ["mic"]}}`:                      `config.audio.recording[0]: "mic" is not the id of a key`,
+		`{"version": 2, ` + keys + `, "audio": {"recording": [1]}}`:            `config.audio.recording[0]: must be a string`,
+		`{"version": 2, ` + keys + `, "audio": {"recording": ["mic", "mic"]}}`: `config.audio.recording[1]: "mic" is in the list more than once`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": ["raw"]}}`:            `config.audio.needs: must be an object from a key id to its needs`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"x": {}}}}`:          `config.audio.needs.x: "x" is not the id of a key`,
+		// A dial and a key of a kind draw no overlays.
+		`{"version": 2, "dials": [{"id": "lvl", "status": ["s"]}], "audio": {"recording": ["lvl"]}}`:                             `config.audio.recording[0]: "lvl" is not the id of a key`,
+		`{"version": 2, "dials": [{"id": "lvl", "status": ["s"]}], "audio": {"needs": {"lvl": {"m": "r"}}}}`:                     `config.audio.needs.lvl: "lvl" is not the id of a key`,
+		`{"version": 2, "keys": [{"id": "cam", "kind": "camera", "host": "h", ` + power + `}], "audio": {"recording": ["cam"]}}`: `config.audio.recording[0]: "cam" is not the id of a key`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": ["raw"]}}}`:                                                     `config.audio.needs.mic: must be an object from the name of a default input`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": 1}}}}`:                                                    `config.audio.needs.mic.m: must be a string`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": ""}}}}`:                                                   `config.audio.needs.mic.m: must be the name of an input`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"": "r"}}}}`:                                                   `config.audio.needs.mic: has an empty input name`,
+		`{"version": 2, "keys": [{"status": ["s"], "recording": true}]}`:                                                         `config.keys[0].recording: moved; use "recording": [<the key's id>] in the "audio" section`,
+		`{"version": 2, "keys": [{"status": ["s"], "needs": {"vmic": "raw"}}]}`:                                                  `config.keys[0].needs: moved; use "needs": {<the key's id>: {...}} in the "audio" section`,
 	} {
 		_, err := parse(t, text)
 		if err == nil || len(err.Error()) < len(want) || err.Error()[:len(want)] != want {
@@ -253,18 +260,32 @@ func TestMuteActions(t *testing.T) {
 	if !slices.Equal(f.mutes, []bool{true, false, true}) {
 		t.Errorf("mutes %v", f.mutes)
 	}
-	none := mount(t, nil, Section{})
-	if r := none.Run(core.ActionRef{Name: MuteInput}); r.Code != 1 || r.Stderr != "this system cannot set the mute of an input" {
-		t.Errorf("no server: %+v", r)
+}
+
+// Without a sound server there is nothing to mute: the module does not
+// give the mute actions, so a config cannot name them, and the headset
+// logic logs that once.
+func TestNoServerHasNoMuteActions(t *testing.T) {
+	p := New(Options{}).Provides()
+	if len(p.Actions) != 0 || !slices.Equal(p.Sources, []string{RecordingSource, NeedsSource}) {
+		t.Errorf("provides %+v", p)
+	}
+	if p := New(Options{Server: &fakeServer{}}).Provides(); !slices.Equal(p.Actions, []string{MuteInput, UnmuteInput}) {
+		t.Errorf("with a server: %+v", p)
 	}
 }
 
 // overlay gives the face that the module's overlay of a slot gives over
-// f, for a slot state.
+// f, for a slot state that selects the configured state of its name.
 func overlay(h *modtest.Host, slot string, f view.Face, s state.State) view.Face {
+	return overlaySel(h, slot, f, s, s.Name)
+}
+
+// overlaySel is overlay with the configured state that the face uses.
+func overlaySel(h *modtest.Host, slot string, f view.Face, s state.State, selected string) view.Face {
 	h.OnLoop(func() {
 		for _, o := range h.Overlays(slot) {
-			f = o.Key(f, module.Ctx{Slot: slot, State: s, Get: h.Get})
+			f = o.Key(f, module.Ctx{Slot: slot, State: s, Selected: selected, Get: h.Get})
 		}
 	})
 	return f
@@ -292,6 +313,11 @@ func TestOverlay(t *testing.T) {
 	}
 	if g := overlay(h, "mic", base, muted); g != base {
 		t.Errorf("muted: %+v", g)
+	}
+	// The configured state that the face uses decides, not the state's
+	// name: a key with no "live" state shows its "default" for "live".
+	if g := overlaySel(h, "mic", base, live, "default"); g != base {
+		t.Errorf("live, selects default: %+v", g)
 	}
 	tell(h, f, rec, Recording{On: true, App: "Firefox"})
 	if g := overlay(h, "mic", base, live); g.Tone != "active" || g.Sub != "Firefox" || g.SubFallback != "Live" {

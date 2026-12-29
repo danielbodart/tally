@@ -120,7 +120,8 @@ func (c *commandKey) took(s state.State) {
 //
 // TODO(step 8): the headset faces are the headset module's overlays.
 func (c *commandKey) draw() {
-	f := c.e.overlayKey(c.e.keyName(c.i), face.Select(c.k.Face, c.k.States, c.now), c.now)
+	f := c.e.overlayKey(c.e.keyName(c.i), face.Select(c.k.Face, c.k.States, c.now), c.now,
+		face.SelectState(c.k.States, c.now))
 	switch c.k.Headset.Role {
 	case config.HeadsetOutput:
 		f = status.HeadsetFace(c.k, f, c.now, c.e.hs.now)

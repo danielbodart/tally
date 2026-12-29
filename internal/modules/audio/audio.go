@@ -14,7 +14,7 @@
 //     of the default input.
 //
 // Its section "audio" names keys by id. "recording" is a list of keys
-// that tell which program records while their state is "live".
+// that tell which program records while they show their "live" state.
 // "needs" maps a key to the inputs that it needs: while one is not
 // there, the key shows NO MIC.
 //
@@ -119,7 +119,7 @@ type Section struct {
 // Slot is what one key shows of the audio.
 type Slot struct {
 	ID string
-	// Recording: while the key's state is "live", it tells which
+	// Recording: while the key shows its "live" state, it tells which
 	// program records.
 	Recording bool
 	// Needs are the inputs that the key needs, in the order of the
@@ -148,9 +148,15 @@ type mod struct {
 
 func (*mod) Name() string { return Name }
 
-func (*mod) Provides() module.Provides {
-	return module.Provides{Sources: []string{RecordingSource, NeedsSource}, Actions: []string{MuteInput, UnmuteInput},
-		Topics: []string{Topic}}
+// Provides gives the mute actions only with a sound server: on a system
+// without one, there is nothing to mute, and the headset logic logs that
+// once and does nothing.
+func (m *mod) Provides() module.Provides {
+	p := module.Provides{Sources: []string{RecordingSource, NeedsSource}, Topics: []string{Topic}}
+	if m.o.Server != nil {
+		p.Actions = []string{MuteInput, UnmuteInput}
+	}
+	return p
 }
 
 // Moved are the old key fields of the module, and where they went.
@@ -173,7 +179,7 @@ func check(o *jsonx.Object, env module.CheckEnv) (_ any, err error) {
 	var sec Section
 	at := map[string]int{}
 	slot := func(id, p string) *Slot {
-		if !env.HasSlot(id) {
+		if !env.HasKey(id) {
 			jsonx.Fail(p, `"`+id+`" is not the id of a key`)
 		}
 		i, ok := at[id]
@@ -251,8 +257,10 @@ func (m *mod) Mount(h module.Host, parsed any) func() {
 	a := &server{h: h, srv: m.o.Server, ctx: ctx, recs: map[int]func(state.State){}, needs: map[int]*needsHandle{}}
 	h.Source(RecordingSource, recordingSource{a})
 	h.Source(NeedsSource, needsSource{a})
-	h.Action(MuteInput, muteAction{m.o.Server, true})
-	h.Action(UnmuteInput, muteAction{m.o.Server, false})
+	if m.o.Server != nil {
+		h.Action(MuteInput, muteAction{m.o.Server, true})
+		h.Action(UnmuteInput, muteAction{m.o.Server, false})
+	}
 	fire := h.Topic(Topic)
 	if a.srv != nil {
 		a.srv.Changes(ctx, fire)
@@ -292,7 +300,7 @@ func (m *mod) mountSlot(h module.Host, s Slot) {
 				return m.noMic(f)
 			}
 		}
-		if s.Recording && c.State.Name == "live" {
+		if s.Recording && c.Selected == "live" {
 			st, _ := c.Get(recordingRef)
 			return RecordingFace(f, st)
 		}
@@ -497,10 +505,6 @@ func (m muteAction) Do(ctx context.Context, _ core.Exec, _ []string) core.Result
 	r := core.Result{Name: UnmuteInput}
 	if m.muted {
 		r.Name = MuteInput
-	}
-	if m.srv == nil {
-		r.Code, r.Stderr = 1, "this system cannot set the mute of an input"
-		return r
 	}
 	if err := m.srv.SetInputMute(ctx, m.muted); err != nil {
 		r.Code, r.Stderr = 1, err.Error()

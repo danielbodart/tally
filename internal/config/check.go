@@ -147,7 +147,7 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	}
 	headsetRoles(cfg)
 	env := module.CheckEnv{
-		HasSlot:   func(id string) bool { _, ok := c.ids[id]; return ok },
+		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
 		HasSource: mods.HasSource,
 		HasAction: mods.HasAction,
 	}
@@ -869,4 +869,14 @@ func abs(v int) int {
 		return -v
 	}
 	return v
+}
+
+// hasCommandKey tells if a key with a status has this id.
+func hasCommandKey(cfg *Config, id string) bool {
+	for _, k := range cfg.Keys {
+		if ck, ok := k.(*CommandKey); ok && ck.ID == id {
+			return true
+		}
+	}
+	return false
 }

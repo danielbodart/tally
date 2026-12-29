@@ -449,7 +449,7 @@ The audio part of tally speaks to the sound server over the PulseAudio protocol 
 | the trigger `"audio"` | A sink, source, card or default changes. See [Triggers](#triggers). |
 | `{"source": "audio.recording"}` | The state `on` while a program records, else `off`. The field `app` is the name of the program, if it has one. |
 | `{"source": "audio.needs", "args": ["vocaster_hostmic", "alsa_input..."]}` | The args are pairs: a default input, and the input that must be there while it is the default. The state is `missing`, with the field `input`, while that input is not there. Else it is `ok`. Without a connection to the sound server, it is the default state. |
-| the actions `audio.mute-input` and `audio.unmute-input` | See [Actions](#actions). |
+| the actions `audio.mute-input` and `audio.unmute-input` | See [Actions](#actions). A system with no sound server does not have them. |
 
 The `audio` object at the top of the file names keys by their `id`:
 
@@ -465,11 +465,11 @@ The `audio` object at the top of the file names keys by their `id`:
 - `recording`: a list of keys. Each key tells which program records. See [The programs that record](#the-programs-that-record).
 - `needs`: a map from a key to its inputs. See [A mic that is not there](#a-mic-that-is-not-there).
 
-`tally check` fails when an id is not the id of a key.
+`tally check` fails when an id is not the id of a key with a `status`. A dial, or a key with a `kind`, cannot be in the section.
 
 ### The programs that record
 
-Put the id of the mic key in `recording`. The status of the key still gives the state `live` or `muted`. While the state is `live`, tally adds what records:
+Put the id of the mic key in `recording`. The status of the key still gives the state `live` or `muted`. While the key shows its `live` state, tally adds what records:
 
 - A program records: green (tone `active`), with the name of the program as the state word, for example FIREFOX or SLACK. The name is the `application.name` of the recording stream, as the sound server gives it. When the stream has no name, or the name is too wide for the key, the word is LIVE.
 - Nothing records: grey (tone `idle`), with the word READY.
