@@ -128,6 +128,49 @@ func calibrationSVG(size int) string {
 	return svg(num(size), num(size), b.String())
 }
 
+// borderSVG is a line along the edge of the face, of the width of the
+// ring: the border of a failure, or the outline of a lit key. Its
+// corners are as in the TS tally, which drew the failure border 3 px
+// wide.
+func borderSVG(k theme.KeyLayout, color string) string {
+	in := k.Border / 2
+	return `<rect x="` + jsfmt.String(in) + `" y="` + jsfmt.String(in) +
+		`" width="` + jsfmt.String(float64(theme.Key.Size)-k.Border) + `" height="` + jsfmt.String(float64(theme.Key.Size)-k.Border) +
+		`" rx="` + jsfmt.String(math.Max(0, k.Radius-in+0.5)) + `" fill="none" stroke="` + color +
+		`" stroke-width="` + jsfmt.String(k.Border) + `"/>`
+}
+
+// faceTone gives the colours of a face in its tone, with the preset's
+// use of the key's accent and the live style. bar is the colour of the
+// bar along the top edge, outline the colour of the line along the
+// edge; "" is none.
+func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline string) {
+	l := r.layout()
+	colors := l.Colors
+	tone, _ = colors.Tone(face.Tone)
+	use := theme.AccentNone
+	if face.Accent != "" {
+		use = colors.Base().Accent(face.Tone)
+	}
+	switch use {
+	case theme.AccentFill:
+		tone = theme.InkedTone(face.Tone, face.Accent)
+	case theme.AccentBar:
+		tone, _ = colors.Tone("idle")
+		tone.Sub, bar = face.Accent, face.Accent
+		return tone, bar, ""
+	case theme.AccentTint:
+		tone.Icon = theme.Mix(tone.BG, face.Accent, theme.AccentTintMix)
+	}
+	if theme.Lit(face.Tone) && l.LiveStyle() == theme.LiveOutline {
+		idle, _ := colors.Tone("idle")
+		c := tone.BG
+		tone = theme.Tone{BG: theme.Mix(idle.BG, c, theme.OutlineTint), Icon: c, Label: c, Sub: c}
+		outline = c
+	}
+	return tone, "", outline
+}
+
 // design is a face on the 120 px key.
 func (r Renderer) design(face view.Face) string {
 	const size = 120.0
@@ -136,12 +179,13 @@ func (r Renderer) design(face view.Face) string {
 	colors := r.layout().Colors
 	warn := colors.WarnColor()
 	hasBackground := face.HasBackground && !face.Warn
-	tone := theme.OnImage
+	tone := colors.Base().OnImage
+	var bar, outline string
 	switch {
 	case face.Warn:
 		tone, _ = colors.Tone("idle")
 	case !hasBackground:
-		tone, _ = colors.Tone(face.Tone)
+		tone, bar, outline = r.faceTone(face)
 	}
 	// On a picture, one weight heavier (to 700 at most), so the words hold
 	// against it.
@@ -241,14 +285,15 @@ func (r Renderer) design(face view.Face) string {
 			`" preserveAspectRatio="xMidYMid slice"/>` +
 			`<rect width="` + sz + `" height="` + sz + `" fill="#000000" fill-opacity="` + jsfmt.String(overlay) + `"/></g>`)
 	}
-	if face.Warn {
-		// The border of a failure has the width of the ring. Its corners are
-		// as in the TS tally, which drew it 3 px wide.
-		in := k.Border / 2
-		b.WriteString(`<rect x="` + jsfmt.String(in) + `" y="` + jsfmt.String(in) +
-			`" width="` + jsfmt.String(float64(theme.Key.Size)-k.Border) + `" height="` + jsfmt.String(float64(theme.Key.Size)-k.Border) +
-			`" rx="` + jsfmt.String(math.Max(0, k.Radius-in+0.5)) + `" fill="none" stroke="` + warn +
-			`" stroke-width="` + jsfmt.String(k.Border) + `"/>`)
+	if bar != "" {
+		b.WriteString(`<clipPath id="bar"><rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `"/></clipPath>` +
+			`<g clip-path="url(#bar)"><rect width="` + sz + `" height="` + jsfmt.String(k.Border) + `" fill="` + bar + `"/></g>`)
+	}
+	switch {
+	case face.Warn:
+		b.WriteString(borderSVG(k, warn))
+	case outline != "":
+		b.WriteString(borderSVG(k, outline))
 	}
 	if face.Icon != nil {
 		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y+slot-iconSize, iconSize, k.StrokeWidth, tone.Icon))

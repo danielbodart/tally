@@ -138,8 +138,8 @@ func (r Renderer) tuneSample(f theme.ColorField, colors theme.Colors) (tuneSampl
 			`<rect x="` + jsfmt.N(x+1) + `" y="` + jsfmt.N(keyY+1) + `" width="` + jsfmt.N(keyW-2) + `" height="` + jsfmt.N(keyH-2) +
 			`" rx="3" fill="none" stroke="` + c + `" stroke-width="2"/>`, keyW}, theme.Contrast(idle.BG, c), ""
 	case "batteryLow", "batteryCritical":
-		plate := theme.Tone{BG: theme.Battery.Plate}
-		return tuneSampleSVG{key(plate, "15%", c), keyW}, theme.Contrast(theme.Battery.Plate, c), ""
+		plate := theme.Tone{BG: colors.Base().Battery.Plate}
+		return tuneSampleSVG{key(plate, "15%", c), keyW}, theme.Contrast(plate.BG, c), ""
 	case "left", "right":
 		mid := x + barW/2
 		return tuneSampleSVG{bar(

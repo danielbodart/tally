@@ -24,6 +24,8 @@ type Spec struct {
 	Label, Sub *string
 	// Tone is "" when absent, else a theme tone name.
 	Tone string
+	// Accent is "" when absent, else the key's own colour, "#RRGGBB".
+	Accent string
 	// Blink, only in a state, makes the key blink while it is in the
 	// state: it swaps between the state's tone and the idle tone, at the
 	// rate of the theme's blink object.
@@ -68,6 +70,9 @@ func Merge(a, b Spec) Spec {
 	}
 	if b.Tone != "" {
 		a.Tone = b.Tone
+	}
+	if b.Accent != "" {
+		a.Accent = b.Accent
 	}
 	if b.BlinkSet {
 		a.Blink = b.Blink
@@ -132,7 +137,10 @@ func Select(base Spec, states States, stdout string) view.Face {
 	} else {
 		sub = fill(base.Sub, lines)
 	}
-	f := view.Face{Tone: FirstTone(state.Tone, base.Tone), Blink: state.Blink}
+	f := view.Face{Tone: FirstTone(state.Tone, base.Tone), Blink: state.Blink, Accent: state.Accent}
+	if f.Accent == "" {
+		f.Accent = base.Accent
+	}
 	f.Icon = state.Icon
 	if f.Icon == nil {
 		f.Icon = base.Icon

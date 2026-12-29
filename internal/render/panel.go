@@ -186,7 +186,7 @@ func Ellipsize(m Measurer, text string, size float64, weight int, maxWidth, lett
 }
 
 func (r Renderer) nowPlaying(p view.NowPlaying) string {
-	lcd, now := r.lcd(), theme.Now
+	lcd, now := r.lcd(), r.layout().Colors.Base().Now
 	pl := r.layout().Panel
 	nl := pl.Now
 	width := panelW - nl.PadLeft - nl.PadRight
@@ -268,13 +268,13 @@ func (r Renderer) panel(p view.Panel) string {
 		b.WriteString(r.tune(p.Tune))
 	}
 	if !p.Last {
-		b.WriteString(separator())
+		b.WriteString(separator(r.lcd().Separator))
 	}
 	return svg(jsfmt.String(panelW), jsfmt.String(panelH), b.String())
 }
 
-func separator() string {
-	return `<rect x="` + jsfmt.String(panelW-1) + `" y="0" width="1" height="` + jsfmt.String(panelH) + `" fill="` + theme.LCD.Separator + `"/>`
+func separator(color string) string {
+	return `<rect x="` + jsfmt.String(panelW-1) + `" y="0" width="1" height="` + jsfmt.String(panelH) + `" fill="` + color + `"/>`
 }
 
 // calibrationDials are the captions of the first three panels of
@@ -304,7 +304,7 @@ func (r Renderer) calibrationPanel(index int, a view.KeyArea) string {
 		b.WriteString(textSVG(captionRun(l, "CTRL-C TO END", l.PadLeft, panelH-l.PadBottom, lcd.Muted)))
 	}
 	if index != 3 {
-		b.WriteString(separator())
+		b.WriteString(separator(r.lcd().Separator))
 	}
 	return svg(jsfmt.String(panelW), jsfmt.String(panelH), b.String())
 }

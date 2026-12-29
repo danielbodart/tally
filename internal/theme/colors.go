@@ -6,18 +6,32 @@ import (
 	"strings"
 )
 
-// Colors are the main colours that the theme changes. An empty value
-// keeps the colour of the design. A value is "#RRGGBB" in capitals; Set
-// keeps it so, and stores the design's colour as "".
+// Colors are the preset of the theme and the main colours that change
+// it. An empty value keeps the colour of the preset. A value is
+// "#RRGGBB" in capitals; Set keeps it so, and stores the preset's colour
+// as "".
 //
 // A key tone has one main colour: its background, or for a tone that is
 // the idle key with a coloured state word (live, pending), that word.
 // tally sets the ink (the icon, the label and the state word) of a
-// background for the best contrast. With the design's colour, the tone
-// keeps the inks of the design exactly.
+// background for the best contrast. With the preset's colour, the tone
+// keeps the inks of the preset exactly.
 type Colors struct {
+	// Preset is the name of the preset, as in PresetNames(). "" is the
+	// default preset, native: the config stores native as "".
+	Preset string
+
 	Idle, Active, On, Live, Alert, Dim, Pending, Bluetooth, BluetoothIdle         string
 	Level, Muted, Left, Right, Progress, Track, Warn, BatteryLow, BatteryCritical string
+}
+
+// Base gives the preset of the colours. An unknown name gives the
+// default preset.
+func (c Colors) Base() Preset {
+	if p, ok := PresetOf(c.Preset); ok {
+		return p
+	}
+	return presets[0]
 }
 
 // ColorRole tells what a main colour is.
@@ -40,10 +54,16 @@ type ColorField struct {
 	// Tone is the tone of a key tone colour, else "".
 	Tone string
 	Role ColorRole
-	// Default is the colour of the design.
+	// Default is the colour of the design: of the native preset.
 	Default string
 	field   func(*Colors) *string
+	// base gives the colour in a preset.
+	base func(Preset) string
 }
+
+// DefaultOf gives the colour of the preset of c: the colour that an
+// empty value keeps.
+func (f ColorField) DefaultOf(c Colors) string { return f.base(c.Base()) }
 
 // Get gives the stored value: "" for the design's colour.
 func (f ColorField) Get(c *Colors) string { return *f.field(c) }
@@ -53,29 +73,31 @@ func (f ColorField) Of(c Colors) string {
 	if v := *f.field(&c); v != "" {
 		return v
 	}
-	return f.Default
+	return f.DefaultOf(c)
 }
 
 // Set changes the colour. It does not check it.
 func (f ColorField) Set(c *Colors, hex string) {
 	hex = strings.ToUpper(hex)
-	if hex == f.Default {
+	if hex == f.DefaultOf(*c) {
 		hex = ""
 	}
 	*f.field(c) = hex
 }
 
 func toneField(name, label, tone string, role ColorRole, field func(*Colors) *string) ColorField {
-	t, _ := FaceToneOf(tone)
-	d := t.BG
-	if role == RoleAccent {
-		d = t.Sub
+	base := func(p Preset) string {
+		t, _ := p.Tone(tone)
+		if role == RoleAccent {
+			return t.Sub
+		}
+		return t.BG
 	}
-	return ColorField{Name: name, Label: label, Tone: tone, Role: role, Default: d, field: field}
+	return ColorField{Name: name, Label: label, Tone: tone, Role: role, Default: base(native()), field: field, base: base}
 }
 
-func stripField(name, label, d string, field func(*Colors) *string) ColorField {
-	return ColorField{Name: name, Label: label, Role: RoleStrip, Default: d, field: field}
+func stripField(name, label string, base func(Preset) string, field func(*Colors) *string) ColorField {
+	return ColorField{Name: name, Label: label, Role: RoleStrip, Default: base(native()), field: field, base: base}
 }
 
 // colorFields is the order of the colours in the config's error messages
@@ -90,15 +112,15 @@ var colorFields = []ColorField{
 	toneField("pending", "Pending", "pending", RoleAccent, func(c *Colors) *string { return &c.Pending }),
 	toneField("bluetooth", "Bluetooth", "bluetooth", RoleBackground, func(c *Colors) *string { return &c.Bluetooth }),
 	toneField("bluetoothIdle", "Bluetooth idle", "bluetooth-idle", RoleBackground, func(c *Colors) *string { return &c.BluetoothIdle }),
-	stripField("level", "Level", LCD.Level, func(c *Colors) *string { return &c.Level }),
-	stripField("muted", "Muted", LCD.Alert, func(c *Colors) *string { return &c.Muted }),
-	stripField("left", "Mix left", LCD.Left, func(c *Colors) *string { return &c.Left }),
-	stripField("right", "Mix right", LCD.Right, func(c *Colors) *string { return &c.Right }),
-	stripField("progress", "Progress", Now.Fill, func(c *Colors) *string { return &c.Progress }),
-	stripField("track", "Track", LCD.Track, func(c *Colors) *string { return &c.Track }),
-	stripField("warn", "Warning", Warn, func(c *Colors) *string { return &c.Warn }),
-	stripField("batteryLow", "Battery low", Battery.Low, func(c *Colors) *string { return &c.BatteryLow }),
-	stripField("batteryCritical", "Battery critical", Battery.Critical, func(c *Colors) *string { return &c.BatteryCritical }),
+	stripField("level", "Level", func(p Preset) string { return p.LCD.Level }, func(c *Colors) *string { return &c.Level }),
+	stripField("muted", "Muted", func(p Preset) string { return p.LCD.Alert }, func(c *Colors) *string { return &c.Muted }),
+	stripField("left", "Mix left", func(p Preset) string { return p.LCD.Left }, func(c *Colors) *string { return &c.Left }),
+	stripField("right", "Mix right", func(p Preset) string { return p.LCD.Right }, func(c *Colors) *string { return &c.Right }),
+	stripField("progress", "Progress", func(p Preset) string { return p.Now.Fill }, func(c *Colors) *string { return &c.Progress }),
+	stripField("track", "Track", func(p Preset) string { return p.LCD.Track }, func(c *Colors) *string { return &c.Track }),
+	stripField("warn", "Warning", func(p Preset) string { return p.Warn }, func(c *Colors) *string { return &c.Warn }),
+	stripField("batteryLow", "Battery low", func(p Preset) string { return p.Battery.Low }, func(c *Colors) *string { return &c.BatteryLow }),
+	stripField("batteryCritical", "Battery critical", func(p Preset) string { return p.Battery.Critical }, func(c *Colors) *string { return &c.BatteryCritical }),
 }
 
 // ColorFields gives the main colours in their fixed order.
@@ -143,7 +165,7 @@ var shapes = map[string]inkShape{
 // Tone gives the colours of a tone with these main colours. ok is false
 // for an unknown name.
 func (c Colors) Tone(name string) (Tone, bool) {
-	t, ok := FaceToneOf(name)
+	t, ok := c.Base().Tone(name)
 	if !ok {
 		return t, false
 	}
@@ -188,7 +210,7 @@ type LCDTokens struct {
 
 // LCD gives the strip's colours with these main colours.
 func (c Colors) LCD() LCDTokens {
-	l := LCD
+	l := c.Base().LCD
 	l.Track = c.of("track")
 	l.Level, l.Alert, l.Left, l.Right = c.of("level"), c.of("muted"), c.of("left"), c.of("right")
 	return l

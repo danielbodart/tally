@@ -169,3 +169,55 @@ func TestLCDColours(t *testing.T) {
 		t.Errorf("lcd %+v", l)
 	}
 }
+
+// Every preset has every tone. The native preset is the design.
+func TestPresets(t *testing.T) {
+	if got := strings.Join(PresetNames(), " "); got != "native night colours" {
+		t.Errorf("names %s", got)
+	}
+	if p, _ := PresetOf(""); p.Name != "native" {
+		t.Errorf("default %s", p.Name)
+	}
+	if _, ok := PresetOf("dark"); ok {
+		t.Error("unknown preset")
+	}
+	for _, n := range PresetNames() {
+		p, _ := PresetOf(n)
+		for _, tone := range append(ToneNames(), "bluetooth", "bluetooth-idle") {
+			if _, ok := p.Tone(tone); !ok {
+				t.Errorf("%s: no tone %s", n, tone)
+			}
+		}
+	}
+	night := Colors{Preset: "night"}
+	if night.LCD().BG != "#030303" || night.WarnColor() != "#F0962E" {
+		t.Errorf("night lcd %+v", night.LCD())
+	}
+	if l := (Layout{Colors: night}); l.LiveStyle() != LiveOutline {
+		t.Error("night is not outlined")
+	}
+	// A preset's colour, set, is stored as none.
+	f, _ := ColorFieldOf("active")
+	f.Set(&night, "#F0962E")
+	if night.Active != "" || f.DefaultOf(night) != "#F0962E" || f.Default != "#2BD46A" {
+		t.Errorf("night active %+v", night)
+	}
+}
+
+// Night has warm colours only: every coloured part of a tone and of the
+// strip has a hue from red to amber. Greys are allowed.
+func TestNightIsWarm(t *testing.T) {
+	p, _ := PresetOf("night")
+	var all []string
+	for _, tone := range append(ToneNames(), "bluetooth", "bluetooth-idle") {
+		t, _ := p.Tone(tone)
+		all = append(all, t.BG, t.Icon, t.Label, t.Sub)
+	}
+	l := p.LCD
+	all = append(all, l.BG, l.Separator, l.Text, l.Muted, l.Track, l.Level, l.Alert, l.Left, l.Right, p.Now.Dim, p.Now.Fill, p.Warn, p.Battery.Low, p.Battery.Critical)
+	for _, c := range all {
+		if h, s, _ := HSLOf(c); s > 12 && h > 50 && h < 345 {
+			t.Errorf("%s is not warm: hue %.0f", c, h)
+		}
+	}
+}

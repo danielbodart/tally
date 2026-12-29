@@ -167,7 +167,7 @@ func MediaFace(key *config.MediaKey, track *panel.Track, cover string) view.Face
 	if s, ok := key.States.Lookup(state); ok {
 		f = face.Merge(f, s)
 	}
-	out := view.Face{Icon: f.Icon, Tone: face.FirstTone(f.Tone), Blink: f.Blink}
+	out := view.Face{Icon: f.Icon, Tone: face.FirstTone(f.Tone), Blink: f.Blink, Accent: f.Accent}
 	if f.Label != nil {
 		out.Label = *f.Label
 	}

@@ -102,7 +102,7 @@ func (r Renderer) stateSVG(k theme.KeyLayout, c theme.Colors, l stateLine, x, ba
 	capH := capHeight(size)
 	if l.battery.Level != view.BatteryOK {
 		w := r.stateWidth(k, stateLine{battery: l.battery}, size, weight)
-		b.WriteString(rectSVG(x, baseline-capH-0.28*size, w, capH+0.56*size, 3, theme.Battery.Plate, ""))
+		b.WriteString(rectSVG(x, baseline-capH-0.28*size, w, capH+0.56*size, 3, c.Base().Battery.Plate, ""))
 		x += pillPad * size
 	}
 	if l.battery.Charging {
@@ -149,7 +149,7 @@ func batteryBadgeSVG(bt view.Battery, color string, c theme.Colors) string {
 	x, y, w, h := batteryX, batteryY, batteryW, batteryH
 	ink := batteryInk(bt, color, c)
 	if bt.Level != view.BatteryOK {
-		b.WriteString(rectSVG(x-3, y-3, w+8, h+6, 4, theme.Battery.Plate, ""))
+		b.WriteString(rectSVG(x-3, y-3, w+8, h+6, 4, c.Base().Battery.Plate, ""))
 	}
 	b.WriteString(`<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(w) + `" height="` + jsfmt.N(h) +
 		`" rx="2" fill="none" stroke="` + ink + `" stroke-width="1.6"/>`)

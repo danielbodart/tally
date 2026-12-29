@@ -8,6 +8,9 @@
 // Original scales its sizes by 120/182 and raises the text where it was
 // too small to read on the 14 mm key. Defaults are larger again: they
 // were tuned on the deck with the configuration mode.
+//
+// The tokens of the design are the native preset. presets.go adds the
+// other presets: other colours for the same tones, as fixed data.
 package theme
 
 // FontFamily is the family name in the SVG text elements.
@@ -42,8 +45,8 @@ var faceTones = map[string]Tone{
 	"bluetooth-idle": {BG: "#183A63", Icon: "#D6E8FF", Label: "#F4F4F5", Sub: "#8EC5FF"},
 }
 
-// FaceToneOf gives the colours of a tone, also of a tone that only tally
-// sets. ok is false for an unknown name.
+// FaceToneOf gives the colours of a tone of the design, also of a tone
+// that only tally sets. ok is false for an unknown name.
 func FaceToneOf(name string) (t Tone, ok bool) {
 	if t, ok = tones[name]; ok {
 		return t, true
@@ -54,9 +57,7 @@ func FaceToneOf(name string) (t Tone, ok bool) {
 
 // Battery holds the colours of a low battery. The mark and the percent
 // show in this colour on a dark plate, so they read on any tone.
-var Battery = struct {
-	Low, Critical, Plate string
-}{Low: "#FFB000", Critical: "#FF5A5F", Plate: "#07130B"}
+var Battery = BatteryTokens{Low: "#FFB000", Critical: "#FF5A5F", Plate: "#07130B"}
 
 // The paths of the badges, on the 24-unit grid of the icons. A badge is
 // a small mark in the top-right corner of a face.
@@ -105,9 +106,7 @@ var LCD = LCDTokens{
 }
 
 // Now holds the colours of the now-playing panel.
-var Now = struct {
-	Dim, Fill string
-}{Dim: "#5C5F66", Fill: "#4DA3FF"}
+var Now = NowTokens{Dim: "#5C5F66", Fill: "#4DA3FF"}
 
 // Weights are the font weights in the binary: Barlow Condensed 500, 600
 // and 700.
@@ -124,8 +123,27 @@ type Layout struct {
 	Blink BlinkLayout
 	// Gestures are the times of the long press and the double tap.
 	Gestures GestureLayout
-	// Colors are the main colours. The zero Colors is the design.
+	// Colors are the preset and the main colours on top of it. The zero
+	// Colors is the design.
 	Colors Colors
+}
+
+// LiveStyle gives the live style of the lit tones: the key's own, else
+// the preset's.
+func (l Layout) LiveStyle() string {
+	if l.Key.LiveStyle != "" {
+		return l.Key.LiveStyle
+	}
+	return l.Colors.Base().Live
+}
+
+// SetLiveStyle changes the live style. It stores the preset's style as
+// "", so the style follows the preset. It does not check the value.
+func (l *Layout) SetLiveStyle(style string) {
+	if style == l.Colors.Base().Live {
+		style = ""
+	}
+	l.Key.LiveStyle = style
 }
 
 // BlinkLayout is the rate of a blink, in milliseconds. A blinking key
@@ -173,9 +191,13 @@ type KeyLayout struct {
 	LetterSpacing float64
 	// Radius is the corner radius of the face.
 	Radius float64
-	// Border is the width of the ring and of the failure border, along
-	// the edge of the face.
+	// Border is the width of the ring, of the failure border and of the
+	// outline of a lit key, along the edge of the face.
 	Border float64
+	// LiveStyle is how the lit tones show: LiveFill or LiveOutline. ""
+	// is the live style of the preset. Use Layout.LiveStyle to read it
+	// and Layout.SetLiveStyle to change it.
+	LiveStyle string
 	// The weights of the label and of the state word. On a cover, each
 	// is one step heavier, up to 700.
 	LabelWeight, SubWeight int

@@ -60,6 +60,10 @@ type Face struct {
 	// the ring: the target of a fade. Else the ring has the colour of a
 	// hold (see render.RingColor).
 	RingTone string
+	// Accent, when it is not "", is the key's own colour ("#RRGGBB").
+	// The preset of the theme tells what it does in each tone; the
+	// native preset does not use it.
+	Accent string
 }
 
 // BadgeKind tells which mark a face has in its top-right corner.
