@@ -26,7 +26,6 @@
   key 6: face icon=next label="Next" tone="idle" area=4,-4,-4
   key 7: blank
   media now
-  media now
   panel 0 (x2): level label="Mic" value=88 badge
   panel 1 (x2): level label="Volume" value=100
   panel 2 (x2): balance left="Voices" right="Music" position=0 leftColor="#FFB000" rightColor="#4DA3FF"
@@ -34,8 +33,6 @@
   run /run/current-system/sw/bin/audio-mix status
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/studio video status
 > headset connected battery=66 charge=battery mic=live mode=dongle
@@ -50,6 +47,7 @@
 > answer /run/current-system/sw/bin/deck-setup-press 'Arctis Nova 3X' = ""
 > answer /run/current-system/sw/bin/deck-output-status = "Arctis Nova 3X muted\n"
 > press key 2
+  key 1: face icon=speaker label="Speakers" sub="Ready" tone="idle" area=4,-4,-4
   key 2: face icon=headset-off label="Headset" sub="Muted" tone="alert" blink badge=battery:66% area=4,-4,-4
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-setup-press 'Arctis Nova 3X'
@@ -60,19 +58,19 @@
 > answer /run/current-system/sw/bin/deck-setup-press Speakers = ""
 > answer /run/current-system/sw/bin/deck-output-status = "Speakers live\n"
 > press key 1
+  key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
   key 1: face icon=speaker label="Speakers" sub="Active" tone="active" area=4,-4,-4
+  key 2: face icon=headset label="Headset" sub="Ready" tone="idle" badge=battery:66% area=4,-4,-4
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-setup-press Speakers
 > fire audio
-  key 0 (x2): face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
   key 1: face icon=speaker label="Speakers" sub="Active" tone="active" area=4,-4,-4
   key 2: face icon=headset label="Headset" sub="Ready" tone="idle" badge=battery:66% area=4,-4,-4
   panel 0: level label="Mic" value=88 badge
   panel 1: level label="Volume" value=100
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
 # The headset turns off: autoSwitch keeps the speakers. A press on
 # Headset does nothing.
@@ -87,8 +85,6 @@
   run /run/current-system/sw/bin/audio-switch Speakers
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
 > press key 2
   key 2: face icon=headset-off label="Headset" tone="dim" warn reason="Headset off" area=4,-4,-4
@@ -114,6 +110,7 @@
 > answer /run/current-system/sw/bin/deck-output-status = "Arctis Nova 3X live\n"
 > press key 2
   key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 1: face icon=speaker label="Speakers" sub="Ready" tone="idle" area=4,-4,-4
   key 2: face icon=headset label="Headset" sub="Active" tone="active" area=4,-4,-4
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-setup-press 'Arctis Nova 3X'

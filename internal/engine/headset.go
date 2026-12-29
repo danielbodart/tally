@@ -206,16 +206,18 @@ func (e *Engine) autoSwitch(argv config.Argv, why string) {
 				out.w.warn()
 			}
 		}
+		var bs []*binding
 		for _, k := range e.keys {
 			if c, ok := k.(*commandKey); ok && (c.k.Headset.Role != config.HeadsetNone || len(c.k.Needs) > 0 || hasAudio(c.k.Refresh)) {
-				c.src.refresh(nil)
+				bs = append(bs, c.src)
 			}
 		}
 		for _, d := range e.dials {
 			if d != nil && (d.d.Headset.Role == config.HeadsetMic || hasAudio(d.d.Refresh)) {
-				d.src.refresh(nil)
+				bs = append(bs, d.src)
 			}
 		}
+		refreshAll(bs...)
 	})
 }
 
@@ -321,17 +323,19 @@ func (e *Engine) setSourceMute(muted bool, why string) {
 			if err != nil {
 				e.log("headset: cannot " + word + " the default input: " + err.Error())
 			}
+			var bs []*binding
 			if mic := e.hs.mic; mic != nil {
 				if err != nil {
 					mic.w.warn()
 				}
-				mic.src.refresh(nil)
+				bs = append(bs, mic.src)
 			}
 			for _, d := range e.dials {
 				if d != nil && d.d.Headset.Role == config.HeadsetMic {
-					d.src.refresh(nil)
+					bs = append(bs, d.src)
 				}
 			}
+			refreshAll(bs...)
 		}
 	})
 }

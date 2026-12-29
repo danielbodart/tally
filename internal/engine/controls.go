@@ -8,7 +8,6 @@ import (
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/state"
@@ -131,7 +130,7 @@ func (c *commandKey) draw() {
 
 func (c *commandKey) start() {
 	what := keyName(c.i) + " status"
-	c.src = c.e.bindStatus(keyName(c.i), c.k.Status, c.k.Refresh, slotHook{state: c.took,
+	c.src = c.e.bindStatus(c.k.Status, c.k.Refresh, slotHook{state: c.took,
 		report: func(r core.Result) { c.status.result(c.e.log, what, r) }})
 }
 
@@ -215,7 +214,7 @@ func (m *mediaKey) draw() {
 
 func (m *mediaKey) start() {
 	what := keyName(m.i) + " status"
-	m.src = m.e.bindStatus(keyName(m.i), m.k.Status, m.k.Refresh, slotHook{state: m.took,
+	m.src = m.e.bindStatus(m.k.Status, m.k.Refresh, slotHook{state: m.took,
 		report: func(r core.Result) { m.status.result(m.e.log, what, r) }})
 }
 func (m *mediaKey) press()         { m.e.pressThenRefresh(m.i, m.k.Press, &m.w, m.src) }
@@ -456,7 +455,7 @@ func (c *dialControl) view() view.Panel {
 func (c *dialControl) draw() { c.e.drawPanel(c.i, c.view()) }
 func (c *dialControl) start() {
 	what := "dial " + strconv.Itoa(c.i) + " status"
-	c.src = c.e.bindStatus(module.DialSlot(c.i), c.d.Status, c.d.Refresh, slotHook{
+	c.src = c.e.bindStatus(c.d.Status, c.d.Refresh, slotHook{
 		state:  func(s state.State) { c.accept(core.TextOf(&s), true) },
 		report: func(r core.Result) { c.status.result(c.e.log, what, r) }})
 }

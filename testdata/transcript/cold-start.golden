@@ -22,7 +22,6 @@
   key 6: face icon=next label="Next" tone="idle" area=4,-4,-4
   key 7: blank
   media now
-  media now
   panel 0 (x2): level label="Mic" value=88 badge
   panel 1 (x2): level label="Volume" value=100
   panel 2 (x2): balance left="Voices" right="Music" position=0 leftColor="#FFB000" rightColor="#4DA3FF"
@@ -30,8 +29,6 @@
   run /run/current-system/sw/bin/audio-mix status
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/studio video status
 # The headset dongle tells its first state: on, live, on the dongle.
@@ -60,11 +57,8 @@
   panel 1: level label="Volume" value=100
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
 > fire player
   key 5: face icon=pause label="Spotify" sub="Playing" tone="idle" background="cover:https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543"@0.55 area=4,-4,-4
-  media now
   media now
   panel 3: now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.344325 last

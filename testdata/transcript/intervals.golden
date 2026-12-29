@@ -26,7 +26,6 @@
   key 6: face icon=next label="Next" tone="idle" area=4,-4,-4
   key 7: blank
   media now
-  media now
   panel 0 (x2): level label="Mic" value=88 badge
   panel 1 (x2): level label="Volume" value=100
   panel 2 (x2): balance left="Voices" right="Music" position=0 leftColor="#FFB000" rightColor="#4DA3FF"
@@ -34,8 +33,6 @@
   run /run/current-system/sw/bin/audio-mix status
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/studio video status
 > headset connected battery=66 charge=battery mic=live mode=dongle
@@ -47,20 +44,25 @@
   key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
 > fade 10.0.0.227 offline
 > advance 10s
+  key 5: face icon=pause label="Spotify" sub="Playing" tone="idle" background="cover:https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543"@0.55 area=4,-4,-4
   media now
   panel 3 (x11): now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.344325 last
 > advance 10s
+  key 5: face icon=pause label="Spotify" sub="Playing" tone="idle" background="cover:https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543"@0.55 area=4,-4,-4
   media now
   panel 3 (x11): now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.344325 last
 > answer /run/current-system/sw/bin/studio video status = "on\n"
 > advance 10s
   key 3: face icon=camera label="Camera" sub="Starting" tone="idle" hold=0.0001 ringTone="on" area=4,-4,-4
+  key 5: face icon=pause label="Spotify" sub="Playing" tone="idle" background="cover:https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543"@0.55 area=4,-4,-4
   media now
   panel 3 (x11): now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.344325 last
   run /run/current-system/sw/bin/studio video status
 > media none
 > advance 10s
   key 3 (x250): face icon=camera label="Camera" sub="Starting" tone="idle" hold=0.0001 ringTone="on" area=4,-4,-4
+  key 5: face icon=play label="Media" sub="No player" tone="dim" area=4,-4,-4
   log dial 3 status: media exited 1: No players found
+  log key 5 status: media exited 1: No players found
   media now
   panel 3 (x11): now-playing none last

@@ -26,7 +26,6 @@
   key 6: face icon=next label="Next" tone="idle" area=4,-4,-4
   key 7: blank
   media now
-  media now
   panel 0 (x2): level label="Mic" value=88 badge
   panel 1 (x2): level label="Volume" value=100
   panel 2 (x2): balance left="Voices" right="Music" position=0 leftColor="#FFB000" rightColor="#4DA3FF"
@@ -34,8 +33,6 @@
   run /run/current-system/sw/bin/audio-mix status
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/studio video status
 > headset connected battery=66 charge=battery mic=live mode=dongle
@@ -55,6 +52,7 @@
 > answer /run/current-system/sw/bin/deck-audio source status = "muted 88\n"
 > press key 0
   key 0: face icon=mic-off label="Mic" sub="Muted" tone="alert" blink area=4,-4,-4
+  panel 0: level label="Mic" value=88 muted badge
   run /run/current-system/sw/bin/deck-audio source status
   run /run/current-system/sw/bin/deck-audio source toggle
 # The muted state blinks.
@@ -85,7 +83,6 @@
   mute input true
   panel 0: level label="Mic" value=92 muted badge
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
 # A press on the deck does nothing: the key flashes PRESS ON HEADSET.
 > press key 0
   key 0: face icon=headset label="Mic" tone="alert" warn reason="Press on headset" area=4,-4,-4
@@ -104,7 +101,6 @@
   log headset: the headset switch unmuted the mic; unmute the default input
   mute input false
   panel 0: level label="Mic" value=92 badge
-  run /run/current-system/sw/bin/deck-audio source status
   run /run/current-system/sw/bin/deck-audio source status
 > recording off
   key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4

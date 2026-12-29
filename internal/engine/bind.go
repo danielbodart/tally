@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
@@ -14,8 +16,12 @@ import (
 )
 
 // The bindings: a slot's status is an open source. The engine opens a
-// source at its first binding and closes it at the stop. Each emit of
-// the source runs the hooks of its slots and its watchers, on the loop.
+// source at its first binding and closes it at the stop. Bindings with
+// the same source and the same args share ONE open source: each emit
+// runs the hooks of all of its slots and its watchers, on the loop, and
+// a refresh (after a press of any of them) runs it once for all. So the
+// Speakers and Headset keys, which both show deck-output-status, both
+// draw after a press of either.
 //
 // A refresh list binds triggers to a binding: a topic, an interval
 // (core: a ticker on the engine's clock, first fire after one period,
@@ -31,6 +37,9 @@ type binding struct {
 	slots    []slotHook
 	watchers map[int]func(state.State)
 	next     int
+	// triggers are the triggers that refresh the binding, so that two
+	// slots with the same trigger refresh it once.
+	triggers map[string]bool
 }
 
 // slotHook is what a slot does with its source: take a state, and take
@@ -38,6 +47,18 @@ type binding struct {
 type slotHook struct {
 	state  func(state.State)
 	report func(core.Result)
+}
+
+// refreshAll refreshes each binding once, also when it is in the list
+// more than once: slots that share a source run it once.
+func refreshAll(bs ...*binding) {
+	seen := map[*binding]bool{}
+	for _, b := range bs {
+		if b != nil && !seen[b] {
+			seen[b] = true
+			b.refresh(nil)
+		}
+	}
 }
 
 // refresh observes the source again. done (it may be nil) runs after
@@ -58,7 +79,7 @@ func (e *Engine) open(key string, ref core.SourceRef) *binding {
 	if b := e.bindings[key]; b != nil {
 		return b
 	}
-	b := &binding{ref: ref, watchers: map[int]func(state.State){}}
+	b := &binding{ref: ref, watchers: map[int]func(state.State){}, triggers: map[string]bool{}}
 	e.bindings[key] = b
 	src := e.sources[ref.Name]
 	if src == nil {
@@ -119,12 +140,12 @@ func (e *Engine) addWatcher(ref core.SourceRef, fn func(state.State), now bool) 
 // bindStatus binds a slot to its status: it opens the source (which
 // runs it once now), and subscribes the triggers of the refresh list.
 // A slot with no status has no binding: nil.
-func (e *Engine) bindStatus(slot string, s config.Status, ts []config.Trigger, hook slotHook) *binding {
+func (e *Engine) bindStatus(s config.Status, ts []config.Trigger, hook slotHook) *binding {
 	if !s.IsSet() {
 		return nil
 	}
 	ref := statusRef(s)
-	b := e.open(ref.Key()+"\x00@"+slot, ref)
+	b := e.open(ref.Key(), ref)
 	b.slots = append(b.slots, hook)
 	e.subscribe(b, ts)
 	return b
@@ -139,9 +160,15 @@ func statusRef(s config.Status) core.SourceRef {
 	return core.SourceRef{Name: core.ExecSource, Args: s.Argv}
 }
 
-// subscribe makes each trigger of a refresh list refresh the binding.
+// subscribe makes each trigger of a refresh list refresh the binding,
+// once for each different trigger.
 func (e *Engine) subscribe(b *binding, ts []config.Trigger) {
 	for _, t := range ts {
+		id := t.Topic + "\x00" + strconv.FormatFloat(t.Seconds, 'g', -1, 64) + "\x00" + strings.Join(t.Follow, "\x00")
+		if b.triggers[id] {
+			continue
+		}
+		b.triggers[id] = true
 		switch {
 		case t.Topic != "":
 			e.listen(t.Topic, func() { b.refresh(nil) })

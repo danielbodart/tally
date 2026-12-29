@@ -25,7 +25,6 @@
   key 6: face icon=next label="Next" tone="idle" area=4,-4,-4
   key 7: blank
   media now
-  media now
   panel 0 (x2): level label="Mic" value=88 badge
   panel 1 (x2): level label="Volume" value=100
   panel 2 (x2): balance left="Voices" right="Music" position=0 leftColor="#FFB000" rightColor="#4DA3FF"
@@ -33,8 +32,6 @@
   run /run/current-system/sw/bin/audio-mix status
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/studio video status
 > headset connected battery=66 charge=battery mic=live mode=dongle
@@ -67,8 +64,6 @@
   panel 1: level label="Volume" value=100
   run /run/current-system/sw/bin/deck-audio sink status
   run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-audio source status
-  run /run/current-system/sw/bin/deck-output-status
   run /run/current-system/sw/bin/deck-output-status
 > display on
   deck awake

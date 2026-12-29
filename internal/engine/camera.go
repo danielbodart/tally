@@ -122,7 +122,7 @@ func (c *cameraKey) draw() {
 
 func (c *cameraKey) start() {
 	e := c.e
-	c.src = e.bindStatus(keyName(c.i), config.Status{Argv: c.k.Power.Status}, c.k.Power.Refresh,
+	c.src = e.bindStatus(config.Status{Argv: c.k.Power.Status}, c.k.Power.Refresh,
 		slotHook{state: c.took, report: c.report})
 	if e.d.Fade == nil {
 		return
