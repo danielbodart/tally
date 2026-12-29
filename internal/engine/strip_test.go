@@ -167,3 +167,19 @@ func TestStripReasonIsPlain(t *testing.T) {
 		t.Fatalf("reason %q", s.Reason)
 	}
 }
+
+// A failed step after the steps that show takes the last place.
+func TestStripShowsAFailedStepAfterTheRow(t *testing.T) {
+	steps := `["s1"], ["s2"], ["s3"], ["s4"], ["s5"], ["s6"], ["s7"], ["s8"], ["s9"], ["input", "sat"], ["s11"]`
+	g := newRig(t, `{"keys": [{"label": "Long", "press": {"then": [`+steps+`]}}]}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	s := g.s.panel(0).Strip
+	if s.Count != view.MaxStripSteps || s.Total != 11 || s.Focus != view.MaxStripSteps-1 {
+		t.Fatalf("strip %+v", s)
+	}
+	if st := s.Steps[s.Focus]; st.Name != "input sat" || st.Status != view.StepFailed || s.Reason != "the receiver is offline" {
+		t.Fatalf("focus %+v %q", st, s.Reason)
+	}
+}

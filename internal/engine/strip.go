@@ -128,7 +128,8 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 }
 
 // showSteps shows a strip view of steps. The focus is the first failed
-// step, else the first step that runs.
+// step, else the first step that runs. Only MaxStripSteps steps show: a
+// focus step after them takes the last place.
 func (e *Engine) showSteps(kind view.StripKind, title string, steps []core.Step, reason string) {
 	if e.mode != nil {
 		return
@@ -146,12 +147,20 @@ func (e *Engine) showSteps(kind view.StripKind, title string, steps []core.Step,
 			v.Count++
 		}
 	}
+	focus := -1
 	for _, want := range []core.StepStatus{core.StepFailed, core.StepRunning} {
-		for i := 0; i < v.Count && v.Focus < 0; i++ {
+		for i := 0; i < len(steps) && focus < 0; i++ {
 			if steps[i].Status == want {
-				v.Focus = i
+				focus = i
 			}
 		}
+	}
+	v.Focus = focus
+	if focus >= view.MaxStripSteps {
+		// A focus step after the steps that show takes the last place,
+		// so its name and its reason show.
+		v.Focus = view.MaxStripSteps - 1
+		v.Steps[v.Focus] = view.StripStep{Name: steps[focus].Name, Status: view.StepStatus(steps[focus].Status)}
 	}
 	s.on, s.v = true, v
 	for i := 0; i < config.DialCount; i++ {
