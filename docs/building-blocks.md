@@ -108,7 +108,8 @@ The app is the program that a user runs: the CLI, the config schema and the wiri
 
 - The `tally` binary is the config level. Its wiring file lists all the standard modules for its OS.
 - A library-level user writes their own wiring file in Go. Go code is the full way to compose tally. The JSON config chooses modules and sets the layout.
-- This replaces the `platform.Set` struct with a list of modules.
+- `internal/app` gives the list of modules for each system, in one file per system. `main.go` gives it to `cli.Main`.
+- `examples/avdeck` is a library-level `main.go`: its own list of modules and a JSON layout.
 
 ## Contracts
 
@@ -297,9 +298,8 @@ The refactor follows the build sequence of the v2 design. Its steps are not the 
 | 6 | The display module: the `display` source and topic. The core's `sleep` follows any source by name: `"sleep": {"source": "display", "state": "off"}`. | Done |
 | 7 | The ATEM and camera modules: the `atem` section, source and `atem.fade` action, with the fade state machine and a device lane for each switcher; the `camera` section, source, actions and overlay. The camera key is a plain key. Dan's config moved. | Done |
 | 8 | The headset module: the `headset` section (the slots by id), source, rules (the auto switch, the mute switch, the ChatMix wheel, the pause of the media by the media module's actions), overlays and guards. The Arctis protocol is `driver/arctis`. `internal/status` and `internal/provider` are gone. Dan's config moved. | Done |
-| 9 | The wiring: modules in place of `platform.Set` | |
-| 10 | Public packages | |
+| 9 | The wiring: `internal/app` lists the modules of each system, and `cli` takes the list (`cli.System`). `platform` is gone. `examples/avdeck` shows the library level. `TestModuleIndependence` checks the import rules and the delete test. The fakes of each module's drivers are in the module (`atemtest`, ...). | Done |
+| 10 | Public packages: the drivers and the look out of `internal/` | Next |
+| 11 | The AV modules: `denon`, `cec` and `ir`, one commit each, in the slots of `examples/avdeck` | |
 
-What stays from version 1 until a later step:
-
-- Step 9: `platform.Set`. Each field is the `Options` of a module; the wiring in `cli` lists the modules by hand.
+Nothing from version 1 stays.

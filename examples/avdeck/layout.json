@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "keys": [
+    {"label": "Sky"},
+    {"label": "Google TV"},
+    {"label": "Blu-ray"},
+    {"label": "All off"},
+    {"label": "Switch"},
+    {"label": "PC"},
+    {"label": "PlayStation"},
+    {"label": "Lights"}
+  ]
+}

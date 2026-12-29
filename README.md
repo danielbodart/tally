@@ -1153,7 +1153,7 @@ tally is written in Go. [mise](https://mise.jdx.dev) pins the Go toolchain. [`./
 
 ```sh
 mise install
-./run check     # gofmt, go vet (also for Windows), the allowed modules, and the release.json test
+./run check     # gofmt, go vet (also for Windows), a macOS build, the allowed modules, and the release.json test
 ./run test      # the tests, with -race
 ./run render    # draw examples/desk.json to dist/render
 ./run build     # one binary for this machine, in dist/tally
@@ -1182,7 +1182,9 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 
 | Package | What it does |
 |---|---|
-| `internal/cli` | The commands: the daemon, `check`, `render`, `calibrate` and `theme`. It reads and writes the saved values of the configuration mode. |
+| `main.go` | Calls `cli.Main` with the wiring of `internal/app`. |
+| `internal/app` | The wiring of the `tally` binary: every standard module of a system, in order, with the drivers of that system. One file for each system. |
+| `internal/cli` | The commands: the daemon, `check`, `render`, `calibrate` and `theme`. It reads and writes the saved values of the configuration mode. It takes the wiring (`cli.System`) and knows no module. |
 | `internal/config` | Reads and checks the layout. |
 | `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials, of the configuration mode and of the sleep. Commands and timers post their results to it. |
 | `internal/core`, `internal/module` | The contracts between the engine and the modules: sources, actions, topics, the composite actions and the lanes. |
@@ -1197,11 +1199,22 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/jpeg444` | The JPEG encoder for the deck. |
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
-| `internal/platform` | Connects the Linux drivers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |
 
-The engine, the config and the render packages do not run commands, and use no D-Bus, HID or network. All packages except `cli` and `platform` build for Windows. `./run check` checks this.
+The engine, the config and the render packages do not run commands, and use no D-Bus, HID or network. All packages build for Windows and macOS. `./run check` checks this. `TestModuleIndependence` checks the import rules of [`docs/architecture.md`](docs/architecture.md).
+
+### Library level
+
+The `tally` binary is the config level: one app with every standard module, and the JSON config chooses which modules mount. The library level is your own `main.go`. It gives `cli.Main` your own list of modules.
+
+[`examples/avdeck`](examples/avdeck) is a small example: the start of the AV deck on a Raspberry Pi. It has the command module only, and marked slots for the Denon, CEC and IR modules. Run it as the `tally` binary:
+
+```sh
+go run ./examples/avdeck check --config examples/avdeck/layout.json
+```
+
+To remove a module, delete its package and its line in each wiring file.
 
 Only two modules outside the standard library link: `github.com/godbus/dbus/v5` (pinned at v5.1.0, because v5.2 needs `golang.org/x/sys`) and `github.com/jfreymuth/pulse`. `./run check` fails if another module links. The renderer uses the standard library only.
 

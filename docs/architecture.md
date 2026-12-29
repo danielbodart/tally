@@ -14,7 +14,7 @@ These are Dan's decisions. They override the design documents.
    Write them so that they can become libraries: no package state, no `init` work, no reflection, a small API, own tests.
 3. Commands have no timeout.
 4. Allowed third-party modules: `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. Nothing else. See "Third-party modules".
-5. Providers are behind interfaces, with one wiring file per system. The pure packages must build for `GOOS=windows`.
+5. Providers are behind interfaces, with one wiring file per system (`internal/app`). Every package must build for `GOOS=windows`.
 6. Prefer the cleaner design to compatibility. Dan is the only user, so a config change can break the schema.
    Move Dan's config in nix-config in the same step, and give a clear error for each removed field.
 
@@ -33,13 +33,15 @@ Tests must not sleep for time. Use `clock.Fake`.
 
 | Package | What it is |
 |---|---|
-| `main.go` | Calls `cli.Main`. `-ldflags "-X main.version=..."` sets the version. |
-| `internal/cli` | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`. |
+| `main.go` | Calls `cli.Main` with `app.New`. `-ldflags "-X main.version=..."` sets the version. |
+| `internal/app` | The wiring of the `tally` binary (the config level): `New` gives a `cli.System` with every standard module of the system, in the order of the wiring, and the drivers of the system. `app_linux.go` has the real drivers. `app_other.go` has commands and the ATEM; the other modules have no driver there, so their sources stay `none`. The order is the order of the overlays (`module.Overlay`): `command`, `atem`, `camera`, `audio`, `headset`, `media`, `display`. |
+| `internal/cli` | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`, `theme`. `System` is its input: the modules, the decks and `Close`. `Main(version, system, ...)`. It knows no module and no driver. `render --live` reads a source once through `module.Reader`. A wiring function does no I/O: a driver opens only when its module mounts or reads. |
+| `examples/avdeck` | The library level: a `main.go` with its own `cli.System` (the command module, and marked slots for `denon`, `cec` and `ir`) and a JSON layout. Its test checks the layout. |
 | `internal/config` | Types and checks of the config, schema version 2, over `jsonx`. `Load` and `Parse` take the module registry: each module's `Section` checks its own top-level section and gives its "moved" errors. The status forms (`SourceRef`) and the action forms (`ActionRef`) are checked and resolved here. `KeySlot`, `DialSlot` (the id, else the place), `Names`, `CheckKeyArea`. `Error` is `jsonx.Error`. |
 | `internal/jsonx` | The ordered JSON reader (`Parse`, `Object`, `Undefined`) and the check helpers (`Obj`, `Str`, `Num`, `Whole`, `Bool`, `Argv`, `Fail`, `Catch`, `Error`). A module checks its own config section with them. |
 | `internal/engine` | The loop, the controls, gestures, warn and the reporter. `Surface`, `ArtCache`, `Deps`. The `module.Host` of the modules and the overlays of the slots (`host.go`), the bindings of slots to sources and the topics (`bind.go`). The sleep (`sleep.go`): it watches the source that the config's `sleep` names, by name. |
 | `internal/core` | The contracts: `Source`, `Handle`, `Action`, `Exec`, `Result` (a tree), `ActionRef`, `SourceRef`, `Vars`, `Env`. `Executor`: the leaf actions by name and the composite actions `all`, `then`, `wait`. `Lane` and `Lanes` (device lanes), `AcquireBoth`. `Show`. Building blocks: `Serial` (one more run, not many), `Coalescer` (dial ticks and targets), `Debounce` (on `clock.Clock`). |
-| `internal/module` | `Module`, `Provides` (the source, action and topic names that a module owns), `Section` (with `Moved`, and `Args` and `Link`: a second check phase in which a section checks the names that it uses in other sections), `CheckEnv` (with `KeyStatus` and, in `Link`, `SourceArgs`), `Host` (with `Listen`, `Refresh`, `Followers` and `Redraw` for the rules of a module), `Overlay`, `Guard` and `Refusal` (a guard refuses a press; the core logs it and flashes the refusal face for `FailFor`), `KeySource` (the source `key:<slot>`: the selected state of a key), `Registry` (the wiring builds it; it asks each module for its names), `Sampler` (the sample states of a source, for `tally render`), `FaceSampler` (the sample faces of a module's overlays, for `tally render`: the module of a key's status gives all its samples), `Uses` (the names that a parsed section uses, so their modules mount), `FailFor` (the time of a failure face). `Overlay` applies in the order of the wiring; `Ctx` gives the state, the selected state, the hold and the faces of the other states. |
+| `internal/module` | `Module`, `Provides` (the source, action and topic names that a module owns), `Section` (with `Moved`, and `Args` and `Link`: a second check phase in which a section checks the names that it uses in other sections), `CheckEnv` (with `KeyStatus` and, in `Link`, `SourceArgs`), `Host` (with `Listen`, `Refresh`, `Followers` and `Redraw` for the rules of a module), `Overlay`, `Guard` and `Refusal` (a guard refuses a press; the core logs it and flashes the refusal face for `FailFor`), `KeySource` (the source `key:<slot>`: the selected state of a key), `Registry` (the wiring builds it; it asks each module for its names), `Sampler` (the sample states of a source, for `tally render`), `FaceSampler` (the sample faces of a module's overlays, for `tally render`: the module of a key's status gives all its samples), `Uses` (the names that a parsed section uses, so their modules mount), `Reader` (a module that reads a source once, for `tally render --live`), `FailFor` (the time of a failure face). `Overlay` applies in the order of the wiring; `Ctx` gives the state, the selected state, the hold and the faces of the other states. |
 | `internal/module/modtest` | Tests only: a fake `Host` with a loop, a busy count and a fake clock. |
 | `internal/modules/command` | The command module: the `exec` action, the `exec` source (a status from a command), the `follow` source. `Parse` reads the one output form into a `State`. `os/exec`, no timeout, not killed at the stop. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
 | `internal/modules/audio` | The audio module: the `audio` topic, the `audio.recording` source (`on` or `off`, the field `app`), the `audio.needs` source (`missing` with the field `input`, or `ok`), the `audio.mute-input` and `audio.unmute-input` actions (only with a sound server), the `audio` section (`recording` and `needs` by key id) with its overlays (the program that records, NO MIC), and the "moved" errors of the old key fields. `Linux` adapts `driver/pulse`. |
@@ -73,9 +75,9 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, the `Deck` methods, `Event`, `Parser`. `List` also gives other Elgato models, for the "found <models>" log. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
-| `internal/platform` | `platform_linux.go`: the drivers of Linux, as the `Options` of each module. The only package that knows them. Step 9 replaces `Set` with a list of modules. |
-| `internal/testkit` | Fakes for tests: surface, runner, topics, fade (with `Dial`, the dial of the atem module), the use of a camera (`Cameras`), media, player, the sound server (`Audio`), covers, log. The fake headset dongle is in the tests of `engine` and `transcript`, so a delete of the headset module leaves `testkit` whole. They write text lines to a `Tape`. |
-| `internal/transcript` | Tests only. Runs `examples/desk.json` on the testkit fakes, step by step, against `testdata/transcript`. |
+| `internal/testkit` | Fakes for tests: the surface, the topics, the covers and the log. They write text lines to a `Tape`. It imports no module. |
+| `internal/modules/*/*test` | Tests only: the fakes of a module's drivers, in the module, so a delete of the module deletes them too. `commandtest.Runner`, `atemtest.Fade` and `Dial`, `cameratest.Cameras`, `mediatest.Media` and `Player`, `audiotest.Audio`. The fake headset dongle is in the tests of `engine`, `cli` and `transcript`. |
+| `internal/transcript` | Tests only. Runs `examples/desk.json` on the fakes of `testkit` and of the modules, step by step, against `testdata/transcript`. |
 
 ### Dependency rules
 
@@ -83,13 +85,18 @@ Tests must not sleep for time. Use `clock.Fake`.
 - The core building blocks import only these tally packages:
   `state` none; `jsonx` only `jsfmt`; `core` only `clock` and `state`; `module` only `core`, `state`, `clock`, `jsonx`, `jsfmt` and `view`; `face` only `view`, `theme`, `jsfmt` and `state`; `panel` only `view`, `face`, `jsfmt` and `state`.
   So they never import `config`, `engine`, a module or a driver. `config` imports `jsonx`, `core`, `module`, `face` and `panel`, not the reverse. It knows no module: the registry gives the names and the sections.
-- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, `view` and `theme` for its overlays, and its own driver (`internal/driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its adapter file imports the driver: `*_linux.go`, or `net.go` for a driver that runs on every system.
-- `engine` imports `module` and `core`, never a module. Only the wiring (`cli`, and tests) imports a module.
-- `engine` does not import `render`. It sends views.
-- Only `surface` imports `streamdeck`.
-- Only `platform` and `cli` know the concrete drivers.
+- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, `view` and `theme` for its overlays, and its own driver (`internal/driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its adapter file imports the driver: a file of one system (`*_linux.go`, or a `//go:build` line), or `net.go` for a driver that runs on every system. A driver belongs to one module.
+- A test helper package (its name ends in `test`, such as `modtest` or `atemtest`) is free, but it never imports another module.
+- A driver (`internal/driver/*`) imports no tally package but `clock` and `retry`. So it imports no module, no `engine` and no `config`.
+- `engine` imports `module` and `core`, never a module, a driver, `render`, `streamdeck`, `surface`, `cli` or `app`. It sends views.
+- `config` never imports a module, a driver, `engine`, `render`, `streamdeck`, `surface`, `cli` or `app`.
+- Only the wiring imports a module: `internal/app`, `examples/*`, and tests. `cli` imports no module and no driver. `testkit` imports no module.
+- Only a module imports a driver. Only `surface` imports `streamdeck`.
 - No package imports `x/image` or `go-text` (rule 1). Only `render/textwidth` and `render/raster` import `render/sfnt`.
 - The restart loop of the providers and the follow command is in `retry`.
+- `TestModuleIndependence` (`deps_test.go`, at the root) checks these rules with `go/parser`, on the files of every system. `TestViolations` plants one bad import for each rule.
+
+The delete test: to remove a module, delete its package and its line in each wiring file (`internal/app`, `examples/*`). The tests that wire it change too.
 
 ### Concurrency rules
 
