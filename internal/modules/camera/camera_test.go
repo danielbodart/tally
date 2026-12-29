@@ -117,6 +117,9 @@ func (r *runner) run(argv []string) command.Output {
 	r.ran = append(r.ran, cmd)
 	switch cmd {
 	case "studio status":
+		if r.power == "" {
+			return command.Output{Code: 1, Stderr: "no answer"}
+		}
 		return command.Output{Stdout: r.power + "\n"}
 	case "studio on":
 		r.power = "on"
@@ -373,5 +376,18 @@ func TestOverlay(t *testing.T) {
 	failed := state.New("ready", "base", "ready", "failed", "true")
 	if f := overlay(face(failed), x(failed, 0)); !f.Warn {
 		t.Errorf("failed %+v", f)
+	}
+}
+
+// The source tells its state at once at the open, before any input. A
+// power status that fails and a switcher that is offline leave it
+// "unknown": Quick, so a tap turns the power on and a hold does nothing.
+func TestUnknownAtTheStart(t *testing.T) {
+	g := newRig(t, "")
+	if s := g.state(); s.Name != "unknown" || !s.Quick || s.Busy {
+		t.Errorf("start %+v", s)
+	}
+	if got := g.r.took(); !slices.Equal(got, []string{"studio status"}) {
+		t.Errorf("ran %q", got)
 	}
 }

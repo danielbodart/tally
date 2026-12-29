@@ -564,9 +564,9 @@ func (src source) Open(env core.Env, emit func(state.State)) core.Handle {
 	if c.report == nil {
 		c.report = env.Report
 	}
-	if c.emitted {
-		emit(c.last)
-	}
+	// The state now, at once: before any input it is "unknown", which
+	// is Quick, so a tap turns the power on.
+	emit(c.last)
 	c.start()
 	return handle{close: func() { delete(c.emits, id) }}
 }

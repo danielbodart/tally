@@ -309,3 +309,21 @@ func TestCameraAndAudioOverlaysCompose(t *testing.T) {
 	g.inputs("vmic", "vmic", "raw")
 	g.waitFor(t, "FTB", func() bool { return g.face(0).Sub == "FTB" })
 }
+
+// A power status that fails and an ATEM that is offline: the key shows
+// UNKNOWN from the start, and a hold of 500 ms does nothing.
+func TestCameraUnknownAtTheStart(t *testing.T) {
+	p := &plug{fail: true}
+	g := newRig(t, cameraConfig, p.answers())
+	g.e.Start()
+	g.settle()
+	if f := g.face(0); f.Sub != "Unknown" || f.Tone != "dim" {
+		t.Errorf("start %+v", f)
+	}
+	g.keyDown(0)
+	g.advance(ms(600))
+	g.keyUp(0)
+	if got := g.commands(); !slices.Equal(got, []string{"studio on"}) {
+		t.Errorf("ran %q", got)
+	}
+}

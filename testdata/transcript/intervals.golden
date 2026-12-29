@@ -20,7 +20,7 @@
   key 0 (x3): face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
   key 1 (x2): face icon=speaker label="Speakers" sub="Ready" tone="idle" area=4,-4,-4
   key 2 (x2): face icon=headset label="Headset" sub="Active" tone="active" area=4,-4,-4
-  key 3 (x2): face icon=camera label="Camera" sub="Off" tone="dim" area=4,-4,-4
+  key 3 (x3): face icon=camera label="Camera" sub="Off" tone="dim" area=4,-4,-4
   key 4: face icon=previous label="Previous" tone="idle" area=4,-4,-4
   key 5 (x3): face icon=pause label="Spotify" sub="Playing" tone="idle" background="cover:https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543"@0.55 area=4,-4,-4
   key 6: face icon=next label="Next" tone="idle" area=4,-4,-4
