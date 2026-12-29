@@ -1,0 +1,104 @@
+# The headset turns on and off while the speakers are the active setup:
+# autoSwitch switches the setup, and the audio keys and dials refresh.
+# include desk.inc
+# The answers of Dan's desk, as the helpers print them on dan-desktop:
+# the mic and the output are live, the headset is the active setup, the
+# camera is off, and Spotify plays.
+> answer /run/current-system/sw/bin/deck-audio source status = "live 88\n"
+> answer /run/current-system/sw/bin/deck-audio sink status = "live 100\n"
+> answer /run/current-system/sw/bin/audio-mix status = "0\n"
+> answer /run/current-system/sw/bin/deck-output-status = "Arctis Nova 3X live\n"
+> answer /run/current-system/sw/bin/studio video status = "off\n"
+> media status=Playing player=spotify url=https://open.spotify.com/track/0AgD1w2SyI5Ck1ECJjilMl title="Anika Na O" artist=Kronan position=60000000 length=174254000 art=https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543
+> player org.mpris.MediaPlayer2.spotify Playing
+> answer /run/current-system/sw/bin/deck-output-status = "Speakers live\n"
+> start
+  art get https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543
+  fade open 10.0.0.227
+  key 0 (x2): face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 1 (x2): face icon=speaker label="Speakers" sub="Active" tone="active" area=4,-4,-4
+  key 2 (x2): face icon=headset label="Headset" sub="Ready" tone="idle" area=4,-4,-4
+  key 3 (x2): face icon=camera label="Camera" sub="Off" tone="dim" area=4,-4,-4
+  key 4: face icon=previous label="Previous" tone="idle" area=4,-4,-4
+  key 5 (x3): face icon=pause label="Spotify" sub="Playing" tone="idle" background="cover:https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543"@0.55 area=4,-4,-4
+  key 6: face icon=next label="Next" tone="idle" area=4,-4,-4
+  key 7: blank
+  media now
+  media now
+  panel 0 (x2): level label="Mic" value=88 badge
+  panel 1 (x2): level label="Volume" value=100
+  panel 2 (x2): balance left="Voices" right="Music" position=0 leftColor="#FFB000" rightColor="#4DA3FF"
+  panel 3 (x2): now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.344325 last
+  run /run/current-system/sw/bin/audio-mix status
+  run /run/current-system/sw/bin/deck-audio sink status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-output-status
+  run /run/current-system/sw/bin/deck-output-status
+  run /run/current-system/sw/bin/studio video status
+> headset battery=-1
+  key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 2: face icon=headset-off label="Headset" sub="Off" tone="dim" area=4,-4,-4
+  log headset: the dongle is there
+> recording off
+> inputs default=vocaster_hostmic vocaster_hostmic alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0
+  key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+# The headset connects; its mode is not known yet, so nothing switches.
+> headset connected battery=80 charge=battery
+  key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 2: face icon=headset label="Headset" sub="Ready" tone="idle" badge=battery:80% area=4,-4,-4
+# It tells the mode: on the dongle. tally switches to the headset.
+> answer /run/current-system/sw/bin/audio-switch 'Arctis Nova 3X' = ""
+> answer /run/current-system/sw/bin/deck-output-status = "Arctis Nova 3X live\n"
+> headset connected battery=80 charge=battery mic=live mode=dongle
+  key 0 (x3): face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 1: face icon=speaker label="Speakers" sub="Ready" tone="idle" area=4,-4,-4
+  key 2 (x2): face icon=headset label="Headset" sub="Active" tone="active" badge=battery:80% area=4,-4,-4
+  log headset: the headset turned on; switch the setup: /run/current-system/sw/bin/audio-switch 'Arctis Nova 3X'
+  panel 0: level label="Mic" value=88 badge
+  panel 1: level label="Volume" value=100
+  run /run/current-system/sw/bin/audio-switch 'Arctis Nova 3X'
+  run /run/current-system/sw/bin/deck-audio sink status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-output-status
+  run /run/current-system/sw/bin/deck-output-status
+# The battery changes: only the badge.
+> headset connected battery=15 charge=charging mic=live mode=dongle
+  key 0: face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 2: face icon=headset label="Headset" sub="Active" tone="active" badge=battery:15%,charging,low area=4,-4,-4
+# It turns off: tally switches to the speakers.
+> answer /run/current-system/sw/bin/audio-switch Speakers = ""
+> answer /run/current-system/sw/bin/deck-output-status = "Speakers live\n"
+> headset battery=15 charge=charging
+  key 0 (x3): face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 1: face icon=speaker label="Speakers" sub="Active" tone="active" area=4,-4,-4
+  key 2 (x2): face icon=headset-off label="Headset" sub="Off" tone="dim" area=4,-4,-4
+  log headset: the headset turned off; switch the setup: /run/current-system/sw/bin/audio-switch Speakers
+  panel 0: level label="Mic" value=88 badge
+  panel 1: level label="Volume" value=100
+  run /run/current-system/sw/bin/audio-switch Speakers
+  run /run/current-system/sw/bin/deck-audio sink status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-output-status
+  run /run/current-system/sw/bin/deck-output-status
+# A switch that fails shows on the Headset key.
+> answer /run/current-system/sw/bin/audio-switch 'Arctis Nova 3X' = exit 1 "audio-switch: no sink"
+> headset connected battery=15 charge=charging mic=live mode=dongle
+  key 0 (x2): face icon=mic label="Mic" sub="Ready" tone="idle" area=4,-4,-4
+  key 1: face icon=speaker label="Speakers" sub="Active" tone="active" area=4,-4,-4
+  key 2 (x3): face icon=headset label="Headset" sub="Ready" tone="idle" warn badge=battery:15%,charging,low area=4,-4,-4
+  log headset: the headset turned on; switch the setup: /run/current-system/sw/bin/audio-switch 'Arctis Nova 3X'
+  log headset: the switch: /run/current-system/sw/bin/audio-switch 'Arctis Nova 3X' exited 1: audio-switch: no sink
+  panel 0: level label="Mic" value=88 badge
+  panel 1: level label="Volume" value=100
+  run /run/current-system/sw/bin/audio-switch 'Arctis Nova 3X'
+  run /run/current-system/sw/bin/deck-audio sink status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-audio source status
+  run /run/current-system/sw/bin/deck-output-status
+  run /run/current-system/sw/bin/deck-output-status
+> advance 1500ms
+  key 2: face icon=headset label="Headset" sub="Ready" tone="idle" badge=battery:15%,charging,low area=4,-4,-4
+  panel 3: now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.350064 last

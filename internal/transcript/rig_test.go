@@ -1,0 +1,139 @@
+package transcript
+
+// This file is the adapter: the only file that knows how to build the
+// engine and how to give it events. The scripts and the golden files do
+// not know the engine. A commit that changes the engine API changes
+// this file, and the golden files must stay the same.
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/engine"
+	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/testkit"
+)
+
+// t0 is the start of the fake clock.
+var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+
+// rig is the engine on fakes.
+type rig struct {
+	t        *testing.T
+	e        *engine.Engine
+	tape     *testkit.Tape
+	surface  *testkit.Surface
+	runner   *testkit.Runner
+	triggers *testkit.Triggers
+	clk      *clock.Fake
+	media    *testkit.Media
+	player   *testkit.Player
+
+	mu    sync.Mutex
+	fades map[string]*testkit.Fade
+}
+
+func newRig(t *testing.T, path string) *rig {
+	t.Helper()
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tape := &testkit.Tape{}
+	clk := clock.NewFake(t0)
+	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
+		triggers: testkit.NewTriggers(clk), clk: clk, media: testkit.NewMedia(tape),
+		player: testkit.NewPlayer(tape), fades: map[string]*testkit.Fade{}}
+	g.e = engine.New(cfg, engine.Deps{
+		Surface:  g.surface,
+		Runner:   g.runner,
+		Media:    g.media,
+		Fade:     g.fade,
+		Art:      testkit.NewArt(tape),
+		Triggers: g.triggers,
+		Clock:    clk,
+		Log:      testkit.Log(tape),
+		Mute:     testkit.NewMute(tape),
+		Player:   g.player,
+	})
+	t.Cleanup(func() {
+		g.triggers.Stop()
+		g.e.Stop()
+	})
+	return g
+}
+
+// fade gives the fake ATEM of a host. The engine calls it.
+func (g *rig) fade(host string) provider.Fade {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.tape.Write("fade open " + host)
+	f := testkit.NewFade(host, g.tape)
+	g.fades[host] = f
+	return f
+}
+
+func (g *rig) fadeOf(host string) *testkit.Fade {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	f := g.fades[host]
+	if f == nil {
+		g.t.Fatalf("no ATEM %s is open", host)
+	}
+	return f
+}
+
+// take waits until the engine has no work, and gives the lines of the
+// step.
+func (g *rig) take() []string {
+	g.e.Settle()
+	g.surface.Take()
+	return g.tape.Take()
+}
+
+func (g *rig) start() { g.e.Start() }
+
+func (g *rig) feed(k input.Kind, i, ticks int) {
+	g.e.Feed(input.Event{Kind: k, Index: i, Ticks: ticks, At: g.clk.Now()})
+}
+
+func (g *rig) keyDown(i int)     { g.feed(input.KeyDown, i, 0) }
+func (g *rig) keyUp(i int)       { g.feed(input.KeyUp, i, 0) }
+func (g *rig) dialDown(i int)    { g.feed(input.DialDown, i, 0) }
+func (g *rig) dialUp(i int)      { g.feed(input.DialUp, i, 0) }
+func (g *rig) dialTurn(i, n int) { g.feed(input.DialTurn, i, n) }
+func (g *rig) stripTap(i int)    { g.feed(input.StripTap, i, 0) }
+func (g *rig) fireAudio()        { g.triggers.Fire(config.TriggerAudio) }
+func (g *rig) firePlayer()       { g.triggers.Fire(config.TriggerPlayer) }
+func (g *rig) advance(d time.Duration) {
+	// Advance 1 ms at a time, with a settle after each. Every timer of
+	// the engine is a whole number of milliseconds, so a timer fires at
+	// the end of a slice, and its work is done before the next timer
+	// fires, as with a real clock. Then the clock gives the same times in
+	// each run.
+	const slice = time.Millisecond
+	for d > 0 {
+		s := min(d, slice)
+		g.clk.Advance(s)
+		g.e.Settle()
+		d -= s
+	}
+}
+
+func (g *rig) headset(s provider.HeadsetState) { g.e.Headset(s) }
+func (g *rig) recording(r provider.Recording)  { g.e.Recording(r) }
+func (g *rig) inputs(in provider.Inputs)       { g.e.Inputs(in) }
+func (g *rig) display(off bool)                { g.e.Display(off) }
+func (g *rig) camera(dev string, u provider.CameraUse) {
+	g.e.Camera(dev, u)
+}
+func (g *rig) setFade(host string, s provider.FadeStatus) { g.fadeOf(host).Set(s) }
+func (g *rig) failFade(host, msg string)                  { g.fadeOf(host).Fail(msg) }
+
+func (g *rig) answer(cmd string, r provider.Result)    { g.runner.Answer(cmd, r) }
+func (g *rig) setMedia(t provider.MediaTrack, ok bool) { g.media.Set(t, ok) }
+func (g *rig) setPlayer(bus, status string)            { g.player.Set(bus, status) }

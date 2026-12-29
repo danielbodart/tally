@@ -1,0 +1,21 @@
+# A failed press shows FAILED and logs one line. A failed status logs
+# once, and again only after it worked.
+include desk.inc
+include on.inc
+answer playerctl --player playerctld previous = exit 1 "No players found"
+press key 4
+advance 1500ms
+# A press that cannot start.
+answer playerctl --player playerctld next = exit 127 "exec: no such file"
+press key 6
+advance 1500ms
+# The output status fails, two times, then works.
+answer /run/current-system/sw/bin/deck-output-status = exit 1 "pactl: connection refused"
+fire audio
+fire audio
+answer /run/current-system/sw/bin/deck-output-status = "Arctis Nova 3X live\n"
+fire audio
+# A dial turn that fails.
+answer /run/current-system/sw/bin/deck-audio sink up 2 = exit 1 ""
+turn dial 1 1
+advance 1500ms

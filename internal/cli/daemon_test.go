@@ -1,0 +1,282 @@
+package cli
+
+import (
+	"context"
+	"image"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/platform"
+	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/streamdeck"
+	"github.com/danielbodart/tally/internal/surface"
+	"github.com/danielbodart/tally/internal/testkit"
+)
+
+// desk is Dan's real desk config.
+var desk = filepath.Join("..", "..", "examples", "desk.json")
+
+// seen is what the fake providers of a whole daemon saw, as lines: the
+// pumps that started, the commands that ran, the deck calls.
+type seen struct {
+	mu  sync.Mutex
+	all map[string]bool
+	c   chan string
+}
+
+func newSeen() *seen { return &seen{all: map[string]bool{}, c: make(chan string, 4096)} }
+
+func (s *seen) add(line string) {
+	s.mu.Lock()
+	s.all[line] = true
+	s.mu.Unlock()
+	select {
+	case s.c <- line:
+	default:
+	}
+}
+
+func (s *seen) has(line string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.all[line]
+}
+
+// wait waits until every line of want was seen.
+func (s *seen) wait(t *testing.T, want ...string) {
+	t.Helper()
+	for {
+		var missing []string
+		for _, w := range want {
+			if !s.has(w) {
+				missing = append(missing, w)
+			}
+		}
+		if len(missing) == 0 {
+			return
+		}
+		select {
+		case <-s.c:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("never seen: %q", missing)
+		}
+	}
+}
+
+// pumps are the provider streams that the daemon can start.
+var pumps = []string{"pump display", "pump headset chatmix=true", "pump headset chatmix=false", "pump recorders",
+	"pump sources", "pump camera ATEM Mini Pro", "pump audio", "pump player", "pump follow", "fade open 10.0.0.227"}
+
+// stream is a fake provider stream: it writes "pump <name>" when it
+// starts, and its channel closes when ctx ends.
+func stream[T any](s *seen, ctx context.Context, name string) <-chan T {
+	s.add("pump " + name)
+	ch := make(chan T)
+	go func() {
+		<-ctx.Done()
+		close(ch)
+	}()
+	return ch
+}
+
+type fakeDisplay struct{ s *seen }
+
+func (d fakeDisplay) Changes(ctx context.Context) <-chan bool {
+	return stream[bool](d.s, ctx, "display")
+}
+
+type fakeHeadset struct{ s *seen }
+
+func (h fakeHeadset) Changes(ctx context.Context, o provider.HeadsetOptions) <-chan provider.HeadsetState {
+	return stream[provider.HeadsetState](h.s, ctx, "headset chatmix="+strconv.FormatBool(o.ChatMix))
+}
+
+type fakeRecorders struct{ s *seen }
+
+func (r fakeRecorders) Changes(ctx context.Context) <-chan provider.Recording {
+	return stream[provider.Recording](r.s, ctx, "recorders")
+}
+
+type fakeSources struct{ s *seen }
+
+func (r fakeSources) Changes(ctx context.Context) <-chan provider.Inputs {
+	return stream[provider.Inputs](r.s, ctx, "sources")
+}
+
+type fakeCameras struct{ s *seen }
+
+func (c fakeCameras) Changes(ctx context.Context, dev string) <-chan provider.CameraUse {
+	return stream[provider.CameraUse](c.s, ctx, "camera "+dev)
+}
+
+type fakeAudio struct{ s *seen }
+
+func (a fakeAudio) Changes(ctx context.Context) <-chan struct{} {
+	return stream[struct{}](a.s, ctx, "audio")
+}
+
+type fakeFollower struct{ s *seen }
+
+func (f fakeFollower) Lines(ctx context.Context, argv []string) <-chan struct{} {
+	return stream[struct{}](f.s, ctx, "follow")
+}
+
+// fakeMedia is the testkit Media, and it tells when the player trigger
+// follows it.
+type fakeMedia struct {
+	*testkit.Media
+	s *seen
+}
+
+func (m fakeMedia) Changes(ctx context.Context) <-chan struct{} {
+	return stream[struct{}](m.s, ctx, "player")
+}
+
+// seenRunner is the testkit Runner, and it tells each command.
+type seenRunner struct {
+	*testkit.Runner
+	s *seen
+}
+
+func (r seenRunner) Run(argv []string) provider.Result {
+	res := r.Runner.Run(argv)
+	r.s.add("run " + provider.Show(argv))
+	return res
+}
+
+// drawDeck is a fake Stream Deck + that tells which keys and strip
+// segments it got.
+type drawDeck struct {
+	s      *seen
+	events chan streamdeck.Event
+	once   sync.Once
+}
+
+func (d *drawDeck) Info() streamdeck.Info {
+	return streamdeck.Info{Model: streamdeck.Plus(), Path: "/dev/hidraw9", Serial: "S"}
+}
+func (d *drawDeck) Events() <-chan streamdeck.Event { return d.events }
+func (d *drawDeck) Err() error                      { return nil }
+func (d *drawDeck) SetKeyJPEG(i int, _ []byte) error {
+	d.s.add("draw key " + strconv.Itoa(i))
+	return nil
+}
+func (d *drawDeck) SetStripJPEG(r image.Rectangle, _ []byte) error {
+	d.s.add("draw panel " + strconv.Itoa(r.Min.X/200))
+	return nil
+}
+func (d *drawDeck) SetBrightness(p int) error { d.s.add("brightness " + strconv.Itoa(p)); return nil }
+func (d *drawDeck) Clear() error              { d.s.add("clear"); return nil }
+func (d *drawDeck) Close() error {
+	d.once.Do(func() { d.s.add("close") })
+	return nil
+}
+
+type drawOpener struct{ d *drawDeck }
+
+func (o drawOpener) List() ([]streamdeck.Info, error)  { return []streamdeck.Info{o.d.Info()}, nil }
+func (o drawOpener) Open(string) (surface.Deck, error) { return o.d, nil }
+
+// fullPlatform gives a platform.Set with a fake in every field.
+func fullPlatform(s *seen, runner *testkit.Runner) platform.Set {
+	tape := &testkit.Tape{}
+	media := fakeMedia{testkit.NewMedia(tape), s}
+	return platform.Set{
+		Runner:   seenRunner{runner, s},
+		Follower: fakeFollower{s},
+		Audio:    fakeAudio{s},
+		Media:    media,
+		Player:   testkit.NewPlayer(tape),
+		Fade: func(host string) provider.Fade {
+			s.add("fade open " + host)
+			return testkit.NewFade(host, tape)
+		},
+		Decks:     drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
+		Display:   fakeDisplay{s},
+		Headset:   fakeHeadset{s},
+		Mute:      testkit.NewMute(tape),
+		Recorders: fakeRecorders{s},
+		Sources:   fakeSources{s},
+		Cameras:   fakeCameras{s},
+		Close:     func() { s.add("platform close") },
+	}
+}
+
+// runDaemon runs the daemon on a config with every provider faked. It
+// waits for the lines of want, and then stops the daemon with SIGTERM.
+func runDaemon(t *testing.T, config string, answers map[string]string, want ...string) *seen {
+	t.Helper()
+	f := newFixture(t)
+	s := newSeen()
+	runner := testkit.NewRunner(&testkit.Tape{})
+	for cmd, out := range answers {
+		runner.Answer(cmd, provider.Result{Stdout: out})
+	}
+	f.env.platform = func(func(string)) platform.Set { return fullPlatform(s, runner) }
+	code := make(chan int)
+	go func() { code <- f.run("--config", config) }()
+	s.wait(t, want...)
+	f.sigs <- syscall.SIGTERM
+	if c := <-code; c != 0 {
+		t.Errorf("code %d; log:\n%s", c, f.stderr.text())
+	}
+	s.wait(t, "clear", "close", "platform close")
+	return s
+}
+
+// The whole daemon on Dan's desk: the first draws reach every key and
+// panel, each status runs, and each provider that the config uses
+// starts.
+func TestDaemonColdStartOnTheDesk(t *testing.T) {
+	answers := map[string]string{
+		"/run/current-system/sw/bin/deck-audio source status": "live 88\n",
+		"/run/current-system/sw/bin/deck-audio sink status":   "live 100\n",
+		"/run/current-system/sw/bin/audio-mix status":         "0\n",
+		"/run/current-system/sw/bin/deck-output-status":       "Arctis Nova 3X live\n",
+		"/run/current-system/sw/bin/studio video status":      "off\n",
+	}
+	want := []string{"brightness 50"}
+	for i := range 8 {
+		want = append(want, "draw key "+strconv.Itoa(i))
+	}
+	for i := range 4 {
+		want = append(want, "draw panel "+strconv.Itoa(i))
+	}
+	for cmd := range answers {
+		want = append(want, "run "+cmd)
+	}
+	used := []string{"pump display", "pump headset chatmix=true", "pump recorders", "pump sources",
+		"pump camera ATEM Mini Pro", "pump audio", "pump player", "fade open 10.0.0.227"}
+	s := runDaemon(t, desk, answers, append(want, used...)...)
+	for _, p := range pumps {
+		if !slices.Contains(used, p) && s.has(p) {
+			t.Errorf("%s started, but the desk does not use it", p)
+		}
+	}
+}
+
+// A config with one plain key starts no provider that it does not use.
+// The display still starts: the sleep is on by default.
+func TestDaemonStartsOnlyWhatTheConfigUses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plain.json")
+	if err := os.WriteFile(path, []byte(`{"keys": [{"label": "A", "press": ["a"]}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := runDaemon(t, path, nil, "draw key 0", "draw panel 3", "pump display")
+	var started []string
+	for _, p := range pumps {
+		if p != "pump display" && s.has(p) {
+			started = append(started, p)
+		}
+	}
+	if len(started) > 0 {
+		t.Errorf("started with a plain key: %s", strings.Join(started, ", "))
+	}
+}

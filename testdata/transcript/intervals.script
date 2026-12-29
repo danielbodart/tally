@@ -1,0 +1,10 @@
+# The interval refreshes: the now-playing dial every 10 s, the camera
+# power every 30 s.
+include desk.inc
+include on.inc
+advance 10s
+advance 10s
+answer /run/current-system/sw/bin/studio video status = "on\n"
+advance 10s
+media none
+advance 10s

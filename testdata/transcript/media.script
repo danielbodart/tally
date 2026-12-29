@@ -1,0 +1,28 @@
+# The media key and the now-playing dial.
+include desk.inc
+include on.inc
+# A press pauses.
+answer playerctl --player playerctld play-pause = ""
+media status=Paused player=spotify url=https://open.spotify.com/track/0AgD1w2SyI5Ck1ECJjilMl title="Anika Na O" artist=Kronan position=61000000 length=174254000 art=https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543
+press key 5
+fire player
+# The press of the dial plays.
+media status=Playing player=spotify url=https://open.spotify.com/track/0AgD1w2SyI5Ck1ECJjilMl title="Anika Na O" artist=Kronan position=61000000 length=174254000 art=https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543
+press dial 3
+fire player
+# The progress moves once a second.
+advance 2s
+# Turns seek: 2 ticks right, then 1 left.
+answer playerctl --player playerctld position 10+ = ""
+answer playerctl --player playerctld position 5- = ""
+turn dial 3 2
+turn dial 3 -1
+# The next track, in Chromium, with no cover yet.
+answer playerctl --player playerctld next = ""
+media status=Playing player=chromium.instance122649 url=https://www.youtube.com/watch?v=x title="A talk" artist="" position=0 length=600000000
+press key 6
+fire player
+# No player.
+media none
+fire player
+press key 5

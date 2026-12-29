@@ -1,0 +1,46 @@
+# The Camera key: power on, the ATEM connects, the camera is in use, a
+# fade to black and back, a failed toggle, and a long press for power
+# off.
+include desk.inc
+include on.inc
+# The power is off: a tap turns it on.
+answer /run/current-system/sw/bin/studio video on = ""
+answer /run/current-system/sw/bin/studio video status = "on\n"
+press key 3
+# A tap while the ATEM starts does nothing.
+press key 3
+# The ATEM connects.
+fade 10.0.0.227 live
+# A program uses the camera.
+camera "ATEM Mini Pro" on "zoom"
+camera "Logitech BRIO" on "obs"
+# A tap fades to black: the ring shows at once.
+key down 3
+key up 3
+advance 120ms
+fade 10.0.0.227 transition 20/25
+advance 200ms
+fade 10.0.0.227 transition 5/25
+fade 10.0.0.227 black
+advance 1s
+# A tap fades back to the camera.
+press key 3
+fade 10.0.0.227 transition 25/25
+fade 10.0.0.227 live
+camera "ATEM Mini Pro" off
+# A toggle that fails shows FAILED.
+fade 10.0.0.227 fails "atem 10.0.0.227 is offline"
+press key 3
+advance 1500ms
+fade 10.0.0.227 works
+# No fade starts after a tap: the key warns.
+press key 3
+advance 3s
+# A long press turns the power off.
+answer /run/current-system/sw/bin/studio video off = ""
+answer /run/current-system/sw/bin/studio video status = "off\n"
+key down 3
+advance 300ms
+advance 300ms
+key up 3
+fade 10.0.0.227 offline

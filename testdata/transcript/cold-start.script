@@ -1,0 +1,16 @@
+# Cold start of Dan's desk: every key and dial runs its status once.
+include desk.inc
+start
+# The headset dongle tells its first state: on, live, on the dongle.
+headset connected battery=66 charge=battery mic=live mode=dongle
+recording off
+# The Vocaster is not there, and the default input is its host mic: the
+# mic key shows NO MIC.
+inputs default=vocaster_hostmic vocaster_hostmic music.monitor alsa_input.usb-SteelSeries_Arctis_Nova_3X_Wireless-00.mono-fallback
+camera "ATEM Mini Pro" off
+fade 10.0.0.227 offline
+# The Vocaster comes back.
+inputs default=vocaster_hostmic vocaster_hostmic alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0
+# The audio source tells its first change, after the connect.
+fire audio
+fire player

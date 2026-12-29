@@ -1,0 +1,14 @@
+# The deck sleeps while the display is off, and wakes with it.
+include desk.inc
+include on.inc
+display off
+# A push on the sleeping deck wakes it and does nothing else.
+press key 0
+advance 1s
+display off
+# Statuses that change while it sleeps.
+answer /run/current-system/sw/bin/deck-audio source status = "muted 88\n"
+fire audio
+display on
+answer playerctl --player playerctld previous = ""
+press key 4

@@ -1,0 +1,32 @@
+# The mic key and the mic dial: a program records, the deck mutes and
+# unmutes, the dial turns the level, and the switch on the headset wins.
+include desk.inc
+include on.inc
+recording on "zoom"
+recording on ""
+# A press mutes: deck-audio prints the new state.
+answer /run/current-system/sw/bin/deck-audio source toggle = "muted 88\n"
+answer /run/current-system/sw/bin/deck-audio source status = "muted 88\n"
+press key 0
+# The muted state blinks.
+advance 1s
+# The press of the mic dial unmutes.
+answer /run/current-system/sw/bin/deck-audio source toggle = "live 88\n"
+answer /run/current-system/sw/bin/deck-audio source status = "live 88\n"
+press dial 0
+# Turns of the mic dial: up 3 ticks, then down 1.
+answer /run/current-system/sw/bin/deck-audio source up 6 = "live 94\n"
+answer /run/current-system/sw/bin/deck-audio source down 2 = "live 92\n"
+turn dial 0 3
+turn dial 0 -1
+# The switch on the headset mutes the mic: tally mutes the input.
+answer /run/current-system/sw/bin/deck-audio source status = "muted 92\n"
+headset connected battery=66 charge=battery mic=muted mode=dongle
+# A press on the deck does nothing: the key flashes PRESS ON HEADSET.
+press key 0
+press dial 0
+advance 1500ms
+# The switch unmutes: tally unmutes the input.
+answer /run/current-system/sw/bin/deck-audio source status = "live 92\n"
+headset connected battery=66 charge=battery mic=live mode=dongle
+recording off

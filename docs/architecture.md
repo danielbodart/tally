@@ -65,6 +65,8 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/provider/camera` | Which program uses a camera: PipeWire links and `/dev/video*` users. |
 | `internal/provider/screen` | GNOME display sleep, from `PowerSaveMode` over D-Bus. |
 | `internal/platform` | `platform_linux.go`: the providers of Linux. The only package that knows them. |
+| `internal/testkit` | Fakes for tests: surface, runner, triggers, fade, media, player, mute, covers, log. They write text lines to a `Tape`. |
+| `internal/transcript` | Tests only. Runs `examples/desk.json` on the testkit fakes, step by step, against `testdata/transcript`. |
 
 ### Dependency rules
 
@@ -110,6 +112,7 @@ Nothing writes it now. These tests draw with `theme.Original()`, the sizes of th
 | G4 JPEG | `jpeg444` on each scale-1 PNG that has a JPEG | SOF0 sampling factors `0x11` for all three components; decoded pixels within 3 per channel of `jpeg/<case>.jpg` |
 | G5 End to end | `internal/cli` tests: `tally render` on both configs, with and without `--faces`, against the golden files | Same file list (`render-files.json`); each PNG passes G3 |
 | G6 Behaviour | Config cases and vectors | Messages and values equal |
+| G7 Transcript | `internal/transcript`: each `testdata/transcript/*.script` on Dan's desk config | Text equal to its `.golden` file |
 
 ### Pixel rule (G3)
 
@@ -138,3 +141,10 @@ Known residual: the stroker of `render/raster` is not Skia's. So some faces with
 - `config/load-errors.json`: tally gives `<path>: cannot read: ` and `<path>: not JSON: `, then its own reason.
 - A state named `__proto__` is kept. The fixtures lose it, so the test expects the difference.
 - The messages for an unknown field list the fields that came after the fixtures at the end. `withTheme` in `config_test.go` adds them to the fixture message.
+
+### Transcripts (G7)
+
+A script is one step per line, on a fake clock. After each step, the test waits until the engine has no work. Then it writes the commands that ran, the newest view of each key and panel that drew, the log lines and the calls to the fakes. The lines of one step are sorted, because commands run at the same time.
+`internal/transcript/rig_test.go` is the only file that builds the engine. When code moves, change only that file, and keep the golden files the same.
+To write the golden files again, run `mise exec -- go test ./internal/transcript -update`. Review the diff before you commit it.
+`internal/cli/daemon_test.go` starts the whole daemon on the desk config with a fake for each provider. It checks the first draws and which provider streams start.
