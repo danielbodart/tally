@@ -18,13 +18,15 @@ import (
 var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 
 // runs is a fake Run: it answers by the argv as a shell shows it, and
-// can hold a command until the test lets it go.
+// can hold a command until the test lets it go (see release).
 type runs struct {
 	mu      sync.Mutex
 	h       *modtest.Host
 	calls   []string
 	answers map[string]command.Output
 	hold    chan struct{}
+	// held gets the unpark of each held command.
+	held chan func()
 }
 
 func (r *runs) run(argv []string) command.Output {
@@ -35,14 +37,28 @@ func (r *runs) run(argv []string) command.Output {
 	out, ok := r.answers[cmd]
 	r.mu.Unlock()
 	if hold != nil {
-		unpark := r.h.Park()
+		r.held <- r.h.Park()
 		<-hold
-		unpark()
 	}
 	if !ok {
 		return command.Output{Code: 127, Stderr: "not found"}
 	}
 	return out
+}
+
+// holdAll makes each command wait for a release.
+func (r *runs) holdAll() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hold = make(chan struct{})
+	r.held = make(chan func(), 16)
+}
+
+// release lets one held command go. The unpark comes first, so a
+// Settle after it waits for the command and its emit.
+func (r *runs) release() {
+	(<-r.held)()
+	r.hold <- struct{}{}
 }
 
 func (r *runs) took() []string {
@@ -120,9 +136,7 @@ func TestExecSource(t *testing.T) {
 // Refreshes while the status runs give one more run, not many.
 func TestExecSourceRefreshesMerge(t *testing.T) {
 	h, r := mount(t, map[string]command.Output{"status": {Stdout: "x"}})
-	r.mu.Lock()
-	r.hold = make(chan struct{})
-	r.mu.Unlock()
+	r.holdAll()
 	ref := core.SourceRef{Name: command.ExecSource, Args: []string{"status"}}
 	emits := 0
 	h.OnLoop(func() { h.Watch(ref, func(state.State) { emits++ }) })
@@ -131,9 +145,9 @@ func TestExecSourceRefreshesMerge(t *testing.T) {
 		h.RefreshSource(ref, nil)
 		h.RefreshSource(ref, nil)
 	})
-	r.hold <- struct{}{}
+	r.release()
 	h.Settle()
-	r.hold <- struct{}{}
+	r.release()
 	h.Settle()
 	if got := r.took(); len(got) != 2 || emits != 2 {
 		t.Errorf("ran %v, %d emits", got, emits)
@@ -144,13 +158,11 @@ func TestExecSourceRefreshesMerge(t *testing.T) {
 // result comes, and the engine drops it.
 func TestExecSourceCloseDoesNotKill(t *testing.T) {
 	h, r := mount(t, map[string]command.Output{"slow": {Stdout: "x"}})
-	r.mu.Lock()
-	r.hold = make(chan struct{})
-	r.mu.Unlock()
+	r.holdAll()
 	ref := core.SourceRef{Name: command.ExecSource, Args: []string{"slow"}}
 	h.OnLoop(func() { h.Watch(ref, func(state.State) {}) })
 	h.OnLoop(func() { h.CloseSource(ref) })
-	r.hold <- struct{}{}
+	r.release()
 	h.Settle()
 	if got := r.took(); !slices.Equal(got, []string{"slow"}) {
 		t.Errorf("ran %v", got)
