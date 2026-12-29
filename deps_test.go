@@ -138,10 +138,21 @@ var never = []struct {
 	{"internal/cli", []string{"internal/modules", "driver", "internal/app"}},
 }
 
+// codecs are the drivers with no system integration: they only encode
+// and decode a wire format, so they work on every system. Any file of
+// their one module can import them, not only its adapter file.
+var codecs = []string{"driver/ir"}
+
 // pure are the packages with no system integration: no command, no
 // D-Bus, no HID, no network.
-var pure = []string{"look", "jsfmt", "clock", "retry", "internal/input", "internal/jsonx", "internal/state",
-	"internal/core", "internal/module", "internal/face", "internal/panel", "internal/config", "internal/engine"}
+var pure = append([]string{"look", "jsfmt", "clock", "retry", "internal/input", "internal/jsonx", "internal/state",
+	"internal/core", "internal/module", "internal/face", "internal/panel", "internal/config", "internal/engine"},
+	codecs...)
+
+// isCodec tells whether a package is a codec driver.
+func isCodec(pkg string) bool {
+	return slices.ContainsFunc(codecs, func(c string) bool { return under(pkg, c) })
+}
 
 // system tells whether an import is a system integration.
 func system(imp string) bool {
@@ -188,7 +199,7 @@ func violations(files []goFile) []string {
 			if p != "" && under(p, "driver") && !under(p, "driver/streamdeck") && !under(f.pkg, "driver") {
 				if !under(f.pkg, "internal/modules") {
 					bad(f, imp, "only a module imports a driver")
-				} else if f.name != "net.go" && !f.tagged && !hasSystemSuffix(f.name) {
+				} else if f.name != "net.go" && !f.tagged && !hasSystemSuffix(f.name) && !isCodec(p) {
 					bad(f, imp, "only the adapter file of a module imports its driver: a file of one system, or net.go")
 				}
 				if owners[p] == nil {
@@ -311,6 +322,8 @@ func TestViolations(t *testing.T) {
 		{m("look/render", "render.go", "os/exec"), "uses no system integration"},
 		{m("internal/testkit", "testkit.go", "internal/modules/atem"), "only the wiring"},
 		{m("internal/modules/atem/atemtest", "atemtest.go", "internal/modules/media"), "a module never imports another module"},
+		{m("driver/ir", "ir.go", "syscall"), "driver/ir uses no system integration"},
+		{m("internal/modules/ir", "ir.go", "driver/lirc"), "only the adapter file"},
 	} {
 		got := strings.Join(violations([]goFile{c.file}), "\n")
 		if !strings.Contains(got, c.want) {
@@ -326,6 +339,7 @@ func TestViolations(t *testing.T) {
 	}
 	for _, f := range []goFile{
 		m("internal/modules/audio", "pulse_linux.go", "driver/pulse", "internal/core"),
+		m("internal/modules/ir", "ir.go", "driver/ir"),
 		m("internal/modules/atem/atemtest", "atemtest.go", "internal/modules/atem", "internal/testkit"),
 		m("internal/module/modtest", "modtest.go", "internal/module"),
 		m("internal/app", "app_linux.go", "internal/modules/audio", "internal/cli"),

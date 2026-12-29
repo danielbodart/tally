@@ -8,6 +8,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/headset"
+	"github.com/danielbodart/tally/internal/modules/ir"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/surface"
 )
@@ -21,6 +22,7 @@ type parts struct {
 	headset headset.Options
 	media   media.Options
 	display display.Options
+	ir      ir.Options
 	decks   surface.Opener
 	close   func()
 }
@@ -38,6 +40,7 @@ func testSystem(p parts) System {
 			headset.New(p.headset),
 			media.New(p.media),
 			display.New(p.display),
+			ir.New(p.ir),
 		},
 		Decks: p.decks,
 		Close: p.close,

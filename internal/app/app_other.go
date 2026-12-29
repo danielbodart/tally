@@ -12,6 +12,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/denon"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/headset"
+	"github.com/danielbodart/tally/internal/modules/ir"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/surface"
 )
@@ -20,7 +21,8 @@ import (
 // Denon receivers work everywhere: they need only the network. The
 // other modules have no driver here yet, so their sources stay "none"
 // and their actions fail, with no log: a config for
-// Linux still checks. The decks need a transport of the system; on
+// Linux still checks. The IR emitters stay "absent": only Linux has
+// LIRC. The decks need a transport of the system; on
 // Windows that is the next step (docs/building-blocks.md, "Windows").
 func New(func(string)) cli.System {
 	return cli.System{
@@ -33,6 +35,7 @@ func New(func(string)) cli.System {
 			headset.New(headset.Options{}),
 			media.New(media.Options{}),
 			display.New(display.Options{}),
+			ir.New(ir.Options{}),
 		},
 		Decks: surface.HID{},
 	}

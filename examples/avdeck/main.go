@@ -27,6 +27,7 @@ import (
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/denon"
+	"github.com/danielbodart/tally/internal/modules/ir"
 	"github.com/danielbodart/tally/internal/surface"
 )
 
@@ -53,8 +54,9 @@ func wiring(func(string)) cli.System {
 			// TODO: the cec module: the power of each device, the active
 			// source and the remote keys, over /dev/cec0. The deck's
 			// sleep will follow the power of the projector.
-			// TODO: the ir module: the one IR queue of the room and its
-			// code library, over /dev/lirc0.
+			// The one IR queue of the room and its code library, over
+			// /dev/lirc0: the Sky puck's power and keys.
+			ir.New(ir.LIRC()),
 		},
 		Decks: surface.HID{},
 	}

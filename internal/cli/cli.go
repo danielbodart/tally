@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -124,7 +125,7 @@ func (e *env) main(args []string) int {
 		if u != "" {
 			e.log("tally: " + string(u))
 		}
-		e.log(Usage)
+		e.log(e.usage())
 		return 2
 	default:
 		e.log("tally: " + err.Error())
@@ -141,7 +142,7 @@ func (e *env) dispatch(args []string) error {
 		return nil
 	}
 	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
-		e.print(Usage)
+		e.print(e.usage())
 		return nil
 	}
 	// As the TS "args[0] && ...": an empty first argument is not a
@@ -155,6 +156,11 @@ func (e *env) dispatch(args []string) error {
 		return e.calibrate(args)
 	case "theme":
 		return e.theme(args)
+	case "run", "check", "render":
+	default:
+		if ran, err := e.moduleCommand(command, args[1:]); ran {
+			return err
+		}
 	}
 	path, ok, err := flag(args, "--config")
 	if err != nil {
@@ -182,6 +188,51 @@ func (e *env) dispatch(args []string) error {
 	default:
 		return usageError("'" + command + "' is not a command")
 	}
+}
+
+// usage gives the usage text, with the commands of the modules (see
+// module.Commander) at the end.
+func (e *env) usage() string {
+	sys := e.system(e.log)
+	if sys.Close != nil {
+		defer sys.Close()
+	}
+	u := Usage
+	for _, m := range sys.Modules {
+		if c, ok := m.(module.Commander); ok {
+			u += "\n" + c.Usage()
+		}
+	}
+	return u
+}
+
+// moduleCommand runs `tally <module> ...` for a module with its own
+// command line (module.Commander) until it ends or a signal comes. ran
+// is false when no module has the name.
+func (e *env) moduleCommand(name string, args []string) (ran bool, err error) {
+	sys := e.system(e.log)
+	if sys.Close != nil {
+		defer sys.Close()
+	}
+	for _, m := range sys.Modules {
+		c, ok := m.(module.Commander)
+		if !ok || m.Name() != name {
+			continue
+		}
+		sigs, stopSignals := e.signals()
+		defer stopSignals()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			select {
+			case <-sigs:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		return true, c.Command(ctx, args, e.print, e.log)
+	}
+	return false, nil
 }
 
 // open gives the wiring and the registry of its modules. Call the

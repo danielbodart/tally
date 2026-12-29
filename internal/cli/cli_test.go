@@ -21,6 +21,7 @@ import (
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/ir"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/view"
@@ -111,7 +112,7 @@ func (r *runner) output(argv []string) command.Output {
 }
 
 func TestCommandLine(t *testing.T) {
-	usage := Usage + "\n"
+	usage := Usage + "\n" + ir.New(ir.Options{}).(module.Commander).Usage() + "\n"
 	cases := []struct {
 		name           string
 		args           []string

@@ -520,3 +520,16 @@ func Failure(what string, r core.Result) string {
 	}
 	return msg
 }
+
+// Commander is a module with its own command line: `tally <name> ...`,
+// where name is the module's name, such as `tally ir learn`. The
+// command needs no config and no deck.
+type Commander interface {
+	// Usage gives the lines of the command for the usage text, in its
+	// form: "  tally ir learn [--device PATH]   ...".
+	Usage() string
+	// Command runs the command with the arguments after the name. It
+	// blocks until the command ends or ctx ends (at SIGINT or SIGTERM).
+	// print writes one line to stdout; log writes one line to stderr.
+	Command(ctx context.Context, args []string, print, log func(string)) error
+}
