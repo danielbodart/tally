@@ -11,23 +11,20 @@ import (
 )
 
 // The ioctls of linux/lirc.h: _IOR and _IOW of 'i' with a __u32.
-var (
-	getFeatures         = ior(0x00)
-	setRecMode          = iow(0x12)
-	setSendCarrier      = iow(0x13)
-	setSendDutyCycle    = iow(0x15)
-	setTransmitterMask  = iow(0x17)
-	setRecTimeoutReport = iow(0x19)
+const (
+	ior = iocRead<<iocDirShift | 4<<iocSizeShift | 'i'<<8
+	iow = iocWrite<<iocDirShift | 4<<iocSizeShift | 'i'<<8
+
+	getFeatures         = ior | 0x00
+	setRecMode          = iow | 0x12
+	setSendCarrier      = iow | 0x13
+	setSendDutyCycle    = iow | 0x15
+	setTransmitterMask  = iow | 0x17
+	setRecTimeoutReport = iow | 0x19
 )
 
 // modeMode2 is LIRC_MODE_MODE2: the receive mode of pulses and spaces.
 const modeMode2 = 0x00000004
-
-func ioc(dir, nr uintptr) uintptr {
-	return dir<<iocDirShift | 4<<iocSizeShift | 'i'<<8 | nr
-}
-func ior(nr uintptr) uintptr { return ioc(iocRead, nr) }
-func iow(nr uintptr) uintptr { return ioc(iocWrite, nr) }
 
 // Device is an open LIRC device. Its methods are safe from more than one
 // goroutine, but a send and its carrier and mask belong together: one
@@ -119,6 +116,24 @@ func (d *Device) SetSendDutyCycle(percent uint32) error {
 	}
 	_, err := d.ioctl(setSendDutyCycle, percent)
 	return d.wrap("LIRC_SET_SEND_DUTY_CYCLE", err)
+}
+
+// Transmitters gives the number of ports that the device can choose
+// with a mask. It asks with a mask of all bits: the device refuses it
+// and tells its number, with no change.
+func (d *Device) Transmitters() (int, error) {
+	if err := d.need(CanSetTransmitterMask, "choose a transmitter"); err != nil {
+		return 0, err
+	}
+	_, err := d.ioctl(setTransmitterMask, ^uint32(0))
+	var n tooMany
+	if errors.As(err, &n) {
+		return int(n), nil
+	}
+	if err == nil {
+		return 32, nil
+	}
+	return 0, d.wrap("LIRC_SET_TRANSMITTER_MASK", err)
 }
 
 // SetTransmitterMask chooses the ports of the next sends: bit 0 is port

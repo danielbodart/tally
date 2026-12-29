@@ -15,6 +15,7 @@ func (*Device) Features() Features              { return 0 }
 func (*Device) SetSendCarrier(uint32) error     { return errors.ErrUnsupported }
 func (*Device) SetSendDutyCycle(uint32) error   { return errors.ErrUnsupported }
 func (*Device) SetTransmitterMask(uint32) error { return errors.ErrUnsupported }
+func (*Device) Transmitters() (int, error)      { return 0, errors.ErrUnsupported }
 func (*Device) Send([]uint32) error             { return errors.ErrUnsupported }
 func (*Device) Receive() error                  { return errors.ErrUnsupported }
 func (*Device) Read([]Sample) (int, error)      { return 0, errors.ErrUnsupported }
