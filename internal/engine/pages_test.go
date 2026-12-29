@@ -98,3 +98,46 @@ func TestPagesKeepTheChord(t *testing.T) {
 		}
 	}
 }
+
+// page.back skips a page whose "when" no longer holds, and the history
+// has a limit.
+func TestPagesBackSkipsAPageThatNoLongerHolds(t *testing.T) {
+	g := newRig(t, `{
+	"keys": [{"label": "A", "press": ["a"]}],
+	"pages": {
+		"tv": {"when": {"source": "display", "state": "on"},
+			"keys": [{"label": "Menu", "press": {"action": "page.show", "args": ["menu"]}}]},
+		"menu": {"keys": [{"label": "Back", "press": {"action": "page.back"}}, {"label": "TV", "press": {"action": "page.show", "args": ["tv"]}}]}
+	}}`, map[string]func([]string) command.Output{"*": out("")})
+	g.e.Start()
+	g.settle()
+	g.screen.set("on")
+	g.settle()
+	pressKey(g, 0)
+	if label(g, 0) != "Back" {
+		t.Fatalf("menu: %q", label(g, 0))
+	}
+	g.screen.set("off")
+	g.settle()
+	if label(g, 0) != "Back" {
+		t.Fatalf("the menu goes with the tv: %q", label(g, 0))
+	}
+	pressKey(g, 0)
+	if label(g, 0) != "A" {
+		t.Fatalf("back to a page that no longer holds: %q", label(g, 0))
+	}
+	// A loop of page.show keeps 16 pages at most.
+	g.e.post(func() { _ = g.e.pageDo(false, []string{"menu"}) })
+	for i := 0; i < 20; i++ {
+		pressKey(g, 1)
+		pressKey(g, 0)
+		g.e.post(func() { _ = g.e.pageDo(false, []string{"menu"}) })
+	}
+	g.settle()
+	var n int
+	g.e.post(func() { n = len(g.e.pages.history) })
+	g.settle()
+	if n != maxPageHistory {
+		t.Fatalf("history %d", n)
+	}
+}

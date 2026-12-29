@@ -758,7 +758,7 @@ These events change the page. The last event wins:
 - The source of a `when` gets the state: its page shows.
 - The source of a `when` leaves the state: if its page shows, the page of another `when` that holds shows. If no `when` holds, `base` shows.
 - The action `page.show` with the id of a page, for example `{"action": "page.show", "args": ["sky"]}`. `base` is a correct id.
-- The action `page.back`: the page before the last `page.show` shows. With no such page, the page of a `when` that holds shows, else `base`.
+- The action `page.back`: the page before the last `page.show` shows. A page whose `when` no longer holds does not show again: `page.back` goes to the page before it. With no such page, the page of a `when` that holds shows, else `base`. `page.back` goes back through 16 pages at most.
 
 The source `page` gives the page that shows: the state is its id, or `base`.
 

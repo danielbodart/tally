@@ -19,7 +19,8 @@ import (
 // source has the state, the page shows; when the state changes, the
 // page before shows again. The last of the two wins. page.back shows the
 // page before the last page.show, else the page that a "when" gives,
-// else base. The chord of the configuration mode works on every page.
+// else base. It skips a page whose "when" no longer holds. It goes back
+// through 16 pages at most. The chord of the configuration mode works on every page.
 
 // pages is the state of the pages.
 type pages struct {
@@ -180,8 +181,13 @@ func (e *Engine) pageDo(back bool, args []string) error {
 	p := &e.pages
 	if back {
 		to := e.followed()
-		if n := len(p.history); n > 0 {
-			to, p.history = p.history[n-1], p.history[:n-1]
+		for n := len(p.history); n > 0; n-- {
+			h := p.history[n-1]
+			p.history = p.history[:n-1]
+			if e.pageHolds(h) {
+				to = h
+				break
+			}
 		}
 		e.showPage(to, core.PageBack)
 		return nil
@@ -192,6 +198,9 @@ func (e *Engine) pageDo(back bool, args []string) error {
 	for n, id := range p.ids {
 		if id == args[0] {
 			if n != p.active {
+				if len(p.history) == maxPageHistory {
+					p.history = append(p.history[:0], p.history[1:]...)
+				}
 				p.history = append(p.history, p.active)
 			}
 			e.showPage(n, core.PageShow)
@@ -199,6 +208,19 @@ func (e *Engine) pageDo(back bool, args []string) error {
 		}
 	}
 	return errors.New(core.PageShow + `: no page "` + args[0] + `"`)
+}
+
+// maxPageHistory is the most pages that page.back can go back through:
+// a loop of page.show forgets the oldest.
+const maxPageHistory = 16
+
+// pageHolds tells if page n can show again by page.back: base and a page
+// with no "when" can; a page with a "when" can while it holds.
+func (e *Engine) pageHolds(n int) bool {
+	if n == 0 || !e.cfg.Pages[n-1].When.IsSet() {
+		return true
+	}
+	return e.pages.matched[n-1]
 }
 
 // pageSource is the source of the page that shows.
