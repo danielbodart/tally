@@ -68,6 +68,10 @@ const (
 	ProtoPronto = "pronto"
 )
 
+// DefaultDuty is the duty cycle of the carrier, in percent, for a device
+// with no "duty", when the emitter can set it.
+const DefaultDuty = 50
+
 // ErrGone tells that a device went away, for example when its USB cable
 // came out. The module opens it again with backoff.
 var ErrGone = errors.New("the device is gone")
@@ -90,6 +94,8 @@ type Device interface {
 	SetDuty(percent int) error
 	// SetPorts chooses the ports of the next sends: bit 0 is port 1.
 	SetPorts(mask uint32) error
+	// Transmitters gives the number of ports that SetPorts can choose.
+	Transmitters() (int, error)
 	// Send sends one frame, and returns when it is out.
 	Send(pulses []uint32) error
 	// Receive calls each with each received mark (+µs) and space (-µs),
@@ -131,8 +137,8 @@ type Target struct {
 	Routes []Route
 	// Protocol is the protocol of the codes that give only a value.
 	Protocol string
-	// Carrier (Hz), Duty (percent) and Frames are 0 for the usual of
-	// the protocol (Duty: of the device).
+	// Carrier (Hz) and Frames are 0 for the usual of the protocol. Duty
+	// (percent) is 0 for DefaultDuty.
 	Carrier, Duty, Frames int
 	Codes                 []Code
 }

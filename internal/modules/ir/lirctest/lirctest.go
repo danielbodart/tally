@@ -42,6 +42,7 @@ type Device struct {
 	handles       map[*handle]bool
 	unplugged     bool
 	fail          error
+	recvErr       error
 	opens         int
 }
 
@@ -108,6 +109,13 @@ func (d *Device) Fail(err error) {
 	d.fail = err
 }
 
+// FailReceive makes each later Receive fail at once with err.
+func (d *Device) FailReceive(err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.recvErr = err
+}
+
 // Unplug takes the device away: the open handles fail with ir.ErrGone,
 // and Open fails until Plug.
 func (d *Device) Unplug() {
@@ -131,13 +139,29 @@ func (d *Device) Plug() {
 // press.
 func (d *Device) Play(pulses ...int) {
 	d.mu.Lock()
-	defer d.mu.Unlock()
+	hs := make([]*handle, 0, len(d.handles))
 	for h := range d.handles {
-		for _, p := range pulses {
-			h.rx <- rx{d: p}
-		}
-		h.rx <- rx{d: -100000, timeout: true}
+		hs = append(hs, h)
 	}
+	d.mu.Unlock()
+	// The sends wait while a buffer is full, without the lock. A closed
+	// handle takes no more.
+	for _, h := range hs {
+		for _, r := range append(toRx(pulses), rx{d: -100000, timeout: true}) {
+			select {
+			case h.rx <- r:
+			case <-h.closed:
+			}
+		}
+	}
+}
+
+func toRx(pulses []int) []rx {
+	out := make([]rx, len(pulses))
+	for i, p := range pulses {
+		out[i] = rx{d: p}
+	}
+	return out
 }
 
 // Receivers gives the number of open handles in a Receive.
@@ -170,6 +194,15 @@ type handle struct {
 }
 
 func (h *handle) Can() ir.Can { return h.d.can }
+
+// Transmitters gives 2, as the MCE unit, when the device can choose its
+// ports.
+func (h *handle) Transmitters() (int, error) {
+	if !h.d.can.Ports {
+		return 0, errors.New("cannot choose a transmitter")
+	}
+	return 2, nil
+}
 
 func (h *handle) set(f func(d *Device)) error {
 	h.d.mu.Lock()
@@ -228,6 +261,10 @@ func (h *handle) Send(pulses []uint32) error {
 
 func (h *handle) Receive(each func(d int, timeout bool)) error {
 	h.d.mu.Lock()
+	if err := h.d.recvErr; err != nil {
+		h.d.mu.Unlock()
+		return err
+	}
 	h.receiving = true
 	h.d.mu.Unlock()
 	defer func() {

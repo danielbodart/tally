@@ -53,7 +53,7 @@ On other systems, each emitter is `absent`.
 - `emitters`: the emitters that reach the device, each with a list of ports. `[]` is all the ports of the emitter. Without it, every emitter reaches the device.
 - `protocol`: the protocol of the codes that give only a value.
 - `carrier`: the carrier in Hz. The default is the usual carrier of the protocol.
-- `duty`: the duty cycle of the carrier, in percent. tally sets it only when the device can.
+- `duty`: the duty cycle of the carrier, in percent. The default is 50. tally sets it only when the emitter can.
 - `frames`: the number of frames of one press. The default is the usual number of the protocol: 3 for SIRC, else 1.
 - `codes`: the codes by name.
 
@@ -78,6 +78,8 @@ A code can also be an object with these fields:
 
 The values are the scancodes of the Linux kernel and `ir-ctl`. Write a value in hex, with `0x`, or in decimal.
 RC6 frames are 100 ms apart. NEC sends the full frame once, then repeat frames, as a held key does.
+The gap after the last frame is a quiet time. The next send on the emitter waits for it, so two presses do not merge into one.
+Each send sets the carrier, the ports and the duty cycle again, because the device keeps the last values.
 
 ## Actions
 

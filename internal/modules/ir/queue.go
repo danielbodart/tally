@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/danielbodart/tally/clock"
 	wire "github.com/danielbodart/tally/driver/ir"
@@ -179,6 +180,7 @@ func (q *queue) closeAll() {
 	for _, e := range q.emitters {
 		if e.at != nil {
 			ats = append(ats, e.at)
+			e.at = nil
 		}
 	}
 	q.mu.Unlock()
@@ -196,6 +198,10 @@ type emitter struct {
 	// whether a send holds the emitter.
 	at   *attached
 	busy bool
+	// quiet is the end of the gap after the last frame: the next send
+	// waits for it, so two presses do not merge. Only the send that
+	// holds the emitter uses it.
+	quiet time.Time
 
 	// The loop owns the rest: the emits of the open sources, by id, and
 	// the state that they have.
@@ -206,7 +212,10 @@ type emitter struct {
 
 // attached is one open device of an emitter.
 type attached struct {
-	dev  Device
+	dev Device
+	// all is the mask of every port of the device, for an emitter with
+	// no "ports"; 0 when the device cannot choose.
+	all  uint32
 	once sync.Once
 	gone chan struct{}
 }
@@ -278,6 +287,11 @@ func (e *emitter) run(ctx context.Context, open func(string) (Device, error)) {
 			e.log(e.Device + " cannot choose its ports: it sends on all of them")
 		}
 		at := &attached{dev: dev, gone: make(chan struct{})}
+		if e.Ports == nil && can.Ports {
+			if n, err := dev.Transmitters(); err == nil && n > 0 {
+				at.all = 1<<min(n, 32) - 1
+			}
+		}
 		if !e.attach(at) {
 			at.lose()
 			return false
@@ -285,7 +299,12 @@ func (e *emitter) run(ctx context.Context, open func(string) (Device, error)) {
 		if can.Receive {
 			// The watch: a read ends when the device goes away. What it
 			// receives goes nowhere; `tally ir learn` reads its own.
-			_ = dev.Receive(func(int, bool) {})
+			if err := dev.Receive(func(int, bool) {}); err != nil && !errors.Is(err, ErrGone) {
+				// The receiver fails, but the device can still send:
+				// it stays ready, and a send finds out when it goes.
+				e.log(e.Device + " cannot receive, so only a send tells when it goes: " + err.Error())
+				<-at.gone
+			}
 		} else {
 			<-at.gone
 		}
@@ -336,6 +355,9 @@ func (e *emitter) detach(at *attached) {
 // each frame, with its gap on the clock. A gone device closes, so the
 // emitter opens it again.
 func (e *emitter) transmit(ctx context.Context, at *attached, mask uint32, sig wire.Signal, duty int) error {
+	if mask == 0 {
+		mask = at.all
+	}
 	err := e.sendFrames(ctx, at.dev, mask, sig, duty)
 	if errors.Is(err, ErrGone) {
 		e.detach(at)
@@ -350,7 +372,11 @@ func (e *emitter) sendFrames(ctx context.Context, dev Device, mask uint32, sig w
 			return err
 		}
 	}
-	if duty > 0 && can.Duty {
+	// The device keeps the last values, so each send sets them all.
+	if can.Duty {
+		if duty == 0 {
+			duty = DefaultDuty
+		}
 		if err := dev.SetDuty(duty); err != nil {
 			return err
 		}
@@ -360,11 +386,17 @@ func (e *emitter) sendFrames(ctx context.Context, dev Device, mask uint32, sig w
 			return err
 		}
 	}
+	clk := e.mt.h.Clock()
+	if d := e.quiet.Sub(clk.Now()); d > 0 && !clock.Sleep(ctx, clk, d) {
+		return ctx.Err()
+	}
 	for i, f := range sig.Frames {
 		if err := dev.Send(f.Pulses); err != nil {
 			return err
 		}
-		if i < len(sig.Frames)-1 && f.Gap > 0 && !clock.Sleep(ctx, e.mt.h.Clock(), f.Gap) {
+		if i == len(sig.Frames)-1 {
+			e.quiet = clk.Now().Add(f.Gap)
+		} else if f.Gap > 0 && !clock.Sleep(ctx, clk, f.Gap) {
 			return errors.New("stopped after " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(sig.Frames)) + " frames")
 		}
 	}

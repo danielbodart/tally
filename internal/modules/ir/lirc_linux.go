@@ -40,6 +40,10 @@ func (l linuxDevice) Can() Can {
 func (l linuxDevice) SetCarrier(hz int) error    { return gone(l.d.SetSendCarrier(uint32(hz))) }
 func (l linuxDevice) SetDuty(percent int) error  { return gone(l.d.SetSendDutyCycle(uint32(percent))) }
 func (l linuxDevice) SetPorts(mask uint32) error { return gone(l.d.SetTransmitterMask(mask)) }
+func (l linuxDevice) Transmitters() (int, error) {
+	n, err := l.d.Transmitters()
+	return n, gone(err)
+}
 func (l linuxDevice) Send(pulses []uint32) error { return gone(l.d.Send(pulses)) }
 func (l linuxDevice) Close() error               { return l.d.Close() }
 

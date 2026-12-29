@@ -2,6 +2,7 @@ package ir_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -113,21 +114,33 @@ func skyPulses(t *testing.T, value string) []uint32 {
 	return f
 }
 
-// drain forgets the starts of the frames so far.
-func drain(d *lirctest.Device) {
-	for {
-		select {
-		case <-d.Started():
-		default:
-			return
-		}
-	}
-}
-
 func yield() <-chan struct{} {
 	done := make(chan struct{})
 	go close(done)
 	return done
+}
+
+// auto moves the clock by a second each time a timer waits, until the
+// end of the test: for tests of the order of sends, not of their times.
+func (g *rig) auto() {
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-yield():
+			}
+			if g.h.FakeClock().Pending() > 0 {
+				g.h.Advance(time.Second)
+			}
+		}
+	}()
+	g.t.Cleanup(func() {
+		close(stop)
+		<-done
+	})
 }
 
 // advanceGap waits until a send sets the timer of its gap, then moves
@@ -221,6 +234,7 @@ func TestFrames(t *testing.T) {
 	d := lirctest.New("/dev/lirc0", lirctest.MCE())
 	g := newRig(t, room, d)
 	g.await("mce", ir.Ready)
+	g.auto()
 	for _, c := range []struct {
 		args []string
 		want int
@@ -231,19 +245,12 @@ func TestFrames(t *testing.T) {
 		{[]string{"screen", "down"}, 1},
 	} {
 		n := len(d.Sent())
-		before := g.h.TimersSet()
-		res := g.async(ir.Send, c.args...)
-		for i := range c.want - 1 {
-			<-d.Started()
-			g.advanceGap(before+i, 100*time.Millisecond)
-		}
-		if r := <-res; r.Failed() {
+		if r := g.run(ir.Send, c.args...); r.Failed() {
 			t.Fatalf("%v: %+v", c.args, r)
 		}
 		if got := len(d.Sent()) - n; got != c.want {
 			t.Errorf("%v: %d frames, want %d", c.args, got, c.want)
 		}
-		drain(d)
 	}
 	// The screen is NEC on port 2: 38 kHz.
 	last := d.Sent()[len(d.Sent())-1]
@@ -286,6 +293,7 @@ func TestRaw(t *testing.T) {
 	d := lirctest.New("/dev/lirc0", lirctest.MCE())
 	g := newRig(t, room, d)
 	g.await("mce", ir.Ready)
+	g.auto()
 	for _, c := range []struct {
 		args    []string
 		carrier int
@@ -371,6 +379,7 @@ func TestOneQueue(t *testing.T) {
 	d.Gate()
 	g := newRig(t, room, d)
 	g.await("mce", ir.Ready)
+	g.auto()
 	a := g.async(ir.Send, "sky", "home", "1")
 	<-d.Started()
 	b := g.async(ir.Send, "screen", "down")
@@ -425,6 +434,7 @@ func TestTwoEmitters(t *testing.T) {
 	g := newRig(t, two, l, r)
 	g.await("left", ir.Ready)
 	g.await("right", ir.Ready)
+	g.auto()
 	a := g.async(ir.Send, "a", "k")
 	<-l.Started()
 	b := g.async(ir.Send, "b", "k")
@@ -467,6 +477,103 @@ func TestUnplugFailsTheWait(t *testing.T) {
 	}
 	if !rb.Failed() || rb.Stderr != "the IR emitter mce (/dev/lirc0) is absent" {
 		t.Errorf("b %+v", rb)
+	}
+}
+
+// The gap after the last frame is a quiet time: two presses in a row
+// do not merge into one, as the RC6 toggle bit stays 0.
+func TestQuietBetweenPresses(t *testing.T) {
+	d := lirctest.New("/dev/lirc0", lirctest.MCE())
+	g := newRig(t, room, d)
+	g.await("mce", ir.Ready)
+	if r := g.run(ir.Send, "sky", "home", "1"); r.Failed() {
+		t.Fatalf("%+v", r)
+	}
+	before := g.h.TimersSet()
+	res := g.async(ir.Send, "sky", "home", "1")
+	g.advanceGap(before, 99*time.Millisecond)
+	if n := len(d.Sent()); n != 1 {
+		t.Errorf("%d frames within the quiet time", n)
+	}
+	g.h.Advance(time.Millisecond)
+	if r := <-res; r.Failed() {
+		t.Fatalf("%+v", r)
+	}
+	if n := len(d.Sent()); n != 2 {
+		t.Errorf("%d frames", n)
+	}
+}
+
+// Each send sets the mask and the duty cycle: the device keeps the last
+// values. A device with no route goes out on all the emitter's ports;
+// with no "ports", on all the ports that the device tells.
+func TestMaskAndDutyEachSend(t *testing.T) {
+	const cfg = `{
+	  "emitters": {"mce": {"device": "/dev/lirc0", "ports": [1, 2]}, "usb": {"device": "/dev/lirc1"}},
+	  "devices": {
+	    "sky": {"emitters": {"mce": [1]}, "protocol": "nec", "duty": 30, "codes": {"k": "0x0101"}},
+	    "all": {"emitters": {"mce": []}, "protocol": "nec", "codes": {"k": "0x0202"}},
+	    "far": {"emitters": {"usb": []}, "protocol": "nec", "codes": {"k": "0x0303"}}
+	  }
+	}`
+	can := lirctest.MCE()
+	can.Duty = true
+	m, u := lirctest.New("/dev/lirc0", can), lirctest.New("/dev/lirc1", can)
+	g := newRig(t, cfg, m, u)
+	g.await("mce", ir.Ready)
+	g.await("usb", ir.Ready)
+	g.auto()
+	for _, dev := range []string{"sky", "all", "far"} {
+		if r := g.run(ir.Send, dev, "k"); r.Failed() {
+			t.Fatalf("%s: %+v", dev, r)
+		}
+	}
+	ms := m.Sent()
+	if len(ms) != 2 || ms[0].Mask != 1 || ms[0].Duty != 30 || ms[1].Mask != 3 || ms[1].Duty != ir.DefaultDuty {
+		t.Errorf("mce %+v", ms)
+	}
+	if us := u.Sent(); len(us) != 1 || us[0].Mask != 3 || us[0].Duty != ir.DefaultDuty {
+		t.Errorf("usb %+v", us)
+	}
+}
+
+// A receiver that fails, but not as a gone device, leaves the emitter
+// ready for sends, with one log line: no ready and gone in a loop.
+func TestReceiveFails(t *testing.T) {
+	d := lirctest.New("/dev/lirc0", lirctest.MCE())
+	d.FailReceive(errors.New("busy"))
+	g := newRig(t, room, d)
+	g.await("mce", ir.Ready)
+	if r := g.run(ir.Send, "screen", "down"); r.Failed() {
+		t.Fatalf("%+v", r)
+	}
+	want := []string{"ir mce: /dev/lirc0 is ready",
+		"ir mce: /dev/lirc0 cannot receive, so only a send tells when it goes: busy"}
+	logs := g.h.Logs()
+	for len(logs) < 2 {
+		<-yield()
+		logs = append(logs, g.h.Logs()...)
+	}
+	if !slices.Equal(logs, want) || d.Opens() != 1 {
+		t.Errorf("logs %q, %d opens", logs, d.Opens())
+	}
+	// A gone device still shows: the send fails, and the emitter opens
+	// the device again.
+	d.Unplug()
+	if r := g.run(ir.Send, "screen", "down"); !r.Failed() {
+		t.Errorf("%+v", r)
+	}
+	g.await("mce", ir.Absent)
+}
+
+// After the stop, a send finds no emitter.
+func TestSendAfterStop(t *testing.T) {
+	d := lirctest.New("/dev/lirc0", lirctest.MCE())
+	g := newRig(t, room, d)
+	g.await("mce", ir.Ready)
+	g.h.Close()
+	if r := g.run(ir.Send, "screen", "down"); r.Stderr != "the IR emitter mce (/dev/lirc0) is absent" {
+		t.Errorf("%+v", r)
 	}
 }
 
