@@ -22,6 +22,9 @@ What is built:
 
 - **Denon**: `driver/denon` and the `denon` module. See [`modules/denon.md`](modules/denon.md).
   A read-only smoke test on 29 December 2026 read the power, input, volume, mute, sound mode and the input list of the real Denon.
+- **IR** (`ir` module, `driver/ir`, `driver/lirc`): the one IR queue, the emitters, the code library of the Sky puck in `examples/avdeck/layout.json`, `ir.send`, `ir.raw`, the `ir` source and `tally ir learn`. See [`modules/ir.md`](modules/ir.md).
+  The decoders read the captures of 29 December 2026 as the codes in "IR (tested on dan-desktop)". The tests use these captures.
+  The pulses of Sky Power are the same as the pulses of the tested script.
 
 ## Terms
 
@@ -447,7 +450,7 @@ All off is at the end of the top row, away from the input keys.
 
 - The room has one IR queue. The IR codes of every device go through it.
 - The emitters of the MCE unit (two ports) are outputs of this queue. No device owns an emitter.
-- By default, a code goes to all ports. A code can name one port.
+- By default, every emitter and all its ports reach a device. A device can name its emitters and ports.
 - Codes are data in a library. Each code has the name `<device>.<key>`.
 - tally can learn new codes with the receiver of the MCE unit.
 - Each device also has its own queue, so two commands to one device never overlap.
@@ -459,7 +462,7 @@ All off is at the end of the top row, away from the input keys.
    These are the source and action contracts, and a platform with no desktop.
 2. Done: the `denon` driver: one telnet connection, push events, reconnect with backoff, and a fake for tests.
 3. Add the `cec` driver: kernel ioctls, a recording device address, devices by HDMI path, and recorded messages for tests.
-4. Add the `ir` driver: RC6 pulses to `/dev/lirc0`, with the carrier ioctl.
+4. Done: the `ir` driver: RC6 pulses to `/dev/lirc0`, with the carrier ioctl. Also NEC, SIRC, raw, Pronto and the learn command.
 5. Add the Pi to the moonlight image: the binary, the system unit, the udev rule and the groups.
 6. Mock up the keys. Make the layout. Test it with Dan.
 7. When the ELPAP10 arrives, test PJLink and ESC/VP.net. If one works, add a projector source.

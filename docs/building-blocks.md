@@ -6,7 +6,7 @@ It is the preparation for two new uses: the AV deck on a Raspberry Pi (`av-contr
 ## Status
 
 The v2 refactor is done: steps 0 to 10 of its build sequence. The contracts, the modules, the wiring and the public packages exist.
-What remains is the AV modules (`denon`, `cec`, `ir`) and Windows. See "Order of work".
+What remains is the AV modules (`denon`, `cec`) and Windows. The `ir` module is built: see `modules/ir.md`. See "Order of work".
 The rules of `architecture.md` and the library rules of `libraries/PLANS.md` apply.
 
 ## Aim
@@ -91,6 +91,7 @@ A module is one feature. It joins a driver to the contracts. Examples:
 | `camera` | PipeWire, `/dev/video*` | Which program uses a camera, and the Camera + FTB key |
 | `denon` | `denon` | The input, power, volume, mute and sound mode, and their actions |
 | `cec` | `cec` | Device power, the active source, and remote keys |
+| `ir` | `ir`, `lirc` | The one IR queue of the room, its emitters, the code library and `tally ir learn` |
 
 - A module does not import another module.
 - The headset logic is in the `headset` module, not in the engine.
@@ -275,6 +276,8 @@ The core, the module host, the modules, the engine, the config, the CLI and the 
 | `github.com/danielbodart/tally/driver/mpris` | The active media player over D-Bus (Linux). |
 | `github.com/danielbodart/tally/driver/mutter` | The GNOME display power over D-Bus (Linux). |
 | `github.com/danielbodart/tally/driver/pulse` | PulseAudio and PipeWire's pulse server (Linux). |
+| `github.com/danielbodart/tally/driver/ir` | The IR codes: RC6, NEC, SIRC, raw and Pronto. Pure: no I/O. |
+| `github.com/danielbodart/tally/driver/lirc` | The LIRC API of an IR transceiver (Linux). |
 | `github.com/danielbodart/tally/look/view` | The views: plain data from the engine to the renderer. |
 | `github.com/danielbodart/tally/look/theme` | The design tokens, the icons and the presets. |
 | `github.com/danielbodart/tally/look/fonts` | The embedded Barlow Condensed fonts and their licence. |
