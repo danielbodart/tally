@@ -22,10 +22,17 @@ import (
 // preset side by side. Go writes them with -update.
 var presetGolden = filepath.Join("..", "..", "testdata", "render-presets")
 
-// presetConfig writes the desk config with a preset. JSON objects lose their order, so the desk must
+// presetConfig writes the desk config with a preset.
+func presetConfig(t *testing.T, preset string) string {
+	t.Helper()
+	return themeConfig(t, preset, map[string]any{"preset": preset})
+}
+
+// themeConfig writes the desk config with a theme object, to a file of
+// the name given. JSON objects lose their order, so the desk must
 // be in key order already (nix-config writes it so), or the state order
 // of the files changes. The test checks it.
-func presetConfig(t *testing.T, preset string) string {
+func themeConfig(t *testing.T, name string, th map[string]any) string {
 	t.Helper()
 	data := readFile(t, example)
 	var desk map[string]any
@@ -39,12 +46,12 @@ func presetConfig(t *testing.T, preset string) string {
 	if string(same)+"\n" != string(data) {
 		t.Fatal("examples/desk.json is not in key order: the preset files would change their order")
 	}
-	desk["theme"] = map[string]any{"preset": preset}
+	desk["theme"] = th
 	out, err := json.Marshal(desk)
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(t.TempDir(), preset+".json")
+	file := filepath.Join(t.TempDir(), name+".json")
 	if err := os.WriteFile(file, out, 0o644); err != nil {
 		t.Fatal(err)
 	}

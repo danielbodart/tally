@@ -202,6 +202,10 @@ The `native` preset is the design. Its renders must stay byte for byte the same:
 To write them again, run `mise exec -- go test ./internal/cli -run TestRenderPresets -update`. This also writes `sheet.png`: the three decks side by side.
 Look at the PNG files and `sheet.png`, and review the diff before you commit it.
 
+`KeyLayout.OnStyle` and `KeyLayout.OnInk` are an experiment: patterns for the `on` tone in the outline style. `""` keeps the tone, so nothing changes by default. `internal/render/onstyle.go` draws the patterns.
+`TestNightOnStyles` writes `testdata/render-presets/night-on.png` and `night-on@2x.png`: Dan's desk with `night`, one row for each style and ink.
+To write them again, run `mise exec -- go test ./internal/cli -run TestNightOnStyles -update`.
+
 ### Transcripts (G7)
 
 A script is one step per line, on a fake clock. After each step, the test waits until the engine has no work. Then it writes the commands that ran, the newest view of each key and panel that drew, the log lines and the calls to the fakes. The lines of one step are sorted, because commands run at the same time.
