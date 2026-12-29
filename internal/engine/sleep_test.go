@@ -12,7 +12,8 @@ import (
 
 // sleepConfig has a key, the two chord dials and a dial that turns.
 const sleepConfig = `{"keys": [{"label": "Mic", "press": ["k"]}],
-	"dials": [{"press": ["mic"]}, {"turn": ["vol", "{direction}"], "press": ["d1"]}, null, {"press": ["pause"]}]}`
+	"dials": [{"press": ["mic"]}, {"turn": ["vol", "{direction}"], "press": ["d1"]}, null, {"press": ["pause"]}],
+	` + sleepOnDisplay + `}`
 
 func newSleepRig(t *testing.T, cfg string) *rig {
 	t.Helper()
@@ -22,8 +23,13 @@ func newSleepRig(t *testing.T, cfg string) *rig {
 	return g
 }
 
+// display sets the fake display: "off" or "on".
 func (g *rig) display(off bool) {
-	g.e.Display(off)
+	if off {
+		g.screen.set("off")
+	} else {
+		g.screen.set("on")
+	}
 	g.settle()
 }
 
@@ -171,7 +177,7 @@ func TestQuietTimeHasAMaximum(t *testing.T) {
 }
 
 func TestQuietTimesComeFromTheConfig(t *testing.T) {
-	g := newSleepRig(t, `{"keys": [{"press": ["k"]}], "sleep": {"quietMs": 0}}`)
+	g := newSleepRig(t, `{"keys": [{"press": ["k"]}], "sleep": {"source": "display", "state": "off", "quietMs": 0}}`)
 	g.display(true)
 	g.keyDown(0) // only wakes
 	g.keyUp(0)
@@ -260,15 +266,46 @@ func TestLostDeckStaysAsleep(t *testing.T) {
 	}
 }
 
+// With no "sleep", the deck never sleeps: the source is not even open.
 func TestSleepOff(t *testing.T) {
-	g := newSleepRig(t, `{"keys": [{"press": ["k"]}], "sleep": {"enabled": false}}`)
+	g := newSleepRig(t, `{"keys": [{"press": ["k"]}]}`)
 	g.display(true)
 	if g.s.sleeping() {
-		t.Error("asleep with sleep off")
+		t.Error("asleep with no sleep")
 	}
 	g.keyDown(0)
 	if g.calls("k") != 1 {
 		t.Errorf("calls %q", g.r.took())
+	}
+}
+
+// The sleep follows any source and state by name, and a state that is
+// not the sleep's wakes the deck: "none" (no display known) too.
+func TestSleepFollowsAnyStateOfItsSource(t *testing.T) {
+	g := newSleepRig(t, `{"keys": [{"press": ["k"]}], "sleep": {"source": "display", "state": "standby"}}`)
+	g.screen.set("off")
+	g.settle()
+	if g.s.sleeping() {
+		t.Fatal("asleep in a state that is not the sleep's")
+	}
+	g.screen.set("standby")
+	g.settle()
+	if !g.s.sleeping() {
+		t.Fatal("awake in the sleep's state")
+	}
+	g.screen.set("none")
+	g.settle()
+	if g.s.sleeping() {
+		t.Fatal("asleep with no display")
+	}
+	g.screen.set("standby")
+	g.settle()
+	g.screen.set("")
+	g.settle()
+	want := []string{"deck sleeps: the display is standby", "deck wakes: the display is none",
+		"deck sleeps: the display is standby", "deck wakes: the display is not standby"}
+	if w := g.wakes(); !slices.Equal(w, want) {
+		t.Errorf("log %q, want %q", w, want)
 	}
 }
 

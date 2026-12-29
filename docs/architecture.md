@@ -37,12 +37,14 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/cli` | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`. |
 | `internal/config` | Types and checks of the config, schema version 2, over `jsonx`. `Load` and `Parse` take the module registry: each module's `Section` checks its own top-level section and gives its "moved" errors. The status forms (`SourceRef`) and the action forms (`ActionRef`) are checked and resolved here. `KeySlot`, `DialSlot` (the id, else the place), `Names`, `CheckKeyArea`. `Error` is `jsonx.Error`. |
 | `internal/jsonx` | The ordered JSON reader (`Parse`, `Object`, `Undefined`) and the check helpers (`Obj`, `Str`, `Num`, `Whole`, `Bool`, `Argv`, `Fail`, `Catch`, `Error`). A module checks its own config section with them. |
-| `internal/engine` | The loop, the controls, gestures, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. The `module.Host` of the modules (`host.go`), the bindings of slots to sources and the topics (`bind.go`). |
+| `internal/engine` | The loop, the controls, gestures, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. The `module.Host` of the modules (`host.go`), the bindings of slots to sources and the topics (`bind.go`). The sleep (`sleep.go`): it watches the source that the config's `sleep` names, by name. |
 | `internal/core` | The contracts: `Source`, `Handle`, `Action`, `Exec`, `Result` (a tree), `ActionRef`, `SourceRef`, `Vars`, `Env`. `Executor`: the leaf actions by name and the composite actions `all`, `then`, `wait`. `Lane` and `Lanes` (device lanes), `AcquireBoth`. `Show`. Building blocks: `Serial` (one more run, not many), `Coalescer` (dial ticks and targets), `Debounce` (on `clock.Clock`). |
 | `internal/module` | `Module`, `Provides` (the source, action and topic names that a module owns), `Section` (with `Moved`), `CheckEnv`, `Host`, `Overlay`, `Guard`, `Refusal`, `Registry` (the wiring builds it; it asks each module for its names), `Events` (a topic from a stream of events), `Sampler` (the sample states of a source, for `tally render`). |
 | `internal/module/modtest` | Tests only: a fake `Host` with a loop, a busy count and a fake clock. |
 | `internal/modules/command` | The command module: the `exec` action, the `exec` source (a status from a command), the `follow` source. `Parse` reads the one output form into a `State`. `os/exec`, no timeout, not killed at the stop. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
 | `internal/modules/media` | The media module: the `media` source (name `playing`, `paused`, `stopped` or `none`, and the track fields), the `media` topic, the `media.pause-playing` and `media.resume` actions, the `media` section (`hosts`), and the "moved" errors of the old media key. `Linux` adapts `driver/mpris`. |
+| `internal/modules/display` | The display module: the `display` source (name `on`, `off`, or `none` with no session bus or no Mutter, no fields) and the `display` topic. It only tells the state; the core's `sleep` follows it by name. A missing bus is a state: one log line, then quiet retries. `Linux` adapts `driver/mutter`. |
+| `internal/driver/mutter` | The GNOME display driver with `godbus/dbus/v5` (Linux only): `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig`, as `On`, `Off` or `None`. It does not poll. It logs a failure only when it differs from the last one. |
 | `internal/driver/mpris` | The MPRIS driver with `godbus/dbus/v5` (Linux only): `Media` (the track and its changes) and the player control. Follows playerctl 2.4 rules. Live test: `-tags live`. |
 | `internal/state` | `State`: the name that picks a face, named fields, `Busy`, `Quick`. Every source emits one. The engine keeps one for each slot. |
 | `internal/face` | A face as the config gives it (`Spec`, `State`, `States`, `Image`), `Merge`, and the rules that pick and fill a face from a state (`Select`, `SelectState`, `Fill`, `Image`). |
@@ -65,12 +67,11 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/atem` | ATEM session layer and the fade to black commands. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
-| `internal/provider` | The provider interfaces that have no module yet: `AudioEvents`, `Player` (for the headset's pauseMedia, until step 8), `Fade`, `Display`, `Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`. |
+| `internal/provider` | The provider interfaces that have no module yet: `AudioEvents`, `Player` (for the headset's pauseMedia, until step 8), `Fade`, `Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`. |
 | `internal/provider/pulse` | PulseAudio events with `jfreymuth/pulse` (Linux only). Live test: `-tags live`. |
 | `internal/provider/atem` | `Fade` over `internal/atem`. |
 | `internal/provider/arctis` | The Arctis Nova 3X dongle over hidraw: battery, power, mode, mute switch, ChatMix. |
 | `internal/provider/camera` | Which program uses a camera: PipeWire links and `/dev/video*` users. |
-| `internal/provider/screen` | GNOME display sleep, from `PowerSaveMode` over D-Bus. |
 | `internal/platform` | `platform_linux.go`: the providers of Linux. The only package that knows them. Each field moves into its module in a later step. |
 | `internal/testkit` | Fakes for tests: surface, runner, topics, fade, media, player, mute, covers, log. They write text lines to a `Tape`. |
 | `internal/transcript` | Tests only. Runs `examples/desk.json` on the testkit fakes, step by step, against `testdata/transcript`. |

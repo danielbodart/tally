@@ -126,7 +126,7 @@ type Engine struct {
 	holds [config.DialCount]hold
 	// mode is the configuration mode, or nil.
 	mode *mode
-	// sleep is the state of the sleep with the display.
+	// sleep is the state of the sleep with its source.
 	sleep sleep
 	// blink is the shared clock of the blinking keys.
 	blink blinker
@@ -483,6 +483,7 @@ func (e *Engine) start() {
 			d.start()
 		}
 	}
+	e.startSleep()
 }
 
 // drawAll draws every key and panel from the state of its control.

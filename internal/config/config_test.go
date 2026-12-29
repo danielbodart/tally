@@ -23,6 +23,7 @@ import (
 	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/view"
@@ -33,6 +34,17 @@ import (
 func testMods() *module.Registry {
 	mods, err := module.NewRegistry(command.New(command.Options{}),
 		module.Events("audio", func(context.Context) <-chan struct{} { return nil }), media.New(media.Options{}))
+	if err != nil {
+		panic(err)
+	}
+	return mods
+}
+
+// deskMods are testMods with the display module, for Dan's desk: its
+// sleep follows the display. The golden cases keep testMods, so their
+// lists of topics stay the same.
+func deskMods() *module.Registry {
+	mods, err := module.NewRegistry(append(testMods().Modules(), display.New(display.Options{}))...)
 	if err != nil {
 		panic(err)
 	}
@@ -250,7 +262,7 @@ func TestLoad(t *testing.T) {
 	if err != nil || *cfg.Keys[0].(*CommandKey).Face.Label != "a\uFFFDb" {
 		t.Fatalf("got %v %v", cfg, err)
 	}
-	cfg, err = Load(desk, testMods())
+	cfg, err = Load(desk, deskMods())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,9 +312,15 @@ func TestDanLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := mustParse(t, string(data))
+	cfg, err := Parse(data, deskMods())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if cfg.KeyArea != (view.KeyArea{Inset: 4, X: -4, Y: -4}) {
 		t.Errorf("key area %v", cfg.KeyArea)
+	}
+	if cfg.Sleep.Source.Name != "display" || cfg.Sleep.State != "off" {
+		t.Errorf("sleep %+v", cfg.Sleep)
 	}
 	if c, ok := cfg.Keys[3].(*CameraKey); !ok || c.Host != "10.0.0.227" || c.Device != "ATEM Mini Pro" || len(c.Power.Status) == 0 {
 		t.Errorf("key 3 %#v", cfg.Keys[3])
@@ -337,23 +355,36 @@ func TestDefaults(t *testing.T) {
 	if d.Directions != (Directions{"down", "up"}) || d.Step != 1 || d.Panel.Kind != panel.Blank || cfg.Dials[1] != nil {
 		t.Errorf("dial %#v", d)
 	}
-	if cfg.Sleep != (Sleep{Enabled: true, QuietMs: 250, QuietGapMs: 100, QuietMaxMs: 1000}) {
+	if cfg.Sleep.IsSet() || cfg.Sleep.State != "" || cfg.Sleep.QuietMs != 250 || cfg.Sleep.QuietGapMs != 100 || cfg.Sleep.QuietMaxMs != 1000 {
 		t.Errorf("sleep %+v", cfg.Sleep)
 	}
 }
 
+// sameSleep tells if two sleeps are the same.
+func sameSleep(a, b Sleep) bool {
+	return a.Source.Key() == b.Source.Key() && a.State == b.State &&
+		a.QuietMs == b.QuietMs && a.QuietGapMs == b.QuietGapMs && a.QuietMaxMs == b.QuietMaxMs
+}
+
+// The sleep follows any source by name: the core knows no display.
 func TestSleep(t *testing.T) {
-	cfg := mustParse(t, `{"sleep": {"enabled": false, "quietMs": 300, "quietGapMs": 0, "quietMaxMs": 300}}`)
-	if cfg.Sleep != (Sleep{Enabled: false, QuietMs: 300, QuietGapMs: 0, QuietMaxMs: 300}) {
+	cfg := mustParse(t, `{"sleep": {"source": "media", "state": "none", "quietMs": 300, "quietGapMs": 0, "quietMaxMs": 300}}`)
+	want := Sleep{Source: core.SourceRef{Name: "media"}, State: "none", QuietMs: 300, QuietGapMs: 0, QuietMaxMs: 300}
+	if !sameSleep(cfg.Sleep, want) || !cfg.Sleep.IsSet() {
 		t.Errorf("sleep %+v", cfg.Sleep)
 	}
-	// A field that is not there keeps its default.
-	cfg = mustParse(t, `{"sleep": {"quietGapMs": 50}}`)
-	if cfg.Sleep != (Sleep{Enabled: true, QuietMs: 250, QuietGapMs: 50, QuietMaxMs: 1000}) {
+	if !cfg.Names()["media"] {
+		t.Errorf("the sleep's source is not a name of the config: %v", cfg.Names())
+	}
+	// A field that is not there keeps its default. Any status form is a
+	// source.
+	cfg = mustParse(t, `{"sleep": {"source": ["power", "status"], "state": "off", "quietGapMs": 50}}`)
+	want = Sleep{Source: core.SourceRef{Name: "exec", Args: []string{"power", "status"}}, State: "off", QuietMs: 250, QuietGapMs: 50, QuietMaxMs: 1000}
+	if !sameSleep(cfg.Sleep, want) {
 		t.Errorf("sleep %+v", cfg.Sleep)
 	}
 	// The overrides of the configuration mode keep the sleep.
-	if l := cfg.WithLook(cfg.Look()); l.Sleep != cfg.Sleep {
+	if l := cfg.WithLook(cfg.Look()); !sameSleep(l.Sleep, cfg.Sleep) {
 		t.Errorf("WithLook lost the sleep: %+v", l.Sleep)
 	}
 }
@@ -406,16 +437,23 @@ func TestRefusals(t *testing.T) {
 		{`{"keys": [{"status": "spotify"}]}`, `config.keys[0].status: must be a command (a list of strings), {"source": name} or {"cmd": [command...]}`},
 		{`{"keys": [`, "config: not JSON: "},
 		{`{"sleep": true}`, "config.sleep: must be an object"},
-		{`{"sleep": {"quiet": 1}}`, "config.sleep.quiet: unknown field; expected one of enabled, quietMs, quietGapMs, quietMaxMs"},
-		{`{"sleep": {"enabled": "no"}}`, "config.sleep.enabled: must be true or false"},
-		{`{"sleep": {"quietMs": -1}}`, "config.sleep.quietMs: must be from 0 to 5000"},
-		{`{"sleep": {"quietMs": 5001}}`, "config.sleep.quietMs: must be from 0 to 5000"},
-		{`{"sleep": {"quietMs": 2.5}}`, "config.sleep.quietMs: must be a whole number of milliseconds"},
-		{`{"sleep": {"quietGapMs": 1001}}`, "config.sleep.quietGapMs: must be from 0 to 1000"},
-		{`{"sleep": {"quietMaxMs": 10001}}`, "config.sleep.quietMaxMs: must be from 0 to 10000"},
-		{`{"sleep": {"quietMaxMs": "1"}}`, "config.sleep.quietMaxMs: must be a number"},
-		{`{"sleep": {"quietMs": 600, "quietMaxMs": 500}}`, "config.sleep.quietMaxMs: 500 is shorter than quietMs: it must be from 600 to 10000"},
-		{`{"sleep": {"quietMs": 1500}}`, "config.sleep.quietMaxMs: 1000 is shorter than quietMs"},
+		{`{"sleep": {"source": "media", "state": "none", "quiet": 1}}`, "config.sleep.quiet: unknown field; expected one of source, state, quietMs, quietGapMs, quietMaxMs"},
+		{`{"sleep": {"enabled": true}}`, `config.sleep.enabled: moved; use "source" and "state": the deck sleeps while that source has that state, such as {"source": "display", "state": "off"}. Leave out "sleep" for no sleep`},
+		{`{"sleep": {"enabled": false, "quietMs": 300}}`, "config.sleep.enabled: moved; use "},
+		{`{"sleep": {}}`, `config.sleep: needs "source" and "state"`},
+		{`{"sleep": {"source": "media"}}`, `config.sleep: needs "source" and "state"`},
+		{`{"sleep": {"state": "off"}}`, `config.sleep: needs "source" and "state"`},
+		{`{"sleep": {"source": "display", "state": "off"}}`, `config.sleep.source: unknown source "display"; no module of this tally gives it`},
+		{`{"sleep": {"source": "exec", "state": "off"}}`, `config.sleep.source: the source "exec" needs "args"`},
+		{`{"sleep": {"source": "media", "state": 0}}`, "config.sleep.state: must be a string"},
+		{`{"sleep": {"source": "media", "state": "none", "quietMs": -1}}`, "config.sleep.quietMs: must be from 0 to 5000"},
+		{`{"sleep": {"source": "media", "state": "none", "quietMs": 5001}}`, "config.sleep.quietMs: must be from 0 to 5000"},
+		{`{"sleep": {"source": "media", "state": "none", "quietMs": 2.5}}`, "config.sleep.quietMs: must be a whole number of milliseconds"},
+		{`{"sleep": {"source": "media", "state": "none", "quietGapMs": 1001}}`, "config.sleep.quietGapMs: must be from 0 to 1000"},
+		{`{"sleep": {"source": "media", "state": "none", "quietMaxMs": 10001}}`, "config.sleep.quietMaxMs: must be from 0 to 10000"},
+		{`{"sleep": {"source": "media", "state": "none", "quietMaxMs": "1"}}`, "config.sleep.quietMaxMs: must be a number"},
+		{`{"sleep": {"source": "media", "state": "none", "quietMs": 600, "quietMaxMs": 500}}`, "config.sleep.quietMaxMs: 500 is shorter than quietMs: it must be from 600 to 10000"},
+		{`{"sleep": {"source": "media", "state": "none", "quietMs": 1500}}`, "config.sleep.quietMaxMs: 1000 is shorter than quietMs"},
 	} {
 		_, err := parseText((c.text))
 		if err == nil || !strings.Contains(err.Error(), c.want) {

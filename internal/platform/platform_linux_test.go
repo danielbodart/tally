@@ -10,7 +10,7 @@ func TestNewGivesEveryProvider(t *testing.T) {
 	for name, ok := range map[string]bool{
 		"Audio": s.Audio != nil,
 		"Media": s.Media.Media != nil, "Player": s.Player != nil, "Fade": s.Fade != nil, "Decks": s.Decks != nil,
-		"Display": s.Display != nil, "Headset": s.Headset != nil, "Mute": s.Mute != nil,
+		"Display": s.Display.Watcher != nil, "Headset": s.Headset != nil, "Mute": s.Mute != nil,
 		"Recorders": s.Recorders != nil, "Sources": s.Sources != nil, "Cameras": s.Cameras != nil, "Close": s.Close != nil,
 	} {
 		if !ok {

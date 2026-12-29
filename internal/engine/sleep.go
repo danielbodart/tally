@@ -6,10 +6,13 @@ import (
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/state"
 )
 
-// The sleep: while the display is off, the deck is off too (brightness
-// 0). Any input on the deck then only wakes it, and does not act.
+// The sleep: while the source of the config's "sleep" has its state
+// (the display module's "display" is "off"), the deck is off too
+// (brightness 0). Any input on the deck then only wakes it, and does not
+// act. The core knows no display: it watches a source by name.
 //
 // After a wake by the deck, a quiet time swallows input, so the rest of
 // the waking touch (the release, more turn steps) does not act. It lasts
@@ -18,10 +21,10 @@ import (
 // wake. A push that the sleep or the quiet swallowed also swallows its
 // release, whenever it comes.
 //
-// A wake by the display (the mouse or the keyboard) has no quiet time.
-// A press on the deck also wakes GNOME, because the kernel sees the deck
-// as a keyboard: the display then comes on during the quiet time of the
-// deck's wake, and the quiet time stays.
+// A wake by the source (the display comes on with the mouse or the
+// keyboard) has no quiet time. A press on the deck also wakes GNOME,
+// because the kernel sees the deck as a keyboard: the display then comes
+// on during the quiet time of the deck's wake, and the quiet time stays.
 
 // sleep is the state of the sleep. The zero sleep is awake.
 type sleep struct {
@@ -35,23 +38,33 @@ type sleep struct {
 	dials [config.DialCount]bool
 }
 
-// Display tells the engine that the display went off (true) or came on
-// (false). It never blocks and is safe from any goroutine. With sleep
-// off in the config, it does nothing.
-func (e *Engine) Display(off bool) { e.post(func() { e.display(off) }) }
-
-func (e *Engine) display(off bool) {
-	if !e.cfg.Sleep.Enabled {
+// startSleep watches the source of the sleep, if the config has one.
+// The watch ends with the bindings at the stop.
+func (e *Engine) startSleep() {
+	q := e.cfg.Sleep
+	if !q.IsSet() {
 		return
 	}
+	e.watch(q.Source, func(s state.State) { e.follow(s.Name) })
+}
+
+// follow takes a new state of the sleep's source: the deck sleeps in the
+// sleep's state, and wakes in any other. The log tells the state, for
+// example "deck sleeps: the display is off".
+func (e *Engine) follow(name string) {
+	q := e.cfg.Sleep
 	s := &e.sleep
-	if off {
+	why := "the " + q.Source.String() + " is " + name
+	if name == "" {
+		why = "the " + q.Source.String() + " is not " + q.State
+	}
+	if name == q.State {
 		if s.asleep {
 			return
 		}
 		// The configuration mode saves and ends, as on a lost deck.
 		if e.mode != nil {
-			e.leave(true, "the display is off")
+			e.leave(true, why)
 		}
 		// A chord dial that is down cannot press at its release.
 		e.holds = [config.DialCount]hold{}
@@ -61,7 +74,7 @@ func (e *Engine) display(off bool) {
 		e.d.Surface.SetAsleep(true)
 		// The blink stops, so that no timer runs while the deck sleeps.
 		e.syncBlink()
-		e.log("deck sleeps: the display is off")
+		e.log("deck sleeps: " + why)
 		return
 	}
 	if !s.asleep {
@@ -71,7 +84,7 @@ func (e *Engine) display(off bool) {
 	s.asleep = false
 	e.d.Surface.SetAsleep(false)
 	e.syncBlink()
-	e.log("deck wakes: the display is on")
+	e.log("deck wakes: " + why)
 }
 
 // swallow tells if an input event must not act: while the deck sleeps

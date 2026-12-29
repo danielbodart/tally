@@ -19,7 +19,8 @@ const modeConfig = `{"brightness": 60, "keyArea": {"inset": 3, "offset": {"x": -
 		{"press": ["mic"], "status": ["ms"], "refresh": ["audio"], "panel": {"kind": "level", "label": "Mic"}},
 		{"press": ["d1"], "panel": {"kind": "level", "label": "Volume"}},
 		null,
-		{"press": ["pause"], "panel": {"kind": "now-playing"}}]}`
+		{"press": ["pause"], "panel": {"kind": "now-playing"}}],
+	` + sleepOnDisplay + `}`
 
 func modeAnswers() map[string]func([]string) command.Output {
 	return map[string]func([]string) command.Output{"*": out("")}

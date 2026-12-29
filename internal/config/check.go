@@ -170,7 +170,7 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 		cfg.Sections[s.Key] = parsed
 	}
 	cfg.Theme = layout(o.Get("theme"), "config.theme", theme.Defaults())
-	cfg.Sleep = sleep(o.Get("sleep"), "config.sleep")
+	cfg.Sleep = c.sleep(o.Get("sleep"), "config.sleep")
 	return cfg, nil
 }
 
@@ -202,15 +202,22 @@ func (c *checker) id(v any, path string) string {
 	return id
 }
 
-func sleep(v any, path string) Sleep {
+// sleep reads the "sleep" object: {"source": status, "state": name}
+// and the quiet times. With no "sleep", the deck never sleeps.
+func (c *checker) sleep(v any, path string) Sleep {
 	s := DefaultSleep()
 	if !jsonx.Defined(v) {
 		return s
 	}
-	o := jsonx.Obj(v, path, "enabled", "quietMs", "quietGapMs", "quietMaxMs")
-	if e := o.Get("enabled"); jsonx.Defined(e) {
-		s.Enabled = jsonx.Bool(e, path+".enabled")
+	if o, ok := v.(*jsonx.Object); ok && o.Has("enabled") {
+		jsonx.Fail(path+".enabled", `moved; use "source" and "state": the deck sleeps while that source has that state, such as {"source": "display", "state": "off"}. Leave out "sleep" for no sleep`)
 	}
+	o := jsonx.Obj(v, path, "source", "state", "quietMs", "quietGapMs", "quietMaxMs")
+	if !o.Has("source") || !o.Has("state") {
+		jsonx.Fail(path, `needs "source" and "state": the deck sleeps while that source has that state, such as {"source": "display", "state": "off"}`)
+	}
+	s.Source = c.namedSource(o.Get("source"), path+".source")
+	s.State = jsonx.Str(o.Get("state"), path+".state")
 	if q := o.Get("quietMs"); jsonx.Defined(q) {
 		s.QuietMs = millis(q, path+".quietMs", 0, 5000)
 	}
@@ -352,16 +359,7 @@ func (c *checker) wait(v any, path string) core.Wait {
 	if !o.Has("source") {
 		jsonx.Fail(path, `needs "source" and "state", or "delay"`)
 	}
-	w := core.Wait{}
-	if name, ok := o.Get("source").(string); ok {
-		if !c.hasSource(name) {
-			jsonx.Fail(path+".source", `unknown source "`+name+`"; no module of this tally gives it`)
-		}
-		w.Source = core.SourceRef{Name: name}
-		needsArgs(w.Source, path+".source")
-	} else {
-		w.Source = c.sourceRef(o.Get("source"), path+".source")
-	}
+	w := core.Wait{Source: c.namedSource(o.Get("source"), path+".source")}
 	w.State = jsonx.Str(o.Get("state"), path+".state")
 	if t := o.Get("timeout"); jsonx.Defined(t) {
 		w.Timeout = duration(t, path+".timeout")
@@ -370,6 +368,21 @@ func (c *checker) wait(v any, path string) core.Wait {
 		w.Every = duration(e, path+".every")
 	}
 	return w
+}
+
+// namedSource reads the source of a wait or of the sleep: a source's
+// name, or any form of a status.
+func (c *checker) namedSource(v any, path string) core.SourceRef {
+	name, ok := v.(string)
+	if !ok {
+		return c.sourceRef(v, path)
+	}
+	if !c.hasSource(name) {
+		jsonx.Fail(path, `unknown source "`+name+`"; no module of this tally gives it`)
+	}
+	ref := core.SourceRef{Name: name}
+	needsArgs(ref, path)
+	return ref
 }
 
 // needsArgs fails a command source with no command: exec and follow run

@@ -294,7 +294,7 @@ The refactor follows the build sequence of the v2 design. Its steps are not the 
 | 0 to 3 | Safety net, example swap, pure extractions, contracts and the command module | Done |
 | 4 | The state model, config schema version 2, the media module, `{field}` fills. Dan's scripts and config moved. | Done |
 | 5 | The audio module: recording, needs, the mute of the input, the `audio` topic | Next |
-| 6 | The display module | |
+| 6 | The display module: the `display` source and topic. The core's `sleep` follows any source by name: `"sleep": {"source": "display", "state": "off"}`. | Done |
 | 7 | The ATEM and camera modules | |
 | 8 | The headset module | |
 | 9 | The wiring: modules in place of `platform.Set` | |

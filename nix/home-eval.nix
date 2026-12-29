@@ -78,7 +78,8 @@ let
     enable = true;
     settings = settings // {
       sleep = {
-        enabled = true;
+        source = "display";
+        state = "off";
         quietMs = 300;
       };
     };

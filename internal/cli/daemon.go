@@ -9,6 +9,7 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
@@ -61,14 +62,6 @@ func (e *env) daemon(path string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	eng.Start()
-	// The deck sleeps while the display is off.
-	if cfg.Sleep.Enabled && set.Display != nil {
-		go func() {
-			for off := range set.Display.Changes(ctx) {
-				eng.Display(off)
-			}
-		}()
-	}
 	// The keys and dials with a "headset" object follow the headset. A
 	// mix dial turns the software ChatMix on.
 	if cfg.UsesHeadset() && set.Headset != nil {
@@ -142,5 +135,6 @@ func modules(commands command.Options, set platform.Set) (*module.Registry, erro
 		command.New(commands),
 		module.Events("audio", audio),
 		media.New(set.Media),
+		display.New(set.Display),
 	)
 }

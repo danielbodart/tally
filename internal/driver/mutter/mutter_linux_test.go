@@ -1,17 +1,23 @@
-package screen
+package mutter
 
 import (
 	"bufio"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/godbus/dbus/v5"
+
+	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/retry"
 )
 
 // privateBus starts a dbus-daemon of its own for the test, so that the
@@ -128,7 +134,7 @@ func display(addr string) *Display {
 	return &Display{connect: func() (*dbus.Conn, error) { return dbus.Connect(addr) }}
 }
 
-func next(t *testing.T, ch <-chan bool) bool {
+func next(t *testing.T, ch <-chan Mode) Mode {
 	t.Helper()
 	select {
 	case v, ok := <-ch:
@@ -139,10 +145,10 @@ func next(t *testing.T, ch <-chan bool) bool {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no value")
 	}
-	return false
+	return None
 }
 
-func none(t *testing.T, ch <-chan bool) {
+func none(t *testing.T, ch <-chan Mode) {
 	t.Helper()
 	select {
 	case v := <-ch:
@@ -156,59 +162,102 @@ func TestChangesFollowsPowerSaveMode(t *testing.T) {
 	m := startMutter(t, addr, 3)
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := display(addr).Changes(ctx)
-	if !next(t, ch) {
-		t.Fatal("the first value is not the mode of now (off)")
+	if got := next(t, ch); got != Off {
+		t.Fatalf("the first value is not the mode of now (off): %v", got)
 	}
 	m.set(t, 0, false)
-	if next(t, ch) {
-		t.Error("mode 0 is not on")
+	if got := next(t, ch); got != On {
+		t.Errorf("mode 0 is not on: %v", got)
 	}
 	// Another property, or the same state again, sends nothing.
 	m.other(t)
 	m.set(t, 0, false)
 	none(t, ch)
 	m.set(t, 1, false)
-	if !next(t, ch) {
-		t.Error("mode 1 is not off")
+	if got := next(t, ch); got != Off {
+		t.Errorf("mode 1 is not off: %v", got)
 	}
 	m.set(t, 2, false)
 	none(t, ch)
 	// A change without the value asks for it.
 	m.set(t, 0, true)
-	if next(t, ch) {
-		t.Error("an invalidated 0 is not on")
+	if got := next(t, ch); got != On {
+		t.Errorf("an invalidated 0 is not on: %v", got)
 	}
 	cancel()
 	for range ch {
 	}
 }
 
-func TestMutterGoneIsOnAndBackIsRead(t *testing.T) {
+func TestMutterGoneIsNoneAndBackIsRead(t *testing.T) {
 	addr := privateBus(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch := display(addr).Changes(ctx)
-	// No Mutter: not GNOME, so the display is on.
-	if next(t, ch) {
-		t.Fatal("no Mutter is not on")
+	// No Mutter: not GNOME.
+	if got := next(t, ch); got != None {
+		t.Fatalf("no Mutter is not none: %v", got)
 	}
 	m := startMutter(t, addr, 1)
-	if !next(t, ch) {
-		t.Fatal("a new Mutter is not read")
+	if got := next(t, ch); got != Off {
+		t.Fatalf("a new Mutter is not read: %v", got)
 	}
 	m.conn.Close()
-	if next(t, ch) {
-		t.Error("a gone Mutter is not on")
+	if got := next(t, ch); got != None {
+		t.Errorf("a gone Mutter is not none: %v", got)
 	}
 }
 
-func TestOff(t *testing.T) {
+// With no session bus, the mode is None, and the failure logs once,
+// however often the connect fails again.
+func TestNoSessionBusIsNoneAndLogsOnce(t *testing.T) {
+	clk := clock.NewFake(time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC))
+	var mu sync.Mutex
+	var logs []string
+	tries := make(chan struct{}, 16)
+	d := &Display{Clock: clk,
+		Log: func(s string) {
+			mu.Lock()
+			defer mu.Unlock()
+			logs = append(logs, s)
+		},
+		connect: func() (*dbus.Conn, error) {
+			tries <- struct{}{}
+			return nil, errors.New("no DBUS_SESSION_BUS_ADDRESS")
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := d.Changes(ctx)
+	<-tries
+	if got := next(t, ch); got != None {
+		t.Fatalf("no bus is not none: %v", got)
+	}
+	for range 4 {
+		// The retry sleeps on the fake clock: wake it.
+		for clk.Pending() == 0 {
+			runtime.Gosched()
+		}
+		clk.Advance(retry.Max)
+		<-tries
+	}
+	none(t, ch)
+	cancel()
+	for range ch {
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"cannot connect to the session bus: no DBUS_SESSION_BUS_ADDRESS"}
+	if !slices.Equal(logs, want) {
+		t.Errorf("logs %q, want %q", logs, want)
+	}
+}
+
+func TestModeOf(t *testing.T) {
 	for _, c := range []struct {
-		v   any
-		off bool
-	}{{int32(0), false}, {int32(1), true}, {int32(2), true}, {int32(3), true}, {int32(-1), false}, {"1", false}} {
-		if got := Off(c.v); got != c.off {
-			t.Errorf("Off(%v) = %v", c.v, got)
+		v    any
+		mode Mode
+	}{{int32(0), On}, {int32(1), Off}, {int32(2), Off}, {int32(3), Off}, {int32(-1), On}, {"1", On}} {
+		if got := ModeOf(c.v); got != c.mode {
+			t.Errorf("ModeOf(%v) = %v", c.v, got)
 		}
 	}
 }

@@ -15,7 +15,8 @@ const gestureConfig = `{"keys": [
 	{"label": "Double", "press": ["tap1"], "doubleTap": ["double1"]},
 	{"label": "Both", "press": ["tap2"], "longPress": ["long2"], "doubleTap": ["double2"]},
 	{"label": "Plain", "press": ["tap3"]}],
-	"dials": [{"press": ["d0"]}, null, null, {"press": ["d3"]}]}`
+	"dials": [{"press": ["d0"]}, null, null, {"press": ["d3"]}],
+	` + sleepOnDisplay + `}`
 
 func newGestureRig(t *testing.T) *rig {
 	t.Helper()

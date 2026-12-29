@@ -10,10 +10,12 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -344,6 +346,8 @@ type rig struct {
 	art  *fakeArt
 	// media is the player that the media module reads.
 	media *fakeMedia
+	// screen gives the source "display" for the sleep.
+	screen *fakeScreen
 }
 
 // v2 puts "version": 2 first in a config text, so a test gives only
@@ -362,9 +366,9 @@ func v2(text string) string {
 func newRig(t *testing.T, cfgText string, answers map[string]func([]string) command.Output, opts ...func(*Deps)) *rig {
 	t.Helper()
 	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
-		logs: &logs{}, fade: newFade(), art: newArt(), media: &fakeMedia{}}
+		logs: &logs{}, fade: newFade(), art: newArt(), media: &fakeMedia{}, screen: &fakeScreen{}}
 	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.run}),
-		media.New(media.Options{Media: g.media})}, g.t.modules()...)...)
+		media.New(media.Options{Media: g.media}), screenModule{g.screen}}, g.t.modules()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,6 +403,64 @@ func (g *rig) advance(d time.Duration) {
 
 func out(stdout string) func([]string) command.Output {
 	return func([]string) command.Output { return command.Output{Stdout: stdout} }
+}
+
+// sleepOnDisplay is the "sleep" of a test config: the deck sleeps while
+// the fake source "display" is "off".
+const sleepOnDisplay = `"sleep": {"source": "display", "state": "off"}`
+
+// fakeScreen is a module with the source "display", as the display
+// module gives it: the test sets its state. The engine knows no display;
+// the sleep of the config names the source.
+type fakeScreen struct {
+	mu sync.Mutex
+	h  module.Host
+	// emits are the emits of the opens. The loop owns them.
+	emits []func(state.State)
+}
+
+// set emits a state of the source, on the loop.
+func (f *fakeScreen) set(name string) {
+	f.mu.Lock()
+	h := f.h
+	f.mu.Unlock()
+	if h == nil {
+		return
+	}
+	h.Post(func() {
+		for _, e := range f.emits {
+			e(state.New(name))
+		}
+	})
+}
+
+func (f *fakeScreen) Open(_ core.Env, emit func(state.State)) core.Handle {
+	f.emits = append(f.emits, emit)
+	return f
+}
+
+func (f *fakeScreen) Refresh(done func()) {
+	if done != nil {
+		done()
+	}
+}
+
+func (f *fakeScreen) Close() {}
+
+type screenModule struct{ f *fakeScreen }
+
+func (screenModule) Name() string            { return "screen" }
+func (screenModule) Section() module.Section { return module.Section{} }
+func (screenModule) Provides() module.Provides {
+	return module.Provides{Sources: []string{"display"}}
+}
+
+func (m screenModule) Mount(h module.Host, _ any) func() {
+	m.f.mu.Lock()
+	m.f.h = h
+	m.f.mu.Unlock()
+	h.Source("display", m.f)
+	return nil
 }
 
 // fakeMedia is the player of the media module: the test sets the track.

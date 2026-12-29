@@ -1,11 +1,12 @@
-// Package screen tells when the GNOME display sleeps, over D-Bus, with
+// Package mutter tells when the GNOME display sleeps, over D-Bus, with
 // github.com/godbus/dbus/v5. It follows the property PowerSaveMode of
 // org.gnome.Mutter.DisplayConfig on the session bus: 0 is on; 1, 2 and
 // 3 are the monitors off (standby, suspend, off). It does not poll.
 //
-// On a session without Mutter (not GNOME on Wayland), the display is
-// always on, so the deck never sleeps.
-package screen
+// With no session bus, or no Mutter on it (not GNOME on Wayland), the
+// mode is None. That is a state, not a failure: the package logs the
+// first failure to connect once, and tries again quietly.
+package mutter
 
 import (
 	"context"
@@ -13,7 +14,6 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -25,10 +25,22 @@ const (
 	propsIface = "org.freedesktop.DBus.Properties"
 )
 
+// Mode is the power of the display.
+type Mode int
+
+const (
+	// None is no session bus, or no Mutter on it.
+	None Mode = iota
+	// On is the monitors on.
+	On
+	// Off is the monitors off.
+	Off
+)
+
 // Display is the Display of the user's session bus. The zero Display is
 // ready to use. Each call of Changes opens its own connection.
 type Display struct {
-	// Log writes one line to the log.
+	// Log writes one line to the log. The lines have no prefix.
 	Log func(string)
 	// Clock times the waits between connects. Nil is the system clock.
 	Clock clock.Clock
@@ -45,13 +57,14 @@ func (d *Display) open() (*dbus.Conn, error) {
 	return dbus.ConnectSessionBus()
 }
 
-// Changes sends true when the monitors go off and false when they come
-// on. It sends the state at each connect to the bus, and false when
-// Mutter goes. It connects again after a loss, after 1 s, doubling to
-// 30 s. A value that the reader did not take yet is replaced by the
-// newest. The channel closes when ctx ends.
-func (d *Display) Changes(ctx context.Context) <-chan bool {
-	out := make(chan bool, 1)
+// Changes sends the mode at the first connect and at each change. A
+// failed connect, and the loss of Mutter or of the bus, is None. It
+// connects again after a loss, after 1 s, doubling to 30 s. It logs a
+// failure only when it differs from the last one, so a session with no
+// bus logs once. A value that the reader did not take yet is replaced
+// by the newest. The channel closes when ctx ends.
+func (d *Display) Changes(ctx context.Context) <-chan Mode {
+	out := make(chan Mode, 1)
 	log := d.Log
 	if log == nil {
 		log = func(string) {}
@@ -60,25 +73,50 @@ func (d *Display) Changes(ctx context.Context) <-chan bool {
 	if clk == nil {
 		clk = clock.Real()
 	}
-	// Only this goroutine sends, so after the drain there is room.
-	send := func(off bool) {
+	// Only this goroutine sends, so after the drain there is room. The
+	// reader gets changes only.
+	last, sent := None, false
+	send := func(m Mode) {
+		if sent && m == last {
+			return
+		}
+		last, sent = m, true
 		select {
 		case <-out:
 		default:
 		}
-		out <- off
+		out <- m
+	}
+	// failed is the last failure that went to the log.
+	failed := ""
+	fail := func(msg string) {
+		if msg != failed {
+			log(msg)
+		}
+		failed = msg
 	}
 	go func() {
 		defer close(out)
 		retry.Loop(ctx, clk, func() bool {
 			conn, err := d.open()
 			if err != nil {
-				log("screen: cannot connect to the session bus: " + err.Error())
-			} else if lost, err := watch(ctx, conn, send); err != nil {
-				log("screen: cannot follow Mutter: " + err.Error())
-			} else if lost {
-				log("screen: the session bus went; connecting again")
-			} else {
+				fail("cannot connect to the session bus: " + err.Error())
+				send(None)
+				return true
+			}
+			lost, err := watch(ctx, conn, func(m Mode) {
+				failed = ""
+				send(m)
+			})
+			switch {
+			case err != nil:
+				fail("cannot follow Mutter: " + err.Error())
+				send(None)
+			case lost:
+				log("the session bus went; connecting again")
+				failed = ""
+				send(None)
+			default:
 				return false
 			}
 			return true
@@ -89,7 +127,7 @@ func (d *Display) Changes(ctx context.Context) <-chan bool {
 
 // watch follows Mutter on one connection until ctx ends (false) or the
 // connection goes (true). It closes the connection.
-func watch(ctx context.Context, conn *dbus.Conn, send func(bool)) (bool, error) {
+func watch(ctx context.Context, conn *dbus.Conn, send func(Mode)) (bool, error) {
 	defer conn.Close()
 	sigs := make(chan *dbus.Signal, 16)
 	conn.Signal(sigs)
@@ -113,16 +151,14 @@ func watch(ctx context.Context, conn *dbus.Conn, send func(bool)) (bool, error) 
 	}
 	var owner string
 	_ = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, Mutter).Store(&owner)
-	// last is the value sent on this connection. The first value always
-	// goes: the state may have changed while there was no connection.
-	last, sent := false, false
-	tell := func(off bool) {
-		if !sent || off != last {
-			send(off)
+	// mode gives the mode now: None with no owner.
+	mode := func() Mode {
+		if owner == "" {
+			return None
 		}
-		last, sent = off, true
+		return get(ctx, conn)
 	}
-	tell(owner != "" && get(ctx, conn))
+	send(mode())
 	for {
 		select {
 		case <-ctx.Done():
@@ -133,34 +169,36 @@ func watch(ctx context.Context, conn *dbus.Conn, send func(bool)) (bool, error) 
 			}
 			if o, ok := ownerChange(s); ok {
 				owner = o
-				// No owner is no Mutter: the display is on.
-				tell(owner != "" && get(ctx, conn))
+				send(mode())
 			} else if s.Sender == owner && owner != "" {
-				if off, ok := changed(s); ok {
-					tell(off)
+				if m, ok := changed(s); ok {
+					send(m)
 				} else if invalidated(s) {
-					tell(get(ctx, conn))
+					send(get(ctx, conn))
 				}
 			}
 		}
 	}
 }
 
-// get asks Mutter for PowerSaveMode. An error is the display on.
-func get(ctx context.Context, conn *dbus.Conn) bool {
+// get asks Mutter for PowerSaveMode. An error is the display on: Mutter
+// is there.
+func get(ctx context.Context, conn *dbus.Conn) Mode {
 	var v dbus.Variant
 	err := conn.Object(Mutter, Path).CallWithContext(ctx, propsIface+".Get", 0, Mutter, Property).Store(&v)
 	if err != nil {
-		return false
+		return On
 	}
-	return Off(v.Value())
+	return ModeOf(v.Value())
 }
 
-// Off tells if a value of PowerSaveMode is the monitors off: 1, 2 or 3.
-// 0 is on, and -1 (not known) counts as on.
-func Off(v any) bool {
-	n, ok := v.(int32)
-	return ok && n > 0
+// ModeOf gives the mode of a value of PowerSaveMode: 1, 2 and 3 are the
+// monitors off. 0 is on, and -1 (not known) counts as on.
+func ModeOf(v any) Mode {
+	if n, ok := v.(int32); ok && n > 0 {
+		return Off
+	}
+	return On
 }
 
 // ownerChange reads a NameOwnerChanged of Mutter: its new owner.
@@ -190,17 +228,17 @@ func props(s *dbus.Signal) (map[string]dbus.Variant, []string, bool) {
 	return values, inv, true
 }
 
-// changed gives the new PowerSaveMode of a signal that has its value.
-func changed(s *dbus.Signal) (bool, bool) {
+// changed gives the new mode of a signal that has its value.
+func changed(s *dbus.Signal) (Mode, bool) {
 	values, _, ok := props(s)
 	if !ok {
-		return false, false
+		return None, false
 	}
 	v, ok := values[Property]
 	if !ok {
-		return false, false
+		return None, false
 	}
-	return Off(v.Value()), true
+	return ModeOf(v.Value()), true
 }
 
 // invalidated tells if a signal says that PowerSaveMode changed, without
@@ -217,5 +255,3 @@ func invalidated(s *dbus.Signal) bool {
 	}
 	return false
 }
-
-var _ provider.Display = (*Display)(nil)

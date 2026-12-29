@@ -22,7 +22,7 @@ A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key
 - **Panels.** A dial's command can print the new state. The panel then shows it at once. If the command prints nothing the panel can read, tally runs the status command.
 - **Touch.** A tap on an LCD segment is a press of the dial below it.
 - **Faults.** tally waits for the deck if it is not there, and opens it again after an unplug. A command that fails shows FAILED on its key for 1.5 s and goes to the journal. An ATEM that is not reachable shows OFFLINE, and tally connects again when it comes back.
-- **Sleep.** On GNOME, the deck turns off when the monitors go off. Any touch on the deck turns it on again and does nothing else. See [Sleep](#sleep).
+- **Sleep.** The deck can turn off while a source has a state. On GNOME, it can turn off when the monitors go off. Any touch on the deck turns it on again and does nothing else. See [Sleep](#sleep).
 - **Headset.** With a SteelSeries Arctis Nova 3X, a key shows the battery, the Bluetooth mode and when the headset is off. The mute switch on the headset controls the mic. See [Headset](#headset).
 - **Stop.** On SIGTERM, tally clears the deck.
 
@@ -117,7 +117,7 @@ The file has a version and seven optional fields.
 - `keys`: up to 8. Keys 0 to 3 are the top row, left to right. Keys 4 to 7 are the bottom row. Use `null` for a blank key.
 - `dials`: up to 4, left to right. Use `null` for a dial that does nothing and a blank panel.
 - `theme`: the sizes, spaces and font weights of all keys and panels. See [Theme](#theme).
-- `sleep`: the deck turns off while the monitors are off. See [Sleep](#sleep).
+- `sleep`: the deck turns off while a source has a state, for example while the monitors are off. See [Sleep](#sleep).
 - `media`: the settings of the media source. See [The `media` source](#the-media-source).
 
 A command is always a list of strings, for example `["playerctl", "next"]`. tally does not use a shell. To use one, write `["sh", "-c", "..."]`.
@@ -424,6 +424,18 @@ The default hosts give names to YouTube, YouTube Music, Spotify, SoundCloud, Twi
 
 A command of your own can give the same state: it prints `playing`, then `title=...`, `artist=...`, `position=...`, `length=...` and so on.
 
+### The `display` source
+
+`{"source": "display"}` tells the power of the monitors. It runs no command. The name of the state is one of these:
+
+- `on`: the monitors are on.
+- `off`: the monitors are off.
+- `none`: tally cannot know. There is no session bus, or the desktop is not GNOME.
+
+The state has no fields. `none` is not a failure: tally writes one line to the journal and tries again quietly. The `display` trigger fires at each change.
+
+tally reads the `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig` on the session bus. It does not poll. tally connects to the bus only if the config uses the source or the trigger.
+
 ### The programs that record
 
 Give the mic key `"recording": true`. Its status still gives the state `live` or `muted`. The key needs a state `live`. While the status selects `live`, tally adds what records:
@@ -462,6 +474,7 @@ The names are the node names, as `pactl list short sources` prints them. While t
 |---|---|
 | `"audio"` | A sink, source, card or default changes in PulseAudio or PipeWire. tally keeps one connection to the sound server for all keys, over the PulseAudio protocol. Bursts count as one event, 50 ms after the last. |
 | `"media"` | The last active media player starts, pauses, stops or changes track. tally gets the MPRIS signals of playerctld on the session bus. |
+| `"display"` | The monitors go on or off. See [The `display` source](#the-display-source). |
 | `{"interval": 30}` | Every 30 seconds. |
 | `{"follow": ["cmd", "arg"]}` | Each line the command prints. tally starts it again if it ends. |
 
@@ -682,26 +695,33 @@ The panels do not measure your text: a long level caption can still touch the fi
 
 ### Sleep
 
-On GNOME, the deck sleeps while the monitors are off. Its brightness is then 0, so it is dark. When the monitors come on again, the deck comes on with its brightness.
+The deck sleeps while a source has a state. Its brightness is then 0, so it is dark. When the source leaves the state, the deck comes on with its brightness. With no `sleep` object, the deck never sleeps.
 
-Any touch on a sleeping deck wakes it and does nothing else: a key, a dial push or turn, or a touch of the strip. A press on the deck also wakes the monitors.
+On GNOME, this makes the deck sleep while the monitors are off:
 
-After a wake by the deck, a short quiet time follows. In the quiet time, input does nothing. So the release of the waking key, or the rest of a dial nudge, does not act. The quiet time lasts `quietMs` from the waking touch. While a dial turns, it lasts until `quietGapMs` after the last step, but not more than `quietMaxMs` from the wake. A push in the quiet time also makes its release do nothing, when it comes. A wake by the mouse or the keyboard has no quiet time.
+```json
+"sleep": { "source": "display", "state": "off" }
+```
+
+Any source can be the sleep's source, for example a command that tells the power of a projector. tally does not know the display: the `display` source gives the state. See [The `display` source](#the-display-source).
+
+Any touch on a sleeping deck wakes it and does nothing else: a key, a dial push or turn, or a touch of the strip. On GNOME, a press on the deck also wakes the monitors.
+
+After a wake by the deck, a short quiet time follows. In the quiet time, input does nothing. So the release of the waking key, or the rest of a dial nudge, does not act. The quiet time lasts `quietMs` from the waking touch. While a dial turns, it lasts until `quietGapMs` after the last step, but not more than `quietMaxMs` from the wake. A push in the quiet time also makes its release do nothing, when it comes. A wake by the source (the mouse or the keyboard wakes the monitors) has no quiet time.
 
 If the configuration mode is on when the deck sleeps, it saves and ends.
 
 ```json
-"sleep": { "enabled": true, "quietMs": 250, "quietGapMs": 100, "quietMaxMs": 1000 }
+"sleep": { "source": "display", "state": "off", "quietMs": 250, "quietGapMs": 100, "quietMaxMs": 1000 }
 ```
 
 | Field | Default | What it does |
 |---|---|---|
-| `enabled` | `true` | Turns the sleep on or off. |
+| `source` | | The source to follow: a source name, such as `"display"`, or any form of a status. Necessary. |
+| `state` | | The name of the state in which the deck sleeps, such as `"off"`. In any other state, the deck is awake. Necessary. |
 | `quietMs` | `250` | The quiet time after a wake by the deck, in milliseconds: 0 to 5000. |
 | `quietGapMs` | `100` | While a dial turns, the quiet time lasts this long after the last step: 0 to 1000. |
 | `quietMaxMs` | `1000` | The longest quiet time, from the wake: `quietMs` to 10000. |
-
-tally reads the `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig` on the session bus. On other desktops, the deck never sleeps.
 
 ### Headset
 
@@ -819,6 +839,9 @@ Version 2 changed these fields. `tally check` tells the new form of each one, as
 | a status that prints `live 16` | `live`, then `level=16` |
 | a balance status that prints `-20` | `position=-20` |
 | a now-playing status that prints a line of tab-separated fields | the name and the fields of [the `media` source](#the-media-source) |
+| `"sleep": {"enabled": true}` | `"sleep": {"source": "display", "state": "off"}` |
+| no `sleep`: the deck slept with the display | `"sleep": {"source": "display", "state": "off"}`. `tally check` cannot tell this one: a file with no `sleep` is correct, and its deck never sleeps. |
+| `"sleep": {"enabled": false}` | no `sleep` |
 
 ## Configuration mode
 
@@ -1040,13 +1063,15 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials, of the configuration mode and of the sleep. Commands and timers post their results to it. |
 | `internal/core`, `internal/module` | The contracts between the engine and the modules: sources, actions, topics, the composite actions and the lanes. |
 | `internal/modules/command` | The command module: the `exec` action, a status from a command, and the `follow` trigger. |
+| `internal/modules/media`, `internal/modules/display` | The media and display modules: their sources, triggers and actions. |
+| `internal/driver/...` | The drivers of the modules: MPRIS and GNOME's Mutter, on D-Bus. |
 | `internal/status` | Makes faces and panels from status output. |
 | `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
 | `internal/jpeg444` | The JPEG encoder for the deck. |
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | PulseAudio events, mute and recording streams, MPRIS, the ATEM, the GNOME display, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
+| `internal/provider/...` | PulseAudio events, mute and recording streams, the ATEM, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |

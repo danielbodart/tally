@@ -146,7 +146,7 @@ func TestThemeSetsTheBlinkRate(t *testing.T) {
 }
 
 func TestBlinkStopsWhileTheDeckSleeps(t *testing.T) {
-	g, _ := newBlinkRig(t, `{"sleep": {}, `+blinkConfig[1:], map[string]string{"s0": "alert"})
+	g, _ := newBlinkRig(t, `{`+sleepOnDisplay+`, `+blinkConfig[1:], map[string]string{"s0": "alert"})
 	g.advance(500 * time.Millisecond)
 	if g.tone(0) != "idle" {
 		t.Fatal("no off phase")

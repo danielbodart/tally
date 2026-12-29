@@ -245,7 +245,7 @@ type Config struct {
 	// Theme is the layout of the faces and panels: theme.Defaults() with
 	// the fields of the "theme" object.
 	Theme theme.Layout
-	// Sleep tells how the deck sleeps with the display.
+	// Sleep tells when the deck sleeps.
 	Sleep Sleep
 	// Sections are the parsed sections of the modules, by their key.
 	Sections map[string]any
@@ -281,8 +281,8 @@ func (c *Config) DialSlot(i int) string {
 // Names gives the names that the config uses, for the choice of the
 // modules: the source of each status, the actions of each press,
 // gesture and turn (each leaf of a composite action), the topics of the
-// refresh lists, "follow" for a follow trigger, and the keys of the
-// sections. The legacy camera and headset commands use "exec".
+// refresh lists, "follow" for a follow trigger, the source of the
+// sleep, and the keys of the sections. The legacy camera and headset commands use "exec".
 func (c *Config) Names() map[string]bool {
 	names := map[string]bool{}
 	status := func(s Status) {
@@ -342,6 +342,9 @@ func (c *Config) Names() map[string]bool {
 			action(d.Press)
 			triggers(d.Refresh)
 		}
+	}
+	if c.Sleep.IsSet() {
+		status(Status{c.Sleep.Source})
 	}
 	for k := range c.Sections {
 		names[k] = true
@@ -423,11 +426,15 @@ func (c *Config) UsesChatMix() bool {
 	return false
 }
 
-// Sleep is the "sleep" object: the deck sleeps while the display is off.
-// The times are in milliseconds.
+// Sleep is the "sleep" object: the deck sleeps while a source has a
+// state, for example {"source": "display", "state": "off"}. The core
+// knows no display: the source is a module's. With no "sleep", the deck
+// never sleeps. The times are in milliseconds.
 type Sleep struct {
-	// Enabled is true by default.
-	Enabled bool
+	// Source is the source to follow. Its Name is "" with no sleep.
+	Source core.SourceRef
+	// State is the name of the state of Source in which the deck sleeps.
+	State string
 	// QuietMs is how long input after a wake by the deck does nothing:
 	// 0..5000 (default 250).
 	QuietMs int
@@ -439,7 +446,11 @@ type Sleep struct {
 	QuietMaxMs int
 }
 
-// DefaultSleep gives the sleep of a config without a "sleep" object.
+// IsSet tells if the deck sleeps with a source.
+func (s Sleep) IsSet() bool { return s.Source.Name != "" }
+
+// DefaultSleep gives the sleep of a config without a "sleep" object: no
+// source, and the default quiet times.
 func DefaultSleep() Sleep {
-	return Sleep{Enabled: true, QuietMs: 250, QuietGapMs: 100, QuietMaxMs: 1000}
+	return Sleep{QuietMs: 250, QuietGapMs: 100, QuietMaxMs: 1000}
 }

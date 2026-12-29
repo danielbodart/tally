@@ -6,6 +6,7 @@ package transcript
 // this file, and the golden files must stay the same.
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/testkit"
@@ -35,6 +37,7 @@ type rig struct {
 	clk     *clock.Fake
 	media   *testkit.Media
 	player  *testkit.Player
+	screen  *fakeDisplay
 
 	mu    sync.Mutex
 	fades map[string]*testkit.Fade
@@ -46,9 +49,10 @@ func newRig(t *testing.T, path string) *rig {
 	clk := clock.NewFake(t0)
 	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
 		topics: testkit.NewTopics("audio"), clk: clk, media: testkit.NewMedia(tape),
-		player: testkit.NewPlayer(tape), fades: map[string]*testkit.Fade{}}
+		player: testkit.NewPlayer(tape), screen: &fakeDisplay{}, fades: map[string]*testkit.Fade{}}
 	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.runner.Output}),
-		media.New(media.Options{Media: g.media, Player: g.player})}, g.topics.Modules()...)...)
+		media.New(media.Options{Media: g.media, Player: g.player}), display.New(display.Options{Watcher: g.screen})},
+		g.topics.Modules()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +134,38 @@ func (g *rig) advance(d time.Duration) {
 func (g *rig) headset(s provider.HeadsetState) { g.e.Headset(s) }
 func (g *rig) recording(r provider.Recording)  { g.e.Recording(r) }
 func (g *rig) inputs(in provider.Inputs)       { g.e.Inputs(in) }
-func (g *rig) display(off bool)                { g.e.Display(off) }
+
+// fakeDisplay is the driver of the display module: the script sets the
+// power. It writes nothing to the tape.
+type fakeDisplay struct {
+	mu   sync.Mutex
+	tell func(display.Power)
+}
+
+// Watch keeps tell. The module watches once, at its mount.
+func (d *fakeDisplay) Watch(_ context.Context, tell func(display.Power)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.tell = tell
+}
+
+// Set tells a power from the caller's goroutine: the module posts it
+// before Set returns, so the settle of the step waits for it.
+func (d *fakeDisplay) Set(p display.Power) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.tell != nil {
+		d.tell(p)
+	}
+}
+
+func (g *rig) display(off bool) {
+	if off {
+		g.screen.Set(display.Off)
+	} else {
+		g.screen.Set(display.On)
+	}
+}
 func (g *rig) camera(dev string, u provider.CameraUse) {
 	g.e.Camera(dev, u)
 }

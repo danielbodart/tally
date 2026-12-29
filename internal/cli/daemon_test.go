@@ -15,6 +15,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
@@ -86,10 +87,11 @@ func stream[T any](s *seen, ctx context.Context, name string) <-chan T {
 	return ch
 }
 
+// fakeDisplay is the display module's driver: it tells no power.
 type fakeDisplay struct{ s *seen }
 
-func (d fakeDisplay) Changes(ctx context.Context) <-chan bool {
-	return stream[bool](d.s, ctx, "display")
+func (d fakeDisplay) Watch(ctx context.Context, _ func(display.Power)) {
+	stream[struct{}](d.s, ctx, "display")
 }
 
 type fakeHeadset struct{ s *seen }
@@ -202,7 +204,7 @@ func fullPlatform(s *seen) platform.Set {
 			return testkit.NewFade(host, tape)
 		},
 		Decks:     drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
-		Display:   fakeDisplay{s},
+		Display:   display.Options{Watcher: fakeDisplay{s}},
 		Headset:   fakeHeadset{s},
 		Mute:      testkit.NewMute(tape),
 		Recorders: fakeRecorders{s},
@@ -266,17 +268,18 @@ func TestDaemonColdStartOnTheDesk(t *testing.T) {
 	}
 }
 
-// A config with one plain key starts no provider that it does not use.
-// The display still starts: the sleep is on by default.
+// A config with one plain key starts no provider that it does not use:
+// with no "sleep", not the display either. So a deck with no desktop
+// (the AV deck) never connects to a session bus.
 func TestDaemonStartsOnlyWhatTheConfigUses(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plain.json")
 	if err := os.WriteFile(path, []byte(`{"version": 2, "keys": [{"label": "A", "press": ["a"]}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := runDaemon(t, path, nil, "draw key 0", "draw panel 3", "pump display")
+	s := runDaemon(t, path, nil, "draw key 0", "draw panel 3")
 	var started []string
 	for _, p := range pumps {
-		if p != "pump display" && s.has(p) {
+		if s.has(p) {
 			started = append(started, p)
 		}
 	}
