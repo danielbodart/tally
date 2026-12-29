@@ -374,11 +374,21 @@ func Original() Layout {
 
 // Icon is a path on a 24-unit grid. Stroke icons get round caps and
 // joins. A filled icon is filled and stroked. Solid is a second path that
-// is always filled in the icon's colour.
+// is always filled in the icon's colour. D or Solid can be "". Solid can
+// hold more than one path, one on each line: each path fills by itself,
+// as the shapes of an SVG file do.
 type Icon struct {
 	D      string
 	Filled bool
 	Solid  string
+	// ViewBox is the grid of D and Solid: min x, min y, width and
+	// height, as in SVG. The zero ViewBox is the 24-unit grid. The grid
+	// fits the icon box and stays in its centre. The stroke width stays
+	// in units of the 24-unit grid.
+	ViewBox [4]float64
+	// Image, when it is not "", is a data URI of a PNG. The icon box
+	// shows it as it is, in its own colours. D and Solid are not read.
+	Image string
 }
 
 // iconNames is the order of the icons in error messages.

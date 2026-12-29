@@ -527,6 +527,14 @@ func icon(v any, path string, f *face.Spec) {
 		return
 	}
 	if name, ok := v.(string); ok {
+		if strings.HasPrefix(name, "file://") {
+			i, err := fileIcon(name)
+			if err != nil {
+				jsonx.Fail(path, "icon file: "+err.Error())
+			}
+			f.Icon = i
+			return
+		}
 		i := BuiltinIcon(name)
 		if i == nil {
 			jsonx.Fail(path, `unknown icon "`+name+`"; known: `+strings.Join(theme.IconNames(), ", "))

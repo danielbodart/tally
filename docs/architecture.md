@@ -72,6 +72,7 @@ A public package imports no package of `internal/`. `building-blocks.md` ("Publi
 | `look/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`, `List`, `Strip` (one part of a view over the whole strip). Comparable with `==`, so optional values use `Has...` flags, not pointers. |
 | `internal/input` | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
 | `look/theme` | Tones, icons, colours, the fixed tokens (`KeySize`, `LCD()`, `Now()`, `Weights()`), the presets (`native`, `night`, `colours`) and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
+| `look/svgicon` | Reads an icon from the text of an SVG file in one colour: only its paths stay. The config uses it for an icon from a file. |
 | `look/fonts` | The three Barlow Condensed TTFs and OFL, embedded. |
 | `look/render` | View to SVG. `Measurer`, `Rasterizer`, `Renderer`. The list panel (`list.go`) and the strip view (`strip.go`): a panel draws its part of the 800 × 100 view. Their golden files are Go's own, in `testdata/list` and `testdata/strip`. |
 | `look/render/internal/sfnt` | TrueType reader and shaper, standard library only: `liga` and `kern`. Only for the embedded, trusted fonts, so it is not public: only `look/render/*` can import it. |

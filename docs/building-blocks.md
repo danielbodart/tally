@@ -280,6 +280,7 @@ The core, the module host, the modules, the engine, the config, the CLI and the 
 | `github.com/danielbodart/tally/driver/lirc` | The LIRC API of an IR transceiver (Linux). |
 | `github.com/danielbodart/tally/look/view` | The views: plain data from the engine to the renderer. |
 | `github.com/danielbodart/tally/look/theme` | The design tokens, the icons and the presets. |
+| `github.com/danielbodart/tally/look/svgicon` | An icon from the text of an SVG file in one colour. |
 | `github.com/danielbodart/tally/look/fonts` | The embedded Barlow Condensed fonts and their licence. |
 | `github.com/danielbodart/tally/look/render` | A view to SVG. |
 | `github.com/danielbodart/tally/look/render/textwidth` | Text widths with the embedded fonts. |

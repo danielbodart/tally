@@ -67,19 +67,40 @@ func fitLabelIn(m Measurer, k theme.KeyLayout, label string, maxWidth float64) (
 	return lines, minLabel * maxWidth / widest
 }
 
+// iconSVG draws an icon in the box of size at x, y. A PNG icon shows as
+// it is. A path icon shows in color: its grid fits the box, in the
+// centre, and the stroke width stays in units of the 24-unit grid.
 func iconSVG(icon theme.Icon, x, y, size, strokeWidth float64, color string) string {
+	if icon.Image != "" {
+		return `<image href="` + esc(icon.Image) + `" x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) +
+			`" width="` + jsfmt.N(size) + `" height="` + jsfmt.N(size) + `"/>`
+	}
 	s := size / 24
+	if icon.ViewBox != ([4]float64{}) {
+		minX, minY, w, h := icon.ViewBox[0], icon.ViewBox[1], icon.ViewBox[2], icon.ViewBox[3]
+		grid := math.Max(w, h)
+		s = size / grid
+		strokeWidth *= grid / 24
+		x += (size-w*s)/2 - minX*s
+		y += (size-h*s)/2 - minY*s
+	}
 	fill := "none"
 	if icon.Filled {
 		fill = color
 	}
+	stroke := ""
+	if icon.D != "" {
+		stroke = `<path d="` + esc(icon.D) + `" fill="` + fill + `" stroke="` + color + `" stroke-width="` + jsfmt.String(strokeWidth) +
+			`" stroke-linecap="round" stroke-linejoin="round"/>`
+	}
 	solid := ""
 	if icon.Solid != "" {
-		solid = `<path d="` + icon.Solid + `" fill="` + color + `" stroke="none"/>`
+		for _, d := range strings.Split(icon.Solid, "\n") {
+			solid += `<path d="` + esc(d) + `" fill="` + color + `" stroke="none"/>`
+		}
 	}
 	return `<g transform="translate(` + jsfmt.N(x) + ` ` + jsfmt.N(y) + `) scale(` + jsfmt.String(jsfmt.RoundTo(s, 10000)) + `)">` +
-		`<path d="` + icon.D + `" fill="` + fill + `" stroke="` + color + `" stroke-width="` + jsfmt.String(strokeWidth) +
-		`" stroke-linecap="round" stroke-linejoin="round"/>` + solid + `</g>`
+		stroke + solid + `</g>`
 }
 
 // FaceSize gives the size in pixels of a face in the key area given.

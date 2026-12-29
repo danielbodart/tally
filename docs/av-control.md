@@ -462,7 +462,8 @@ All off is at the end of the top row, away from the input keys.
 - **Icons:** each key has a logo. tally reads the icon files from paths in the config.
   The logos are trademarks. So they stay in Dan's config, not in the public tally repository.
   Today a key shows a file as the image behind its face: `"image": "file:///home/dan/.config/tally/logos/sky.png", "imageOverlay": 0.3`.
-  An icon from a file, at the size of the built-in icons, does not exist yet.
+  An icon from a file has the size of the built-in icons: `"icon": "file:///home/dan/.config/tally/logos/sky.svg"`.
+  An SVG file in one colour takes the colour of the tone. See "Icons from a file" in the README.
   Mock up the keys in 3 or 4 styles first.
 - **Dial 1:** Denon volume. The panel shows the level and the mute state. A press mutes.
 - **Dial 2:** play and pause to the live device. A turn skips.

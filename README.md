@@ -293,11 +293,27 @@ The name of the state selects the face, and its fields fill `{field}`. See [Stat
 
 The fields of a face:
 
-- `icon`: a built-in icon, or your own path on a 24-unit grid: `{"d": "M4 4h16v16H4z", "filled": false}`. The built-in icons are `speaker`, `speaker-off`, `headset`, `headset-off`, `camera`, `camera-off`, `play`, `pause`, `previous`, `next`, `fade-to-black`, `mic` and `mic-off`. The `-off` icons have a diagonal line through them, for a muted or off state.
+- `icon`: a built-in icon, or your own path on a 24-unit grid: `{"d": "M4 4h16v16H4z", "filled": false}`. The built-in icons are `speaker`, `speaker-off`, `headset`, `headset-off`, `camera`, `camera-off`, `play`, `pause`, `previous`, `next`, `fade-to-black`, `mic` and `mic-off`. The `-off` icons have a diagonal line through them, for a muted or off state. An icon can also come from a file: see [Icons from a file](#icons-from-a-file).
 - `label`: the name, in capitals. A long label goes on two lines, and becomes smaller if necessary.
 - `sub`: the state word below the label.
 - `tone`: the colours.
 - `accent`: the colour of the key itself, as `#RRGGBB`. Only the `colours` [preset](#presets) uses it. The other presets ignore it.
+
+#### Icons from a file
+
+Set `icon` to the `file://` URL of an SVG or a PNG file. Use it for a logo:
+
+```json
+"icon": "file:///home/dan/.config/tally/logos/sky.svg"
+```
+
+- An SVG file has one colour. tally draws it in the colour of the tone, as a built-in icon. Thus it fits each preset.
+- tally reads these SVG elements: `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and `g`. It ignores the colours and the stroke width of the file. The theme sets them.
+- tally keeps only the paths. Comments, titles, metadata and editor data do not go into the face.
+- The `viewBox` of the file fits the icon box. A 24-unit grid, as in Lucide or Simple Icons, has the size of a built-in icon.
+- These give an error: other elements, `transform`, `clip-path`, `mask`, `filter`, a gradient, `fill-rule="evenodd"` and more than one colour. The SVG file is 64 KiB at most.
+- A PNG file shows in its own colours. It is 512 KiB and 512 × 512 px at most.
+- `tally check` reads the file. A file that is missing or bad gives an error at the path of the icon. tally reads the file again when it loads the config again.
 - `blink`: only in a state. See below.
 
 `blink` has these rules:
