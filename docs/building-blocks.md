@@ -5,8 +5,9 @@ It is the preparation for two new uses: the AV deck on a Raspberry Pi (`av-contr
 
 ## Status
 
-This is a plan. No code exists yet.
-The rules of `go-port.md` still apply. The library rules of `libraries/PLANS.md` still apply.
+This is a plan. No code exists yet. The open questions were discussed with Dan on 28 December 2026. "Decisions" gives the results.
+The library rules of `libraries/PLANS.md` still apply.
+The rule of `go-port.md` that the config stays compatible applied to the port only. It does not apply now.
 
 ## Aim
 
@@ -18,6 +19,22 @@ It is source code that a person owns and changes, often with a coding agent.
 - So the important thing is clean interfaces and contracts between the parts, not a plugin system or a large config language.
 
 The test of a clean contract is the **delete test**: to remove a feature, a user deletes its package and one line of wiring. Nothing else breaks.
+
+## Decisions
+
+1. **Two levels of API.**
+   - The **library level** is the public packages. A user writes their own `main.go`, with their own wiring, modules and look.
+   - The **config level** is the `tally` binary. It is one app built from the library only, with all the standard modules. The JSON config chooses which modules start and binds the keys.
+   - The config level has no special access. To go from the easy level to the advanced level, a user copies its `main.go`.
+2. **One binary for each OS and architecture.** Today the stripped binary is 9.2 MB (linux x64) and 8.5 MB (arm64). Dan's limit is 20 MB.
+   Each device module is small: `atem` 19 KB, `streamdeck` 18 KB, `pulse` 16 KB, `mpris` 11 KB, `arctis` 11 KB.
+   Most of the size is the runtime, `crypto` and `net` (about 1.4 MB) and the fonts (483 KB). Build tags keep Windows code out of the Linux binary.
+3. **A module sleeps until the config uses it.** A missing device is a state (offline, not present), not an error. tally keeps running and tries again with backoff.
+4. **No dependency injection framework.** Google Wire is archived (August 2025). `dig` and `fx` use reflection. The wiring is written by hand: one short file that calls the constructors.
+5. **Dan's configs are published as examples.** The desk config and the AV config show real setups on the same binary.
+6. **Break the config freely now.** Dan is the only user. Move Dan's config in the same commit as the code. Give a clear error for each removed field, for example `moved; use "status": {"source": "headset.output"}`. Add `"version": 2`. Promise stability only when a second person uses the config level.
+7. **Public packages in the one tally module first.** See "Public packages".
+8. **Windows has the same behaviour, not the same config file.** Each system has its own config. Commands are a good escape hatch. Judge each built-in action by its cost. See "Windows".
 
 ## What is generic and what is specific today
 
@@ -89,8 +106,8 @@ A module is one feature. It joins a driver to the contracts. Examples:
 
 The app is the program that a user runs: the CLI, the config schema and the wiring.
 
-- There is one wiring file for each system or deck: for example the desk on Linux, the desk on Windows, and the AV deck on the Pi.
-- A wiring file lists the modules in Go code. **Go code is the main place where a user composes tally.** The JSON config sets the layout only.
+- The `tally` binary is the config level. Its wiring file lists all the standard modules for its OS.
+- A library-level user writes their own wiring file in Go. Go code is the full way to compose tally. The JSON config chooses modules and sets the layout.
 - This replaces the `platform.Set` struct with a list of modules.
 
 ## Contracts
@@ -144,7 +161,7 @@ type Action interface {
 
 - `exec` is an action: it runs a command. A JSON array in a `press` field stays a shortcut for `exec`.
 - Modules add named actions, for example `denon.input SAT/CBL`, `cec.key play` or `audio.volume +5`.
-- **Built-in actions make a config portable.** `audio.volume +5` works on Linux and Windows. `pactl set-sink-volume` works on Linux only.
+- Built-in actions are good when they cost little or when they need state that a command cannot give. A command is a good escape hatch for the rest.
 
 ### 5. Rule
 
@@ -159,21 +176,67 @@ Each module gets a clock (`clock.Clock`), a log function and a context. Tests us
 
 ## Config
 
-- The JSON config keeps the layout: keys, dials, faces, states, the theme and sleep.
+- The JSON config keeps the layout: keys, dials, faces, states, the theme and sleep. It also lists the modules to start.
 - New fields bind keys to sources and actions by name: `"status": {"source": "denon.input"}` and `"press": {"action": "denon.input", "args": ["SAT/CBL"]}`.
 - A module checks its own part of the config, so its error messages stay with its code.
-- The old fields (`Headset`, `Recording`, `Needs`) keep working until Dan's config moves. Then they go.
+- The old fields (`Headset`, `Recording`, `Needs`) go in the same commit that adds their replacement. Dan's config moves in the same step. tally gives a "moved; use ..." error for each one.
+- The config has a `"version"` field.
 - `tally check` still fails a bad config at build time.
 
 ## Windows
 
-The aim is the same desk setup on Windows, with the same config where possible.
+The aim is the same behaviour on Windows, for the dual boot of dan-desktop. Each system has its own config, with the same keys in the same places.
+Windows is Dan's gaming system. Linux is the work system.
 
 ### Rules
 
 - No cgo, as today.
 - No `golang.org/x/sys`. The standard `syscall` package has `NewLazyDLL` and `SyscallN`. They are enough to call `hid.dll`, `setupapi.dll`, `user32.dll` and COM interfaces.
 - No COM or WinRT module such as `go-ole`. Call the COM interfaces through their vtables. This is more code, but it keeps the dependency rule.
+
+### What Dan's Linux config uses today
+
+Counted from `nix-config/hosts/dan-desktop/stream-deck.nix`:
+
+- **Actions: 15 of 16 are commands.** Only the ATEM fade is Go.
+- **Statuses: 7 of 10 are commands.** The media key, the seek dial and the ATEM key are Go.
+- **Go does the rest:** the PulseAudio and player events that make the status commands run again, the media title and cover, the ATEM protocol, the Arctis dongle, the rules (pause on Bluetooth, the auto switch, the mute switch), the mic details (which program records, NO MIC), display sleep, and the deck.
+
+So the commands are the easy part on Windows. The Go parts are the real work.
+
+### Audio
+
+`audio-switch` on dan-desktop sets the default output and input, and moves the music stream. `deck-audio` sets volume and mute. `audio-mix` sets the balance of two groups.
+On Windows, one small Go package covers all three, through COM:
+
+- `IPolicyConfig` sets the default device. It is not documented, but it is stable since Windows 7, and every tool uses it. Set all three roles (Console, Multimedia, Communications).
+- `IAudioEndpointVolume` gives the volume and the mute.
+- `IAudioSessionManager2` and `ISimpleAudioVolume` give the volume of each app.
+- `IMMNotificationClient` and `IAudioSessionNotification` give the events.
+
+The same package gives the actions and the events. This is better than PowerShell or NirSoft tools: one place and no third-party tools.
+
+On Windows, each app has its own volume, so the music loopback stream of Linux is not necessary.
+
+### The Mix dial
+
+The Mix dial is a balance between a named list of apps and everything else.
+
+| System | Named side | Everything else |
+|---|---|---|
+| Linux (work) | Music: Spotify | Voices: calls, the default |
+| Windows (gaming) | Chat: Discord, Chrome | Games and the rest, the default |
+
+- One built-in action covers both. The config gives the named list.
+- On Windows, a new game makes a new audio session at 100 %. tally must see new sessions and set their level at once.
+- Chrome has one audio session for all tabs, so YouTube in Chrome counts as chat.
+- This can come later.
+
+### Headset
+
+- Windows does not switch the audio device when the headset turns on or off, because the dongle stays plugged in. So the auto switch is useful on Windows too.
+- SteelSeries GG runs on Windows for firmware updates. Sonar is off, so Windows works in the normal way and tally switches the Windows defaults.
+- **First Windows test:** can tally use the Arctis dongle while GG runs? Shared HID reads probably work. tally's commands to the dongle can conflict with GG.
 
 ### What each part needs
 
@@ -183,31 +246,38 @@ The aim is the same desk setup on Windows, with the same config where possible.
 | Deck | `hid.dll` and `setupapi.dll`, overlapped I/O. A second `streamdeck.Transport`. About 500 lines (`libraries/PLANS.md`). | Medium |
 | Headset (Arctis) | The same HID transport as the deck | Small, after the deck |
 | ATEM | UDP. Works now. | None |
-| Audio events, mute, inputs | WASAPI: `IMMDeviceEnumerator`, `IMMNotificationClient`, `IAudioEndpointVolume`, through COM vtables | Medium to large |
+| Audio: defaults, volume, mute, app volume, events | The COM audio package above | Medium |
 | Recording | WASAPI `IAudioSessionManager2`: sessions on capture devices give the program | Medium |
 | Display sleep | `RegisterPowerSettingNotification` with `GUID_CONSOLE_DISPLAY_STATE`, on a hidden message window | Medium |
 | Media status | `GlobalSystemMediaTransportControlsSessionManager` is WinRT: activation, `IInspectable` and async operations from pure Go | Large, the highest risk |
 | Play and pause | The media keys through `SendInput` | Small |
 | Start at login | A scheduled task or a Startup shortcut. tally must run in the user session for audio and media. | Small |
 
-Do the work in this order: commands and the deck first, so that a deck with command keys works. Then the headset, display sleep, audio, recording, and the media status last.
+### Order
+
+1. The deck and command keys, with interval triggers for the statuses. The layout works at once, with some delay in the status.
+2. The headset, and play and pause.
+3. Native audio events, so that the audio keys stop polling.
+4. Display sleep, and the mic key (which program records).
+5. The media key with the title and cover.
 
 ## Public packages
 
-`libraries/PLANS.md` plans to extract the Stream Deck and ATEM packages to their own repositories later.
-A smaller first step is possible:
+Decided: start with public packages in the one tally module.
 
 1. Move the drivers and the look from `internal/` to public packages in the same module, for example `github.com/danielbodart/tally/streamdeck`.
 2. Keep the core, the modules and the app in `internal/` until their contracts settle.
-3. Move a package to its own repository only when other people use it.
+3. Give a package its own `go.mod` only when someone needs it without tally's dependencies. `streamdeck` is the most likely.
+4. Move a package to its own repository only when it has its own users.
 
-This keeps one repository and one version, and other people can import the blocks.
+This keeps one repository, one CI and one version. A user who imports one package gets tally's `go.mod` in their `go.sum`, but the linker leaves out the code that they do not use.
+Many users will copy a package or fork the repository, not import it. The public API is fixed from the first day, so keep it small.
 
 ## Order of work
 
 1. **Contracts.** Add `Source` and `Action`. Make the status command and `exec` the first implementations. No change of behaviour: the golden tests and Dan's config must pass as they are.
 2. **Built-in keys.** Make the media and ATEM keys sources and actions.
-3. **Headset and recording.** Move their logic from `engine` to modules, with rules. The old config fields keep working.
+3. **Headset and recording.** Move their logic from `engine` to modules, with rules. Remove the old config fields, and move Dan's config in the same commit.
 4. **Wiring.** Replace `platform.Set` with a list of modules for each system.
 5. **Public packages.** Move the drivers and the look out of `internal/`.
 6. **Windows.** Follow the order in "Windows".
@@ -217,7 +287,4 @@ Steps 6 and 7 do not depend on each other. Either can come first.
 
 ## Open questions
 
-1. Is Go code the correct place for composition, with JSON for the layout only?
-2. When can the old config fields go: after Dan's config moves, or never?
-3. Public packages in the same module first, or separate repositories at once?
-4. Which Windows features matter most: the deck and commands only, or the headset and audio as well?
+None now. The four questions of the first draft are answered in "Decisions".
