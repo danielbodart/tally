@@ -108,6 +108,15 @@ const (
 	ExecAction = "exec"
 )
 
+// The names of the sources of the core leaf forms. The command module
+// gives them.
+const (
+	// ExecSource is a status from a command's output: an argv status.
+	ExecSource = "exec"
+	// FollowSource is a long-lived command: a follow trigger.
+	FollowSource = "follow"
+)
+
 // ActionRef names an action and its arguments, or a composite action.
 type ActionRef struct {
 	Name string

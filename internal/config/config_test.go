@@ -235,7 +235,7 @@ func TestDanLayout(t *testing.T) {
 		t.Errorf("key 0 %#v", cfg.Keys[0])
 	}
 	m, ok := cfg.Keys[5].(*MediaKey)
-	if !ok || !m.Art || m.ArtOverlay != 0.55 || !m.Status.Media || len(m.Refresh) != 1 || m.Refresh[0].Kind != TriggerPlayer {
+	if !ok || !m.Art || m.ArtOverlay != 0.55 || !m.Status.Media || len(m.Refresh) != 1 || m.Refresh[0].Topic != TopicPlayer {
 		t.Errorf("key 5 %#v", cfg.Keys[5])
 	}
 	if d := cfg.Dials[2].Directions; d != (Directions{"voices", "music"}) {
@@ -456,17 +456,15 @@ func triggersJS(ts []Trigger) any {
 	out := []any{}
 	for _, t := range ts {
 		o := newObj()
-		switch t.Kind {
-		case TriggerAudio:
-			o.Set("kind", "audio")
-		case TriggerPlayer:
-			o.Set("kind", "player")
-		case TriggerInterval:
+		switch {
+		case t.Topic != "":
+			o.Set("kind", t.Topic)
+		case t.Follow != nil:
+			o.Set("kind", "follow")
+			o.Set("argv", argvJS(t.Follow))
+		default:
 			o.Set("kind", "interval")
 			o.Set("seconds", t.Seconds)
-		case TriggerFollow:
-			o.Set("kind", "follow")
-			o.Set("argv", argvJS(t.Argv))
 		}
 		out = append(out, o)
 	}

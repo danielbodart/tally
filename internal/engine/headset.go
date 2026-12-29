@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/status"
 )
@@ -86,10 +87,10 @@ func (h *headsetState) pauses() bool { return h.output != nil && h.output.k.Head
 // pauses the media: each change of the player checks a pause that tally
 // holds.
 func (e *Engine) startHeadset() {
-	if !e.hs.pauses() || e.d.Triggers == nil || e.d.Player == nil {
+	if !e.hs.pauses() || e.d.Player == nil {
 		return
 	}
-	e.d.Triggers.On(config.Trigger{Kind: config.TriggerPlayer}, func() { e.post(e.checkPause) })
+	e.listen(config.TopicPlayer, e.checkPause)
 }
 
 // Headset tells the engine the new state of the headset. It never
@@ -197,22 +198,22 @@ func (e *Engine) autoSwitchAt(prev, s provider.HeadsetState) {
 // key and dial that follows the audio, or uses the headset or "needs".
 // A failure shows on the output key.
 func (e *Engine) autoSwitch(argv config.Argv, why string) {
-	e.log("headset: " + why + "; switch the setup: " + provider.Show(argv))
-	e.run(argv, func(r provider.Result) {
+	e.log("headset: " + why + "; switch the setup: " + core.Show(argv))
+	e.run(argv, func(r core.Result) {
 		if r.Code != 0 {
-			e.log(failure("headset: the switch", argv, r))
+			e.log(failure("headset: the switch", r))
 			if out := e.hs.output; out != nil {
 				out.w.warn()
 			}
 		}
 		for _, k := range e.keys {
 			if c, ok := k.(*commandKey); ok && (c.k.Headset.Role != config.HeadsetNone || len(c.k.Needs) > 0 || hasAudio(c.k.Refresh)) {
-				c.refresh.Run(nil)
+				c.src.refresh(nil)
 			}
 		}
 		for _, d := range e.dials {
 			if d != nil && (d.d.Headset.Role == config.HeadsetMic || hasAudio(d.d.Refresh)) {
-				d.refresh.Run(nil)
+				d.src.refresh(nil)
 			}
 		}
 	})
@@ -221,7 +222,7 @@ func (e *Engine) autoSwitch(argv config.Argv, why string) {
 // hasAudio tells if a refresh list has the audio trigger.
 func hasAudio(ts []config.Trigger) bool {
 	for _, t := range ts {
-		if t.Kind == config.TriggerAudio {
+		if t.Topic == config.TopicAudio {
 			return true
 		}
 	}
@@ -324,11 +325,11 @@ func (e *Engine) setSourceMute(muted bool, why string) {
 				if err != nil {
 					mic.w.warn()
 				}
-				mic.refresh.Run(nil)
+				mic.src.refresh(nil)
 			}
 			for _, d := range e.dials {
 				if d != nil && d.d.Headset.Role == config.HeadsetMic {
-					d.refresh.Run(nil)
+					d.src.refresh(nil)
 				}
 			}
 		}

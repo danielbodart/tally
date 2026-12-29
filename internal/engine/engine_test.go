@@ -60,7 +60,7 @@ func TestKeysShowStatusAfterPressAndTrigger(t *testing.T) {
 		t.Errorf("after press: %+v", f)
 	}
 	current = "Headset"
-	g.t.fire(config.TriggerAudio)
+	g.t.fire(config.TopicAudio)
 	g.settle()
 	if f := g.face(0); f.Sub != "Ready" {
 		t.Errorf("after trigger: %+v", f)
@@ -334,8 +334,12 @@ func TestMediaKeyCover(t *testing.T) {
 		t.Errorf("stale: %+v", f)
 	}
 	// The default refresh of a media key is the player trigger.
-	if len(g.t.listeners) != 1 || g.t.listeners[0].t.Kind != config.TriggerPlayer {
-		t.Errorf("triggers %+v", g.t.listeners)
+	listeners := map[string]int{}
+	for name, tp := range g.e.topics {
+		listeners[name] = len(tp.listeners)
+	}
+	if len(g.e.tickers) != 0 || listeners[config.TopicPlayer] != 1 || listeners[config.TopicAudio] != 0 {
+		t.Errorf("triggers %v, %d tickers", listeners, len(g.e.tickers))
 	}
 }
 
@@ -370,7 +374,7 @@ func TestNativeMediaStatus(t *testing.T) {
 	}
 	m.track = provider.MediaTrack{Status: "Paused", Player: "vlc", Title: "T", Position: -1, Length: -1}
 	m.ok = true
-	g.t.fire(config.TriggerPlayer)
+	g.t.fire(config.TopicPlayer)
 	g.settle()
 	if f := g.face(0); f.Label != "vlc" || f.Sub != "Paused" {
 		t.Errorf("vlc: %+v", f)
@@ -387,13 +391,13 @@ func TestStatusReporter(t *testing.T) {
 	})
 	g.e.Start()
 	g.settle()
-	g.t.fire(config.TriggerAudio)
+	g.t.fire(config.TopicAudio)
 	g.settle()
 	code = 0
-	g.t.fire(config.TriggerAudio)
+	g.t.fire(config.TopicAudio)
 	g.settle()
 	code = 1
-	g.t.fire(config.TriggerAudio)
+	g.t.fire(config.TopicAudio)
 	g.settle()
 	want := []string{"key 0 status: s exited 1: bad", "key 0 status: s exited 1: bad"}
 	if l := g.logs.all(); !slices.Equal(l, want) {
@@ -414,7 +418,7 @@ func TestRefreshWhileRunningRunsOnceMore(t *testing.T) {
 	g.e.Start()
 	waitParked(g.e, 1)
 	for range 5 {
-		g.t.fire(config.TriggerAudio)
+		g.t.fire(config.TopicAudio)
 	}
 	g.settle()
 	release(g.e, hold)

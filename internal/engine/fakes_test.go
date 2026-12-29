@@ -10,6 +10,8 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -165,35 +167,43 @@ func release(e *Engine, ch chan struct{}) {
 	ch <- struct{}{}
 }
 
-// fakeTriggers keeps the listeners and fires them by kind.
-type fakeTriggers struct {
-	mu        sync.Mutex
-	listeners []struct {
-		t  config.Trigger
-		fn func()
-	}
+// fakeTopics gives the topics "audio" and "player", each as a module,
+// and fires them when the test asks. A fire runs the listeners at once,
+// with no debounce, as Host.Fire does.
+type fakeTopics struct {
+	mu    sync.Mutex
+	hosts map[string]module.Host
 }
 
-func (f *fakeTriggers) On(t config.Trigger, fn func()) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.listeners = append(f.listeners, struct {
-		t  config.Trigger
-		fn func()
-	}{t, fn})
+func (f *fakeTopics) modules() []module.Module {
+	return []module.Module{topicModule{f, config.TopicAudio}, topicModule{f, config.TopicPlayer}}
 }
 
-func (f *fakeTriggers) Stop() {}
-
-func (f *fakeTriggers) fire(k config.TriggerKind) {
+func (f *fakeTopics) fire(name string) {
 	f.mu.Lock()
-	ls := append(f.listeners[:0:0], f.listeners...)
+	h := f.hosts[name]
 	f.mu.Unlock()
-	for _, l := range ls {
-		if l.t.Kind == k {
-			l.fn()
-		}
+	if h != nil {
+		h.Post(func() { h.Fire(name) })
 	}
+}
+
+type topicModule struct {
+	f    *fakeTopics
+	name string
+}
+
+func (m topicModule) Name() string            { return m.name }
+func (m topicModule) Section() module.Section { return module.Section{} }
+func (m topicModule) Mount(h module.Host, _ any) func() {
+	h.Topic(m.name)
+	m.f.mu.Lock()
+	defer m.f.mu.Unlock()
+	if m.f.hosts == nil {
+		m.f.hosts = map[string]module.Host{}
+	}
+	m.f.hosts[m.name] = h
+	return nil
 }
 
 // fakeFade is a switcher that the test moves.
@@ -318,7 +328,7 @@ type rig struct {
 	e    *Engine
 	s    *fakeSurface
 	r    *fakeRunner
-	t    *fakeTriggers
+	t    *fakeTopics
 	clk  *clock.Fake
 	logs *logs
 	fade *fakeFade
@@ -331,9 +341,17 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) prov
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTriggers{}, clk: clock.NewFake(t0),
+	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
 		logs: &logs{}, fade: newFade(), art: newArt()}
-	d := Deps{Surface: g.s, Runner: g.r, Triggers: g.t, Clock: g.clk, Log: g.logs.log, Art: g.art,
+	run := func(argv []string) command.Output {
+		r := g.r.Run(argv)
+		return command.Output{Code: r.Code, Stdout: r.Stdout, Stderr: r.Stderr}
+	}
+	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: run})}, g.t.modules()...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{Surface: g.s, Modules: mods, Clock: g.clk, Log: g.logs.log, Art: g.art,
 		Fade: func(string) provider.Fade { return g.fade }}
 	for _, o := range opts {
 		o(&d)

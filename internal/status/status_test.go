@@ -251,10 +251,10 @@ func TestNativeMedia(t *testing.T) {
 	if r := NativeMedia(context.Background(), fakeMedia{err: errors.New("no bus")}); r != (provider.Result{Code: 1, Stderr: "no bus"}) {
 		t.Errorf("error: %+v", r)
 	}
-	if s := Show(config.Status{Media: true}, fakeMedia{}); strings.Join(s, " ") != "media" {
+	if s := MediaShow(fakeMedia{}); strings.Join(s, " ") != "media" {
 		t.Errorf("show %q", s)
 	}
-	if s := Show(config.Status{Media: true}, nil); s[0] != "playerctl" {
+	if s := MediaShow(nil); s[0] != "playerctl" {
 		t.Errorf("show %q", s)
 	}
 }

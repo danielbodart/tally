@@ -1,12 +1,13 @@
 // Package testkit holds fakes of the things that the engine uses: the
-// deck surface, the command runner, the triggers, the ATEM fade, the
+// deck surface, the command runner, the topics, the ATEM fade, the
 // media player, the mute of the input, the cover cache and the log.
 // Each fake writes what it gets to a Tape as text lines, so that a test
 // can compare a whole run with a golden file.
 //
-// The fakes know only the interfaces of package provider and the method
-// sets of the engine's Surface, ArtCache and triggers.Hub. They do not
-// import the engine, so a test outside the engine can use them.
+// The fakes know only the interfaces of package provider, the contract
+// of package module and the method sets of the engine's Surface and
+// ArtCache. They do not import the engine, so a test outside the engine
+// can use them.
 // Every fake is safe for use by many goroutines.
 package testkit
 
@@ -17,11 +18,10 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/triggers"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -152,6 +152,12 @@ func (r *Runner) Answer(cmd string, res provider.Result) {
 	r.answers[cmd] = res
 }
 
+// Output runs a command as Run does, for the command module.
+func (r *Runner) Output(argv []string) command.Output {
+	res := r.Run(argv)
+	return command.Output{Code: res.Code, Stdout: res.Stdout, Stderr: res.Stderr}
+}
+
 func (r *Runner) Run(argv []string) provider.Result {
 	cmd := provider.Show(argv)
 	r.tape.Write("run " + cmd)
@@ -164,41 +170,54 @@ func (r *Runner) Run(argv []string) provider.Result {
 	return res
 }
 
-// Triggers is a fake trigger hub. The test fires the audio and player
-// triggers. The interval triggers are the real ones, on the clock that
-// NewTriggers gets. Follow triggers never fire.
-type Triggers struct {
-	mu        sync.Mutex
-	listeners map[config.TriggerKind][]func()
-	intervals triggers.Hub
+// Topics gives fake topics, each as a module with the topic's name. The
+// test fires them. A fire runs the listeners at once, with no debounce,
+// as module.Host.Fire does. A topic that the config does not use is not
+// mounted, and its fire does nothing.
+type Topics struct {
+	mu    sync.Mutex
+	names []string
+	hosts map[string]module.Host
 }
 
-// NewTriggers gives a Triggers whose intervals run on clk.
-func NewTriggers(clk clock.Clock) *Triggers {
-	return &Triggers{listeners: map[config.TriggerKind][]func(){},
-		intervals: triggers.New(nil, nil, nil, clk, func(f func()) { f() })}
+// NewTopics gives fake topics with these names.
+func NewTopics(names ...string) *Topics {
+	return &Topics{names: names, hosts: map[string]module.Host{}}
 }
 
-func (t *Triggers) On(tr config.Trigger, fn func()) {
-	if tr.Kind == config.TriggerInterval {
-		t.intervals.On(tr, fn)
-		return
+// Modules gives one module for each topic.
+func (t *Topics) Modules() []module.Module {
+	out := make([]module.Module, len(t.names))
+	for i, n := range t.names {
+		out[i] = topicModule{t, n}
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.listeners[tr.Kind] = append(t.listeners[tr.Kind], fn)
+	return out
 }
 
-func (t *Triggers) Stop() { t.intervals.Stop() }
-
-// Fire calls each listener of a kind, in the order they came.
-func (t *Triggers) Fire(k config.TriggerKind) {
+// Fire runs the listeners of a topic, on the engine's loop.
+func (t *Topics) Fire(name string) {
 	t.mu.Lock()
-	ls := append([]func(){}, t.listeners[k]...)
+	h := t.hosts[name]
 	t.mu.Unlock()
-	for _, fn := range ls {
-		fn()
+	if h != nil {
+		h.Post(func() { h.Fire(name) })
 	}
+}
+
+type topicModule struct {
+	t    *Topics
+	name string
+}
+
+func (m topicModule) Name() string            { return m.name }
+func (m topicModule) Section() module.Section { return module.Section{} }
+
+func (m topicModule) Mount(h module.Host, _ any) func() {
+	h.Topic(m.name)
+	m.t.mu.Lock()
+	defer m.t.mu.Unlock()
+	m.t.hosts[m.name] = h
+	return nil
 }
 
 // Fade is a fake ATEM fade to black. A toggle only writes to the tape;

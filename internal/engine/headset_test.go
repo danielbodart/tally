@@ -98,7 +98,7 @@ func (g *rig) switchTo(a *audio, setup string) {
 	a.mu.Lock()
 	a.setup = setup
 	a.mu.Unlock()
-	g.t.fire(config.TriggerAudio)
+	g.t.fire(config.TopicAudio)
 	g.settle()
 }
 

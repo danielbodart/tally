@@ -7,6 +7,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/status"
 )
 
@@ -64,10 +65,12 @@ type cameraKey struct {
 	fade  provider.FadeState
 	ftb   provider.Fade
 	// use tells if a program uses the camera.
-	use     provider.CameraUse
-	status  reporter
-	refresh *core.Serial
-	w       warner
+	use    provider.CameraUse
+	status reporter
+	// ok tells that the last run of the power status worked.
+	ok  bool
+	src *binding
+	w   warner
 	// polls are the runs of the power status after a power command.
 	polls   []clock.Timer
 	pollGen int
@@ -82,21 +85,26 @@ type cameraKey struct {
 func newCameraKey(e *Engine, i int, k *config.CameraKey) *cameraKey {
 	c := &cameraKey{e: e, i: i, k: k, fade: provider.FadeOffline}
 	c.w = warner{e: e, redraw: c.draw}
-	c.refresh = core.NewSerial(func(done func()) {
-		e.run(k.Power.Status, func(r provider.Result) {
-			c.status.result(e.log, keyName(i)+" power status", k.Power.Status, r)
-			p := status.PowerUnknown
-			if r.Code == 0 {
-				p = status.ParsePower(r.Stdout)
-			}
-			if p != c.power {
-				c.power = p
-				c.draw()
-			}
-			done()
-		})
-	})
 	return c
+}
+
+// report takes the result of a run of the power status. It comes
+// before the state of the same run.
+func (c *cameraKey) report(r core.Result) {
+	c.status.result(c.e.log, keyName(c.i)+" power status", r)
+	c.ok = r.Code == 0
+}
+
+// took takes the output of the power status.
+func (c *cameraKey) took(s state.State) {
+	p := status.PowerUnknown
+	if c.ok {
+		p = status.ParsePower(core.TextOf(&s))
+	}
+	if p != c.power {
+		c.power = p
+		c.draw()
+	}
 }
 
 // state gives the state of the key, as status.CameraState.
@@ -114,12 +122,8 @@ func (c *cameraKey) draw() {
 
 func (c *cameraKey) start() {
 	e := c.e
-	c.refresh.Run(nil)
-	if e.d.Triggers != nil {
-		for _, t := range c.k.Power.Refresh {
-			e.d.Triggers.On(t, func() { e.post(func() { c.refresh.Run(nil) }) })
-		}
-	}
+	c.src = e.bindStatus(keyName(c.i), config.Status{Argv: c.k.Power.Status}, c.k.Power.Refresh,
+		slotHook{state: c.took, report: c.report})
 	if e.d.Fade == nil {
 		return
 	}
@@ -162,7 +166,7 @@ func (c *cameraKey) fadeStatus(st provider.FadeStatus) {
 	case was == provider.FadeOffline:
 		c.power = status.PowerOn
 	case s == provider.FadeOffline:
-		c.refresh.Run(nil)
+		c.src.refresh(nil)
 	}
 	c.draw()
 }
@@ -303,10 +307,10 @@ func (c *cameraKey) setPower(on bool) {
 	if on {
 		argv, word, p = c.k.Power.On, "on", status.PowerOn
 	}
-	c.e.log(keyName(c.i) + ": camera power " + word + ": " + provider.Show(argv))
-	c.e.run(argv, func(r provider.Result) {
+	c.e.log(keyName(c.i) + ": camera power " + word + ": " + core.Show(argv))
+	c.e.run(argv, func(r core.Result) {
 		if r.Code != 0 {
-			c.e.log(failure(keyName(c.i)+" power "+word, argv, r))
+			c.e.log(failure(keyName(c.i)+" power "+word, r))
 			c.w.warn()
 		} else if c.power != p {
 			c.power = p
@@ -319,12 +323,12 @@ func (c *cameraKey) setPower(on bool) {
 // poll runs the power status now, and again after each of powerPolls.
 func (c *cameraKey) poll() {
 	c.stopPolls()
-	c.refresh.Run(nil)
+	c.src.refresh(nil)
 	g := c.pollGen
 	for _, d := range powerPolls {
 		c.polls = append(c.polls, c.e.after(d, func() {
 			if g == c.pollGen {
-				c.refresh.Run(nil)
+				c.src.refresh(nil)
 			}
 		}))
 	}
@@ -359,3 +363,6 @@ func (e *Engine) Camera(device string, u provider.CameraUse) {
 		}
 	})
 }
+
+func (c *cameraKey) refreshStatus() { c.src.refresh(nil) }
+func (c *cameraKey) warnNow()       { c.w.warn() }

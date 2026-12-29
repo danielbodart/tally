@@ -9,7 +9,8 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -34,10 +35,8 @@ func (r *recorder) SetLayout(l theme.Layout)      { r.mu.Lock(); r.layout = l; r
 func (r *recorder) SetBrightness(int)             {}
 func (r *recorder) SetAsleep(bool)                {}
 
-// quiet is a Runner that runs nothing.
-type quiet struct{}
-
-func (quiet) Run([]string) provider.Result { return provider.Result{} }
+// quiet runs no command: each command gives no output.
+func quiet([]string) command.Output { return command.Output{} }
 
 // modeStep is one picture of the session: the input before it, and the
 // name of its files.
@@ -90,7 +89,11 @@ var modeSteps = []modeStep{
 func renderConfigMode(cfg *config.Config, r render.Renderer, write func(name, svg string, scale float64) error) error {
 	clk := clock.NewFake(time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC))
 	rec := &recorder{layout: cfg.Theme}
-	eng := engine.New(cfg, engine.Deps{Surface: rec, Runner: quiet{}, Clock: clk})
+	mods, err := module.NewRegistry(command.New(command.Options{Run: quiet}))
+	if err != nil {
+		return err
+	}
+	eng := engine.New(cfg, engine.Deps{Surface: rec, Modules: mods, Clock: clk})
 	defer eng.Stop()
 	eng.Start()
 	eng.Settle()

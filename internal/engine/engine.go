@@ -14,9 +14,9 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
-	"github.com/danielbodart/tally/internal/triggers"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -51,19 +51,26 @@ type ArtCache interface {
 	Get(url string, done func(uri string))
 }
 
-// Deps is everything the engine uses. Surface, Runner and Clock are
-// needed. Without Media, the "media" status runs playerctl and busctl.
-// Without Fade, an ATEM key stays offline. Without Art, no cover shows.
-// Without Triggers, nothing refreshes a status but a press.
+// Deps is everything the engine uses. Surface and Clock are needed.
+// Modules give the sources, actions and topics: the command module
+// gives the commands. Without Media, the "media" status runs playerctl
+// and busctl. Without Fade, an ATEM key stays offline. Without Art, no
+// cover shows.
 type Deps struct {
 	Surface Surface
-	Runner  provider.Runner
-	Media   provider.Media
+	// Modules are the modules of the wiring. The engine mounts those
+	// that the config uses, at the start.
+	Modules *module.Registry
+	// Media gives the built-in "media" status.
+	//
+	// TODO(step 4): the media module gives the media source.
+	Media provider.Media
 	// Fade gives the fade to black of an ATEM host. It connects by itself.
-	Fade     func(host string) provider.Fade
-	Art      ArtCache
-	Triggers triggers.Hub
-	Clock    clock.Clock
+	//
+	// TODO(step 7): the atem module.
+	Fade  func(host string) provider.Fade
+	Art   ArtCache
+	Clock clock.Clock
 	// Log writes one line to the log.
 	Log func(string)
 	// Base is the look of the config before the saved overrides: the
@@ -75,9 +82,13 @@ type Deps struct {
 	Save func(config.Look) error
 	// Mute sets the mute of the default input, for the headset's mic
 	// switch. nil cannot.
+	//
+	// TODO(step 8): the headset module uses the audio module's action.
 	Mute provider.SourceMute
 	// Player pauses and plays the active media player, for the output
 	// key's pauseMedia. nil cannot.
+	//
+	// TODO(step 8): the headset module uses the media module's actions.
 	Player provider.Player
 }
 
@@ -131,6 +142,21 @@ type Engine struct {
 	gest [config.KeyCount]keyGesture
 	// waits are the waiting rings of the keys.
 	waits [config.KeyCount]keyBusy
+
+	// The parts of the modules: see host.go and bind.go.
+	exec  *core.Executor
+	lanes *core.Lanes
+	// amu guards actions: the executor reads them off the loop.
+	amu      sync.Mutex
+	actions  map[string]core.Action
+	sources  map[string]core.Source
+	topics   map[string]*topic
+	bindings map[string]*binding
+	tickers  []*clock.Ticker
+	// unmount are the stops of the mounted modules.
+	unmount  []func()
+	overlays map[string][]module.Overlay
+	guards   map[string][]module.Guard
 }
 
 type control interface {
@@ -154,6 +180,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 		e.base = *d.Base
 	}
 	e.quiet = sync.NewCond(&e.mu)
+	e.initHost()
 	for i, k := range cfg.Keys {
 		switch k := k.(type) {
 		case *config.CommandKey:
@@ -297,6 +324,7 @@ func (e *Engine) Settle() {
 
 func (e *Engine) stopControls() {
 	e.cancel()
+	e.stopSources()
 	e.stopGestures(false)
 	e.stopBusy()
 	e.blink.gen++
@@ -377,10 +405,37 @@ func (e *Engine) spawn(work func() func()) {
 	}()
 }
 
-// run runs a command and gives its result to then, on the loop.
-func (e *Engine) run(argv []string, then func(provider.Result)) {
+// park counts a goroutine that waits for a change from outside, so
+// Settle does not wait for it. unpark takes the count back.
+func (e *Engine) park() (unpark func()) {
+	e.mu.Lock()
+	e.parked++
+	e.quiet.Broadcast()
+	e.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			e.mu.Lock()
+			e.parked--
+			e.quiet.Broadcast()
+			e.mu.Unlock()
+		})
+	}
+}
+
+// run runs a command (the exec action) and gives its result to then, on
+// the loop.
+func (e *Engine) run(argv []string, then func(core.Result)) {
+	e.do(core.ExecRef(argv), then)
+}
+
+// do runs an action and gives its result to then, on the loop.
+func (e *Engine) do(ref core.ActionRef, then func(core.Result)) {
 	e.spawn(func() func() {
-		r := e.d.Runner.Run(argv)
+		r := e.exec.Run(e.ctx, ref, nil)
+		if then == nil {
+			return nil
+		}
 		return func() { then(r) }
 	})
 }
@@ -393,6 +448,7 @@ func (e *Engine) after(d time.Duration, f func()) clock.Timer {
 func (e *Engine) log(msg string) { e.d.Log(msg) }
 
 func (e *Engine) start() {
+	e.mount()
 	e.drawAll()
 	e.startHeadset()
 	for _, k := range e.keys {
@@ -457,20 +513,6 @@ func (e *Engine) drawPanel(i int, p view.Panel) {
 	e.panelViews[i] = p
 	if e.mode == nil {
 		e.d.Surface.DrawPanel(i, p)
-	}
-}
-
-// follow runs a status once now, and again on each of its triggers.
-func (e *Engine) follow(refresh *core.Serial, s config.Status, ts []config.Trigger) {
-	if !s.IsSet() {
-		return
-	}
-	refresh.Run(nil)
-	if e.d.Triggers == nil {
-		return
-	}
-	for _, t := range ts {
-		e.d.Triggers.On(t, func() { e.post(func() { refresh.Run(nil) }) })
 	}
 }
 

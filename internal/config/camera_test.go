@@ -41,7 +41,7 @@ func TestCameraKey(t *testing.T) {
 		t.Errorf("power %+v", p)
 	}
 	// The power status runs every 30 s by default.
-	if len(p.Refresh) != 1 || p.Refresh[0].Kind != TriggerInterval || p.Refresh[0].Seconds != 30 {
+	if len(p.Refresh) != 1 || p.Refresh[0].Topic != "" || p.Refresh[0].Seconds != 30 {
 		t.Errorf("refresh %+v", p.Refresh)
 	}
 	ftb, _ := k.States.Lookup("ftb")
@@ -53,7 +53,7 @@ func TestCameraKey(t *testing.T) {
 	}
 	// No device: no check of the use.
 	cfg = mustParse(t, `{"keys": [{"kind": "camera", "host": "h", "power": {"on": ["a"], "off": ["b"], "status": ["c"], "refresh": ["audio"]}}]}`)
-	if k := cfg.Keys[0].(*CameraKey); k.Device != "" || len(cfg.CameraDevices()) != 0 || k.Power.Refresh[0].Kind != TriggerAudio {
+	if k := cfg.Keys[0].(*CameraKey); k.Device != "" || len(cfg.CameraDevices()) != 0 || k.Power.Refresh[0].Topic != TopicAudio {
 		t.Errorf("no device %+v", k)
 	}
 }

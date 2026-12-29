@@ -7,9 +7,11 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/surface"
-	"github.com/danielbodart/tally/internal/triggers"
 )
 
 // daemon runs the deck until SIGINT or SIGTERM. A bad config ends it
@@ -35,26 +37,26 @@ func (e *env) daemon(path string) error {
 	if set.Close != nil {
 		defer set.Close()
 	}
-	// The engine's listeners post to its own loop, so the hub calls them
-	// as they are.
-	hub := triggers.New(set.Audio, set.Media, set.Follower, e.clock, func(f func()) { f() })
+	mods, err := modules(set)
+	if err != nil {
+		return err
+	}
 	var eng *engine.Engine
 	// The brightness is cut to a whole number, as the Uint8Array of the
 	// TS deck library cut it.
 	deck := surface.New(set.Decks, r, rs, int(cfg.Brightness), func(ev input.Event) { eng.Feed(ev) }, e.log)
 	eng = engine.New(cfg, engine.Deps{
-		Surface:  deck,
-		Runner:   set.Runner,
-		Media:    set.Media,
-		Fade:     set.Fade,
-		Art:      art.New(e.artDir(), e.log),
-		Triggers: hub,
-		Clock:    e.clock,
-		Log:      e.log,
-		Base:     &base,
-		Save:     func(l config.Look) error { return saveOverrides(file, base, l) },
-		Mute:     set.Mute,
-		Player:   set.Player,
+		Surface: deck,
+		Modules: mods,
+		Media:   set.Media,
+		Fade:    set.Fade,
+		Art:     art.New(e.artDir(), e.log),
+		Clock:   e.clock,
+		Log:     e.log,
+		Base:    &base,
+		Save:    func(l config.Look) error { return saveOverrides(file, base, l) },
+		Mute:    set.Mute,
+		Player:  set.Player,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -111,10 +113,36 @@ func (e *env) daemon(path string) error {
 	// subscribed until the end.
 	sig := <-sigs
 	e.log(signalName(sig) + ": clearing the deck")
-	hub.Stop()
 	eng.Stop()
 	cancel()
 	<-ran
 	e.log("stopped")
 	return nil
+}
+
+// modules gives the modules of the daemon, in the order of the wiring.
+// The engine mounts those that the config uses.
+//
+// TODO(step 4, step 5): the media and audio modules give the "player"
+// and "audio" topics.
+func modules(set platform.Set) (*module.Registry, error) {
+	o := command.Options{Run: runCommand(set.Runner)}
+	if set.Follower != nil {
+		o.Lines = set.Follower.Lines
+	}
+	mods := []module.Module{command.New(o)}
+	if set.Audio != nil {
+		mods = append(mods, module.Events(config.TopicAudio, set.Audio.Changes))
+	}
+	if set.Media != nil {
+		mods = append(mods, module.Events(config.TopicPlayer, set.Media.Changes))
+	}
+	return module.NewRegistry(mods...)
+}
+
+func runCommand(r provider.Runner) func([]string) command.Output {
+	return func(argv []string) command.Output {
+		res := r.Run(argv)
+		return command.Output{Code: res.Code, Stdout: res.Stdout, Stderr: res.Stderr}
+	}
 }

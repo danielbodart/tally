@@ -14,6 +14,8 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/testkit"
 )
@@ -23,15 +25,15 @@ var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 
 // rig is the engine on fakes.
 type rig struct {
-	t        *testing.T
-	e        *engine.Engine
-	tape     *testkit.Tape
-	surface  *testkit.Surface
-	runner   *testkit.Runner
-	triggers *testkit.Triggers
-	clk      *clock.Fake
-	media    *testkit.Media
-	player   *testkit.Player
+	t       *testing.T
+	e       *engine.Engine
+	tape    *testkit.Tape
+	surface *testkit.Surface
+	runner  *testkit.Runner
+	topics  *testkit.Topics
+	clk     *clock.Fake
+	media   *testkit.Media
+	player  *testkit.Player
 
 	mu    sync.Mutex
 	fades map[string]*testkit.Fade
@@ -46,24 +48,25 @@ func newRig(t *testing.T, path string) *rig {
 	tape := &testkit.Tape{}
 	clk := clock.NewFake(t0)
 	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
-		triggers: testkit.NewTriggers(clk), clk: clk, media: testkit.NewMedia(tape),
+		topics: testkit.NewTopics(config.TopicAudio, config.TopicPlayer), clk: clk, media: testkit.NewMedia(tape),
 		player: testkit.NewPlayer(tape), fades: map[string]*testkit.Fade{}}
+	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.runner.Output})},
+		g.topics.Modules()...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
 	g.e = engine.New(cfg, engine.Deps{
-		Surface:  g.surface,
-		Runner:   g.runner,
-		Media:    g.media,
-		Fade:     g.fade,
-		Art:      testkit.NewArt(tape),
-		Triggers: g.triggers,
-		Clock:    clk,
-		Log:      testkit.Log(tape),
-		Mute:     testkit.NewMute(tape),
-		Player:   g.player,
+		Surface: g.surface,
+		Modules: mods,
+		Media:   g.media,
+		Fade:    g.fade,
+		Art:     testkit.NewArt(tape),
+		Clock:   clk,
+		Log:     testkit.Log(tape),
+		Mute:    testkit.NewMute(tape),
+		Player:  g.player,
 	})
-	t.Cleanup(func() {
-		g.triggers.Stop()
-		g.e.Stop()
-	})
+	t.Cleanup(g.e.Stop)
 	return g
 }
 
@@ -107,8 +110,8 @@ func (g *rig) dialDown(i int)    { g.feed(input.DialDown, i, 0) }
 func (g *rig) dialUp(i int)      { g.feed(input.DialUp, i, 0) }
 func (g *rig) dialTurn(i, n int) { g.feed(input.DialTurn, i, n) }
 func (g *rig) stripTap(i int)    { g.feed(input.StripTap, i, 0) }
-func (g *rig) fireAudio()        { g.triggers.Fire(config.TriggerAudio) }
-func (g *rig) firePlayer()       { g.triggers.Fire(config.TriggerPlayer) }
+func (g *rig) fireAudio()        { g.topics.Fire(config.TopicAudio) }
+func (g *rig) firePlayer()       { g.topics.Fire(config.TopicPlayer) }
 func (g *rig) advance(d time.Duration) {
 	// Advance 1 ms at a time, with a settle after each. Every timer of
 	// the engine is a whole number of milliseconds, so a timer fires at

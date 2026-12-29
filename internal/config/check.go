@@ -226,19 +226,17 @@ func states(v any, path string) face.States {
 
 func trigger(v any, path string) Trigger {
 	switch v {
-	case "audio":
-		return Trigger{Kind: TriggerAudio}
-	case "player":
-		return Trigger{Kind: TriggerPlayer}
+	case TopicAudio, TopicPlayer:
+		return Trigger{Topic: v.(string)}
 	}
 	if o, ok := v.(*jsonx.Object); ok {
 		if o.Has("interval") {
 			jsonx.Obj(o, path, "interval")
-			return Trigger{Kind: TriggerInterval, Seconds: jsonx.Num(o.Get("interval"), path+".interval", 0.1, 86400)}
+			return Trigger{Seconds: jsonx.Num(o.Get("interval"), path+".interval", 0.1, 86400)}
 		}
 		if o.Has("follow") {
 			jsonx.Obj(o, path, "follow")
-			return Trigger{Kind: TriggerFollow, Argv: jsonx.Argv(o.Get("follow"), path+".follow")}
+			return Trigger{Follow: jsonx.Argv(o.Get("follow"), path+".follow")}
 		}
 	}
 	jsonx.Fail(path, `must be "audio", "player", {"interval": seconds} or {"follow": [command...]}`)
@@ -312,7 +310,7 @@ func key(v any, path string) Key {
 		k.Face = faceSpec(o, path)
 		k.States = states(o.Get("states"), path+".states")
 		if r := o.Get("refresh"); !jsonx.Defined(r) {
-			k.Refresh = []Trigger{{Kind: TriggerPlayer}}
+			k.Refresh = []Trigger{{Topic: TopicPlayer}}
 		} else {
 			k.Refresh = triggers(r, path+".refresh")
 		}
@@ -379,7 +377,7 @@ func power(v any, path string) Power {
 		Status: jsonx.Argv(o.Get("status"), path+".status"),
 	}
 	if r := o.Get("refresh"); !jsonx.Defined(r) {
-		p.Refresh = []Trigger{{Kind: TriggerInterval, Seconds: 30}}
+		p.Refresh = []Trigger{{Seconds: 30}}
 	} else {
 		p.Refresh = triggers(r, path+".refresh")
 	}

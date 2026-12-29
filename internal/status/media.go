@@ -109,25 +109,21 @@ func NativeMedia(ctx context.Context, m provider.Media) provider.Result {
 	return provider.Result{Stdout: MediaLine(t)}
 }
 
-// Run runs a status: a command, or the built-in "media". m may be nil:
-// then "media" runs playerctl and busctl.
-func Run(ctx context.Context, s config.Status, r provider.Runner, m provider.Media) provider.Result {
-	switch {
-	case !s.Media:
-		return r.Run(s.Argv)
-	case m != nil:
+// Media runs the built-in "media" status. m may be nil: then it runs
+// playerctl and busctl with r.
+//
+// TODO(step 4): the media module gives the media source.
+func Media(ctx context.Context, r provider.Runner, m provider.Media) provider.Result {
+	if m != nil {
 		return NativeMedia(ctx, m)
 	}
 	return MediaStatus(r)
 }
 
-// Show gives the command of a status for the log. The native "media"
-// status shows as "media".
-func Show(s config.Status, m provider.Media) []string {
-	switch {
-	case !s.Media:
-		return s.Argv
-	case m != nil:
+// MediaShow gives the command of the "media" status for the log. The
+// native "media" status shows as "media".
+func MediaShow(m provider.Media) []string {
+	if m != nil {
 		return []string{"media"}
 	}
 	return MediaArgv()

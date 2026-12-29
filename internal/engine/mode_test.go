@@ -180,7 +180,7 @@ func TestModeTakesAllInput(t *testing.T) {
 		t.Errorf("commands ran: %q", g.r.took()[before:])
 	}
 	// A status that refreshes updates the control, not the panel.
-	g.t.fire(config.TriggerAudio)
+	g.t.fire(config.TopicAudio)
 	g.settle()
 	if len(g.r.took()) == before {
 		t.Fatal("no refresh ran")

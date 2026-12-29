@@ -27,8 +27,8 @@ const Name = "command"
 
 // The names of the sources. The action is core.ExecAction.
 const (
-	ExecSource   = "exec"
-	FollowSource = "follow"
+	ExecSource   = core.ExecSource
+	FollowSource = core.FollowSource
 )
 
 // Options are the parts of the system that the module uses. Tests

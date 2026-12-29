@@ -46,7 +46,7 @@ func newBlinkRig(t *testing.T, cfg string, out map[string]string) (*rig, *output
 }
 
 func (g *rig) refresh() {
-	g.t.fire(config.TriggerAudio)
+	g.t.fire(config.TopicAudio)
 	g.settle()
 }
 

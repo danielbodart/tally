@@ -78,7 +78,7 @@ var headsetOff = provider.HeadsetState{Present: true, Battery: -1}
 
 // player fires the player trigger, as a change of the player does.
 func (g *rig) player() {
-	g.t.fire(config.TriggerPlayer)
+	g.t.fire(config.TopicPlayer)
 	g.settle()
 }
 

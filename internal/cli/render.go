@@ -149,7 +149,10 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 		if o.live == nil || !s.IsSet() {
 			return "", false
 		}
-		return status.Run(context.Background(), s, o.live.runner, o.live.media).Stdout, true
+		if s.Media {
+			return status.Media(context.Background(), o.live.runner, o.live.media).Stdout, true
+		}
+		return o.live.runner.Run(s.Argv).Stdout, true
 	}
 
 	var keys [config.KeyCount]string

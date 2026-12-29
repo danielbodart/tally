@@ -32,24 +32,26 @@ type Error = jsonx.Error
 // Argv is a command: a program and its arguments, with no shell.
 type Argv []string
 
-// TriggerKind tells what makes a status run again.
-type TriggerKind int
-
-const (
-	TriggerAudio TriggerKind = iota
-	TriggerPlayer
-	TriggerInterval
-	TriggerFollow
-)
-
-// Trigger is one entry of a refresh list.
+// Trigger is one entry of a refresh list: one of a topic, an interval
+// or a follow command.
+//
+// TODO(step 4): the registry gives the topic names and the trigger
+// kinds; the config checks them through it. Until then the config
+// knows the topics "audio" and "player".
 type Trigger struct {
-	Kind TriggerKind
+	// Topic is the name of a topic, such as "audio" or "player".
+	Topic string
 	// Seconds is the period of an interval trigger: 0.1..86400.
 	Seconds float64
-	// Argv is the command of a follow trigger.
-	Argv Argv
+	// Follow is the command of a follow trigger.
+	Follow Argv
 }
+
+// The topics that the config knows.
+const (
+	TopicAudio  = "audio"
+	TopicPlayer = "player"
+)
 
 // Status is a status command, or the built-in "media" status. The zero
 // Status is no status.
