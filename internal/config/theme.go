@@ -30,7 +30,7 @@ type ThemeField struct {
 	// the configuration mode. Unit is "px", "em", "ms" or "".
 	Min, Max, Step float64
 	Unit           string
-	// Weight tells that the value is a font weight: one of theme.Weights.
+	// Weight tells that the value is a font weight: one of theme.Weights().
 	Weight bool
 
 	size   func(*theme.Layout) *float64
@@ -59,7 +59,7 @@ func size(name, label string, min, max, step float64, unit string, v func(*theme
 }
 
 func weightField(name, label string, v func(*theme.Layout) *int) ThemeField {
-	return ThemeField{Name: name, Label: label, Min: float64(theme.Weights[0]), Max: float64(theme.Weights[len(theme.Weights)-1]),
+	return ThemeField{Name: name, Label: label, Min: float64(theme.Weights()[0]), Max: float64(theme.Weights()[len(theme.Weights())-1]),
 		Step: 100, Weight: true, weight: v}
 }
 
@@ -226,15 +226,15 @@ func values(o *jsonx.Object, path string, fields []ThemeField, short []shortForm
 func weight(v any, path string, dst *int) {
 	n, ok := v.(float64)
 	if ok {
-		for _, w := range theme.Weights {
+		for _, w := range theme.Weights() {
 			if n == float64(w) {
 				*dst = w
 				return
 			}
 		}
 	}
-	all := make([]string, len(theme.Weights))
-	for i, w := range theme.Weights {
+	all := make([]string, len(theme.Weights()))
+	for i, w := range theme.Weights() {
 		all[i] = itoa(w)
 	}
 	jsonx.Fail(path, "must be "+strings.Join(all[:len(all)-1], ", ")+" or "+all[len(all)-1]+": the fonts have only these weights")
@@ -354,7 +354,7 @@ func CheckLayout(l theme.Layout) (err error) {
 func px(v float64) string { return jsfmt.String(jsfmt.RoundTo(v, 100)) + " px" }
 
 // capOf is the height of a capital letter: Barlow's caps are 0.7 em.
-func capOf(size float64) float64 { return theme.Key.CapHeightRatio * size }
+func capOf(size float64) float64 { return theme.CapHeightRatio * size }
 
 // keyFits checks that the largest content fits in the face: the
 // smallest icon that two lines leave, two lines of label at the largest
@@ -364,14 +364,14 @@ func keyFits(k theme.KeyLayout, path string) {
 		jsonx.FailShort(path, "minLabelSize ("+jsfmt.String(k.MinLabel)+") must not be more than labelSize ("+jsfmt.String(k.Label)+")",
 			"min label above label size")
 	}
-	size := float64(theme.Key.Size)
+	size := float64(theme.KeySize)
 	wide := size - 2*k.PadX
 	if k.Icon > wide {
 		jsonx.FailShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: the face is "+px(wide)+" wide inside padX ("+
-			itoa(theme.Key.Size)+" − 2 × "+jsfmt.String(k.PadX)+")", "icon wider than the face")
+			itoa(theme.KeySize)+" − 2 × "+jsfmt.String(k.PadX)+")", "icon wider than the face")
 	}
 	room := size - 2*k.PadY
-	inside := "the face is " + px(room) + " high inside padY (" + itoa(theme.Key.Size) + " − 2 × " + jsfmt.String(k.PadY) + ")"
+	inside := "the face is " + px(room) + " high inside padY (" + itoa(theme.KeySize) + " − 2 × " + jsfmt.String(k.PadY) + ")"
 	if k.Icon > room {
 		jsonx.FailShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: "+inside, "icon taller than the face")
 	}
@@ -388,7 +388,7 @@ const gap = 2.0
 // panelFits checks that the parts of each panel do not overlap and stay
 // in the panel.
 func panelFits(p theme.PanelLayout, path string) {
-	h := float64(theme.LCD.Height)
+	h := float64(theme.LCD().Height)
 	overlap := func(panel, top string, ends float64, bottom string, starts float64) {
 		if ends+gap > starts {
 			jsonx.FailShort(path, "the "+panel+" panel does not fit: its "+top+" ends at "+px(ends)+", but its "+bottom+" starts at "+px(starts)+

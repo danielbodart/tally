@@ -357,7 +357,7 @@ func (s *Surface) events(d Deck) {
 }
 
 // Map gives the engine's event of a deck event, as src/deck.ts mapped
-// them. A tap is on the panel x / theme.LCD.Segment, 0..3 only: write
+// them. A tap is on the panel x / theme.LCD().Segment, 0..3 only: write
 // uses the same width. Long taps, swipes and taps outside the four
 // segments give a Touch: it does not act, but it wakes a sleeping deck.
 func Map(e streamdeck.Event) (input.Event, bool) {
@@ -374,7 +374,7 @@ func Map(e streamdeck.Event) (input.Event, bool) {
 	case streamdeck.DialTurn:
 		out.Kind, out.Ticks = input.DialTurn, e.Ticks
 	case streamdeck.Tap:
-		i := e.Pos.X / theme.LCD.Segment
+		i := e.Pos.X / theme.LCD().Segment
 		if e.Pos.X < 0 || i >= config.DialCount {
 			out.Kind, out.Index = input.Touch, -1
 			break
@@ -489,8 +489,8 @@ func (s *Surface) write(d Deck, i int, svg string) (string, error) {
 	if i < config.KeyCount {
 		return svg, d.SetKeyJPEG(i, b.Bytes())
 	}
-	x := (i - config.KeyCount) * theme.LCD.Segment
-	return svg, d.SetStripJPEG(image.Rect(x, 0, x+theme.LCD.Segment, theme.LCD.Height), b.Bytes())
+	x := (i - config.KeyCount) * theme.LCD().Segment
+	return svg, d.SetStripJPEG(image.Rect(x, 0, x+theme.LCD().Segment, theme.LCD().Height), b.Bytes())
 }
 
 func name(i int) string {

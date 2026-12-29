@@ -131,7 +131,7 @@ func nativeTones() map[string]Tone {
 func native() Preset {
 	return Preset{
 		Name: "native", Label: "Native",
-		LCD: LCD, Now: Now, Warn: Warn, Battery: Battery, OnImage: OnImage,
+		LCD: lcd, Now: now, Warn: Warn, Battery: battery, OnImage: onImage,
 		Live: LiveFill, On: OnTone, tones: nativeTones(),
 	}
 }
@@ -153,7 +153,7 @@ func night() Preset {
 	return Preset{
 		Name: "night", Label: "Night ink",
 		LCD: LCDTokens{
-			Width: LCD.Width, Height: LCD.Height, Segment: LCD.Segment,
+			Width: lcd.Width, Height: lcd.Height, Segment: lcd.Segment,
 			BG: "#030303", Separator: "#141416", Text: gold, Muted: "#8C7358", Track: "#1E1A16",
 			Level: rust, Alert: red, Left: rust, Right: gold,
 		},

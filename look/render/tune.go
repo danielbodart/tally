@@ -25,7 +25,7 @@ const (
 )
 
 func (r Renderer) tune(t view.Tune) string {
-	lcd := theme.LCD
+	lcd := theme.LCD()
 	colors := r.layout().Colors
 	f, _ := theme.ColorFieldOf(t.Color)
 	c := f.Of(colors)
@@ -160,8 +160,8 @@ func (r Renderer) tuneSample(f theme.ColorField, colors theme.Colors) (tuneSampl
 // colour is close to the strip's black.
 func chipKey(x, y, w, h float64, color string) string {
 	ring := ""
-	if theme.Contrast(color, theme.LCD.BG) < 1.6 {
-		ring = ` stroke="` + theme.Now.Dim + `" stroke-width="1"`
+	if theme.Contrast(color, theme.LCD().BG) < 1.6 {
+		ring = ` stroke="` + theme.Now().Dim + `" stroke-width="1"`
 	}
 	return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(w) + `" height="` + jsfmt.N(h) +
 		`" rx="4" fill="` + color + `"` + ring + `/>`

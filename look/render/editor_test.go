@@ -18,7 +18,7 @@ func TestEditorPanelsDoNotFollowTheLayout(t *testing.T) {
 		}
 	}
 	got := Renderer{M: m}.Panel(w)
-	for _, want := range []string{">KEYS<", ">2/3<", ">Label size<", ">Zoom<", ">Min label<", `<circle`, theme.LCD.Right} {
+	for _, want := range []string{">KEYS<", ">2/3<", ">Label size<", ">Zoom<", ">Min label<", `<circle`, theme.LCD().Right} {
 		if !strings.Contains(got, want) {
 			t.Errorf("wheel has no %s: %s", want, got)
 		}
@@ -48,7 +48,7 @@ func TestTestPatternShowsThePaddings(t *testing.T) {
 	if !strings.Contains(got, `x="14.5" y="10.5" width="171" height="75"`) {
 		t.Errorf("no level box: %s", got)
 	}
-	if !strings.Contains(got, `x="14.5" y="14.5" width="171" height="71" fill="none" stroke="`+theme.LCD.Left) {
+	if !strings.Contains(got, `x="14.5" y="14.5" width="171" height="71" fill="none" stroke="`+theme.LCD().Left) {
 		t.Errorf("no now-playing box: %s", got)
 	}
 }

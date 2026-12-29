@@ -61,9 +61,9 @@ type ColorField struct {
 	base func(Preset) string
 }
 
-// DefaultOf gives the colour of the preset of c: the colour that an
+// defaultOf gives the colour of the preset of c: the colour that an
 // empty value keeps.
-func (f ColorField) DefaultOf(c Colors) string { return f.base(c.Base()) }
+func (f ColorField) defaultOf(c Colors) string { return f.base(c.Base()) }
 
 // Get gives the stored value: "" for the design's colour.
 func (f ColorField) Get(c *Colors) string { return *f.field(c) }
@@ -73,13 +73,13 @@ func (f ColorField) Of(c Colors) string {
 	if v := *f.field(&c); v != "" {
 		return v
 	}
-	return f.DefaultOf(c)
+	return f.defaultOf(c)
 }
 
 // Set changes the colour. It does not check it.
 func (f ColorField) Set(c *Colors, hex string) {
 	hex = strings.ToUpper(hex)
-	if hex == f.DefaultOf(*c) {
+	if hex == f.defaultOf(*c) {
 		hex = ""
 	}
 	*f.field(c) = hex
@@ -334,12 +334,12 @@ func Contrast(a, b string) float64 {
 	return (math.Max(la, lb) + 0.05) / (math.Min(la, lb) + 0.05)
 }
 
-// LightInk is the light ink of a background.
-const LightInk = "#FFFFFF"
+// lightInk is the light ink of a background.
+const lightInk = "#FFFFFF"
 
-// DarkInk gives the dark ink of a background: a very dark colour of its
+// darkInk gives the dark ink of a background: a very dark colour of its
 // hue, so it reads as one with it.
-func DarkInk(bg string) string {
+func darkInk(bg string) string {
 	h, s, _ := HSLOf(bg)
 	return HexOfHSL(h, math.Min(s, 60), 6)
 }
@@ -347,11 +347,11 @@ func DarkInk(bg string) string {
 // InkOf gives the ink of a background: the dark or the light ink,
 // whichever has the higher contrast. dark tells which. A tie is dark.
 func InkOf(bg string) (ink string, dark bool) {
-	d := DarkInk(bg)
-	if Contrast(bg, d) >= Contrast(bg, LightInk) {
+	d := darkInk(bg)
+	if Contrast(bg, d) >= Contrast(bg, lightInk) {
 		return d, true
 	}
-	return LightInk, false
+	return lightInk, false
 }
 
 // Mix gives the colour f of the way from a to b, per channel in sRGB.

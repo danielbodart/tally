@@ -10,12 +10,12 @@ import (
 	"github.com/danielbodart/tally/look/view"
 )
 
-// FitLabelIn gives the label (upper case) in at most two lines that fit
+// fitLabelIn gives the label (upper case) in at most two lines that fit
 // maxWidth, and the size that makes them fit. It tries one line, then
 // every split into two lines, the most even first, at sizes from k.Label
 // down to k.MinLabel in steps of 0.5. If none fits, it takes the last
 // candidate at the size that makes its widest line fit.
-func FitLabelIn(m Measurer, k theme.KeyLayout, label string, maxWidth float64) (lines []string, size float64) {
+func fitLabelIn(m Measurer, k theme.KeyLayout, label string, maxWidth float64) (lines []string, size float64) {
 	base, weight, ls := k.Label, k.LabelWeight, k.LetterSpacing
 	minLabel := k.MinLabel
 	width := func(s string, size float64) float64 { return m.Width(s, size, weight, ls) }
@@ -83,7 +83,7 @@ func iconSVG(icon theme.Icon, x, y, size, strokeWidth float64, color string) str
 }
 
 // FaceSize gives the size in pixels of a face in the key area given.
-func FaceSize(a view.KeyArea) int { return theme.Key.Size - 2*a.Inset }
+func FaceSize(a view.KeyArea) int { return theme.KeySize - 2*a.Inset }
 
 // keyImageSVG puts a face of FaceSize(area) into the black key image the
 // deck gets. The zero area gives the face as it is.
@@ -92,14 +92,14 @@ func keyImageSVG(faceSVG string, a view.KeyArea) string {
 		return faceSVG
 	}
 	size := num(FaceSize(a))
-	k := num(theme.Key.Size)
-	return svg(k, k, `<rect width="`+k+`" height="`+k+`" fill="`+theme.Key.Outside+`"/>`+
+	k := num(theme.KeySize)
+	return svg(k, k, `<rect width="`+k+`" height="`+k+`" fill="`+theme.KeyOutside+`"/>`+
 		`<svg x="`+num(a.Inset+a.X)+`" y="`+num(a.Inset+a.Y)+`" width="`+size+`" height="`+size+`" viewBox="0 0 `+size+` `+size+`">`+inner(faceSVG)+`</svg>`)
 }
 
 func blankKeySVG() string {
-	k := num(theme.Key.Size)
-	return svg(k, k, `<rect width="`+k+`" height="`+k+`" fill="`+theme.Key.Outside+`"/>`)
+	k := num(theme.KeySize)
+	return svg(k, k, `<rect width="`+k+`" height="`+k+`" fill="`+theme.KeyOutside+`"/>`)
 }
 
 // calibrationBands are the colours of the 2 px bands from each edge of
@@ -135,7 +135,7 @@ func calibrationSVG(size int) string {
 func borderSVG(k theme.KeyLayout, color string) string {
 	in := k.Border / 2
 	return `<rect x="` + jsfmt.String(in) + `" y="` + jsfmt.String(in) +
-		`" width="` + jsfmt.String(float64(theme.Key.Size)-k.Border) + `" height="` + jsfmt.String(float64(theme.Key.Size)-k.Border) +
+		`" width="` + jsfmt.String(float64(theme.KeySize)-k.Border) + `" height="` + jsfmt.String(float64(theme.KeySize)-k.Border) +
 		`" rx="` + jsfmt.String(math.Max(0, k.Radius-in+0.5)) + `" fill="none" stroke="` + color +
 		`" stroke-width="` + jsfmt.String(k.Border) + `"/>`
 }
@@ -199,7 +199,7 @@ func (r Renderer) toneColour(tone, accent string) (string, bool) {
 // design is a face on the 120 px key.
 func (r Renderer) design(face view.Face) string {
 	const size = 120.0
-	sz := num(theme.Key.Size)
+	sz := num(theme.KeySize)
 	k := r.layout().Key
 	colors := r.layout().Colors
 	warn := colors.WarnColor()
@@ -237,7 +237,7 @@ func (r Renderer) design(face view.Face) string {
 	case face.Lines[0] != "":
 		lines, fitSize = r.fitLines(k, face.Lines, maxWidth)
 	case label != "":
-		lines, fitSize = FitLabelIn(r.M, k, label, maxWidth)
+		lines, fitSize = fitLabelIn(r.M, k, label, maxWidth)
 	}
 	subSize := math.Min(k.Sub, fitSize)
 	if face.Reason != "" && face.Warn {
@@ -295,13 +295,13 @@ func (r Renderer) design(face view.Face) string {
 	// with no badge has them.
 	iconSize := slot
 	if face.Icon != nil && face.Badge != view.BadgeNone && badge {
-		iconSize = math.Min(slot, math.Max(math.Min(k.MinIcon, k.Icon), k.Icon-BadgeIconCut))
+		iconSize = math.Min(slot, math.Max(math.Min(k.MinIcon, k.Icon), k.Icon-badgeIconCut))
 	}
 	total := slot + gap + textHeight
 	y := (size - total) / 2
 
 	var b strings.Builder
-	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" fill="` + theme.Key.Outside + `"/>`)
+	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" fill="` + theme.KeyOutside + `"/>`)
 	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `" fill="` + tone.BG + `"/>`)
 	if hasBackground {
 		overlay := math.Max(0, math.Min(1, face.Background.Overlay))

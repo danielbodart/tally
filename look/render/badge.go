@@ -13,9 +13,9 @@ import (
 // The badges of the headset faces: a small mark in the top-right corner
 // of the 120 px face, and the battery percent after the state word.
 
-// BadgeIconCut is how much smaller the icon is on a face with a badge,
+// badgeIconCut is how much smaller the icon is on a face with a badge,
 // so that the two do not touch: 54 px becomes 48 px.
-const BadgeIconCut = 6
+const badgeIconCut = 6
 
 // The places of the badges in the 120 px face.
 const (
@@ -31,7 +31,7 @@ const (
 // fitLines gives the two lines of a forced label (upper case; an empty
 // second line is left out) at the largest size from k.Label down to
 // k.MinLabel, in steps of 0.5, at which both fit. If none fits, the size
-// makes the widest line fit, as FitLabelIn does.
+// makes the widest line fit, as fitLabelIn does.
 func (r Renderer) fitLines(k theme.KeyLayout, given [2]string, maxWidth float64) ([]string, float64) {
 	var lines []string
 	for _, l := range given {
@@ -154,7 +154,7 @@ func batteryBadgeSVG(bt view.Battery, color string, c theme.Colors) string {
 	b.WriteString(`<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(w) + `" height="` + jsfmt.N(h) +
 		`" rx="2" fill="none" stroke="` + ink + `" stroke-width="1.6"/>`)
 	b.WriteString(rectSVG(x+w+0.8, y+3.5, 1.8, 4, 0.8, ink, ""))
-	full := Pips(bt.Percent)
+	full := pips(bt.Percent)
 	const gap = 1.0
 	pw := (w - 4 - gap*(batteryPips-1)) / batteryPips
 	for i := 0; i < batteryPips; i++ {
@@ -173,9 +173,9 @@ func batteryBadgeSVG(bt view.Battery, color string, c theme.Colors) string {
 	return b.String()
 }
 
-// Pips gives how many of the four pips a charge fills: one for each
+// pips gives how many of the four pips a charge fills: one for each
 // quarter, rounded up, so any charge above 0 shows.
-func Pips(percent int) int {
+func pips(percent int) int {
 	return max(0, min(batteryPips, (percent+24)/25))
 }
 

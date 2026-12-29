@@ -17,10 +17,10 @@ func TestZeroColorsAreTheDesign(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", name, got, want)
 		}
 	}
-	if c.LCD() != LCD {
+	if c.LCD() != lcd {
 		t.Errorf("lcd %+v", c.LCD())
 	}
-	if c.ProgressColor() != Now.Fill || c.WarnColor() != Warn || c.BatteryLowColor() != Battery.Low || c.BatteryCriticalColor() != Battery.Critical {
+	if c.ProgressColor() != now.Fill || c.WarnColor() != Warn || c.BatteryLowColor() != battery.Low || c.BatteryCriticalColor() != battery.Critical {
 		t.Error("other colours")
 	}
 	// The design's colour, set, is stored as none.
@@ -111,16 +111,16 @@ func TestInkChoice(t *testing.T) {
 		if dark != c.dark {
 			t.Errorf("%s: dark %v", c.bg, dark)
 		}
-		other := LightInk
+		other := lightInk
 		if !dark {
-			other = DarkInk(c.bg)
+			other = darkInk(c.bg)
 		}
 		if Contrast(c.bg, ink) < Contrast(c.bg, other) {
 			t.Errorf("%s: %s is not the better ink", c.bg, ink)
 		}
 	}
 	// The dark ink is of the background's hue.
-	if h, _, l := HSLOf(DarkInk("#14C8B4")); math.Abs(h-174) > 3 || math.Round(l) != 6 {
+	if h, _, l := HSLOf(darkInk("#14C8B4")); math.Abs(h-174) > 3 || math.Round(l) != 6 {
 		t.Errorf("dark ink of teal: %v %v", h, l)
 	}
 }
@@ -165,7 +165,7 @@ func TestLCDColours(t *testing.T) {
 	c := Colors{Level: "#22B8E6", Muted: "#FF7A1A", Left: "#A66BFF", Right: "#F2D930", Track: "#303236"}
 	l := c.LCD()
 	if l.Level != "#22B8E6" || l.Alert != "#FF7A1A" || l.Left != "#A66BFF" || l.Right != "#F2D930" || l.Track != "#303236" ||
-		l.BG != LCD.BG || l.Text != LCD.Text || l.Width != LCD.Width {
+		l.BG != lcd.BG || l.Text != lcd.Text || l.Width != lcd.Width {
 		t.Errorf("lcd %+v", l)
 	}
 }
@@ -199,7 +199,7 @@ func TestPresets(t *testing.T) {
 	// A preset's colour, set, is stored as none.
 	f, _ := ColorFieldOf("active")
 	f.Set(&night, "#F0962E")
-	if night.Active != "" || f.DefaultOf(night) != "#F0962E" || f.Default != "#2BD46A" {
+	if night.Active != "" || f.defaultOf(night) != "#F0962E" || f.Default != "#2BD46A" {
 		t.Errorf("night active %+v", night)
 	}
 }

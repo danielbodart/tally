@@ -733,7 +733,7 @@ func themeSetting(f config.ThemeField) setting {
 	}
 	if f.Weight {
 		s.kind = kindChoice
-		for _, w := range theme.Weights {
+		for _, w := range theme.Weights() {
 			s.values = append(s.values, float64(w))
 			s.names = append(s.names, strconv.Itoa(w))
 		}

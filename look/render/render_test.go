@@ -124,20 +124,20 @@ func TestVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range v.Balance {
-		got := Balance(c.Position)
+		got := balanceOf(c.Position)
 		if got.Left != c.Balance.Left || got.Right != c.Balance.Right || got.Marker != c.Balance.Marker {
-			t.Errorf("Balance(%v) = %+v, want %+v", c.Position, got, c.Balance)
+			t.Errorf("balanceOf(%v) = %+v, want %+v", c.Position, got, c.Balance)
 		}
 	}
 	for _, c := range v.FitLabel {
-		lines, size := FitLabelIn(m, theme.Original().Key, c.Label, c.MaxWidth)
+		lines, size := fitLabelIn(m, theme.Original().Key, c.Label, c.MaxWidth)
 		if fmt.Sprint(lines) != fmt.Sprint(c.Fit.Lines) || size != c.Fit.Size {
 			t.Errorf("FitLabel(%q, %v) = %q %v, want %q %v", c.Label, c.MaxWidth, lines, size, c.Fit.Lines, c.Fit.Size)
 		}
 	}
 	for _, c := range v.Ellipsize {
-		if got := Ellipsize(m, c.Text, c.Size, c.Weight, c.MaxWidth, c.LetterSpacing); got != c.Result {
-			t.Errorf("Ellipsize(%q) = %q, want %q", c.Text, got, c.Result)
+		if got := ellipsize(m, c.Text, c.Size, c.Weight, c.MaxWidth, c.LetterSpacing); got != c.Result {
+			t.Errorf("ellipsize(%q) = %q, want %q", c.Text, got, c.Result)
 		}
 	}
 	t.Logf("%d balance, %d fitLabel, %d ellipsize vectors", len(v.Balance), len(v.FitLabel), len(v.Ellipsize))

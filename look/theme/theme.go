@@ -55,9 +55,9 @@ func FaceToneOf(name string) (t Tone, ok bool) {
 	return t, ok
 }
 
-// Battery holds the colours of a low battery. The mark and the percent
+// battery holds the colours of a low battery. The mark and the percent
 // show in this colour on a dark plate, so they read on any tone.
-var Battery = BatteryTokens{Low: "#FFB000", Critical: "#FF5A5F", Plate: "#07130B"}
+var battery = BatteryTokens{Low: "#FFB000", Critical: "#FF5A5F", Plate: "#07130B"}
 
 // The paths of the badges, on the 24-unit grid of the icons. A badge is
 // a small mark in the top-right corner of a face.
@@ -81,36 +81,48 @@ func ToneOf(name string) (t Tone, ok bool) {
 	return t, ok
 }
 
-// OnImage is the colours of a key on a background image, such as a cover.
-var OnImage = Tone{BG: "#000000", Icon: "#F4F4F5", Label: "#F4F4F5", Sub: "#D5D7DB"}
+// onImage is the colours of a key on a background image, such as a cover.
+var onImage = Tone{BG: "#000000", Icon: "#F4F4F5", Label: "#F4F4F5", Sub: "#D5D7DB"}
 
 // Warn is the colour of the short warning a failed command shows.
 const Warn = "#FFB000"
 
-// Key holds the fixed values of a key face, in the 120 px design space.
-// The sizes that a config can change are in Layout.
-var Key = struct {
-	Size           int
-	Outside        string  // outside the rounded corners; the bezel covers most of it
-	CapHeightRatio float64 // Barlow's caps are 0.7 em
-}{Size: 120, Outside: "#000000", CapHeightRatio: 0.7}
+// The fixed values of a key face, in the 120 px design space. The sizes
+// that a config can change are in Layout.
+const (
+	// KeySize is the size of a key face.
+	KeySize = 120
+	// KeyOutside is the colour outside the rounded corners. The bezel
+	// covers most of it.
+	KeyOutside = "#000000"
+	// CapHeightRatio is the height of the caps in em: Barlow's caps are
+	// 0.7 em.
+	CapHeightRatio = 0.7
+)
 
-// LCD holds the fixed values of the LCD strip above the dials: its size
-// and colours. The sizes that a config can change are in Layout.
-// The colours are those of the design: a renderer draws with
-// Colors.LCD(), which applies the theme's main colours.
-var LCD = LCDTokens{
+// lcd holds the fixed values of the LCD strip above the dials: its size
+// and colours.
+var lcd = LCDTokens{
 	Width: 800, Height: 100, Segment: 200,
 	BG: "#050506", Separator: "#1E1F22", Text: "#F4F4F5", Muted: "#A5A8AE", Track: "#26282C",
 	Level: "#2BD46A", Alert: "#D61F26", Left: "#4DA3FF", Right: "#FFB000",
 }
 
-// Now holds the colours of the now-playing panel.
-var Now = NowTokens{Dim: "#5C5F66", Fill: "#4DA3FF"}
+// LCD gives the fixed values of the LCD strip above the dials: its size
+// and colours. The sizes that a config can change are in Layout.
+// The colours are those of the design: a renderer draws with
+// Colors.LCD(), which applies the theme's main colours.
+func LCD() LCDTokens { return lcd }
 
-// Weights are the font weights in the binary: Barlow Condensed 500, 600
-// and 700.
-var Weights = [...]int{500, 600, 700}
+// now holds the colours of the now-playing panel.
+var now = NowTokens{Dim: "#5C5F66", Fill: "#4DA3FF"}
+
+// Now gives the colours of the now-playing panel in the design.
+func Now() NowTokens { return now }
+
+// Weights gives the font weights in the binary: Barlow Condensed 500,
+// 600 and 700.
+func Weights() []int { return []int{500, 600, 700} }
 
 // Layout holds the sizes, spaces and weights of the faces and panels.
 // The optional "theme" object of the config changes them. Defaults gives

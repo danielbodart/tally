@@ -14,7 +14,7 @@ type edge struct{ in, side, r float64 }
 
 func edgeOf(k theme.KeyLayout) edge {
 	in := k.Border / 2
-	return edge{in: in, side: float64(theme.Key.Size) - k.Border, r: math.Max(0, k.Radius-in+0.5)}
+	return edge{in: in, side: float64(theme.KeySize) - k.Border, r: math.Max(0, k.Radius-in+0.5)}
 }
 
 // straight is the length of one straight part, arc of one corner.

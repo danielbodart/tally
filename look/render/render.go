@@ -62,10 +62,10 @@ func (r Renderer) Key(k view.Key) string {
 // design is laid out on the 120 px key and scaled as one to the size.
 func (r Renderer) Face(f view.Face, size int) string {
 	drawn := r.design(f)
-	if size == theme.Key.Size {
+	if size == theme.KeySize {
 		return drawn
 	}
-	k := jsfmt.RoundTo(float64(size)/float64(theme.Key.Size), 1e6)
+	k := jsfmt.RoundTo(float64(size)/float64(theme.KeySize), 1e6)
 	return svg(num(size), num(size), `<g transform="scale(`+jsfmt.String(k)+`)">`+inner(drawn)+`</g>`)
 }
 
@@ -92,8 +92,8 @@ func (r Renderer) Panel(p view.Panel) string {
 func (r Renderer) Deck(keys [8]string, panels [4]string) string {
 	const gap, pad = 24.0, 32.0
 	width := pad*2 + 4*120 + 3*gap
-	lcdScale := (width - 2*pad) / float64(theme.LCD.Width)
-	lcdHeight := float64(theme.LCD.Height) * lcdScale
+	lcdScale := (width - 2*pad) / float64(theme.LCD().Width)
+	lcdHeight := float64(theme.LCD().Height) * lcdScale
 	height := pad*2 + 2*120 + gap + gap + lcdHeight
 	var b strings.Builder
 	b.WriteString(`<rect width="` + jsfmt.String(width) + `" height="` + jsfmt.String(height) + `" rx="24" fill="#1A1B1E"/>`)
@@ -105,7 +105,7 @@ func (r Renderer) Deck(keys [8]string, panels [4]string) string {
 	top := pad + 2*120 + 2*gap
 	b.WriteString(`<g transform="translate(` + jsfmt.String(pad) + ` ` + jsfmt.String(top) + `) scale(` + jsfmt.String(lcdScale) + `)">`)
 	for i, p := range panels {
-		b.WriteString(`<svg x="` + num(i*theme.LCD.Segment) + `" y="0" width="` + num(theme.LCD.Segment) + `" height="` + num(theme.LCD.Height) + `">` + inner(p) + `</svg>`)
+		b.WriteString(`<svg x="` + num(i*theme.LCD().Segment) + `" y="0" width="` + num(theme.LCD().Segment) + `" height="` + num(theme.LCD().Height) + `">` + inner(p) + `</svg>`)
 	}
 	b.WriteString("</g>")
 	return svg(jsfmt.String(width), jsfmt.String(height), b.String())

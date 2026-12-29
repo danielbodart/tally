@@ -60,7 +60,7 @@ func TestTunePanel(t *testing.T) {
 	r := Renderer{M: m}
 	got := r.Panel(view.Panel{Kind: view.PanelTune, Tune: view.Tune{Color: "active", H: 142, S: 66, L: 50, Channel: 2}})
 	for _, want := range []string{`<linearGradient id="tune-h"`, `fill="url(#tune-s)"`, ">INK DARK<", ">142°<", ">66%<", ">50%<",
-		`fill="` + theme.LCD.Right + `">L<`, `fill="#2BD46A"`, ":1<"} {
+		`fill="` + theme.LCD().Right + `">L<`, `fill="#2BD46A"`, ":1<"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %s: %s", want, got)
 		}

@@ -95,7 +95,7 @@ func TestFitLabelInStillWraps(t *testing.T) {
 	m := measurer(t)
 	k := bigger().Key
 	maxWidth := 120 - 2*k.PadX
-	lines, size := FitLabelIn(m, k, "FADE TO BLACK", maxWidth)
+	lines, size := fitLabelIn(m, k, "FADE TO BLACK", maxWidth)
 	if len(lines) != 2 {
 		t.Fatalf("got %q at %v, want two lines", lines, size)
 	}
@@ -109,7 +109,7 @@ func TestFitLabelInStillWraps(t *testing.T) {
 	}
 	// A larger minimum stops the label from going smaller than it.
 	k.MinLabel = k.Label
-	if _, size := FitLabelIn(m, k, "FADE TO BLACK", maxWidth); size != k.Label {
+	if _, size := fitLabelIn(m, k, "FADE TO BLACK", maxWidth); size != k.Label {
 		t.Errorf("size %v, want %v", size, k.Label)
 	}
 }

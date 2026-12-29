@@ -54,16 +54,16 @@ func (r Renderer) nixTag(right float64) (string, float64) {
 	w := r.M.Width("NIX", size, 700, captionSpacing) + 2*padX
 	x := right - w
 	y := editor.captionBase - capHeight(editor.captionSize)/2 - h/2
-	return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(w) + `" height="` + jsfmt.N(h) + `" rx="2" fill="` + theme.LCD.Right + `"/>` +
-		textSVG(textRun{text: "NIX", x: x + padX, baseline: y + h/2 + capHeight(size)/2, size: size, weight: 700, fill: theme.LCD.BG, letterSpacing: captionSpacing}), x
+	return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(w) + `" height="` + jsfmt.N(h) + `" rx="2" fill="` + theme.LCD().Right + `"/>` +
+		textSVG(textRun{text: "NIX", x: x + padX, baseline: y + h/2 + capHeight(size)/2, size: size, weight: 700, fill: theme.LCD().BG, letterSpacing: captionSpacing}), x
 }
 
 func dot(cx, cy float64) string {
-	return `<circle cx="` + jsfmt.N(cx) + `" cy="` + jsfmt.N(cy) + `" r="4" fill="` + theme.LCD.Right + `"/>`
+	return `<circle cx="` + jsfmt.N(cx) + `" cy="` + jsfmt.N(cy) + `" r="4" fill="` + theme.LCD().Right + `"/>`
 }
 
 func (r Renderer) wheel(w view.Wheel) string {
-	lcd := theme.LCD
+	lcd := theme.LCD()
 	right := panelW - editor.padX
 	var b strings.Builder
 	b.WriteString(r.editorCaption(w.Caption, editor.padX, editor.captionBase, lcd.Muted, false))
@@ -86,7 +86,7 @@ func (r Renderer) wheel(w view.Wheel) string {
 		if hasDot {
 			maxW -= 12
 		}
-		b.WriteString(r.plainText(Ellipsize(r.M, text, editor.rowSize, 500, maxW, 0), x, baseline, editor.rowSize, 500, theme.Now.Dim, false))
+		b.WriteString(r.plainText(ellipsize(r.M, text, editor.rowSize, 500, maxW, 0), x, baseline, editor.rowSize, 500, theme.Now().Dim, false))
 		if hasDot {
 			b.WriteString(dot(panelW-10, baseline-5))
 		}
@@ -103,12 +103,12 @@ func (r Renderer) wheel(w view.Wheel) string {
 	if w.CurDot {
 		maxW -= 14
 	}
-	b.WriteString(r.plainText(Ellipsize(r.M, w.Cur, editor.curSize, 700, maxW, 0), x, editor.curBase, editor.curSize, 700, lcd.Text, false))
+	b.WriteString(r.plainText(ellipsize(r.M, w.Cur, editor.curSize, 700, maxW, 0), x, editor.curBase, editor.curSize, 700, lcd.Text, false))
 	if w.CurDot {
 		b.WriteString(dot(panelW-12, editor.curBase-8))
 	}
 	if w.Refusal != "" {
-		b.WriteString(r.plainText(Ellipsize(r.M, w.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.nextBase, 13, 600, theme.Warn, false))
+		b.WriteString(r.plainText(ellipsize(r.M, w.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.nextBase, 13, 600, theme.Warn, false))
 	} else {
 		row(w.Next, editor.nextBase, w.NextDot, w.NextChip)
 	}
@@ -119,15 +119,15 @@ func (r Renderer) wheel(w view.Wheel) string {
 // close to the strip's black.
 func chipSVG(x, y, size float64, color string) string {
 	ring := ""
-	if theme.Contrast(color, theme.LCD.BG) < 1.6 {
-		ring = ` stroke="` + theme.Now.Dim + `" stroke-width="1"`
+	if theme.Contrast(color, theme.LCD().BG) < 1.6 {
+		ring = ` stroke="` + theme.Now().Dim + `" stroke-width="1"`
 	}
 	return `<rect x="` + jsfmt.N(x) + `" y="` + jsfmt.N(y) + `" width="` + jsfmt.N(size) + `" height="` + jsfmt.N(size) +
 		`" rx="2" fill="` + color + `"` + ring + `/>`
 }
 
 func (r Renderer) value(v view.Value) string {
-	lcd := theme.LCD
+	lcd := theme.LCD()
 	right := panelW - editor.padX
 	var b strings.Builder
 	captionRight := right
@@ -136,7 +136,7 @@ func (r Renderer) value(v view.Value) string {
 		b.WriteString(tag)
 		captionRight = x - 6
 	}
-	caption := Ellipsize(r.M, jsfmt.Upper(v.Caption), editor.captionSize, 600, captionRight-editor.padX, captionSpacing)
+	caption := ellipsize(r.M, jsfmt.Upper(v.Caption), editor.captionSize, 600, captionRight-editor.padX, captionSpacing)
 	b.WriteString(textSVG(textRun{text: caption, x: editor.padX, baseline: editor.captionBase, size: editor.captionSize, weight: 600, fill: lcd.Muted, letterSpacing: captionSpacing}))
 	fill := lcd.Text
 	if v.Amber {
@@ -147,7 +147,7 @@ func (r Renderer) value(v view.Value) string {
 		b.WriteString(r.plainText(v.Was, right, editor.valueBase, 13, 500, lcd.Muted, true))
 		valueRight = right - r.M.Width(v.Was, 13, 500, 0) - 8
 	}
-	b.WriteString(r.plainText(Ellipsize(r.M, v.Value, editor.valueSize, 700, valueRight-editor.padX, 0), editor.padX, editor.valueBase, editor.valueSize, 700, fill, false))
+	b.WriteString(r.plainText(ellipsize(r.M, v.Value, editor.valueSize, 700, valueRight-editor.padX, 0), editor.padX, editor.valueBase, editor.valueSize, 700, fill, false))
 	if v.HasBar {
 		const y, h = 78.0, 6.0
 		width := right - editor.padX
@@ -163,13 +163,13 @@ func (r Renderer) value(v view.Value) string {
 		b.WriteString(`<rect x="` + jsfmt.N(x-1) + `" y="` + jsfmt.String(y-4) + `" width="2" height="` + jsfmt.String(h+8) + `" fill="` + lcd.Text + `"/>`)
 	}
 	if v.Refusal != "" {
-		b.WriteString(r.plainText(Ellipsize(r.M, v.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.bottomBase, 13, 600, theme.Warn, false))
+		b.WriteString(r.plainText(ellipsize(r.M, v.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.bottomBase, 13, 600, theme.Warn, false))
 	} else {
 		if v.Hint != "" {
-			b.WriteString(r.plainText(v.Hint, editor.padX, editor.bottomBase, editor.bottomSize, 500, theme.Now.Dim, false))
+			b.WriteString(r.plainText(v.Hint, editor.padX, editor.bottomBase, editor.bottomSize, 500, theme.Now().Dim, false))
 		}
 		if v.Range != "" {
-			b.WriteString(r.plainText(v.Range, right, editor.bottomBase, editor.bottomSize, 500, theme.Now.Dim, true))
+			b.WriteString(r.plainText(v.Range, right, editor.bottomBase, editor.bottomSize, 500, theme.Now().Dim, true))
 		}
 	}
 	return b.String()
@@ -196,7 +196,7 @@ func (r Renderer) testPattern() string {
 			`" height="` + jsfmt.N(math.Max(0, panelH-top-bottom-1)) + `" fill="none" stroke="` + color + `" stroke-width="1"/>`)
 	}
 	n := l.Now
-	outline(n.PadTop, n.PadRight, n.PadBottom, n.PadLeft, theme.LCD.Left)
+	outline(n.PadTop, n.PadRight, n.PadBottom, n.PadLeft, theme.LCD().Left)
 	outline(l.PadTop, l.PadRight, l.PadBottom, l.PadLeft, "#FFFFFF")
 	return svg(jsfmt.String(panelW), jsfmt.String(panelH), b.String())
 }

@@ -9,18 +9,18 @@ import (
 	"github.com/danielbodart/tally/look/view"
 )
 
-// BalanceLevels is the level of each side, in percent, and the marker, as
+// balanceLevels is the level of each side, in percent, and the marker, as
 // a fraction of the track from the left.
-type BalanceLevels struct {
+type balanceLevels struct {
 	Left, Right, Marker float64
 }
 
-// Balance gives the levels of a balance position. The marker sits toward
+// balanceOf gives the levels of a balance position. The marker sits toward
 // the side that is louder: a position of -30 lowers the left side to 70 %
 // and puts the marker at 65 %, toward the right.
-func Balance(position float64) BalanceLevels {
+func balanceOf(position float64) balanceLevels {
 	p := math.Max(-100, math.Min(100, position))
-	b := BalanceLevels{Left: 100, Right: 100, Marker: 0.5 - p/200}
+	b := balanceLevels{Left: 100, Right: 100, Marker: 0.5 - p/200}
 	if p < 0 {
 		b.Left = 100 + p
 	}
@@ -32,8 +32,8 @@ func Balance(position float64) BalanceLevels {
 
 // The panel size, as panel.ts has it.
 var (
-	panelW = float64(theme.LCD.Segment)
-	panelH = float64(theme.LCD.Height)
+	panelW = float64(theme.LCD().Segment)
+	panelH = float64(theme.LCD().Height)
 )
 
 // panelBox is the layout of a level or balance panel.
@@ -130,9 +130,9 @@ func (r Renderer) balance(p view.Balance) string {
 	if p.RightColor != "" {
 		rightColor = p.RightColor
 	}
-	var bl BalanceLevels
+	var bl balanceLevels
 	if p.HasPosition {
-		bl = Balance(p.Position)
+		bl = balanceOf(p.Position)
 	}
 	capBase := l.PadTop + capHeight(l.Caption)
 	valueBase := capBase + l.CaptionToValue + capHeight(l.Value)
@@ -164,10 +164,10 @@ func (r Renderer) balance(p view.Balance) string {
 	return b.String()
 }
 
-// Ellipsize cuts text to fit maxWidth, with "…" if cut. It finds the
+// ellipsize cuts text to fit maxWidth, with "…" if cut. It finds the
 // longest start, in code points, that fits with the "…", by a binary
 // search. White space before the "…" goes.
-func Ellipsize(m Measurer, text string, size float64, weight int, maxWidth, letterSpacing float64) string {
+func ellipsize(m Measurer, text string, size float64, weight int, maxWidth, letterSpacing float64) string {
 	if m.Width(text, size, weight, letterSpacing) <= maxWidth {
 		return text
 	}
@@ -225,7 +225,7 @@ func (r Renderer) nowPlaying(p view.NowPlaying) string {
 		b.WriteString(textSVG(textRun{text: word, x: x + nl.TagPadX, baseline: y + nl.TagPadY + capHeight(nl.Tag), size: nl.Tag, weight: nl.TagWeight, fill: lcd.BG, letterSpacing: pl.CaptionSpacing}))
 		sourceWidth = x - nl.PadLeft - nl.TagGap
 	}
-	source := Ellipsize(r.M, jsfmt.Upper(t.Source), pl.Caption, pl.CaptionWeight, sourceWidth, pl.CaptionSpacing)
+	source := ellipsize(r.M, jsfmt.Upper(t.Source), pl.Caption, pl.CaptionWeight, sourceWidth, pl.CaptionSpacing)
 	b.WriteString(textSVG(captionRun(pl, source, nl.PadLeft, capBase, lcd.Muted)))
 	titleBase := capBase + nl.CaptionToTitle + capHeight(nl.Title)
 	title := t.Title
@@ -236,10 +236,10 @@ func (r Renderer) nowPlaying(p view.NowPlaying) string {
 	if playing {
 		titleFill = lcd.Text
 	}
-	b.WriteString(textSVG(textRun{text: Ellipsize(r.M, title, nl.Title, nl.TitleWeight, width, 0), x: nl.PadLeft, baseline: titleBase, size: nl.Title, weight: nl.TitleWeight, fill: titleFill}))
+	b.WriteString(textSVG(textRun{text: ellipsize(r.M, title, nl.Title, nl.TitleWeight, width, 0), x: nl.PadLeft, baseline: titleBase, size: nl.Title, weight: nl.TitleWeight, fill: titleFill}))
 	if t.Artist != "" {
 		artistBase := titleBase + nl.TitleToArtist + capHeight(nl.Artist)
-		b.WriteString(textSVG(textRun{text: Ellipsize(r.M, t.Artist, nl.Artist, nl.ArtistWeight, width, 0), x: nl.PadLeft, baseline: artistBase, size: nl.Artist, weight: nl.ArtistWeight, fill: lcd.Muted}))
+		b.WriteString(textSVG(textRun{text: ellipsize(r.M, t.Artist, nl.Artist, nl.ArtistWeight, width, 0), x: nl.PadLeft, baseline: artistBase, size: nl.Artist, weight: nl.ArtistWeight, fill: lcd.Muted}))
 	}
 	barColor := lcd.Muted
 	if playing {

@@ -143,8 +143,8 @@ func overlapsBadge(withBadge, iconOnly *image.NRGBA, bg [3]uint8) bool {
 
 func TestPips(t *testing.T) {
 	for pct, want := range map[int]int{0: 0, 1: 1, 12: 1, 25: 1, 26: 2, 50: 2, 66: 3, 75: 3, 76: 4, 100: 4, 120: 4, -5: 0} {
-		if got := Pips(pct); got != want {
-			t.Errorf("Pips(%d) = %d, want %d", pct, got, want)
+		if got := pips(pct); got != want {
+			t.Errorf("pips(%d) = %d, want %d", pct, got, want)
 		}
 	}
 }
