@@ -1,7 +1,7 @@
-// Package command runs the config's commands with os/exec: the Runner
-// and the Follower of package provider. It works on any system. Port of
-// src/exec.ts and the follower of src/triggers.ts.
 package command
+
+// The commands of the system, with os/exec. They work on any system.
+// Port of src/exec.ts and the follower of src/triggers.ts.
 
 import (
 	"bytes"
@@ -14,21 +14,26 @@ import (
 	"syscall"
 
 	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/jsfmt"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
-// Runner runs commands with the daemon's environment.
-type Runner struct{}
+// Output is what a command gave.
+type Output struct {
+	Code           int
+	Stdout, Stderr string
+}
 
-// Run runs argv and waits for it to end. It has no timeout. stdin is
-// closed. It waits for all of stdout and stderr, as the TS did. A
-// command that cannot start gives code 127 and the reason in Stderr. A
-// command that a signal ends gives 128 + the signal, as Bun gave it.
-func (Runner) Run(argv []string) provider.Result {
+// Run runs argv with the daemon's environment and waits for it to end.
+// It has no timeout, and nothing kills it: not even the stop of the
+// engine. stdin is closed. It waits for all of stdout and stderr, as
+// the TS did. A command that cannot start gives code 127 and the reason
+// in Stderr. A command that a signal ends gives 128 + the signal, as
+// Bun gave it.
+func Run(argv []string) Output {
 	if len(argv) == 0 {
-		return provider.Result{Code: 127, Stderr: "no command"}
+		return Output{Code: 127, Stderr: "no command"}
 	}
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command(argv[0], argv[1:]...)
@@ -36,10 +41,10 @@ func (Runner) Run(argv []string) provider.Result {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
-		return provider.Result{Code: 127, Stderr: startError(argv[0], err)}
+		return Output{Code: 127, Stderr: startError(argv[0], err)}
 	}
 	_ = cmd.Wait()
-	return provider.Result{Code: exitCode(cmd.ProcessState), Stdout: jsfmt.DecodeText(stdout.Bytes()), Stderr: jsfmt.DecodeText(stderr.Bytes())}
+	return Output{Code: exitCode(cmd.ProcessState), Stdout: jsfmt.DecodeText(stdout.Bytes()), Stderr: jsfmt.DecodeText(stderr.Bytes())}
 }
 
 // startError gives the reason that a command did not start. A command
@@ -147,7 +152,7 @@ func (f Follower) Lines(ctx context.Context, argv []string) <-chan struct{} {
 	}
 	go func() {
 		defer close(out)
-		show := provider.Show(argv)
+		show := core.Show(argv)
 		retry.Loop(ctx, clk, func() bool {
 			wait, err := start(ctx, argv, &lineWriter{line: signal})
 			if err != nil {
@@ -199,8 +204,3 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
-
-var (
-	_ provider.Runner   = Runner{}
-	_ provider.Follower = Follower{}
-)

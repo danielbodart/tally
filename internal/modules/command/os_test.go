@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 )
 
 func sh(script string) []string { return []string{"/bin/sh", "-c", script} }
@@ -19,20 +18,20 @@ func TestRun(t *testing.T) {
 	cases := []struct {
 		name string
 		argv []string
-		want provider.Result
+		want Output
 	}{
-		{"output", sh("printf 'a\\nb'; printf err >&2"), provider.Result{Code: 0, Stdout: "a\nb", Stderr: "err"}},
-		{"exit code", sh("echo no; exit 3"), provider.Result{Code: 3, Stdout: "no\n"}},
-		{"stdin is closed", sh("cat; echo done"), provider.Result{Stdout: "done\n"}},
-		{"signal", sh("kill -TERM $$"), provider.Result{Code: 143}},
+		{"output", sh("printf 'a\\nb'; printf err >&2"), Output{Code: 0, Stdout: "a\nb", Stderr: "err"}},
+		{"exit code", sh("echo no; exit 3"), Output{Code: 3, Stdout: "no\n"}},
+		{"stdin is closed", sh("cat; echo done"), Output{Stdout: "done\n"}},
+		{"signal", sh("kill -TERM $$"), Output{Code: 143}},
 		{"not found", []string{"tally-no-such-command"},
-			provider.Result{Code: 127, Stderr: `Executable not found in $PATH: "tally-no-such-command"`}},
-		{"bom and bad utf-8", sh(`printf '\357\273\277a\377b\342\202'`), provider.Result{Stdout: "a\uFFFDb\uFFFD"}},
-		{"no shell", []string{"echo", "$HOME", "a b"}, provider.Result{Stdout: "$HOME a b\n"}},
+			Output{Code: 127, Stderr: `Executable not found in $PATH: "tally-no-such-command"`}},
+		{"bom and bad utf-8", sh(`printf '\357\273\277a\377b\342\202'`), Output{Stdout: "a\uFFFDb\uFFFD"}},
+		{"no shell", []string{"echo", "$HOME", "a b"}, Output{Stdout: "$HOME a b\n"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := (Runner{}).Run(c.argv); got != c.want {
+			if got := Run(c.argv); got != c.want {
 				t.Errorf("got %+v, want %+v", got, c.want)
 			}
 		})
@@ -40,7 +39,7 @@ func TestRun(t *testing.T) {
 }
 
 func TestRunCannotStart(t *testing.T) {
-	r := (Runner{}).Run([]string{t.TempDir()})
+	r := Run([]string{t.TempDir()})
 	if r.Code != 127 || r.Stderr == "" {
 		t.Errorf("got %+v", r)
 	}
@@ -50,7 +49,7 @@ func TestRunGetsTheEnvironment(t *testing.T) {
 	t.Setenv("TALLY_TEST_VALUE", "x y")
 	t.Setenv("TALLY_LIBRARY_PATH", "/nix/hid")
 	t.Setenv("LD_LIBRARY_PATH", "/nix/hid:/mine")
-	r := (Runner{}).Run(sh(`printf '%s|%s|%s' "$TALLY_TEST_VALUE" "$LD_LIBRARY_PATH" "${TALLY_LIBRARY_PATH-unset}"`))
+	r := Run(sh(`printf '%s|%s|%s' "$TALLY_TEST_VALUE" "$LD_LIBRARY_PATH" "${TALLY_LIBRARY_PATH-unset}"`))
 	if r.Stdout != "x y|/mine|unset" {
 		t.Errorf("got %q", r.Stdout)
 	}

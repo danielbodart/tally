@@ -3,11 +3,11 @@
 package platform
 
 import (
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/provider/arctis"
 	provatem "github.com/danielbodart/tally/internal/provider/atem"
 	"github.com/danielbodart/tally/internal/provider/camera"
-	"github.com/danielbodart/tally/internal/provider/command"
 	"github.com/danielbodart/tally/internal/provider/mpris"
 	"github.com/danielbodart/tally/internal/provider/pulse"
 	"github.com/danielbodart/tally/internal/provider/screen"
@@ -51,7 +51,7 @@ type Set struct {
 func New(log func(string)) Set {
 	media := &mpris.Media{Log: log}
 	return Set{
-		Runner:    command.Runner{},
+		Runner:    runner{},
 		Follower:  command.Follower{Log: log},
 		Audio:     pulse.Events{Log: log},
 		Media:     media,
@@ -66,4 +66,14 @@ func New(log func(string)) Set {
 		Cameras:   &camera.Cameras{Log: log},
 		Close:     func() { _ = media.Close() },
 	}
+}
+
+// runner is the os/exec Runner of the command module.
+//
+// TODO(step 3, wiring): the engine gets the command module, and this goes.
+type runner struct{}
+
+func (runner) Run(argv []string) provider.Result {
+	o := command.Run(argv)
+	return provider.Result{Code: o.Code, Stdout: o.Stdout, Stderr: o.Stderr}
 }
