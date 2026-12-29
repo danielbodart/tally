@@ -175,12 +175,12 @@ func queryRecording(c *proto.Client) (Recording, error) {
 	if err := c.Request(&proto.GetSourceOutputInfoList{}, &outputs); err != nil {
 		return Recording{}, err
 	}
-	return RecordingOf(server.DefaultSourceName, sources, outputs), nil
+	return recordingOf(server.DefaultSourceName, sources, outputs), nil
 }
 
-// RecordingOf applies the rule to what the server gives: the name of the
+// recordingOf applies the rule to what the server gives: the name of the
 // default source, the sources and the source outputs.
-func RecordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outputs []*proto.GetSourceOutputInfoReply) Recording {
+func recordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outputs []*proto.GetSourceOutputInfoReply) Recording {
 	running := false
 	defaultIndex, hasDefault := uint32(0), false
 	for _, s := range sources {

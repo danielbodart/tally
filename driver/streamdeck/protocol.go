@@ -32,7 +32,7 @@ const (
 // The sizes of the reports. Each output report is 1024 bytes, with the
 // header first and zeros after the last data byte.
 const (
-	ReportSize        = 1024
+	reportSize        = 1024
 	keyHeaderSize     = 8
 	stripHeaderSize   = 16
 	featureReportSize = 32
@@ -77,7 +77,7 @@ func chunks(data []byte, headerSize int, header func(r []byte, part, size int, l
 	if len(data) == 0 {
 		return nil, fmt.Errorf("streamdeck: the image is empty")
 	}
-	max := ReportSize - headerSize
+	max := reportSize - headerSize
 	n := (len(data) + max - 1) / max
 	if n > 0x10000 {
 		return nil, fmt.Errorf("streamdeck: the image has %d bytes, too many", len(data))
@@ -88,7 +88,7 @@ func chunks(data []byte, headerSize int, header func(r []byte, part, size int, l
 		if len(body) > max {
 			body = body[:max]
 		}
-		r := make([]byte, ReportSize)
+		r := make([]byte, reportSize)
 		header(r, part, len(body), part == n-1)
 		copy(r[headerSize:], body)
 		out = append(out, r)

@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// Parser turns input reports into events. It keeps the state of each key
+// parser turns input reports into events. It keeps the state of each key
 // and dial, because the deck sends the state of all of them and an event
-// is a change. Use one Parser for one deck, from one goroutine.
+// is a change. Use one parser for one deck, from one goroutine.
 //
 // The layout of an input report (byte 0 is the report ID 0x01):
 //
@@ -19,21 +19,21 @@ import (
 //	          01 03 <len16> 01 <int8 ticks of dial 0..3>
 //
 // Numbers are little endian.
-type Parser struct {
+type parser struct {
 	model Model
 	keys  []bool
 	dials []bool
 }
 
-// NewParser makes a parser for a model. All keys and dials start up.
-func NewParser(m Model) *Parser {
-	return &Parser{model: m, keys: make([]bool, m.Keys), dials: make([]bool, m.Dials)}
+// newParser makes a parser for a model. All keys and dials start up.
+func newParser(m Model) *parser {
+	return &parser{model: m, keys: make([]bool, m.Keys), dials: make([]bool, m.Dials)}
 }
 
 // Parse appends the events of one report to out, in the order of the
 // keys and dials, and gives the new slice. at is the time of the read. A
 // report that is unknown or too short gives no event.
-func (p *Parser) Parse(report []byte, at time.Time, out []Event) []Event {
+func (p *parser) Parse(report []byte, at time.Time, out []Event) []Event {
 	if len(report) < 2 || report[0] != reportInput {
 		return out
 	}

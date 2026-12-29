@@ -84,7 +84,7 @@ func TestMuteSetsTheMuteOfTheDefaultSource(t *testing.T) {
 		}
 		got := <-mutes
 		// 'L' no index, 't' the name, then '1' (true) or '0' (false).
-		want := append(append(tagU32(proto.Undefined), 't'), DefaultSource+"\x00"...)
+		want := append(append(tagU32(proto.Undefined), 't'), defaultSourceName+"\x00"...)
 		flag := byte('0')
 		if muted {
 			flag = '1'

@@ -86,12 +86,12 @@ func querySources(c *proto.Client) (Inputs, error) {
 	if err := c.Request(&proto.GetSourceInfoList{}, &sources); err != nil {
 		return Inputs{}, err
 	}
-	return InputsOf(server.DefaultSourceName, sources), nil
+	return inputsOf(server.DefaultSourceName, sources), nil
 }
 
-// InputsOf gives the inputs of what the server gives: the name of the
+// inputsOf gives the inputs of what the server gives: the name of the
 // default source and the sources.
-func InputsOf(defaultSource string, sources []*proto.GetSourceInfoReply) Inputs {
+func inputsOf(defaultSource string, sources []*proto.GetSourceInfoReply) Inputs {
 	in := Inputs{Known: true, Default: defaultSource, Names: make([]string, 0, len(sources))}
 	for _, s := range sources {
 		in.Names = append(in.Names, s.SourceName)

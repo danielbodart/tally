@@ -76,7 +76,7 @@ type mutter struct {
 func (m *mutter) Get(iface, name string) (dbus.Variant, *dbus.Error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if iface != Mutter || name != Property {
+	if iface != service || name != property {
 		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"no property " + name})
 	}
 	return dbus.MakeVariant(m.mode), nil
@@ -91,10 +91,10 @@ func (m *mutter) set(t *testing.T, mode int32, invalidate bool) {
 	m.mu.Unlock()
 	var err error
 	if invalidate {
-		err = m.conn.Emit(Path, propsIface+".PropertiesChanged", Mutter, map[string]dbus.Variant{}, []string{Property})
+		err = m.conn.Emit(objectPath, propsIface+".PropertiesChanged", service, map[string]dbus.Variant{}, []string{property})
 	} else {
-		err = m.conn.Emit(Path, propsIface+".PropertiesChanged", Mutter,
-			map[string]dbus.Variant{Property: dbus.MakeVariant(mode)}, []string{})
+		err = m.conn.Emit(objectPath, propsIface+".PropertiesChanged", service,
+			map[string]dbus.Variant{property: dbus.MakeVariant(mode)}, []string{})
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func (m *mutter) set(t *testing.T, mode int32, invalidate bool) {
 // other tells a change of another property, which does not count.
 func (m *mutter) other(t *testing.T) {
 	t.Helper()
-	err := m.conn.Emit(Path, propsIface+".PropertiesChanged", Mutter,
+	err := m.conn.Emit(objectPath, propsIface+".PropertiesChanged", service,
 		map[string]dbus.Variant{"ApplyMonitorsConfigAllowed": dbus.MakeVariant(true)}, []string{})
 	if err != nil {
 		t.Fatal(err)
@@ -120,12 +120,12 @@ func startMutter(t *testing.T, addr string, mode int32) *mutter {
 	}
 	t.Cleanup(func() { c.Close() })
 	m := &mutter{mode: mode, conn: c}
-	if err := c.Export(m, Path, propsIface); err != nil {
+	if err := c.Export(m, objectPath, propsIface); err != nil {
 		t.Fatal(err)
 	}
-	reply, err := c.RequestName(Mutter, dbus.NameFlagDoNotQueue)
+	reply, err := c.RequestName(service, dbus.NameFlagDoNotQueue)
 	if err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.Fatalf("cannot own %s: %v %v", Mutter, reply, err)
+		t.Fatalf("cannot own %s: %v %v", service, reply, err)
 	}
 	return m
 }
@@ -256,7 +256,7 @@ func TestModeOf(t *testing.T) {
 		v    any
 		mode Mode
 	}{{int32(0), On}, {int32(1), Off}, {int32(2), Off}, {int32(3), Off}, {int32(-1), On}, {"1", On}} {
-		if got := ModeOf(c.v); got != c.mode {
+		if got := modeOf(c.v); got != c.mode {
 			t.Errorf("ModeOf(%v) = %v", c.v, got)
 		}
 	}

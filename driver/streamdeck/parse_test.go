@@ -20,7 +20,7 @@ func keys(states ...byte) []byte {
 }
 
 func TestParseKeys(t *testing.T) {
-	p := NewParser(Plus())
+	p := newParser(Plus())
 	steps := []struct {
 		report []byte
 		want   []Event
@@ -41,7 +41,7 @@ func TestParseKeys(t *testing.T) {
 }
 
 func TestParseEncoders(t *testing.T) {
-	p := NewParser(Plus())
+	p := newParser(Plus())
 	press := func(s ...byte) []byte { return report(append([]byte{0x01, 0x03, 0x05, 0x00, 0x00}, s...)...) }
 	turn := func(s ...byte) []byte { return report(append([]byte{0x01, 0x03, 0x05, 0x00, 0x01}, s...)...) }
 	steps := []struct {
@@ -70,7 +70,7 @@ func TestParseEncoders(t *testing.T) {
 }
 
 func TestParseTouch(t *testing.T) {
-	p := NewParser(Plus())
+	p := newParser(Plus())
 	cases := []struct {
 		name   string
 		report []byte
@@ -94,7 +94,7 @@ func TestParseTouch(t *testing.T) {
 }
 
 func TestParseIgnores(t *testing.T) {
-	p := NewParser(Plus())
+	p := newParser(Plus())
 	for name, r := range map[string][]byte{
 		"empty":           nil,
 		"one byte":        {0x01},
@@ -118,7 +118,7 @@ func TestParseIgnores(t *testing.T) {
 }
 
 func TestParseAppends(t *testing.T) {
-	p := NewParser(Plus())
+	p := newParser(Plus())
 	out := []Event{{Kind: Tap}}
 	out = p.Parse(keys(0, 1, 0, 0, 0, 0, 0, 0), at, out)
 	if len(out) != 2 || out[1].Kind != KeyDown || out[1].Index != 1 {

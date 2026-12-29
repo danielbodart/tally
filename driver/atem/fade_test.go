@@ -36,22 +36,22 @@ func TestParseFadeState(t *testing.T) {
 		{[]byte{0, 2, 2, 0, 99}, 0, FadeState{}},
 	}
 	for _, c := range cases {
-		me, got, err := ParseFadeState(c.data)
+		me, got, err := parseFadeState(c.data)
 		if err != nil || me != c.me || got != c.want {
-			t.Errorf("ParseFadeState(%x) = %d, %+v, %v", c.data, me, got, err)
+			t.Errorf("parseFadeState(%x) = %d, %+v, %v", c.data, me, got, err)
 		}
 	}
-	if _, _, err := ParseFadeState([]byte{0, 1, 0}); err == nil || err.Error() != "atem: command FtbS has 3 bytes of data, needs 4" {
+	if _, _, err := parseFadeState([]byte{0, 1, 0}); err == nil || err.Error() != "atem: command FtbS has 3 bytes of data, needs 4" {
 		t.Fatalf("short data gave %v", err)
 	}
 }
 
 func TestParseFadeRate(t *testing.T) {
-	me, rate, err := ParseFadeRate([]byte{0, 30, 0, 0})
+	me, rate, err := parseFadeRate([]byte{0, 30, 0, 0})
 	if err != nil || me != 0 || rate != 30 {
 		t.Fatalf("got %d, %d, %v", me, rate, err)
 	}
-	if _, _, err := ParseFadeRate([]byte{0}); err == nil {
+	if _, _, err := parseFadeRate([]byte{0}); err == nil {
 		t.Fatal("short data must fail")
 	}
 }

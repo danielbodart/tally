@@ -34,8 +34,8 @@ func payload(n int) []byte {
 func checkReport(t *testing.T, r []byte, header string, data []byte) {
 	t.Helper()
 	h := unhex(t, header)
-	if len(r) != ReportSize {
-		t.Fatalf("report has %d bytes, want %d", len(r), ReportSize)
+	if len(r) != reportSize {
+		t.Fatalf("report has %d bytes, want %d", len(r), reportSize)
 	}
 	if !bytes.Equal(r[:len(h)], h) {
 		t.Fatalf("header\n got % x\nwant % x", r[:len(h)], h)

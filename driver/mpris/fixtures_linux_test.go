@@ -70,7 +70,7 @@ func fixtures() []fixture {
 func (f fixture) props() *props {
 	p := player(f.status, f.meta, f.position)
 	if f.cantPlay {
-		p.values[PlayerIface]["CanPlay"] = dbus.MakeVariant(false)
+		p.values[playerIface]["CanPlay"] = dbus.MakeVariant(false)
 	}
 	if f.hidden {
 		p.noGetAll = map[string]bool{"Position": true}

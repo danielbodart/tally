@@ -19,9 +19,9 @@ import (
 
 // The D-Bus names that the package uses.
 const (
-	Mutter     = "org.gnome.Mutter.DisplayConfig"
-	Path       = dbus.ObjectPath("/org/gnome/Mutter/DisplayConfig")
-	Property   = "PowerSaveMode"
+	service    = "org.gnome.Mutter.DisplayConfig"
+	objectPath = dbus.ObjectPath("/org/gnome/Mutter/DisplayConfig")
+	property   = "PowerSaveMode"
 	propsIface = "org.freedesktop.DBus.Properties"
 )
 
@@ -132,8 +132,8 @@ func watch(ctx context.Context, conn *dbus.Conn, send func(Mode)) (bool, error) 
 	sigs := make(chan *dbus.Signal, 16)
 	conn.Signal(sigs)
 	err := conn.AddMatchSignalContext(ctx,
-		dbus.WithMatchSender(Mutter),
-		dbus.WithMatchObjectPath(Path),
+		dbus.WithMatchSender(service),
+		dbus.WithMatchObjectPath(objectPath),
 		dbus.WithMatchInterface(propsIface),
 		dbus.WithMatchMember("PropertiesChanged"))
 	if err == nil {
@@ -141,7 +141,7 @@ func watch(ctx context.Context, conn *dbus.Conn, send func(Mode)) (bool, error) 
 			dbus.WithMatchSender("org.freedesktop.DBus"),
 			dbus.WithMatchInterface("org.freedesktop.DBus"),
 			dbus.WithMatchMember("NameOwnerChanged"),
-			dbus.WithMatchArg(0, Mutter))
+			dbus.WithMatchArg(0, service))
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -150,7 +150,7 @@ func watch(ctx context.Context, conn *dbus.Conn, send func(Mode)) (bool, error) 
 		return !conn.Connected(), err
 	}
 	var owner string
-	_ = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, Mutter).Store(&owner)
+	_ = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, service).Store(&owner)
 	// mode gives the mode now: None with no owner.
 	mode := func() Mode {
 		if owner == "" {
@@ -185,16 +185,16 @@ func watch(ctx context.Context, conn *dbus.Conn, send func(Mode)) (bool, error) 
 // is there.
 func get(ctx context.Context, conn *dbus.Conn) Mode {
 	var v dbus.Variant
-	err := conn.Object(Mutter, Path).CallWithContext(ctx, propsIface+".Get", 0, Mutter, Property).Store(&v)
+	err := conn.Object(service, objectPath).CallWithContext(ctx, propsIface+".Get", 0, service, property).Store(&v)
 	if err != nil {
 		return On
 	}
-	return ModeOf(v.Value())
+	return modeOf(v.Value())
 }
 
-// ModeOf gives the mode of a value of PowerSaveMode: 1, 2 and 3 are the
+// modeOf gives the mode of a value of PowerSaveMode: 1, 2 and 3 are the
 // monitors off. 0 is on, and -1 (not known) counts as on.
-func ModeOf(v any) Mode {
+func modeOf(v any) Mode {
 	if n, ok := v.(int32); ok && n > 0 {
 		return Off
 	}
@@ -208,16 +208,16 @@ func ownerChange(s *dbus.Signal) (string, bool) {
 	}
 	name, _ := s.Body[0].(string)
 	owner, _ := s.Body[2].(string)
-	return owner, name == Mutter
+	return owner, name == service
 }
 
 // props gives the interface and the changed values of a
 // PropertiesChanged signal of Mutter's DisplayConfig.
 func props(s *dbus.Signal) (map[string]dbus.Variant, []string, bool) {
-	if s.Name != propsIface+".PropertiesChanged" || s.Path != Path || len(s.Body) < 2 {
+	if s.Name != propsIface+".PropertiesChanged" || s.Path != objectPath || len(s.Body) < 2 {
 		return nil, nil, false
 	}
-	if iface, _ := s.Body[0].(string); iface != Mutter {
+	if iface, _ := s.Body[0].(string); iface != service {
 		return nil, nil, false
 	}
 	values, _ := s.Body[1].(map[string]dbus.Variant)
@@ -234,11 +234,11 @@ func changed(s *dbus.Signal) (Mode, bool) {
 	if !ok {
 		return None, false
 	}
-	v, ok := values[Property]
+	v, ok := values[property]
 	if !ok {
 		return None, false
 	}
-	return ModeOf(v.Value()), true
+	return modeOf(v.Value()), true
 }
 
 // invalidated tells if a signal says that PowerSaveMode changed, without
@@ -249,7 +249,7 @@ func invalidated(s *dbus.Signal) bool {
 		return false
 	}
 	for _, name := range inv {
-		if name == Property {
+		if name == property {
 			return true
 		}
 	}

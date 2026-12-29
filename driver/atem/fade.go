@@ -18,8 +18,8 @@ func FadeRate(me, frames uint8) Command {
 	return Command{Name: "FtbC", Data: []byte{1, me, frames, 0}}
 }
 
-// ParseFadeState reads the data of an FtbS command.
-func ParseFadeState(data []byte) (me uint8, s FadeState, err error) {
+// parseFadeState reads the data of an FtbS command.
+func parseFadeState(data []byte) (me uint8, s FadeState, err error) {
 	if len(data) < 4 {
 		return 0, FadeState{}, short(Command{Name: "FtbS", Data: data}, 4)
 	}
@@ -30,8 +30,8 @@ func ParseFadeState(data []byte) (me uint8, s FadeState, err error) {
 	}, nil
 }
 
-// ParseFadeRate reads the data of an FtbP command.
-func ParseFadeRate(data []byte) (me, frames uint8, err error) {
+// parseFadeRate reads the data of an FtbP command.
+func parseFadeRate(data []byte) (me, frames uint8, err error) {
 	if len(data) < 2 {
 		return 0, 0, short(Command{Name: "FtbP", Data: data}, 2)
 	}

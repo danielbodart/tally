@@ -25,10 +25,10 @@ import (
 
 // The D-Bus names that the package uses.
 const (
-	Playerctld      = "org.mpris.MediaPlayer2.playerctld"
-	PlayerctldIface = "com.github.altdesktop.playerctld"
-	PlayerIface     = "org.mpris.MediaPlayer2.Player"
-	Path            = dbus.ObjectPath("/org/mpris/MediaPlayer2")
+	playerctldName  = "org.mpris.MediaPlayer2.playerctld"
+	playerctldIface = "com.github.altdesktop.playerctld"
+	playerIface     = "org.mpris.MediaPlayer2.Player"
+	objectPath      = dbus.ObjectPath("/org/mpris/MediaPlayer2")
 	busPrefix       = "org.mpris.MediaPlayer2."
 	propsIface      = "org.freedesktop.DBus.Properties"
 )
@@ -97,7 +97,7 @@ func (m *Media) Now(ctx context.Context) (Track, bool, error) {
 		return Track{}, false, err
 	}
 	var names []string
-	err = conn.Object(Playerctld, Path).CallWithContext(ctx, propsIface+".Get", 0, PlayerctldIface, "PlayerNames").Store(&names)
+	err = conn.Object(playerctldName, objectPath).CallWithContext(ctx, propsIface+".Get", 0, playerctldIface, "PlayerNames").Store(&names)
 	if err != nil {
 		return Track{}, false, absent(err)
 	}
@@ -105,14 +105,14 @@ func (m *Media) Now(ctx context.Context) (Track, bool, error) {
 		return Track{}, false, nil
 	}
 	var props map[string]dbus.Variant
-	err = conn.Object(names[0], Path).CallWithContext(ctx, propsIface+".GetAll", 0, PlayerIface).Store(&props)
+	err = conn.Object(names[0], objectPath).CallWithContext(ctx, propsIface+".GetAll", 0, playerIface).Store(&props)
 	if err != nil {
 		return Track{}, false, absent(err)
 	}
-	if !Plays(props) {
+	if !plays(props) {
 		return Track{}, false, nil
 	}
-	return TrackOf(PlayerName(names[0]), props), true, nil
+	return trackOf(playerName(names[0]), props), true, nil
 }
 
 // Active gives the first player of playerctld's PlayerNames, and its
@@ -124,7 +124,7 @@ func (m *Media) Active(ctx context.Context) (bus, status string, ok bool, err er
 		return "", "", false, err
 	}
 	var names []string
-	err = conn.Object(Playerctld, Path).CallWithContext(ctx, propsIface+".Get", 0, PlayerctldIface, "PlayerNames").Store(&names)
+	err = conn.Object(playerctldName, objectPath).CallWithContext(ctx, propsIface+".Get", 0, playerctldIface, "PlayerNames").Store(&names)
 	if err != nil {
 		return "", "", false, absent(err)
 	}
@@ -132,7 +132,7 @@ func (m *Media) Active(ctx context.Context) (bus, status string, ok bool, err er
 		return "", "", false, nil
 	}
 	var v dbus.Variant
-	err = conn.Object(names[0], Path).CallWithContext(ctx, propsIface+".Get", 0, PlayerIface, "PlaybackStatus").Store(&v)
+	err = conn.Object(names[0], objectPath).CallWithContext(ctx, propsIface+".Get", 0, playerIface, "PlaybackStatus").Store(&v)
 	if err != nil {
 		return "", "", false, absent(err)
 	}
@@ -151,14 +151,14 @@ func (m *Media) call(ctx context.Context, bus, method string) error {
 	if err != nil {
 		return err
 	}
-	return conn.Object(bus, Path).CallWithContext(ctx, PlayerIface+"."+method, 0).Err
+	return conn.Object(bus, objectPath).CallWithContext(ctx, playerIface+"."+method, 0).Err
 }
 
-// Plays tells if playerctl's metadata command takes a player: CanPlay is
+// plays tells if playerctl's metadata command takes a player: CanPlay is
 // true and the metadata has at least one entry. playerctl skips other
 // players with "No player could handle this command", and the TS then
 // showed no player.
-func Plays(props map[string]dbus.Variant) bool {
+func plays(props map[string]dbus.Variant) bool {
 	if v, ok := props["CanPlay"]; !ok || v.Value() != true {
 		return false
 	}
@@ -183,24 +183,24 @@ func absent(err error) error {
 
 var instance = regexp.MustCompile(`\.instance[_0-9]+$`)
 
-// PlayerName gives a player's name as playerctl gives it:
+// playerName gives a player's name as playerctl gives it:
 // "org.mpris.MediaPlayer2.firefox.instance_1_42" gives "firefox".
-func PlayerName(bus string) string {
+func playerName(bus string) string {
 	return instance.ReplaceAllString(strings.TrimPrefix(bus, busPrefix), "")
 }
 
-// TrackOf makes a track from the properties of org.mpris.MediaPlayer2.Player,
+// trackOf makes a track from the properties of org.mpris.MediaPlayer2.Player,
 // with the values as playerctl 2.4's format printed them. playerctl adds
 // the time since GetAll to the position of a playing player; that is a
 // few microseconds, and is left out.
-func TrackOf(player string, props map[string]dbus.Variant) Track {
+func trackOf(player string, props map[string]dbus.Variant) Track {
 	var meta map[string]dbus.Variant
 	if v, ok := props["Metadata"]; ok {
 		meta, _ = v.Value().(map[string]dbus.Variant)
 	}
 	field := func(key string) string {
 		if v, ok := meta[key]; ok {
-			return Format(v.Value())
+			return format(v.Value())
 		}
 		return ""
 	}
@@ -214,7 +214,7 @@ func TrackOf(player string, props map[string]dbus.Variant) Track {
 		Length: -1,
 	}
 	if v, ok := props["PlaybackStatus"]; ok {
-		t.Status = Format(v.Value())
+		t.Status = format(v.Value())
 	}
 	// playerctl takes the Position of GetAll, as an int64, or 0. It
 	// gives 0 when the player is stopped.
@@ -252,10 +252,10 @@ func micros(v any) int64 {
 	return -1
 }
 
-// Format gives a D-Bus value as playerctl prints it in a format: a list
+// format gives a D-Bus value as playerctl prints it in a format: a list
 // of strings joined with ", ", numbers in decimal, a double as GVariant
 // prints it.
-func Format(v any) string {
+func format(v any) string {
 	switch x := v.(type) {
 	case string:
 		return x
@@ -275,11 +275,11 @@ func Format(v any) string {
 	case int64, int32, int16, uint64, uint32, uint16, byte:
 		return fmt.Sprint(x)
 	case dbus.Variant:
-		return Format(x.Value())
+		return format(x.Value())
 	case []any:
 		parts := make([]string, len(x))
 		for i, p := range x {
-			parts[i] = Format(p)
+			parts[i] = format(p)
 		}
 		return strings.Join(parts, ", ")
 	}
@@ -334,8 +334,8 @@ func watch(ctx context.Context, conn *dbus.Conn, signal func()) (bool, error) {
 	sigs := make(chan *dbus.Signal, 16)
 	conn.Signal(sigs)
 	err := conn.AddMatchSignalContext(ctx,
-		dbus.WithMatchSender(Playerctld),
-		dbus.WithMatchObjectPath(Path),
+		dbus.WithMatchSender(playerctldName),
+		dbus.WithMatchObjectPath(objectPath),
 		dbus.WithMatchInterface(propsIface),
 		dbus.WithMatchMember("PropertiesChanged"))
 	if err == nil {
@@ -343,7 +343,7 @@ func watch(ctx context.Context, conn *dbus.Conn, signal func()) (bool, error) {
 			dbus.WithMatchSender("org.freedesktop.DBus"),
 			dbus.WithMatchInterface("org.freedesktop.DBus"),
 			dbus.WithMatchMember("NameOwnerChanged"),
-			dbus.WithMatchArg(0, Playerctld))
+			dbus.WithMatchArg(0, playerctldName))
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -352,7 +352,7 @@ func watch(ctx context.Context, conn *dbus.Conn, signal func()) (bool, error) {
 		return !conn.Connected(), err
 	}
 	var owner string
-	_ = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, Playerctld).Store(&owner)
+	_ = conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, playerctldName).Store(&owner)
 	// Whatever changed while there was no connection.
 	signal()
 	for {
@@ -366,7 +366,7 @@ func watch(ctx context.Context, conn *dbus.Conn, signal func()) (bool, error) {
 			if o, ok := ownerChange(s); ok {
 				owner = o
 				signal()
-			} else if s.Sender == owner && owner != "" && Counts(s) {
+			} else if s.Sender == owner && owner != "" && counts(s) {
 				signal()
 			}
 		}
@@ -380,14 +380,14 @@ func ownerChange(s *dbus.Signal) (string, bool) {
 	}
 	name, _ := s.Body[0].(string)
 	owner, _ := s.Body[2].(string)
-	return owner, name == Playerctld
+	return owner, name == playerctldName
 }
 
-// Counts tells if a PropertiesChanged signal of playerctld is one that
+// counts tells if a PropertiesChanged signal of playerctld is one that
 // the player trigger counts: a change of the playback status or the
 // metadata of the active player, or of the list of players.
-func Counts(s *dbus.Signal) bool {
-	if s.Name != propsIface+".PropertiesChanged" || s.Path != Path || len(s.Body) < 2 {
+func counts(s *dbus.Signal) bool {
+	if s.Name != propsIface+".PropertiesChanged" || s.Path != objectPath || len(s.Body) < 2 {
 		return false
 	}
 	iface, _ := s.Body[0].(string)
@@ -404,9 +404,9 @@ func Counts(s *dbus.Signal) bool {
 	}
 	for _, k := range keys {
 		switch {
-		case iface == PlayerIface && (k == "PlaybackStatus" || k == "Metadata"):
+		case iface == playerIface && (k == "PlaybackStatus" || k == "Metadata"):
 			return true
-		case iface == PlayerctldIface && k == "PlayerNames":
+		case iface == playerctldIface && k == "PlayerNames":
 			return true
 		}
 	}

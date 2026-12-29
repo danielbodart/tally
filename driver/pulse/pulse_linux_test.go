@@ -38,7 +38,7 @@ func TestCounts(t *testing.T) {
 	}
 	for _, f := range facilities {
 		for _, kind := range []proto.SubscriptionEventType{proto.EventNew, proto.EventChange, proto.EventRemove} {
-			if got := Counts(f.f | kind); got != f.want {
+			if got := counts(f.f | kind); got != f.want {
 				t.Errorf("%s %s: %v, want %v", kind.String(), f.name, got, f.want)
 			}
 		}

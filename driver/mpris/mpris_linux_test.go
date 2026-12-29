@@ -21,8 +21,8 @@ import (
 // playerctld fakes playerctld: its PlayerNames, the active player first.
 func playerctld(t *testing.T, addr string, names ...string) (*props, *dbus.Conn) {
 	t.Helper()
-	p := &props{values: map[string]map[string]dbus.Variant{PlayerctldIface: {"PlayerNames": dbus.MakeVariant(names)}}}
-	return p, export(t, addr, Playerctld, p)
+	p := &props{values: map[string]map[string]dbus.Variant{playerctldIface: {"PlayerNames": dbus.MakeVariant(names)}}}
+	return p, export(t, addr, playerctldName, p)
 }
 
 func media(addr string) *Media {
@@ -213,8 +213,8 @@ func TestPlayerName(t *testing.T) {
 		"org.mpris.MediaPlayer2.kdeconnect.mpris_000001": "kdeconnect.mpris_000001",
 	}
 	for in, want := range cases {
-		if got := PlayerName(in); got != want {
-			t.Errorf("PlayerName(%q) = %q, want %q", in, got, want)
+		if got := playerName(in); got != want {
+			t.Errorf("playerName(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -237,32 +237,32 @@ func TestFormat(t *testing.T) {
 		{dbus.MakeVariant("v"), "v"},
 	}
 	for _, c := range cases {
-		if got := Format(c.in); got != c.want {
-			t.Errorf("Format(%#v) = %q, want %q", c.in, got, c.want)
+		if got := format(c.in); got != c.want {
+			t.Errorf("format(%#v) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
 
 func TestCounts(t *testing.T) {
 	sig := func(iface string, changed map[string]dbus.Variant, invalidated []string) *dbus.Signal {
-		return &dbus.Signal{Path: Path, Name: propsIface + ".PropertiesChanged", Body: []any{iface, changed, invalidated}}
+		return &dbus.Signal{Path: objectPath, Name: propsIface + ".PropertiesChanged", Body: []any{iface, changed, invalidated}}
 	}
 	v := dbus.MakeVariant("x")
 	cases := []struct {
 		s    *dbus.Signal
 		want bool
 	}{
-		{sig(PlayerIface, map[string]dbus.Variant{"PlaybackStatus": v}, nil), true},
-		{sig(PlayerIface, map[string]dbus.Variant{"Metadata": v}, nil), true},
-		{sig(PlayerIface, nil, []string{"Metadata"}), true},
-		{sig(PlayerIface, map[string]dbus.Variant{"Volume": v, "Position": v}, nil), false},
-		{sig(PlayerIface, map[string]dbus.Variant{"CanGoNext": v}, nil), false},
-		{sig(PlayerctldIface, map[string]dbus.Variant{"PlayerNames": v}, nil), true},
+		{sig(playerIface, map[string]dbus.Variant{"PlaybackStatus": v}, nil), true},
+		{sig(playerIface, map[string]dbus.Variant{"Metadata": v}, nil), true},
+		{sig(playerIface, nil, []string{"Metadata"}), true},
+		{sig(playerIface, map[string]dbus.Variant{"Volume": v, "Position": v}, nil), false},
+		{sig(playerIface, map[string]dbus.Variant{"CanGoNext": v}, nil), false},
+		{sig(playerctldIface, map[string]dbus.Variant{"PlayerNames": v}, nil), true},
 		{sig("org.mpris.MediaPlayer2", map[string]dbus.Variant{"Identity": v}, nil), false},
-		{&dbus.Signal{Path: Path, Name: PlayerIface + ".Seeked", Body: []any{int64(5)}}, false},
+		{&dbus.Signal{Path: objectPath, Name: playerIface + ".Seeked", Body: []any{int64(5)}}, false},
 	}
 	for i, c := range cases {
-		if got := Counts(c.s); got != c.want {
+		if got := counts(c.s); got != c.want {
 			t.Errorf("case %d: %v, want %v", i, got, c.want)
 		}
 	}
@@ -282,7 +282,7 @@ func expect(t *testing.T, ch <-chan struct{}) {
 
 func emit(t *testing.T, c *dbus.Conn, iface string, changed map[string]dbus.Variant) {
 	t.Helper()
-	if err := c.Emit(Path, propsIface+".PropertiesChanged", iface, changed, []string{}); err != nil {
+	if err := c.Emit(objectPath, propsIface+".PropertiesChanged", iface, changed, []string{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -297,11 +297,11 @@ func TestChanges(t *testing.T) {
 
 	// The watcher has its match rules before the first value, so the
 	// signals below reach it.
-	emit(t, d, PlayerIface, map[string]dbus.Variant{"Metadata": dbus.MakeVariant(map[string]dbus.Variant{})})
+	emit(t, d, playerIface, map[string]dbus.Variant{"Metadata": dbus.MakeVariant(map[string]dbus.Variant{})})
 	expect(t, ch)
-	emit(t, d, PlayerIface, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Paused")})
+	emit(t, d, playerIface, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Paused")})
 	expect(t, ch)
-	emit(t, d, PlayerctldIface, map[string]dbus.Variant{"PlayerNames": dbus.MakeVariant([]string{})})
+	emit(t, d, playerctldIface, map[string]dbus.Variant{"PlayerNames": dbus.MakeVariant([]string{})})
 	expect(t, ch)
 
 	// TestCounts shows which signals do not count. Values merge, so this
@@ -312,7 +312,7 @@ func TestChanges(t *testing.T) {
 	expect(t, ch)
 	_, d = playerctld(t, addr)
 	expect(t, ch)
-	emit(t, d, PlayerIface, map[string]dbus.Variant{"Metadata": dbus.MakeVariant(map[string]dbus.Variant{})})
+	emit(t, d, playerIface, map[string]dbus.Variant{"Metadata": dbus.MakeVariant(map[string]dbus.Variant{})})
 	expect(t, ch)
 
 	cancel()

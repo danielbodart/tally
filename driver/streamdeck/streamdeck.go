@@ -1,6 +1,6 @@
 // Package streamdeck drives an Elgato Stream Deck + over HID, with the Go
-// standard library only. It is written so that it can become a library
-// of its own: no package state, no init work, a small API.
+// standard library only. It has no package state, no init work and a
+// small API.
 //
 // It takes JPEG bytes for keys and LCD regions; it has no image scaling,
 // no fonts and no timing logic. Events come in one ordered channel that
@@ -18,8 +18,8 @@ import (
 	"time"
 )
 
-// VendorElgato is the USB vendor ID of Elgato.
-const VendorElgato = 0x0fd9
+// vendorElgato is the USB vendor ID of Elgato.
+const vendorElgato = 0x0fd9
 
 // Model is a deck model. Only the Stream Deck + is supported. List also
 // gives other Elgato decks, with ID and Name only, so that a caller can
@@ -43,19 +43,19 @@ const productPlus = 0x0084
 // Plus gives the Stream Deck + (USB 0fd9:0084).
 func Plus() Model {
 	return Model{
-		ID: "plus", Name: "Stream Deck +", VendorID: VendorElgato, ProductID: productPlus,
+		ID: "plus", Name: "Stream Deck +", VendorID: vendorElgato, ProductID: productPlus,
 		Keys: 8, Columns: 4, KeySize: 120, Dials: 4, Strip: image.Pt(800, 100),
 	}
 }
 
 // Supported tells if this package can drive the model: its USB vendor
 // and product ID are those of the Stream Deck +.
-func (m Model) Supported() bool { return m.VendorID == VendorElgato && m.ProductID == productPlus }
+func (m Model) Supported() bool { return m.VendorID == vendorElgato && m.ProductID == productPlus }
 
 // ModelByUSB gives the model of a USB vendor and product ID. The table is
 // the one of @elgato-stream-deck/core 7.9.0, without the Corsair Galleon.
 func ModelByUSB(vendor, product uint16) (Model, bool) {
-	if vendor != VendorElgato {
+	if vendor != vendorElgato {
 		return Model{}, false
 	}
 	if product == productPlus {

@@ -29,17 +29,17 @@ func TestOpenHidrawBusy(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h, err := OpenHidraw(path)
+	h, err := openHidraw(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenHidraw(path); !errors.Is(err, ErrBusy) {
+	if _, err := openHidraw(path); !errors.Is(err, ErrBusy) {
 		t.Errorf("second open: %v, want ErrBusy", err)
 	}
 	if err := h.Close(); err != nil {
 		t.Fatal(err)
 	}
-	h, err = OpenHidraw(path)
+	h, err = openHidraw(path)
 	if err != nil {
 		t.Fatalf("open after Close: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestHidrawCloseEndsRead(t *testing.T) {
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Skip("no FIFO:", err)
 	}
-	h, err := OpenHidraw(path)
+	h, err := openHidraw(path)
 	if err != nil {
 		t.Fatal(err)
 	}

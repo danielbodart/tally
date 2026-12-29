@@ -21,7 +21,7 @@ func (c *control) do(method, status string) *dbus.Error {
 	c.mu.Lock()
 	c.calls = append(c.calls, method)
 	c.mu.Unlock()
-	c.p.set(PlayerIface, "PlaybackStatus", dbus.MakeVariant(status))
+	c.p.set(playerIface, "PlaybackStatus", dbus.MakeVariant(status))
 	return nil
 }
 
@@ -40,7 +40,7 @@ func TestActivePauseAndPlay(t *testing.T) {
 	p := player("Playing", map[string]dbus.Variant{"xesam:title": dbus.MakeVariant("x")}, nil)
 	conn := export(t, addr, bus, p)
 	ctl := &control{p: p}
-	if err := conn.Export(ctl, Path, PlayerIface); err != nil {
+	if err := conn.Export(ctl, objectPath, playerIface); err != nil {
 		t.Fatal(err)
 	}
 	playerctld(t, addr, bus, "org.mpris.MediaPlayer2.firefox.instance_1_2")

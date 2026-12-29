@@ -48,7 +48,7 @@ func (s *State) apply(c Command) error {
 		}
 		s.MixEffects = c.Data[0]
 	case "FtbS":
-		me, fs, err := ParseFadeState(c.Data)
+		me, fs, err := parseFadeState(c.Data)
 		if err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func (s *State) apply(c Command) error {
 			f.FadeState = fs
 		}
 	case "FtbP":
-		me, rate, err := ParseFadeRate(c.Data)
+		me, rate, err := parseFadeRate(c.Data)
 		if err != nil {
 			return err
 		}

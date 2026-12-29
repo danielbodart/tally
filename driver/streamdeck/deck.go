@@ -71,7 +71,7 @@ func modelName(m Model) string {
 func (d *Deck) read(now func() time.Time) {
 	defer close(d.loopDone)
 	defer close(d.events)
-	p := NewParser(d.info.Model)
+	p := newParser(d.info.Model)
 	var evs []Event
 	for {
 		r, err := d.t.Read()

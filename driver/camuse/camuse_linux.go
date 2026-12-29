@@ -33,8 +33,8 @@ import (
 	"github.com/danielbodart/tally/retry"
 )
 
-// PollEvery is the period of the V4L2 scan.
-const PollEvery = 2 * time.Second
+// pollEvery is the period of the V4L2 scan.
+const pollEvery = 2 * time.Second
 
 // sessionDaemons are the programs that open the camera for PipeWire.
 // Their use is the use of a PipeWire client, which the graph tells.
@@ -48,11 +48,11 @@ type Cameras struct {
 	// Clock times the scans and the waits before pw-dump starts again.
 	// Nil is the system clock.
 	Clock clock.Clock
-	// Sys, Proc are the roots of /sys/class/video4linux and /proc, for
+	// sys, proc are the roots of /sys/class/video4linux and /proc, for
 	// tests. "" is the system's.
-	Sys, Proc string
-	// PwDump follows the PipeWire graph. Nil is pw-dump --monitor.
-	PwDump []string
+	sys, proc string
+	// pwDump follows the PipeWire graph. Nil is pw-dump --monitor.
+	pwDump []string
 }
 
 // Changes follows the camera whose V4L2 name holds device (in any case).
@@ -68,14 +68,14 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan Use {
 	if clk == nil {
 		clk = clock.Real()
 	}
-	sys, proc := c.Sys, c.Proc
+	sys, proc := c.sys, c.proc
 	if sys == "" {
 		sys = "/sys/class/video4linux"
 	}
 	if proc == "" {
 		proc = "/proc"
 	}
-	pwdump := c.PwDump
+	pwdump := c.pwDump
 	if pwdump == nil {
 		pwdump = []string{"pw-dump", "--monitor", "--no-colors"}
 	}
@@ -90,7 +90,7 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan Use {
 	// tell sends the use when it changed. Under mu, one sender at a time,
 	// so after the drain there is room.
 	tell := func() {
-		u := Combine(pw, v4l2)
+		u := combine(pw, v4l2)
 		if sent && u == last {
 			return
 		}
@@ -129,11 +129,11 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan Use {
 		uid := os.Getuid()
 		for {
 			u := Use{}
-			if devs := Devices(sys, device); len(devs) > 0 {
-				u = ScanProc(proc, devs, uid)
+			if devs := devices(sys, device); len(devs) > 0 {
+				u = scanProc(proc, devs, uid)
 			}
 			set(&v4l2, u)
-			if !clock.Sleep(ctx, clk, PollEvery) {
+			if !clock.Sleep(ctx, clk, pollEvery) {
 				return
 			}
 		}
@@ -145,9 +145,9 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan Use {
 	return out
 }
 
-// Combine gives the use of the camera from both places: on if either is
+// combine gives the use of the camera from both places: on if either is
 // on, with the name from PipeWire first.
-func Combine(pw, v4l2 Use) Use {
+func combine(pw, v4l2 Use) Use {
 	u := Use{On: pw.On || v4l2.On}
 	if pw.On {
 		u.App = pw.App
@@ -163,9 +163,9 @@ func matches(name, device string) bool {
 	return device != "" && strings.Contains(strings.ToLower(name), strings.ToLower(device))
 }
 
-// Devices gives the device nodes ("/dev/videoN") whose V4L2 name, in
+// devices gives the device nodes ("/dev/videoN") whose V4L2 name, in
 // sys/videoN/name, holds device. A camera has more than one node.
-func Devices(sys, device string) []string {
+func devices(sys, device string) []string {
 	entries, err := os.ReadDir(sys)
 	if err != nil {
 		return nil
@@ -180,10 +180,10 @@ func Devices(sys, device string) []string {
 	return out
 }
 
-// ScanProc finds a process of the user uid that has one of the device
+// scanProc finds a process of the user uid that has one of the device
 // nodes open: a link in proc/<pid>/fd. The session daemons do not count.
 // The name is the process's comm. Of more than one, the lowest pid wins.
-func ScanProc(proc string, devs []string, uid int) Use {
+func scanProc(proc string, devs []string, uid int) Use {
 	entries, err := os.ReadDir(proc)
 	if err != nil {
 		return Use{}
@@ -252,7 +252,7 @@ func followGraph(ctx context.Context, argv []string, device string, tell func(Us
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	g := Graph{}
+	g := graph{}
 	var last Use
 	first := true
 	err = g.Follow(bufio.NewReader(stdout), func() {
@@ -269,12 +269,12 @@ func followGraph(ctx context.Context, argv []string, device string, tell func(Us
 	return err
 }
 
-// Graph is the PipeWire graph as pw-dump gives it: the objects by id.
-type Graph map[int]*Object
+// graph is the PipeWire graph as pw-dump gives it: the objects by id.
+type graph map[int]*object
 
-// Object is one object of the graph, with the fields that the package
+// object is one object of the graph, with the fields that the package
 // reads.
-type Object struct {
+type object struct {
 	Type  string
 	State string
 	Props map[string]any
@@ -285,7 +285,7 @@ type Object struct {
 // Follow reads the JSON arrays of pw-dump from r, one after the other,
 // and puts each into the graph. It calls changed after each array. It
 // ends at the end of r or at an error.
-func (g Graph) Follow(r io.Reader, changed func()) error {
+func (g graph) Follow(r io.Reader, changed func()) error {
 	dec := json.NewDecoder(r)
 	for {
 		var objs []json.RawMessage
@@ -302,7 +302,7 @@ func (g Graph) Follow(r io.Reader, changed func()) error {
 // Put puts one object of pw-dump into the graph. An object with "info":
 // null is gone. A change of an object gives only some of its fields; the
 // others stay.
-func (g Graph) Put(raw json.RawMessage) {
+func (g graph) Put(raw json.RawMessage) {
 	var o struct {
 		ID   int                        `json:"id"`
 		Type string                     `json:"type"`
@@ -317,7 +317,7 @@ func (g Graph) Put(raw json.RawMessage) {
 	}
 	obj := g[o.ID]
 	if obj == nil {
-		obj = &Object{}
+		obj = &object{}
 		g[o.ID] = obj
 	}
 	if o.Type != "" {
@@ -342,7 +342,7 @@ func (g Graph) Put(raw json.RawMessage) {
 	}
 }
 
-func (o *Object) prop(key string) string {
+func (o *object) prop(key string) string {
 	if o == nil {
 		return ""
 	}
@@ -359,7 +359,7 @@ func (o *Object) prop(key string) string {
 // Video/Source node runs, or a link takes its video. The name is the
 // application.name of the node at the other end of a link, or of that
 // node's client, or else the node's description or name.
-func (g Graph) Use(device string) Use {
+func (g graph) Use(device string) Use {
 	var u Use
 	ids := make([]int, 0, len(g))
 	for id := range g {
@@ -398,7 +398,7 @@ func (g Graph) Use(device string) Use {
 }
 
 // appOf gives the name of the program of a node.
-func (g Graph) appOf(id int) string {
+func (g graph) appOf(id int) string {
 	n := g[id]
 	if n == nil {
 		return ""

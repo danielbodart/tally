@@ -49,13 +49,13 @@ func TestDevices(t *testing.T) {
 	sys := fakeSys(t, map[string]string{
 		"video0": "ATEM Mini Pro: Blackmagic Desig", "video1": "ATEM Mini Pro: Blackmagic Desig", "video2": "Integrated Camera",
 	})
-	if got := Devices(sys, "atem mini pro"); !slices.Equal(got, []string{"/dev/video0", "/dev/video1"}) {
+	if got := devices(sys, "atem mini pro"); !slices.Equal(got, []string{"/dev/video0", "/dev/video1"}) {
 		t.Errorf("got %q", got)
 	}
-	if got := Devices(sys, "Logitech"); len(got) != 0 {
+	if got := devices(sys, "Logitech"); len(got) != 0 {
 		t.Errorf("got %q", got)
 	}
-	if got := Devices(filepath.Join(sys, "none"), "ATEM"); len(got) != 0 {
+	if got := devices(filepath.Join(sys, "none"), "ATEM"); len(got) != 0 {
 		t.Errorf("no sysfs: %q", got)
 	}
 }
@@ -68,16 +68,16 @@ func TestScanProc(t *testing.T) {
 	process(t, proc, 10, "pipewire", "/dev/video0", "/dev/snd/pcmC0D0c")
 	process(t, proc, 11, "wireplumber", "/dev/video1")
 	process(t, proc, 12, "firefox", "/dev/null", "/dev/video2")
-	if u := ScanProc(proc, devs, os.Getuid()); u.On {
+	if u := scanProc(proc, devs, os.Getuid()); u.On {
 		t.Errorf("in use with only the daemons: %+v", u)
 	}
 	process(t, proc, 40, "chrome", "/dev/null", "/dev/video1")
 	process(t, proc, 30, "zoom", "/dev/video0")
-	if u := ScanProc(proc, devs, os.Getuid()); u != (Use{On: true, App: "zoom"}) {
+	if u := scanProc(proc, devs, os.Getuid()); u != (Use{On: true, App: "zoom"}) {
 		t.Errorf("got %+v", u)
 	}
 	// Processes of other users do not count.
-	if u := ScanProc(proc, devs, os.Getuid()+1); u.On {
+	if u := scanProc(proc, devs, os.Getuid()+1); u.On {
 		t.Errorf("another user: %+v", u)
 	}
 }
@@ -90,7 +90,7 @@ func TestGraphUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	g := Graph{}
+	g := graph{}
 	var steps []Use
 	err = g.Follow(f, func() { steps = append(steps, g.Use("ATEM Mini Pro")) })
 	if err == nil || !strings.Contains(err.Error(), "EOF") {
@@ -113,7 +113,7 @@ func TestGraphUse(t *testing.T) {
 // The name comes from the consumer node, then its client, then the
 // node's own names.
 func TestGraphAppNames(t *testing.T) {
-	g := Graph{
+	g := graph{
 		1: {Type: "PipeWire:Interface:Node", State: "running", Props: map[string]any{"media.class": "Video/Source", "node.nick": "ATEM Mini Pro"}},
 		2: {Type: "PipeWire:Interface:Node", Props: map[string]any{"node.name": "obs-input"}},
 		3: {Type: "PipeWire:Interface:Link", State: "paused", Out: 1, In: 2},
@@ -126,7 +126,7 @@ func TestGraphAppNames(t *testing.T) {
 		t.Errorf("description: %+v", u)
 	}
 	g[2].Props["client.id"] = float64(9)
-	g[9] = &Object{Type: "PipeWire:Interface:Client", Props: map[string]any{"application.name": "OBS Studio"}}
+	g[9] = &object{Type: "PipeWire:Interface:Client", Props: map[string]any{"application.name": "OBS Studio"}}
 	if u := g.Use("ATEM"); u.App != "OBS Studio" {
 		t.Errorf("client: %+v", u)
 	}
@@ -153,7 +153,7 @@ func TestCombine(t *testing.T) {
 		{pw, v, pw},
 		{Use{On: true}, v, Use{On: true, App: "chrome"}},
 	} {
-		if got := Combine(c.pw, c.v); got != c.want {
+		if got := combine(c.pw, c.v); got != c.want {
 			t.Errorf("%+v %+v: %+v", c.pw, c.v, got)
 		}
 	}
@@ -173,7 +173,7 @@ func TestChanges(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &Cameras{Clock: clk, Sys: sys, Proc: proc, PwDump: []string{"sh", "-c", `cat "$0"; exec sleep 60`, fixture}}
+	c := &Cameras{Clock: clk, sys: sys, proc: proc, pwDump: []string{"sh", "-c", `cat "$0"; exec sleep 60`, fixture}}
 	ch := c.Changes(ctx, "ATEM Mini Pro")
 	if u := <-ch; u.On {
 		t.Fatalf("first %+v", u)
@@ -181,7 +181,7 @@ func TestChanges(t *testing.T) {
 	process(t, proc, 50, "zoom", "/dev/video0")
 	// The next scan sees zoom.
 	for u := (Use{}); u != (Use{On: true, App: "zoom"}); {
-		clk.Advance(PollEvery)
+		clk.Advance(pollEvery)
 		select {
 		case u = <-ch:
 		case <-time.After(10 * time.Millisecond):
@@ -192,7 +192,7 @@ func TestChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	for u := (Use{On: true}); u.On; {
-		clk.Advance(PollEvery)
+		clk.Advance(pollEvery)
 		select {
 		case u = <-ch:
 		case <-time.After(10 * time.Millisecond):

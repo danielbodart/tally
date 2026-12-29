@@ -1,7 +1,6 @@
 // Package atem is a client of the Blackmagic ATEM switcher protocol (UDP
-// port 9910), with the Go standard library only. It is written so that
-// it can become a library of its own: no package state, no init work, a
-// small API. Version 0 has the session layer, a small state and the fade
+// port 9910), with the Go standard library only. It has no package
+// state, no init work and a small API. Version 0 has the session layer, a small state and the fade
 // to black commands that tally uses.
 //
 // The reference is atem-connection 3.11.1 (MIT): its socket, packet

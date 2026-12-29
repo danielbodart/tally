@@ -24,7 +24,7 @@ func open(t *testing.T) (*Deck, *fake) {
 }
 
 func TestNewRefusesOtherModelsAndClosesTheTransport(t *testing.T) {
-	m, _ := ModelByUSB(VendorElgato, 0x0080)
+	m, _ := ModelByUSB(vendorElgato, 0x0080)
 	for name, info := range map[string]Info{"MK.2": {Model: m}, "no model": {}} {
 		f := newFake()
 		if _, err := New(f, info); err == nil {

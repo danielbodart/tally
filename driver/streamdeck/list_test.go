@@ -24,7 +24,7 @@ func TestListHidraw(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk2, _ := ModelByUSB(VendorElgato, 0x0080)
+	mk2, _ := ModelByUSB(vendorElgato, 0x0080)
 	want := []Info{
 		{Model: Plus(), Path: "/dev/hidraw2", Serial: "A00SA1"},
 		{Model: mk2, Path: "/dev/hidraw3", Serial: "MK2"},

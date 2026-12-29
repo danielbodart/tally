@@ -49,7 +49,7 @@ func newSession(close func()) *session {
 }
 
 func (s *session) event(e proto.SubscriptionEventType) {
-	if Counts(e) {
+	if counts(e) {
 		select {
 		case s.changed <- struct{}{}:
 		default:
@@ -57,9 +57,9 @@ func (s *session) event(e proto.SubscriptionEventType) {
 	}
 }
 
-// Counts tells if an event is one that the audio trigger counts: any
+// counts tells if an event is one that the audio trigger counts: any
 // new, change or remove of a sink, a source, the server or a card.
-func Counts(e proto.SubscriptionEventType) bool {
+func counts(e proto.SubscriptionEventType) bool {
 	switch e.GetFacility() {
 	case proto.EventSink, proto.EventSource, proto.EventServer, proto.EventCard:
 		return true
@@ -200,8 +200,8 @@ func open(ctx context.Context, callback func(any), lost func()) (*proto.Client, 
 	return c, conn, nil
 }
 
-// DefaultSource is the name that the server reads as its default input.
-const DefaultSource = "@DEFAULT_SOURCE@"
+// defaultSourceName is the name that the server reads as its default input.
+const defaultSourceName = "@DEFAULT_SOURCE@"
 
 // Mute sets the mute of the default input of the user's server. Each call opens its own
 // connection: the calls are rare. The zero Mute is ready to use.
@@ -214,7 +214,7 @@ func (Mute) SetSourceMute(ctx context.Context, muted bool) error {
 		return err
 	}
 	defer conn.Close()
-	return c.Request(&proto.SetSourceMute{SourceIndex: proto.Undefined, SourceName: DefaultSource, Mute: muted}, nil)
+	return c.Request(&proto.SetSourceMute{SourceIndex: proto.Undefined, SourceName: defaultSourceName, Mute: muted}, nil)
 }
 
 // watched tells when a read of the connection fails. jfreymuth/pulse

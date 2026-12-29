@@ -106,7 +106,7 @@ func TestRecordingOf(t *testing.T) {
 			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", " Google Chrome input ", false)}, on("Google Chrome input")},
 	}
 	for _, tc := range tests {
-		if got := RecordingOf("mic", tc.sources, tc.outputs); got != tc.want {
+		if got := recordingOf("mic", tc.sources, tc.outputs); got != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
 	}

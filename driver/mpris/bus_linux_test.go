@@ -115,7 +115,7 @@ func export(t *testing.T, addr, name string, p *props) *dbus.Conn {
 	if p.values == nil {
 		p.values = map[string]map[string]dbus.Variant{}
 	}
-	if err := c.Export(p, Path, propsIface); err != nil {
+	if err := c.Export(p, objectPath, propsIface); err != nil {
 		t.Fatal(err)
 	}
 	reply, err := c.RequestName(name, dbus.NameFlagDoNotQueue)
@@ -127,14 +127,14 @@ func export(t *testing.T, addr, name string, p *props) *dbus.Conn {
 
 // player gives the Player properties of a fake player.
 func player(status string, meta map[string]dbus.Variant, position any) *props {
-	p := &props{values: map[string]map[string]dbus.Variant{PlayerIface: {
+	p := &props{values: map[string]map[string]dbus.Variant{playerIface: {
 		"PlaybackStatus": dbus.MakeVariant(status),
 		"CanControl":     dbus.MakeVariant(true),
 		"CanPlay":        dbus.MakeVariant(true),
 		"Metadata":       dbus.MakeVariant(meta),
 	}}}
 	if position != nil {
-		p.values[PlayerIface]["Position"] = dbus.MakeVariant(position)
+		p.values[playerIface]["Position"] = dbus.MakeVariant(position)
 	}
 	return p
 }

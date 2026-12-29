@@ -30,7 +30,7 @@ func Open(path string) (*Deck, error) {
 	if info.Path == "" {
 		return nil, fmt.Errorf("streamdeck: %s is not a Stream Deck", path)
 	}
-	t, err := OpenHidraw(path)
+	t, err := openHidraw(path)
 	if err != nil {
 		return nil, err
 	}
@@ -38,16 +38,16 @@ func Open(path string) (*Deck, error) {
 	return New(t, info)
 }
 
-// Hidraw is the Linux Transport on a /dev/hidraw node. Go's poller
+// hidraw is the Linux Transport on a /dev/hidraw node. Go's poller
 // watches the node, so Close makes a blocked Read return. An unplug makes
 // Read give an error (EIO or ENODEV).
-type Hidraw struct {
+type hidraw struct {
 	f *os.File
 }
 
-// OpenHidraw opens a hidraw node for read and write, with an exclusive
+// openHidraw opens a hidraw node for read and write, with an exclusive
 // flock.
-func OpenHidraw(path string) (*Hidraw, error) {
+func openHidraw(path string) (*hidraw, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
@@ -71,12 +71,12 @@ func OpenHidraw(path string) (*Hidraw, error) {
 		}
 		return nil, &os.PathError{Op: "flock", Path: path, Err: lockErr}
 	}
-	return &Hidraw{f: f}, nil
+	return &hidraw{f: f}, nil
 }
 
 // Read gives the next input report, with its report ID first.
-func (h *Hidraw) Read() ([]byte, error) {
-	b := make([]byte, ReportSize)
+func (h *hidraw) Read() ([]byte, error) {
+	b := make([]byte, reportSize)
 	n, err := h.f.Read(b)
 	if err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (h *Hidraw) Read() ([]byte, error) {
 }
 
 // Write sends one output report.
-func (h *Hidraw) Write(report []byte) error {
+func (h *hidraw) Write(report []byte) error {
 	n, err := h.f.Write(report)
 	if err == nil && n != len(report) {
 		err = fmt.Errorf("streamdeck: wrote %d of %d bytes to %s", n, len(report), h.f.Name())
@@ -97,7 +97,7 @@ func (h *Hidraw) Write(report []byte) error {
 }
 
 // GetFeature gets a feature report of up to 32 bytes.
-func (h *Hidraw) GetFeature(id byte) ([]byte, error) {
+func (h *hidraw) GetFeature(id byte) ([]byte, error) {
 	b := make([]byte, featureReportSize)
 	b[0] = id
 	n, err := h.ioctl(hidiocGFeature(len(b)), b)
@@ -111,7 +111,7 @@ func (h *Hidraw) GetFeature(id byte) ([]byte, error) {
 }
 
 // SetFeature sends a feature report.
-func (h *Hidraw) SetFeature(report []byte) error {
+func (h *hidraw) SetFeature(report []byte) error {
 	if len(report) == 0 {
 		return fmt.Errorf("streamdeck: empty feature report")
 	}
@@ -122,9 +122,9 @@ func (h *Hidraw) SetFeature(report []byte) error {
 }
 
 // Close closes the node. A blocked Read returns.
-func (h *Hidraw) Close() error { return h.f.Close() }
+func (h *hidraw) Close() error { return h.f.Close() }
 
-func (h *Hidraw) ioctl(req uintptr, b []byte) (int, error) {
+func (h *hidraw) ioctl(req uintptr, b []byte) (int, error) {
 	rc, err := h.f.SyscallConn()
 	if err != nil {
 		return 0, err
