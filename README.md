@@ -791,6 +791,8 @@ The source `deck.brightness` gives the state `on` with the field `level`. A leve
 
 tally saves the brightness 1 s after the last change, and when it stops. It saves it as the configuration mode saves its values. See [Where tally saves the values](#where-tally-saves-the-values). The sleep does not change the brightness: the deck is dark while it sleeps, and it comes on with the brightness.
 
+While the configuration mode shows, the mode controls the brightness. The action `deck.brightness` then only records the new brightness. The brightness changes when the mode ends. If you change the brightness in the mode and save it, your brightness stays.
+
 ### The strip
 
 The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more. A single action that fails shows the warn face of its key, as before.

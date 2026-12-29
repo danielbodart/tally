@@ -187,6 +187,7 @@ func (e *Engine) leave(save bool, why string) {
 	}
 	e.d.Surface.SetLayout(e.look.Theme)
 	e.d.Surface.SetBrightness(int(e.look.Brightness))
+	e.leftMode(save && m.edit.Brightness != m.entry.Brightness)
 	e.drawAll()
 }
 

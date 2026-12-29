@@ -19,6 +19,12 @@ import (
 // next start reads it from the overrides. The sleep does not change the
 // level: the surface sends 0 while the deck sleeps, and the level again
 // at the wake.
+//
+// While the configuration mode shows, the mode owns the brightness: it
+// shows its own preview. The action then only records the new level,
+// and the level applies when the mode ends. If the person changed the
+// brightness in the mode and saved it, the mode's level wins: it is the
+// newest choice of a person.
 
 const (
 	// saveAfter is the quiet time after the last change of the
@@ -38,8 +44,12 @@ type brightness struct {
 	bright float64
 	// saving tells that a save waits for saveAfter.
 	saving bool
-	timer  clock.Timer
-	gen    int
+	// held tells that the action set the level pending while the
+	// configuration mode showed.
+	held    bool
+	pending float64
+	timer   clock.Timer
+	gen     int
 }
 
 // initBrightness gives the built-in action and source.
@@ -58,6 +68,10 @@ func (e *Engine) brightnessState() state.State {
 // sources emit it and a save follows.
 func (e *Engine) setBrightness(level float64) {
 	level = max(0, min(100, level))
+	if e.mode != nil {
+		e.bright.held, e.bright.pending = true, level
+		return
+	}
 	if level == e.look.Brightness {
 		return
 	}
@@ -65,6 +79,29 @@ func (e *Engine) setBrightness(level float64) {
 	e.d.Surface.SetBrightness(int(level))
 	e.emitBrightness()
 	e.saveSoon()
+}
+
+// level gives the level that the action changes: the pending level while
+// the configuration mode shows, else the level of the look.
+func (e *Engine) level() float64 {
+	if e.bright.held {
+		return e.bright.pending
+	}
+	return e.look.Brightness
+}
+
+// leftMode applies the level that the action recorded while the
+// configuration mode showed, unless a saved edit in the mode changed
+// the level.
+func (e *Engine) leftMode(edited bool) {
+	b := &e.bright
+	if !b.held {
+		return
+	}
+	b.held = false
+	if !edited {
+		e.setBrightness(b.pending)
+	}
 }
 
 // emitBrightness emits the level now on each open source.
@@ -122,7 +159,7 @@ func (a brightnessAction) Do(ctx context.Context, _ core.Exec, args []string) co
 	var s state.State
 	if !a.e.onLoop(ctx, func() {
 		a.e.setBrightness(change(a.e))
-		s = a.e.brightnessState()
+		s = state.New("on", "level", jsfmt.String(a.e.level()))
 	}) {
 		return core.Result{Code: 1, Stderr: "stopped"}
 	}
@@ -164,7 +201,7 @@ func parseBrightness(args []string) (func(e *Engine) float64, error) {
 		if a[0] == '-' {
 			n = -n
 		}
-		return func(e *Engine) float64 { return e.look.Brightness + n }, nil
+		return func(e *Engine) float64 { return e.level() + n }, nil
 	}
 	n, ok := num(a)
 	if !ok {
@@ -178,8 +215,8 @@ func parseBrightness(args []string) (func(e *Engine) float64, error) {
 // the config).
 func (e *Engine) toggleBrightness(dim float64) float64 {
 	b := &e.bright
-	if e.look.Brightness > dim {
-		b.bright = e.look.Brightness
+	if l := e.level(); l > dim {
+		b.bright = l
 		return dim
 	}
 	for _, l := range []float64{b.bright, e.base.Brightness} {

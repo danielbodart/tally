@@ -1,10 +1,12 @@
 package engine
 
 import (
+	"context"
 	"sync"
 	"testing"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/input"
 )
 
@@ -125,5 +127,44 @@ func TestBrightnessArguments(t *testing.T) {
 		if _, err := parseBrightness(good); err != nil {
 			t.Errorf("%q: %v", good, err)
 		}
+	}
+}
+
+// While the configuration mode shows, the action records the level; it
+// applies when the mode ends, unless a saved edit in the mode changed
+// the brightness.
+func TestBrightnessWaitsForTheMode(t *testing.T) {
+	g, sv := brightnessRig(t, `, "brightness": 50`)
+	set := func(args ...string) {
+		t.Helper()
+		if r := g.e.exec.Run(context.Background(), core.ActionRef{Name: core.Brightness, Args: args}, nil); r.Failed() {
+			t.Fatalf("%v: %+v", args, r)
+		}
+		g.settle()
+	}
+	g.e.post(func() { g.e.enter() })
+	g.settle()
+	set("30")
+	set("+5")
+	g.e.post(func() { g.e.leave(false, "test") })
+	g.settle()
+	if p := g.s.panel(0); p.Level.Value != 35 {
+		t.Fatalf("after the mode %v, want 35", p.Level.Value)
+	}
+	g.advance(saveAfter)
+	if got := sv.all(); len(got) != 1 || got[0].Brightness != 35 {
+		t.Fatalf("saves %+v", got)
+	}
+	// A saved edit in the mode wins.
+	g.e.post(func() { g.e.enter() })
+	g.settle()
+	set("80")
+	g.e.post(func() {
+		g.e.mode.edit.Brightness = 60
+		g.e.leave(true, "test")
+	})
+	g.settle()
+	if p := g.s.panel(0); p.Level.Value != 60 {
+		t.Fatalf("after a saved edit %v, want 60", p.Level.Value)
 	}
 }
