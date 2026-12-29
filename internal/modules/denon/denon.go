@@ -39,10 +39,14 @@
 //     protocol gives it, such as "MSSTEREO".
 //
 // An action takes the device lane of the receiver, then the lane of its
-// telnet connection. It ends when the command is written; it does not
-// wait for the reply. A wait step can wait for the state. An action
-// shows its change at once; the reply of the receiver corrects it. So a
-// fast run of dial turns adds up.
+// telnet connection. The device lane has the id of the receiver: other
+// modules that use the same id share it. An action shows its change at
+// once, so a fast run of dial turns adds up. Then it sends the query of
+// what it changed (PW?, SI?, MV?, MU?, MS?). Each value from the
+// receiver wins over the change, also a value that did not change: so
+// a command that the receiver ignores shows its old value again. The
+// action does not wait for the reply. A wait step can wait for the
+// state.
 package denon
 
 import (
@@ -517,8 +521,9 @@ func (h handle) Close() {
 }
 
 // plan gives the command of an action for the status now, and the
-// status after it. It runs on the loop.
-type plan func(st Status, arg string) (cmd string, after Status, err error)
+// change that the command makes. It runs on the loop. The change
+// applies later, to the status of that time: see action.
+type plan func(st Status, arg string) (cmd string, change func(*Status), err error)
 
 // action is one of the actions of the module. Each takes one argument
 // after the id of the receiver. volume tells that its result has the
@@ -529,6 +534,13 @@ type action struct {
 	volume bool
 }
 
+// Do takes the lanes, plans the command on the status now, and sends
+// it. Then it shows the change at once: it applies the change to the
+// status of that time, not to a copy from before the send, so a push
+// that came during the wait for the gap stays. Offline, it shows
+// nothing. Last, it sends the query of the command (see query), so
+// that the receiver's own value corrects or confirms the change, also
+// when the receiver ignores the command and sends no reply.
 func (a action) Do(ctx context.Context, _ core.Exec, args []string) core.Result {
 	r := core.Result{}
 	fail := func(err string) core.Result {
@@ -553,12 +565,12 @@ func (a action) Do(ctx context.Context, _ core.Exec, args []string) core.Result 
 	}
 	defer release()
 	var cmd string
-	var after Status
+	var change func(*Status)
 	var perr error
 	var online bool
 	if !onLoop(ctx, h, func(done func()) {
 		online = rc.st.Online
-		cmd, after, perr = a.plan(rc.st, rest[0])
+		cmd, change, perr = a.plan(rc.st, rest[0])
 		done()
 	}) {
 		return fail(ctx.Err().Error())
@@ -572,16 +584,39 @@ func (a action) Do(ctx context.Context, _ core.Exec, args []string) core.Result 
 	if err := rc.conn.Send(ctx, cmd); err != nil {
 		return fail(err.Error())
 	}
-	// The change shows at once, and the next action starts from it.
+	var vol state.State
 	onLoop(ctx, h, func(done func()) {
-		rc.set(after)
+		if rc.st.Online && change != nil {
+			st := rc.st.clone()
+			change(&st)
+			rc.set(st)
+		}
+		vol = volumeState(rc.st)
 		done()
 	})
+	if q := query(cmd); q != "" {
+		// The command went out: a failed query does not fail it. A
+		// lost connection shows as offline by itself.
+		_ = rc.conn.Send(ctx, q)
+	}
 	if a.volume {
-		st := volumeState(after)
-		r.State = &st
+		r.State = &vol
 	}
 	return r
+}
+
+// query gives the query that reads what a command changed: "MV?" for
+// "MV455". It gives "" for a query, and for a command whose value the
+// module does not show.
+func query(cmd string) string {
+	if strings.HasSuffix(cmd, "?") || len(cmd) < 3 {
+		return ""
+	}
+	switch p := cmd[:2]; p {
+	case "PW", "SI", "MV", "MU", "MS", "ZM":
+		return p + "?"
+	}
+	return ""
 }
 
 // clone gives a copy of the status that shares no map or slice.
@@ -595,7 +630,7 @@ func (s Status) clone() Status {
 	return s
 }
 
-func planPower(st Status, arg string) (string, Status, error) {
+func planPower(st Status, arg string) (string, func(*Status), error) {
 	on := false
 	switch arg {
 	case "on":
@@ -604,27 +639,22 @@ func planPower(st Status, arg string) (string, Status, error) {
 	case "toggle":
 		on = st.Power != On
 	default:
-		return "", st, errors.New(`takes "on", "standby" or "toggle", not ` + strconv.Quote(arg))
+		return "", nil, errors.New(`takes "on", "standby" or "toggle", not ` + strconv.Quote(arg))
 	}
-	after := st.clone()
 	if on {
-		after.Power = On
-		return "PWON", after, nil
+		return "PWON", func(s *Status) { s.Power = On }, nil
 	}
-	after.Power = Standby
-	return "PWSTANDBY", after, nil
+	return "PWSTANDBY", func(s *Status) { s.Power = Standby }, nil
 }
 
-func planInput(st Status, arg string) (string, Status, error) {
+func planInput(_ Status, arg string) (string, func(*Status), error) {
 	if !command(arg) || strings.ContainsAny(arg, " ") {
-		return "", st, errors.New("takes the code of an input, such as \"SAT/CBL\", not " + strconv.Quote(arg))
+		return "", nil, errors.New("takes the code of an input, such as \"SAT/CBL\", not " + strconv.Quote(arg))
 	}
-	after := st.clone()
-	after.Input = arg
-	return "SI" + arg, after, nil
+	return "SI" + arg, func(s *Status) { s.Input = arg }, nil
 }
 
-func planMute(st Status, arg string) (string, Status, error) {
+func planMute(st Status, arg string) (string, func(*Status), error) {
 	var muted bool
 	switch arg {
 	case "on":
@@ -633,36 +663,33 @@ func planMute(st Status, arg string) (string, Status, error) {
 	case "toggle":
 		muted = !st.Muted
 	default:
-		return "", st, errors.New(`takes "on", "off" or "toggle", not ` + strconv.Quote(arg))
+		return "", nil, errors.New(`takes "on", "off" or "toggle", not ` + strconv.Quote(arg))
 	}
-	after := st.clone()
-	after.HasMute, after.Muted = true, muted
+	change := func(s *Status) { s.HasMute, s.Muted = true, muted }
 	if muted {
-		return "MUON", after, nil
+		return "MUON", change, nil
 	}
-	return "MUOFF", after, nil
+	return "MUOFF", change, nil
 }
 
 // planVolume reads "+N" and "-N" as a change of the volume now, and a
 // number as the new volume, in the receiver's steps. The volume stays
 // in 0 to the maximum, in steps of 0.5.
-func planVolume(st Status, arg string) (string, Status, error) {
+func planVolume(st Status, arg string) (string, func(*Status), error) {
 	v, err := strconv.ParseFloat(arg, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
-		return "", st, errors.New(`takes +N, -N or a level such as "45.5", not ` + strconv.Quote(arg))
+		return "", nil, errors.New(`takes +N, -N or a level such as "45.5", not ` + strconv.Quote(arg))
 	}
 	target := v
 	if strings.HasPrefix(arg, "+") || strings.HasPrefix(arg, "-") {
 		if !st.HasVolume {
-			return "", st, errors.New("the volume is not known yet")
+			return "", nil, errors.New("the volume is not known yet")
 		}
 		target = st.Volume + v
 	}
 	top := math.Floor(st.top()*2) / 2
 	target = max(0, min(top, math.Round(target*2)/2))
-	after := st.clone()
-	after.HasVolume, after.Volume = true, target
-	return "MV" + level(target), after, nil
+	return "MV" + level(target), func(s *Status) { s.HasVolume, s.Volume = true, target }, nil
 }
 
 // level writes a volume as the receiver reads it: 45 is "45", 45.5 is
@@ -679,11 +706,11 @@ func level(v float64) string {
 	return s
 }
 
-func planRaw(st Status, arg string) (string, Status, error) {
+func planRaw(_ Status, arg string) (string, func(*Status), error) {
 	if !command(arg) {
-		return "", st, errors.New("takes one command of the protocol, such as \"MSSTEREO\", not " + strconv.Quote(arg))
+		return "", nil, errors.New("takes one command of the protocol, such as \"MSSTEREO\", not " + strconv.Quote(arg))
 	}
-	return arg, st, nil
+	return arg, nil, nil
 }
 
 // command tells if s can be one command: not empty, printable, with no

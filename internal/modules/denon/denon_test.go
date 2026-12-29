@@ -29,7 +29,10 @@ type fakeConn struct {
 	gate chan struct{}
 	park func() (unpark func())
 	err  error
-	once sync.Once
+	// onSend, when set, runs after each send, in the goroutine of the
+	// action.
+	onSend func(cmd string)
+	once   sync.Once
 }
 
 func newConn(host string) *fakeConn {
@@ -56,6 +59,12 @@ func (c *fakeConn) Send(_ context.Context, cmd string) error {
 		unpark()
 	}
 	c.sent <- c.host + " " + cmd
+	c.mu.Lock()
+	onSend := c.onSend
+	c.mu.Unlock()
+	if onSend != nil {
+		onSend(cmd)
+	}
 	return err
 }
 
@@ -238,32 +247,41 @@ func TestActions(t *testing.T) {
 	for _, c := range []struct {
 		name, arg, want string
 	}{
-		{InputAction, "GAME", "SIGAME"},
-		{PowerAction, "toggle", "PWSTANDBY"},
-		{PowerAction, "toggle", "PWON"},
-		{PowerAction, "standby", "PWSTANDBY"},
-		{PowerAction, "on", "PWON"},
-		{MuteAction, "toggle", "MUON"},
-		{MuteAction, "toggle", "MUOFF"},
-		{MuteAction, "on", "MUON"},
-		{MuteAction, "off", "MUOFF"},
-		{VolumeAction, "+2", "MV275"},
-		{VolumeAction, "+2", "MV295"},
-		{VolumeAction, "-0.5", "MV29"},
-		{VolumeAction, "45.3", "MV455"},
-		{VolumeAction, "5", "MV05"},
-		{VolumeAction, "+100", "MV71"},
-		{VolumeAction, "-100", "MV00"},
-		{RawAction, "MSSTEREO", "MSSTEREO"},
+		{InputAction, "GAME", "SIGAME|SI?"},
+		{PowerAction, "toggle", "PWSTANDBY|PW?"},
+		{PowerAction, "toggle", "PWON|PW?"},
+		{PowerAction, "standby", "PWSTANDBY|PW?"},
+		{PowerAction, "on", "PWON|PW?"},
+		{MuteAction, "toggle", "MUON|MU?"},
+		{MuteAction, "toggle", "MUOFF|MU?"},
+		{MuteAction, "on", "MUON|MU?"},
+		{MuteAction, "off", "MUOFF|MU?"},
+		{VolumeAction, "+2", "MV275|MV?"},
+		{VolumeAction, "+2", "MV295|MV?"},
+		{VolumeAction, "-0.5", "MV29|MV?"},
+		{VolumeAction, "45.3", "MV455|MV?"},
+		{VolumeAction, "5", "MV05|MV?"},
+		{VolumeAction, "+100", "MV71|MV?"},
+		{VolumeAction, "-100", "MV00|MV?"},
+		{RawAction, "MSSTEREO", "MSSTEREO|MS?"},
 		{RawAction, "SSFUN ?", "SSFUN ?"},
+		{RawAction, "PSDYNVOL MED", "PSDYNVOL MED"},
 	} {
 		if r := g.run(c.name, c.arg); r.Failed() {
 			t.Errorf("%s %s: %+v", c.name, c.arg, r)
 			continue
 		}
-		if got := g.sent(h); got != h+" "+c.want {
-			t.Errorf("%s %s: sent %q, want %q", c.name, c.arg, got, c.want)
+		// Each command is followed by the query of what it changed.
+		for _, want := range strings.Split(c.want, "|") {
+			if got := g.sent(h); got != h+" "+want {
+				t.Errorf("%s %s: sent %q, want %q", c.name, c.arg, got, want)
+			}
 		}
+	}
+	select {
+	case s := <-g.conns[h].sent:
+		t.Errorf("more sent: %q", s)
+	default:
 	}
 	// The changes show at once.
 	if s := g.now(live); s.Name != "live" {
@@ -278,6 +296,35 @@ func TestActions(t *testing.T) {
 		t.Errorf("result %+v", r)
 	}
 	g.sent(h)
+	g.sent(h)
+}
+
+// The connection drops after the command went out and before the
+// action shows its change: the receiver stays offline. The change does
+// not write an old "on" over it.
+func TestActionAfterADrop(t *testing.T) {
+	g := newRig(t, playroom)
+	c := g.conns[playroom.Host]
+	c.send(room())
+	power, volume := g.watch(PowerSource), g.watch(VolumeSource)
+	c.mu.Lock()
+	c.onSend = func(cmd string) {
+		if cmd == "MV275" {
+			// The reader posts the offline status before the action
+			// posts its change.
+			c.send(Status{})
+		}
+	}
+	c.mu.Unlock()
+	if r := g.run(VolumeAction, "+2"); r.Failed() || r.State == nil || r.State.Name != "offline" {
+		t.Errorf("result %+v", r)
+	}
+	if s := g.now(power); s.Name != "offline" {
+		t.Errorf("power %+v", s)
+	}
+	if s := g.now(volume); s.Name != "offline" {
+		t.Errorf("volume %+v", s)
+	}
 }
 
 func TestActionsFail(t *testing.T) {
@@ -351,8 +398,8 @@ func TestLanes(t *testing.T) {
 	if r := g.run(PowerAction, "b", "standby"); r.Failed() {
 		t.Fatalf("b %+v", r)
 	}
-	if got := g.sent(b.Host); got != "b.lan PWSTANDBY" {
-		t.Errorf("b sent %q", got)
+	if x, y := g.sent(b.Host), g.sent(b.Host); x != "b.lan PWSTANDBY" || y != "b.lan PW?" {
+		t.Errorf("b sent %q then %q", x, y)
 	}
 	select {
 	case s := <-g.conns[a.Host].sent:
@@ -362,8 +409,12 @@ func TestLanes(t *testing.T) {
 	close(gate)
 	result(t, first)
 	result(t, second)
-	if x, y := g.sent(a.Host), g.sent(a.Host); x != "a.lan SIGAME" || y != "a.lan SIBD" {
-		t.Errorf("a sent %q then %q", x, y)
+	var got []string
+	for range 4 {
+		got = append(got, g.sent(a.Host))
+	}
+	if strings.Join(got, ",") != "a.lan SIGAME,a.lan SI?,a.lan SIBD,a.lan SI?" {
+		t.Errorf("a sent %q", got)
 	}
 	// With two receivers, a source needs the id.
 	k := g.watch(PowerSource)

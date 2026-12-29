@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"slices"
 	"sync"
 
 	wire "github.com/danielbodart/tally/driver/denon"
@@ -25,9 +24,14 @@ type client interface {
 // Net connects to the receiver at host and port, over TCP. It returns
 // at once; the client connects, and connects again with backoff, by
 // itself.
-func Net(host string, port int, log func(string)) Conn {
+func Net(host string, port int, log func(string)) Conn { return netWith(host, port, log) }
+
+// netWith is Net with more options of the driver, such as a fake clock
+// for the tests.
+func netWith(host string, port int, log func(string), opts ...wire.Option) Conn {
+	opts = append([]wire.Option{wire.WithPort(port)}, opts...)
 	return newLink(host, log, func(l func(string)) client {
-		return wire.Dial(context.Background(), host, wire.WithPort(port), wire.WithLog(l))
+		return wire.Dial(context.Background(), host, append(opts, wire.WithLog(l))...)
 	})
 }
 
@@ -48,15 +52,19 @@ type link struct {
 	states chan Status
 	done   chan struct{}
 	once   sync.Once
-
-	mu    sync.Mutex
-	state Status
 }
 
-// follow turns the client's events into statuses.
+// follow turns the client's events into statuses. Each event with a
+// value of the receiver sends the status, also when it is the same as
+// the last one: the receiver's value then corrects a change that an
+// action showed and the receiver did not make. A line that the driver
+// does not parse sends nothing.
 func (l *link) follow() {
 	defer close(l.states)
 	for e := range l.c.Events() {
+		if _, other := e.Message.(wire.Other); e.Kind == wire.Received && other {
+			continue
+		}
 		if !l.set(StatusOf(e.State)) {
 			return
 		}
@@ -82,13 +90,6 @@ func StatusOf(s wire.State) Status {
 	return st
 }
 
-// equal tells if two statuses are the same.
-func equal(a, b Status) bool {
-	return a.Online == b.Online && a.Power == b.Power && a.Input == b.Input && a.HasVolume == b.HasVolume &&
-		a.Volume == b.Volume && a.HasMax == b.HasMax && a.Max == b.Max && a.HasMute == b.HasMute &&
-		a.Muted == b.Muted && a.SoundMode == b.SoundMode && maps.Equal(a.Names, b.Names) && slices.Equal(a.Inputs, b.Inputs)
-}
-
 // set sends a new status. A status that the reader did not take yet
 // merges into the new one. Only follow sends, so after the drain there
 // is room. It is false after Close.
@@ -97,13 +98,6 @@ func (l *link) set(s Status) bool {
 	case <-l.done:
 		return false
 	default:
-	}
-	l.mu.Lock()
-	same := equal(s, l.state)
-	l.state = s
-	l.mu.Unlock()
-	if same {
-		return true
 	}
 	select {
 	case <-l.states:

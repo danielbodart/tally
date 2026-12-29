@@ -34,6 +34,8 @@ type VolumeMax struct{ Level float64 }
 type Mute struct{ On bool }
 
 // SoundMode is "MS<mode>", for example "STEREO" or "DOLBY SURROUND".
+// "MSQUICK<n>" and "MSSMART<n>" are the quick select memories, not a
+// sound mode: they parse as Other.
 type SoundMode struct{ Mode string }
 
 // InputName is "SSFUN<code> <name>": the name that the user gave to an
@@ -88,6 +90,10 @@ func Parse(line string) Message {
 		}
 	case strings.HasPrefix(line, "SI") && len(line) > 2:
 		return Input{Code: line[2:]}
+	case strings.HasPrefix(line, "MSQUICK"), strings.HasPrefix(line, "MSSMART"):
+		// The quick select memory of Denon (MSQUICK1 to 4) and the smart
+		// select of Marantz: not a sound mode.
+		return other
 	case strings.HasPrefix(line, "MS") && len(line) > 2:
 		return SoundMode{Mode: line[2:]}
 	case strings.HasPrefix(line, "SSFUN"):

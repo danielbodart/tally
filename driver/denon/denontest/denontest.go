@@ -31,6 +31,12 @@ type Receiver struct {
 	conn net.Conn // the client, or nil
 	// silent makes the receiver take a client and send nothing.
 	silent bool
+	// ignore are the starts of the commands that the receiver takes
+	// and does not act on, with no reply.
+	ignore []string
+	// dropOn is a line after which the receiver drops the client, with
+	// no reply.
+	dropOn string
 	// got are the lines from the clients, in order.
 	got []string
 	// refused counts the clients that the receiver dropped because it
@@ -115,6 +121,24 @@ func (r *Receiver) Silent(on bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.silent = on
+}
+
+// Ignore makes the receiver take the commands that start with one of
+// prefixes and not act on them, with no reply, as the real receiver
+// can do: for example a volume command in standby. The queries still
+// answer. No prefixes act on every command again.
+func (r *Receiver) Ignore(prefixes ...string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ignore = prefixes
+}
+
+// DropOn makes the receiver drop its client when it gets this line,
+// with no reply. "" drops on no line.
+func (r *Receiver) DropOn(line string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.dropOn = line
 }
 
 // Drop closes the connection of the client, as the receiver does when
@@ -236,11 +260,28 @@ func (r *Receiver) serve(c net.Conn) {
 		r.mu.Lock()
 		r.got = append(r.got, line)
 		r.cond.Broadcast()
-		if !r.silent {
+		if r.dropOn != "" && line == r.dropOn {
+			r.mu.Unlock()
+			return
+		}
+		if !r.silent && !r.ignored(line) {
 			r.send(r.answer(line)...)
 		}
 		r.mu.Unlock()
 	}
+}
+
+// ignored tells if the receiver ignores a command. The caller has r.mu.
+func (r *Receiver) ignored(line string) bool {
+	if strings.HasSuffix(line, "?") {
+		return false
+	}
+	for _, p := range r.ignore {
+		if strings.HasPrefix(line, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // send writes lines to the client. The caller has r.mu.
