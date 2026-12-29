@@ -295,13 +295,12 @@ The refactor follows the build sequence of the v2 design. Its steps are not the 
 | 4 | The state model, config schema version 2, the media module, `{field}` fills. Dan's scripts and config moved. | Done |
 | 5 | The audio module: recording, needs, the mute of the input, the `audio` topic. The engine applies the overlays of the modules. Dan's config moved. | Done |
 | 6 | The display module: the `display` source and topic. The core's `sleep` follows any source by name: `"sleep": {"source": "display", "state": "off"}`. | Done |
-| 7 | The ATEM and camera modules | |
+| 7 | The ATEM and camera modules: the `atem` section, source and `atem.fade` action, with the fade state machine and a device lane for each switcher; the `camera` section, source, actions and overlay. The camera key is a plain key. Dan's config moved. | Done |
 | 8 | The headset module | |
 | 9 | The wiring: modules in place of `platform.Set` | |
 | 10 | Public packages | |
 
 What stays from version 1 until a later step:
 
-- Step 7: the keys with `"kind": "atem-fade-to-black"` and `"kind": "camera"`, and the commands of `power`.
 - Step 8: `headset` on keys and dials, with the commands of `autoSwitch`; `provider.Player` for `pauseMedia`. The engine's headset logic calls the audio module's `audio.mute-input` and `audio.unmute-input` by name. The headset faces of a key come over the overlays of the modules, in `internal/status`. The guards of the Host are not used yet.
 - Step 9: `platform.Set`, and `internal/status`.

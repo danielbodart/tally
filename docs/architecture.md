@@ -10,7 +10,7 @@ These are Dan's decisions. They override the design documents.
 1. Rendering is pure Go with the standard library only: own font, shaping and raster code (`render/sfnt`, `render/raster`).
    Do not use `golang.org/x/image` or `github.com/go-text/typesetting`: they bring in `golang.org/x/text` and `golang.org/x/sys`.
    No wasm, no resvg, no Rust, no cgo.
-2. `internal/streamdeck` and `internal/atem` use the standard library only.
+2. `internal/streamdeck` and `internal/driver/atem` use the standard library only.
    Write them so that they can become libraries: no package state, no `init` work, no reflection, a small API, own tests.
 3. Commands have no timeout.
 4. Allowed third-party modules: `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. Nothing else. See "Third-party modules".
@@ -39,7 +39,7 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/jsonx` | The ordered JSON reader (`Parse`, `Object`, `Undefined`) and the check helpers (`Obj`, `Str`, `Num`, `Whole`, `Bool`, `Argv`, `Fail`, `Catch`, `Error`). A module checks its own config section with them. |
 | `internal/engine` | The loop, the controls, gestures, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. The `module.Host` of the modules and the overlays of the slots (`host.go`), the bindings of slots to sources and the topics (`bind.go`). The sleep (`sleep.go`): it watches the source that the config's `sleep` names, by name. |
 | `internal/core` | The contracts: `Source`, `Handle`, `Action`, `Exec`, `Result` (a tree), `ActionRef`, `SourceRef`, `Vars`, `Env`. `Executor`: the leaf actions by name and the composite actions `all`, `then`, `wait`. `Lane` and `Lanes` (device lanes), `AcquireBoth`. `Show`. Building blocks: `Serial` (one more run, not many), `Coalescer` (dial ticks and targets), `Debounce` (on `clock.Clock`). |
-| `internal/module` | `Module`, `Provides` (the source, action and topic names that a module owns), `Section` (with `Moved`), `CheckEnv`, `Host`, `Overlay`, `Guard`, `Refusal`, `Registry` (the wiring builds it; it asks each module for its names), `Sampler` (the sample states of a source, for `tally render`), `FaceSampler` (the sample faces of a module's overlays, for `tally render`). |
+| `internal/module` | `Module`, `Provides` (the source, action and topic names that a module owns), `Section` (with `Moved`), `CheckEnv`, `Host`, `Overlay`, `Guard`, `Refusal`, `Registry` (the wiring builds it; it asks each module for its names), `Sampler` (the sample states of a source, for `tally render`), `FaceSampler` (the sample faces of a module's overlays, for `tally render`: the module of a key's status gives all its samples), `Uses` (the names that a parsed section uses, so their modules mount), `FailFor` (the time of a failure face). `Overlay` applies in the order of the wiring; `Ctx` gives the state, the selected state, the hold and the faces of the other states. |
 | `internal/module/modtest` | Tests only: a fake `Host` with a loop, a busy count and a fake clock. |
 | `internal/modules/command` | The command module: the `exec` action, the `exec` source (a status from a command), the `follow` source. `Parse` reads the one output form into a `State`. `os/exec`, no timeout, not killed at the stop. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
 | `internal/modules/audio` | The audio module: the `audio` topic, the `audio.recording` source (`on` or `off`, the field `app`), the `audio.needs` source (`missing` with the field `input`, or `ok`), the `audio.mute-input` and `audio.unmute-input` actions (only with a sound server), the `audio` section (`recording` and `needs` by key id) with its overlays (the program that records, NO MIC), and the "moved" errors of the old key fields. `Linux` adapts `driver/pulse`. |
@@ -47,11 +47,15 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/modules/display` | The display module: the `display` source (name `on`, `off`, or `none` with no session bus or no Mutter, no fields) and the `display` topic. It only tells the state; the core's `sleep` follows it by name. A missing bus is a state: one log line, then quiet retries. `Linux` adapts `driver/mutter`. |
 | `internal/driver/mutter` | The GNOME display driver with `godbus/dbus/v5` (Linux only): `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig`, as `On`, `Off` or `None`. It does not poll. It logs a failure only when it differs from the last one. |
 | `internal/driver/pulse` | The PulseAudio driver with `jfreymuth/pulse` (Linux only; PipeWire's pulse server too): device events, the programs that record (the GNOME Shell rule), the inputs, the mute of the default input. Live test: `-tags live`. |
+| `internal/modules/atem` | The ATEM module: the `atem` section (the switchers by name), the `atem` source (name `offline`, `live`, `black` or `fading`, with `host`, `switcher`, `to` and `progress`), the `atem.fade` action, and the fade state machine. Each switcher has its device lane (its name) and a transport lane (its connection). `Net` adapts `driver/atem`. The "moved" errors of the old ATEM key and of `host`. |
+| `internal/modules/camera` | The camera module: the `camera` section (the camera of a key, by the key's id), the `camera` source, the `camera.toggle` and `camera.power` actions, and the overlay of the key: the ring of a fade, the words of a hold, the name of the program and the failure face. It links to `exec`, `atem` and `atem.fade` by name. `Linux` adapts `driver/camuse`. The "moved" errors of the old camera key, of `power` and of `device`. |
+| `internal/driver/atem` | The ATEM protocol: the session layer and the fade to black commands. Standard library only. |
+| `internal/driver/camuse` | Which program uses a camera: PipeWire links and `/dev/video*` users (Linux only). |
 | `internal/driver/mpris` | The MPRIS driver with `godbus/dbus/v5` (Linux only): `Media` (the track and its changes) and the player control. Follows playerctl 2.4 rules. Live test: `-tags live`. |
 | `internal/state` | `State`: the name that picks a face, named fields, `Busy`, `Quick`. Every source emits one. The engine keeps one for each slot. |
 | `internal/face` | A face as the config gives it (`Spec`, `State`, `States`, `Image`), `Merge`, and the rules that pick and fill a face from a state (`Select`, `SelectState`, `Fill`, `Image`). |
 | `internal/panel` | A dial's panel as the config gives it (`Spec`, `Kind`), `Track`, and `View`: the panel view from a state (`LevelOf`, `BalanceOf`, `TrackOf`). |
-| `internal/status` | The faces of the ATEM, camera and headset keys, from a state. They move to their modules in steps 7 and 8. |
+| `internal/status` | The faces of the headset keys, from a state. They move to their module in step 8. |
 | `internal/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`. Comparable with `==`, so optional values use `Has...` flags, not pointers. |
 | `internal/input` | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
 | `internal/theme` | Tones, icons, colours, the fixed tokens, the presets (`native`, `night`, `colours`) and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
@@ -66,15 +70,12 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/retry` | `Backoff` (1 s, doubling to 30 s; a run of more than 30 s resets it) and `Loop`: the restart loop of the providers. |
 | `internal/golden` | Test helper: reads `testdata/golden`; `ComparePixels` is the pixel rule; `Diff.Residual`; `ReadPNG`. |
 | `internal/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, the `Deck` methods, `Event`, `Parser`. `List` also gives other Elgato models, for the "found <models>" log. |
-| `internal/atem` | ATEM session layer and the fade to black commands. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
-| `internal/provider` | The provider interfaces that have no module yet: `Player` (for the headset's pauseMedia, until step 8), `Fade`, `Headset`, `Cameras`. |
-| `internal/provider/atem` | `Fade` over `internal/atem`. |
+| `internal/provider` | The provider interfaces that have no module yet: `Player` (for the headset's pauseMedia, until step 8) and `Headset`. |
 | `internal/provider/arctis` | The Arctis Nova 3X dongle over hidraw: battery, power, mode, mute switch, ChatMix. |
-| `internal/provider/camera` | Which program uses a camera: PipeWire links and `/dev/video*` users. |
 | `internal/platform` | `platform_linux.go`: the providers of Linux. The only package that knows them. Each field moves into its module in a later step. |
-| `internal/testkit` | Fakes for tests: surface, runner, topics, fade, media, player, the sound server (`Audio`), covers, log. They write text lines to a `Tape`. |
+| `internal/testkit` | Fakes for tests: surface, runner, topics, fade (with `Dial`, the dial of the atem module), the use of a camera (`Cameras`), media, player, the sound server (`Audio`), covers, log. They write text lines to a `Tape`. |
 | `internal/transcript` | Tests only. Runs `examples/desk.json` on the testkit fakes, step by step, against `testdata/transcript`. |
 
 ### Dependency rules
@@ -83,10 +84,10 @@ Tests must not sleep for time. Use `clock.Fake`.
 - The core building blocks import only these tally packages:
   `state` none; `jsonx` only `jsfmt`; `core` only `clock` and `state`; `module` only `core`, `state`, `clock`, `jsonx` and `view`; `face` only `view`, `theme`, `jsfmt` and `state`; `panel` only `view`, `face`, `jsfmt` and `state`.
   So they never import `config`, `engine`, `status`, a module or a provider. `config` imports `jsonx`, `core`, `module`, `face` and `panel`, not the reverse. It knows no module: the registry gives the names and the sections.
-- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, `view` and `theme` for its overlays, and its own driver (`internal/driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its `*_linux.go` adapter file imports the driver.
+- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, `view` and `theme` for its overlays, and its own driver (`internal/driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its adapter file imports the driver: `*_linux.go`, or `net.go` for a driver that runs on every system.
 - `engine` imports `module` and `core`, never a module. Only the wiring (`cli`, and tests) imports a module.
 - `engine` does not import `render`. It sends views.
-- Only `surface` imports `streamdeck`. Only `provider/atem` imports `atem`.
+- Only `surface` imports `streamdeck`.
 - Only `platform` and `cli` know the concrete providers.
 - No package imports `x/image` or `go-text` (rule 1). Only `render/textwidth` and `render/raster` import `render/sfnt`.
 - The restart loop of the providers and the follow command is in `retry`.

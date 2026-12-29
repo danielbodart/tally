@@ -8,8 +8,8 @@ A daemon for the Elgato Stream Deck + on Linux. One JSON file sets what each key
 
 - Keys run commands. A status command picks what the key shows.
 - Dials run a command for each turn and for a press. Their LCD segment shows a level, a balance or what plays now.
-- A built-in key fades a Blackmagic ATEM to black and shows its state.
-- A built-in camera key turns a camera on and off, fades its ATEM to black, and shows which program uses the camera.
+- A key can fade a Blackmagic ATEM to black and show its state.
+- A camera key turns a camera on and off, fades its ATEM to black, and shows which program uses the camera.
 - A key can have a long press and a double tap.
 - A built-in media key shows what the last active player plays, with its cover.
 - The design is in the binary, with its fonts. There is nothing to install. The config can change the sizes and the font weights.
@@ -263,61 +263,92 @@ The FAILED border has the width of the ring. Set the width with `theme.key.borde
 tally waits in these cases:
 
 - A command of a key (`press`, `longPress` or `doubleTap`) still runs 200 ms after it started. The ring laps until the command ends. A command that ends in less than 200 ms shows no ring, so a fast command does not flicker. A command that fails shows FAILED, as before.
-- The toggle of an `atem-fade-to-black` key waits for the ATEM for more than 200 ms.
+- The `atem.fade` action of a key waits for the ATEM for more than 200 ms.
 - The camera key is STARTING: the power is on, and the ATEM is not connected yet. The ring has the colour of READY.
 
 A command does not tell the state it goes to. So its waiting ring shows on the key's own face, in the colour of a hold: amber on a dark face, else the colour of the label. It has no power mark and no words. A hold or a fade wins over it. The key draws it at most once in 40 ms. The press of a setup key, such as `audio-switch`, follows the same rule, but it is near instant, so it shows no ring. The switch that the headset power starts (`autoSwitch`) has no key, so it shows no ring.
 
 ### The camera key
 
-The camera key is a camera behind a smart plug and the fade to black of its ATEM, on one key.
+The camera key is a camera behind a smart plug and the fade to black of its ATEM, on one key. It is a plain key on the `camera` source and actions. The `camera` object at the top of the file gives the camera of each key, by the key's `id`. The `atem` object gives the switchers. See [The ATEM](#the-atem).
 
 ```json
 {
-  "kind": "camera",
-  "label": "Camera",
-  "host": "10.0.0.227",
-  "device": "ATEM Mini Pro",
-  "power": {
-    "on": ["studio", "video", "on"],
-    "off": ["studio", "video", "off"],
-    "status": ["studio", "video", "status"],
-    "refresh": [{ "interval": 30 }]
-  },
-  "states": { "ftb": { "blink": true } }
+  "keys": [
+    {
+      "id": "camera",
+      "icon": "camera",
+      "label": "Camera",
+      "status": { "source": "camera", "args": ["camera"] },
+      "press": { "action": "camera.toggle", "args": ["camera"] },
+      "longPress": { "action": "camera.power", "args": ["camera", "off"] },
+      "states": {
+        "off": { "sub": "Off", "tone": "dim" },
+        "unknown": { "sub": "Unknown", "tone": "dim" },
+        "starting": { "sub": "Starting", "tone": "idle" },
+        "ready": { "sub": "Ready", "tone": "on" },
+        "live": { "sub": "Live", "tone": "active" },
+        "ftb": { "icon": "camera-off", "sub": "FTB", "tone": "alert", "blink": true },
+        "fading": { "sub": "Fading", "tone": "idle" }
+      }
+    }
+  ],
+  "atem": { "switchers": { "studio": { "host": "10.0.0.227" } } },
+  "camera": {
+    "camera": {
+      "atem": "studio",
+      "device": "ATEM Mini Pro",
+      "power": {
+        "on": ["studio", "video", "on"],
+        "off": ["studio", "video", "off"],
+        "status": ["studio", "video", "status"],
+        "every": "30s"
+      }
+    }
+  }
 }
 ```
 
-With Nix, in `services.tally.settings.keys`:
+With Nix, in `services.tally.settings`:
 
 ```nix
 {
-  kind = "camera";
-  label = "Camera";
-  host = "10.0.0.227";
-  device = "ATEM Mini Pro";
-  power = {
-    on = [ "studio" "video" "on" ];
-    off = [ "studio" "video" "off" ];
-    status = [ "studio" "video" "status" ];
+  keys = [{
+    id = "camera";
+    icon = "camera";
+    label = "Camera";
+    status = { source = "camera"; args = [ "camera" ]; };
+    press = { action = "camera.toggle"; args = [ "camera" ]; };
+    longPress = { action = "camera.power"; args = [ "camera" "off" ]; };
+    states.ftb = { icon = "camera-off"; sub = "FTB"; tone = "alert"; blink = true; };
+    # and the other states, as in the JSON
+  }];
+  atem.switchers.studio.host = "10.0.0.227";
+  camera.camera = {
+    atem = "studio";
+    device = "ATEM Mini Pro";
+    power = {
+      on = [ "studio" "video" "on" ];
+      off = [ "studio" "video" "off" ];
+      status = [ "studio" "video" "status" ];
+    };
   };
-  states.ftb.blink = true;
 }
 ```
 
+The fields of a camera in the `camera` object:
+
 | Field | Default | What it does |
 |---|---|---|
-| `host` | | The address of the ATEM. Needed. |
-| `power.on`, `power.off` | | The commands that turn the power on and off. Needed. |
+| `atem` | | The name of the switcher in the `atem` object. Needed. |
+| `power.on`, `power.off` | | The commands that turn the power on and off. Needed. They run with the `exec` action. |
 | `power.status` | | The command that tells the power. It prints `on` or `off` on its first line. Other output, or a failure, means not known. Needed. |
-| `power.refresh` | `[{"interval": 30}]` | The [triggers](#triggers) that run `power.status` again. |
+| `power.every` | `"30s"` | The time between two runs of `power.status`. |
 | `device` | none | A part of the camera's V4L2 name, in any case, as `/sys/class/video4linux/*/name` gives it. With it, the key shows which program uses the camera. |
-| `icon`, `label`, `sub`, `tone` | `camera`, CAMERA | The key's own face. |
-| `states` | | Faces by state. Each replaces the built-in face field by field. |
 
-The states:
+The key's `states` give the faces. A state that the key does not name has the key's own face. The states of the `camera` source:
 
-| State | When | Built-in face |
+| State | When | Face on Dan's desk |
 |---|---|---|
 | `off` | The power status says off. | dim, OFF |
 | `unknown` | The power is not known, and the ATEM is not connected. | dim, UNKNOWN |
@@ -327,14 +358,32 @@ The states:
 | `ftb` | The ATEM's output is black. | red (`alert`), crossed-out camera, FTB, blinks |
 | `fading` | A fade runs, or tally waits for it after a tap. | dark (`idle`), FADING, the icon of the target state, a ring in the colour of the target state |
 
-In the state `live`, the state word is the name of the program, for example ZOOM. When the name is too wide or not known, the word is the state's `sub`, LIVE by default. This is the rule of the mic key with `recording`.
+The fields of the state:
+
+| Field | What it is |
+|---|---|
+| `base` | The state without the fade: `off`, `unknown`, `starting`, `ready`, `live` or `ftb`. |
+| `power` | `on`, `off` or `unknown`. |
+| `atem` | The state of the switcher: see [The ATEM](#the-atem). |
+| `use`, `app` | `use` is `on` while a program uses the camera. `app` is the name of the program. |
+| `target`, `progress` | While `fading`: the state at the end of the fade, and the part of the fade that ran, 0 to 1. |
+| `failed` | `true` while the key shows FAILED after a fade. |
+
+In the state `live`, the state word is the name of the program, for example ZOOM. When the name is too wide or not known, the word is the state's `sub`. This is the rule of the mic key with `recording`.
+
+The actions:
+
+| Action | What it does |
+|---|---|
+| `camera.toggle` | The tap. Its argument is the key's `id`. |
+| `camera.power` | Turns the power on or off. Its arguments are the key's `id`, then `on` or `off`. |
 
 What a press does:
 
-- Power off, or not known: a tap turns the power on, at once on key down.
+- Power off, or not known: a tap turns the power on, at once on key down. The key has no long press and no double tap in these states.
 - Starting: a tap does nothing. A long press turns the power off.
-- Ready, live or FTB: a tap toggles fade to black on mix effect 1, when you release the key. A long press turns the power off.
-- While you hold the key, the ring shows (see [Gestures](#gestures)), with a power mark in the top-right corner. The word goes HOLD, then OFF? at half the ring, then OFF with the crossed-out camera when the power goes off.
+- Ready, live or FTB: a tap toggles fade to black with `atem.fade`, when you release the key. A long press turns the power off.
+- While you hold the key, the ring shows (see [Gestures](#gestures)), with a power mark in the top-right corner. The face is the face of the state without the fade. The word goes HOLD, then OFF? at half the ring, then OFF with the crossed-out camera when the power goes off.
 - While a fade runs, a tap does nothing.
 
 How the key shows a fade:
@@ -342,17 +391,14 @@ How the key shows a fade:
 - On the release of the tap, the key shows `fading` at once. It does not wait for the ATEM.
 - The target state is `ftb` on the way to black. On the way back it is `live` when a program uses the camera, else `ready`.
 - The ring has the colour of the target state's tone: red to black, amber to READY, green to LIVE. It has no power mark and no HOLD or OFF? words.
-- Until the ATEM tells that the fade runs, the ring laps once a second. It starts again at the top after each lap.
-- When the fade runs, the ring follows its frames. One full ring is the whole fade. The ATEM tells the frames left and the length of the fade (its FTB rate). When the length is not known, the ring laps.
-- The key draws the ring at most once in 40 ms.
-- A fade from the ATEM's own FTB button shows the same. The direction comes from the state before the fade.
+- The ring follows the `progress` of the [`atem` source](#the-atem).
 - When no fade starts within 1 s of the tap, the key shows FAILED for 1.5 s. Then it shows the real state.
 - After the fade, the key shows FTB, READY or LIVE.
-- The `fading` state of `states` sets the face field by field. Without an `icon`, the face has the icon of the target state. The ring colour always comes from the target state's `tone`.
+- The `fading` state sets the face. Without an `icon` of its own, the face has the icon of the target state. The ring colour always comes from the target state's `tone`.
 
 How tally follows the power:
 
-- tally runs `power.status` at the start and on its triggers.
+- tally runs `power.status` when the key starts, and then every `power.every`.
 - After a power command, the key shows the new power at once. tally runs `power.status` at once, and again after 3 s and 10 s.
 - When the ATEM connects, the power is on. When the ATEM goes offline, tally runs `power.status` again.
 - The power status wins over the ATEM: after a power off, the ATEM tells that it is gone only some seconds later.
@@ -364,13 +410,48 @@ How tally sees that a program uses the camera:
 - Over V4L2: a program opens `/dev/videoN` itself, as Chrome and Zoom do. tally looks in `/proc/*/fd` of the user's own processes every 2 s. The name is the program's `comm`, for example `zoom` or `chrome`. PipeWire and WirePlumber open the device for their node, so they do not count.
 - tally looks in `/proc` only while the camera is there. A camera that is off has no `/dev/videoN`.
 
-### The ATEM key
+### The ATEM
+
+The `atem` object at the top of the file names the Blackmagic ATEM switchers:
 
 ```json
-{ "kind": "atem-fade-to-black", "host": "10.0.0.227" }
+"atem": { "switchers": { "studio": { "host": "10.0.0.227" } } }
 ```
 
-A press toggles fade to black on mix effect 1. The key shows the ATEM's state: `live`, `black` (red), `transition` (FADING) or `offline` (dim). Use `states` with these names to change a face. Use `icon` and `label` to change the key's own face.
+- A name has letters, digits, `_`, `.` or `-`. It names the switcher in the source and the action.
+- tally connects to each switcher over UDP. A switcher that is not there is `offline`. tally connects again when it comes back.
+- Two commands to one switcher never overlap. Two switchers do not wait for each other.
+
+The `atem` source has the name of a switcher as its argument. Leave the argument out when there is one switcher. The name of the state is `offline`, `live`, `black` or `fading`. The fields:
+
+| Field | What it is |
+|---|---|
+| `host` | The address of the switcher. |
+| `switcher` | What the switcher tells: `offline`, `live`, `black` or `transition`. |
+| `to` | While `fading`: `black` or `live`. |
+| `progress` | While `fading`: the part of the fade that ran, 0 to 1. Until the switcher tells that the fade runs, it laps once a second. Then it follows the frames of the fade. When the switcher does not tell the length of the fade, it laps. |
+
+- A fade from the ATEM's own FTB button is `fading` too. The direction comes from the state before the fade.
+- While `fading`, the state changes at most once in 40 ms.
+
+The action `atem.fade` toggles fade to black on mix effect 1. Its argument is the name of the switcher, as for the source. It ends when the fade starts. It fails when the switcher is offline, or when no fade starts within 1 s. While a fade runs, it does nothing.
+
+A fade-to-black key:
+
+```json
+{
+  "icon": "fade-to-black",
+  "label": "Fade to black",
+  "status": { "source": "atem" },
+  "press": { "action": "atem.fade" },
+  "states": {
+    "offline": { "sub": "Offline", "tone": "dim" },
+    "live": { "sub": "Live", "tone": "idle" },
+    "black": { "sub": "Black", "tone": "alert" },
+    "fading": { "sub": "Fading", "tone": "pending" }
+  }
+}
+```
 
 ### The media key
 
@@ -875,6 +956,12 @@ Version 2 changed these fields. `tally check` tells the new form of each one, as
 | `"sleep": {"enabled": false}` | no `sleep` |
 | `"recording": true` on a key | `"audio": {"recording": [<the key's id>]}`. See [The `audio` section](#the-audio-section). |
 | `"needs": {...}` on a key | `"audio": {"needs": {<the key's id>: {...}}}` |
+| `"kind": "atem-fade-to-black"` | a plain key with `"status": {"source": "atem"}` and `"press": {"action": "atem.fade"}`. See [The ATEM](#the-atem). |
+| `"kind": "camera"` | a plain key with an `id`, the `camera` source and actions, and the key's camera in the `camera` object. See [The camera key](#the-camera-key). |
+| `"host"` on a key | `"atem": {"switchers": {"<name>": {"host": ...}}}` at the top of the file |
+| `"power"` and `"device"` on a key | the key's entry in the `camera` object |
+| `"power": {"refresh": [{"interval": 30}]}` | `"power": {"every": "30s"}` |
+| any other `kind` | not there: a key has no `kind` |
 
 ## Configuration mode
 
@@ -962,7 +1049,7 @@ This is the layout of the deck on dan-desktop, in [`examples/desk.json`](example
 | 0 Mic | `deck-audio source toggle` | LIVE (green word), or MUTED (red). It is a [headset](#headset) mic key. It shows [the programs that record](#the-programs-that-record), and NO MIC when [the Vocaster is not there](#a-mic-that-is-not-there). |
 | 1 Speakers | `deck-setup-press Speakers` | ACTIVE (green) when `deck-output-status` prints `Speakers live`, MUTED (red) for `Speakers muted`, else READY |
 | 2 Headset | `deck-setup-press "Arctis Nova 3X"` | the same, for `Arctis Nova 3X`. It is the headset's output key: its power switches the setup, and it pauses the player. |
-| 3 Camera | a [camera key](#the-camera-key): `studio video on\|off`, and the ATEM at 10.0.0.227 | OFF, READY, LIVE or FTB, from `studio video status` every 30 s, the ATEM, and the programs that use the ATEM Mini Pro camera |
+| 3 Camera | a [camera key](#the-camera-key): `studio video on\|off`, and the ATEM `studio` at 10.0.0.227 | OFF, READY, LIVE or FTB, from `studio video status` every 30 s, the ATEM, and the programs that use the ATEM Mini Pro camera |
 | 4 Previous | `playerctl --player playerctld previous` | |
 | 5 Media | `playerctl --player playerctld play-pause` | a [media key](#the-media-key): the source, the state, and the cover behind them |
 | 6 Next | `playerctl --player playerctld next` | |
@@ -1098,14 +1185,15 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/modules/command` | The command module: the `exec` action, a status from a command, and the `follow` trigger. |
 | `internal/modules/audio` | The audio module: the `audio` trigger, the `audio.recording` and `audio.needs` sources, the mute of the input, and the `audio` section. |
 | `internal/modules/media`, `internal/modules/display` | The media and display modules: their sources, triggers and actions. |
-| `internal/driver/...` | The drivers of the modules: PulseAudio (`pulse`), and MPRIS and GNOME's Mutter on D-Bus. |
+| `internal/modules/atem` | The ATEM module: the `atem` source and the `atem.fade` action, the fade state machine, and the lanes of the switchers. |
+| `internal/modules/camera` | The camera module: the `camera` source, its actions and the overlay of the camera key. |
+| `internal/driver/...` | The drivers of the modules: PulseAudio (`pulse`), MPRIS and GNOME's Mutter on D-Bus, the ATEM protocol for fade to black (`atem`), and which program uses a camera (`camuse`, PipeWire and `/proc`). |
 | `internal/status` | Makes faces and panels from status output. |
 | `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
 | `internal/jpeg444` | The JPEG encoder for the deck. |
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
-| `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | The ATEM, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
+| `internal/provider/...` | The Arctis headset, behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |
