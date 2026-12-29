@@ -1,12 +1,11 @@
-// Package mpris reads the last active media player over D-Bus, with
-// github.com/godbus/dbus/v5: playerctld's PlayerNames picks the player,
-// and its MPRIS properties give the track.
+// Package mpris is a driver: it reads the last active media player over
+// D-Bus, with github.com/godbus/dbus/v5. playerctld's PlayerNames picks
+// the player, and its MPRIS properties give the track. It also pauses
+// and plays the active player. It imports no tally package but clock and
+// retry.
 //
-// The TS asked `playerctl --player playerctld metadata` for the track and
-// busctl for the player's name, and followed two `playerctl --follow`
-// processes for changes. This package asks the same D-Bus objects that
-// they asked. The package also pauses and plays the active player, for
-// the headset.
+// It asks the D-Bus objects that `playerctl --player playerctld` and
+// busctl asked in the TypeScript tally.
 package mpris
 
 import (
@@ -21,7 +20,6 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -93,28 +91,28 @@ func (m *Media) Close() error {
 // Now gives the active player's track: the first player of playerctld's
 // PlayerNames. ok is false when playerctld or the player is not there,
 // or playerctld has no player.
-func (m *Media) Now(ctx context.Context) (provider.MediaTrack, bool, error) {
+func (m *Media) Now(ctx context.Context) (Track, bool, error) {
 	conn, err := m.bus()
 	if err != nil {
-		return provider.MediaTrack{}, false, err
+		return Track{}, false, err
 	}
 	var names []string
 	err = conn.Object(Playerctld, Path).CallWithContext(ctx, propsIface+".Get", 0, PlayerctldIface, "PlayerNames").Store(&names)
 	if err != nil {
-		return provider.MediaTrack{}, false, absent(err)
+		return Track{}, false, absent(err)
 	}
 	if len(names) == 0 {
-		return provider.MediaTrack{}, false, nil
+		return Track{}, false, nil
 	}
 	var props map[string]dbus.Variant
 	err = conn.Object(names[0], Path).CallWithContext(ctx, propsIface+".GetAll", 0, PlayerIface).Store(&props)
 	if err != nil {
-		return provider.MediaTrack{}, false, absent(err)
+		return Track{}, false, absent(err)
 	}
 	if !Plays(props) {
-		return provider.MediaTrack{}, false, nil
+		return Track{}, false, nil
 	}
-	return Track(PlayerName(names[0]), props), true, nil
+	return TrackOf(PlayerName(names[0]), props), true, nil
 }
 
 // Active gives the first player of playerctld's PlayerNames, and its
@@ -191,11 +189,11 @@ func PlayerName(bus string) string {
 	return instance.ReplaceAllString(strings.TrimPrefix(bus, busPrefix), "")
 }
 
-// Track makes a track from the properties of org.mpris.MediaPlayer2.Player,
+// TrackOf makes a track from the properties of org.mpris.MediaPlayer2.Player,
 // with the values as playerctl 2.4's format printed them. playerctl adds
 // the time since GetAll to the position of a playing player; that is a
 // few microseconds, and is left out.
-func Track(player string, props map[string]dbus.Variant) provider.MediaTrack {
+func TrackOf(player string, props map[string]dbus.Variant) Track {
 	var meta map[string]dbus.Variant
 	if v, ok := props["Metadata"]; ok {
 		meta, _ = v.Value().(map[string]dbus.Variant)
@@ -206,11 +204,12 @@ func Track(player string, props map[string]dbus.Variant) provider.MediaTrack {
 		}
 		return ""
 	}
-	t := provider.MediaTrack{
+	t := Track{
 		Player: player,
 		URL:    field("xesam:url"),
 		Title:  field("xesam:title"),
 		Artist: field("xesam:artist"),
+		Album:  field("xesam:album"),
 		ArtURL: field("mpris:artUrl"),
 		Length: -1,
 	}
@@ -413,8 +412,3 @@ func Counts(s *dbus.Signal) bool {
 	}
 	return false
 }
-
-var (
-	_ provider.Media  = (*Media)(nil)
-	_ provider.Player = (*Media)(nil)
-)

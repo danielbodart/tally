@@ -21,6 +21,7 @@ import (
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -137,42 +138,38 @@ func (s *Surface) Take() {
 // found", as a command that cannot start.
 type Runner struct {
 	mu      sync.Mutex
-	answers map[string]provider.Result
+	answers map[string]command.Output
 	tape    *Tape
 }
 
 // NewRunner gives a Runner that writes "run <argv>" to tape.
 func NewRunner(tape *Tape) *Runner {
-	return &Runner{answers: map[string]provider.Result{}, tape: tape}
+	return &Runner{answers: map[string]command.Output{}, tape: tape}
 }
 
 // Answer sets the result of a command, as core.Show gives it.
-func (r *Runner) Answer(cmd string, res provider.Result) {
+func (r *Runner) Answer(cmd string, res command.Output) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.answers[cmd] = res
 }
 
-// Output runs a command as Run does, for the command module.
+// Output runs a command, for the command module.
 func (r *Runner) Output(argv []string) command.Output {
-	res := r.Run(argv)
-	return command.Output{Code: res.Code, Stdout: res.Stdout, Stderr: res.Stderr}
-}
-
-func (r *Runner) Run(argv []string) provider.Result {
 	cmd := core.Show(argv)
 	r.tape.Write("run " + cmd)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	res, ok := r.answers[cmd]
 	if !ok {
-		return provider.Result{Code: 127, Stderr: "not found"}
+		return command.Output{Code: 127, Stderr: "not found"}
 	}
 	return res
 }
 
 // Topics gives fake topics, each as a module with the topic's name. The
-// test fires them. A fire runs the listeners at once, with no debounce,
+// test fires them, and also the topics of other modules, such as
+// "media", through the host of a mounted fake. A fire runs the listeners at once, with no debounce,
 // as module.Host.Fire does. A topic that the config does not use is not
 // mounted, and its fire does nothing.
 type Topics struct {
@@ -199,6 +196,11 @@ func (t *Topics) Modules() []module.Module {
 func (t *Topics) Fire(name string) {
 	t.mu.Lock()
 	h := t.hosts[name]
+	if h == nil {
+		for _, o := range t.hosts {
+			h = o
+		}
+	}
 	t.mu.Unlock()
 	if h != nil {
 		h.Post(func() { h.Fire(name) })
@@ -212,6 +214,9 @@ type topicModule struct {
 
 func (m topicModule) Name() string            { return m.name }
 func (m topicModule) Section() module.Section { return module.Section{} }
+func (m topicModule) Provides() module.Provides {
+	return module.Provides{Topics: []string{m.name}}
+}
 
 func (m topicModule) Mount(h module.Host, _ any) func() {
 	h.Topic(m.name)
@@ -279,7 +284,7 @@ func (f *Fade) Close() error {
 // Media is a fake media provider: the track that the test sets.
 type Media struct {
 	mu    sync.Mutex
-	track provider.MediaTrack
+	track media.Track
 	ok    bool
 	tape  *Tape
 }
@@ -288,13 +293,13 @@ type Media struct {
 func NewMedia(tape *Tape) *Media { return &Media{tape: tape} }
 
 // Set sets the track, or no player with ok false.
-func (m *Media) Set(t provider.MediaTrack, ok bool) {
+func (m *Media) Set(t media.Track, ok bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.track, m.ok = t, ok
 }
 
-// Changes never sends: the test fires the player trigger.
+// Changes never sends: the test fires the media topic.
 func (m *Media) Changes(ctx context.Context) <-chan struct{} {
 	ch := make(chan struct{})
 	go func() {
@@ -304,7 +309,7 @@ func (m *Media) Changes(ctx context.Context) <-chan struct{} {
 	return ch
 }
 
-func (m *Media) Now(context.Context) (provider.MediaTrack, bool, error) {
+func (m *Media) Now(context.Context) (media.Track, bool, error) {
 	m.tape.Write("media now")
 	m.mu.Lock()
 	defer m.mu.Unlock()

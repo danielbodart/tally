@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/godbus/dbus/v5"
-
-	"github.com/danielbodart/tally/internal/status"
 )
 
 // fixture is a fake player. The recorder gives each to the real
@@ -103,7 +101,7 @@ func TestRecordPlayerctl(t *testing.T) {
 	var out []recorded
 	for _, f := range fixtures() {
 		c := export(t, addr, busPrefix+f.bus, f.props())
-		cmd := exec.Command(bin, "--player", f.bus, "metadata", "--format", status.MediaFormat)
+		cmd := exec.Command(bin, "--player", f.bus, "metadata", "--format", playerctlFormat)
 		cmd.Env = append(os.Environ(), "DBUS_SESSION_BUS_ADDRESS="+addr)
 		stdout, err := cmd.Output()
 		code := 0
@@ -123,3 +121,8 @@ func TestRecordPlayerctl(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// playerctlFormat is the playerctl format of the old "media" status:
+// status, player, URL, title, artist, position (µs), length (µs), cover
+// URL.
+const playerctlFormat = "{{status}}\t{{playerName}}\t{{xesam:url}}\t{{title}}\t{{artist}}\t{{position}}\t{{mpris:length}}\t{{mpris:artUrl}}"

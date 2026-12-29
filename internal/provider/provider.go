@@ -9,22 +9,6 @@ package provider
 
 import "context"
 
-// Result is what a command gave.
-type Result struct {
-	Code           int
-	Stdout, Stderr string
-}
-
-// Runner runs a command (no shell) and waits for it to end. It has no
-// timeout. stdin is closed. A command that cannot start gives code 127
-// and the reason in Stderr. Only the playerctl "media" status uses it,
-// over the command module's exec action.
-//
-// TODO(step 4): the media module, and this goes.
-type Runner interface {
-	Run(argv []string) Result
-}
-
 // AudioEvents tells when a sink, a source, the server or a card is new,
 // changes or goes (not streams or clients). It sends one value at each
 // (re)connect to the sound server. The channel closes when ctx ends.
@@ -32,27 +16,11 @@ type AudioEvents interface {
 	Changes(ctx context.Context) <-chan struct{}
 }
 
-// MediaTrack is what the active media player plays. Position and Length
-// are in microseconds; -1 is not known.
-type MediaTrack struct {
-	// Status is "Playing", "Paused" or "Stopped", as MPRIS gives it.
-	Status, Player, URL, Title, Artist, ArtURL string
-	Position, Length                           int64
-}
-
-// Media is the last active media player, as playerctld follows it.
-type Media interface {
-	// Changes tells when the active player changes, or its playback
-	// status or metadata (not on seeks). One value at each (re)connect.
-	// The channel closes when ctx ends.
-	Changes(ctx context.Context) <-chan struct{}
-	// Now gives the active player's track. ok is false when there is no
-	// player.
-	Now(ctx context.Context) (t MediaTrack, ok bool, err error)
-}
-
 // Player controls the last active media player, as playerctld follows
 // it.
+//
+// TODO(step 8): the headset module uses the media module's actions, and
+// this goes.
 type Player interface {
 	// Active gives the bus name of the active player and its
 	// PlaybackStatus: "Playing", "Paused" or "Stopped". ok is false when

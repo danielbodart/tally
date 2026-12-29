@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +16,6 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
-	"github.com/danielbodart/tally/internal/status"
 )
 
 // playerctld fakes playerctld: its PlayerNames, the active player first.
@@ -68,7 +68,7 @@ func TestNowIsWhatPlayerctlPrinted(t *testing.T) {
 			t.Errorf("%s: no track, playerctl printed %q", f.bus, w.Stdout)
 			continue
 		}
-		got := status.MediaLine(track)
+		got := line(track)
 		wantLine := w.Stdout
 		// A tab in a field breaks playerctl's line; MediaLine keeps the
 		// fields in place (a planned difference).
@@ -79,20 +79,75 @@ func TestNowIsWhatPlayerctlPrinted(t *testing.T) {
 	}
 }
 
+// line gives a track as the tab line of playerctl's format: status,
+// player, URL, title, artist, position (µs), length (µs), cover URL. A
+// tab or a line end in a field becomes a space.
+func line(t Track) string {
+	us := func(v int64) string {
+		if v < 0 {
+			return ""
+		}
+		return strconv.FormatInt(v, 10)
+	}
+	f := []string{t.Status, t.Player, t.URL, t.Title, t.Artist, us(t.Position), us(t.Length), t.ArtURL}
+	r := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
+	for i := range f {
+		f[i] = r.Replace(f[i])
+	}
+	return strings.Join(f, "\t") + "\n"
+}
+
+// parsed is a media line as the TypeScript parser read it.
+type parsed struct {
+	status, player, url, title, artist, art string
+	position, length                        float64
+	hasPosition, hasLength                  bool
+}
+
+var digits = regexp.MustCompile(`^[0-9]+$`)
+
+// parse reads a media line as the TypeScript parser did: an unknown
+// status is no player, the player "playerctld" is none, and a time that
+// is not all digits is not known.
+func parse(l string) (parsed, bool) {
+	var f [8]string
+	for i, s := range strings.Split(strings.SplitN(strings.TrimLeft(l, "\n"), "\n", 2)[0], "\t") {
+		if i < len(f) {
+			f[i] = strings.TrimSpace(s)
+		}
+	}
+	p := parsed{status: strings.ToLower(f[0]), player: f[1], url: f[2], title: f[3], artist: f[4], art: f[7]}
+	if p.status != "playing" && p.status != "paused" && p.status != "stopped" {
+		return parsed{}, false
+	}
+	if p.player == "playerctld" {
+		p.player = ""
+	}
+	if digits.MatchString(f[5]) {
+		v, _ := strconv.ParseFloat(f[5], 64)
+		p.position, p.hasPosition = v/1e6, true
+	}
+	if digits.MatchString(f[6]) {
+		if v, _ := strconv.ParseFloat(f[6], 64); v > 0 {
+			p.length, p.hasLength = v/1e6, true
+		}
+	}
+	return p, true
+}
+
 // sameLine tells if two media lines give the same track to the TS
 // parser. The text can differ where the parser drops both values: a
 // length of "150000000.0" or "-1" is no length, as an empty field is.
 // playerctl adds the time since its GetAll to the position of a playing
 // player, so a position may differ by some microseconds.
 func sameLine(got, want string) bool {
-	hosts := map[string]string{"youtube.com": "YouTube"}
-	g, gok := status.ParseTrack(got, hosts)
-	w, wok := status.ParseTrack(want, hosts)
+	g, gok := parse(got)
+	w, wok := parse(want)
 	if gok != wok {
 		return false
 	}
-	if math.Abs(g.Position-w.Position) < 0.001 {
-		g.Position, g.HasPosition = w.Position, w.HasPosition
+	if math.Abs(g.position-w.position) < 0.001 {
+		g.position, g.hasPosition = w.position, w.hasPosition
 	}
 	return g == w
 }
@@ -128,7 +183,7 @@ func TestNowTakesTheFirstPlayer(t *testing.T) {
 	m := media(addr)
 	defer m.Close()
 	track, ok, err := m.Now(context.Background())
-	want := provider.MediaTrack{Status: "Paused", Player: "b", Title: "B", Position: 1, Length: -1}
+	want := Track{Status: "Paused", Player: "b", Title: "B", Position: 1, Length: -1}
 	if err != nil || !ok || track != want {
 		t.Errorf("got %+v %v %v", track, ok, err)
 	}
@@ -160,10 +215,6 @@ func TestPlayerName(t *testing.T) {
 	for in, want := range cases {
 		if got := PlayerName(in); got != want {
 			t.Errorf("PlayerName(%q) = %q, want %q", in, got, want)
-		}
-		// The same rule as status.FirstPlayer on busctl's answer.
-		if got, _ := status.FirstPlayer(`as 1 "` + in + `"`); got != want {
-			t.Errorf("FirstPlayer differs for %q: %q", in, got)
 		}
 	}
 }
