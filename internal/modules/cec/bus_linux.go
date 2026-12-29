@@ -196,8 +196,14 @@ func (b *bus) serve(p port, self wire.LogAddr, lost chan struct{}) string {
 			if !ok {
 				return p.Path() + " went away"
 			}
-			if e.Kind == wire.EventState && !e.Initial && e.PhysAddr == wire.InvalidPhysAddr {
+			switch {
+			case e.Kind != wire.EventState || e.Initial:
+				// An EventLost fails the transmits that wait in the
+				// driver; the polls ask again.
+			case e.PhysAddr == wire.InvalidPhysAddr:
 				return p.Path() + " lost its HDMI link"
+			case e.LogAddrMask&(1<<self) == 0:
+				return p.Path() + ": another program took the logical address"
 			}
 		}
 	}

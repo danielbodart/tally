@@ -284,3 +284,55 @@ func TestTheBusDoesNotTakeTheAdapter(t *testing.T) {
 		t.Error("Close left the adapter open")
 	}
 }
+
+// A failure of one message, such as a bad cec.raw frame or a lost
+// status, fails only that Send: the bus stays up.
+func TestAFailedSendKeepsTheBus(t *testing.T) {
+	p := newPort("/dev/cec0", 0x1600)
+	g := newBusRig(t, Setup{Adapter: "/dev/cec0", OSDName: "tally"}, map[string][]*fakePort{"/dev/cec0": {p}})
+	g.next()
+	for _, e := range []error{
+		errors.New("cec: /dev/cec0: transmit 1f:36:00: invalid argument"),
+		errors.New("cec: transmit 10:8f: " + wire.ErrStatusLost.Error()),
+	} {
+		p.mu.Lock()
+		p.txErr = e
+		p.mu.Unlock()
+		if _, err := g.b.Send(context.Background(), Command{Op: SendRaw, Raw: "1f:36:00"}); err == nil {
+			t.Errorf("%v: no error", e)
+		}
+	}
+	p.mu.Lock()
+	p.txErr = nil
+	p.mu.Unlock()
+	if ok, err := g.b.Send(context.Background(), Command{Op: AskPower, To: 0}); !ok || err != nil {
+		t.Errorf("after the failures: %v %v", ok, err)
+	}
+	select {
+	case r := <-g.reports:
+		t.Errorf("a report: %+v", r)
+	default:
+	}
+	if p.isClosed() {
+		t.Error("the adapter closed")
+	}
+}
+
+// When the logical addresses of the adapter no longer have tally's, the
+// bus is Down and opens again. A lost-messages event changes nothing.
+func TestAnotherProgramTakesTheAddress(t *testing.T) {
+	p1, p2 := newPort("/dev/cec0", 0x1600), newPort("/dev/cec0", 0x1600)
+	g := newBusRig(t, Setup{Adapter: "/dev/cec0", OSDName: "tally"}, map[string][]*fakePort{"/dev/cec0": {p1, p2}})
+	g.next()
+	p1.events <- wire.Event{Kind: wire.EventState, PhysAddr: 0x1600, LogAddrMask: 0, Initial: true}
+	p1.events <- wire.Event{Kind: wire.EventLost, Lost: 3}
+	p1.events <- wire.Event{Kind: wire.EventState, PhysAddr: 0x1600, LogAddrMask: 1 << 1}
+	p1.events <- wire.Event{Kind: wire.EventState, PhysAddr: 0x1600, LogAddrMask: 1 << 4}
+	if r := g.next(); r != (Report{Kind: Down, Reason: "/dev/cec0: another program took the logical address"}) {
+		t.Fatalf("down %+v", r)
+	}
+	g.backoff(time.Second)
+	if r := g.next(); r.Kind != Up {
+		t.Errorf("up %+v", r)
+	}
+}

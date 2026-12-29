@@ -104,7 +104,8 @@ An example key:
 1. tally opens the adapter. It claims a recording device address (1, 2 or 9) with the name of `osdName`.
    The three playback addresses are often full.
 2. tally becomes a follower: it gets the messages to it and the broadcasts.
-   It answers Give Device Power Status with "on". It answers other requests that it does not do with Feature Abort.
+   It answers Give Device Power Status with "on". It answers other requests that it does not do with Feature Abort, such as Give Deck Status or Menu Request.
+   It never answers a reply or a notice.
    The kernel answers Give Physical Address and Give OSD Name.
 3. A scan sends Give Physical Address to each logical address. A device answers with its path. Then tally asks each device for its power and its name.
 4. tally keeps a map from logical address to path, power, name and vendor. These messages change the map: Report Physical Address, Report Power Status, Set OSD Name, Device Vendor ID, Active Source, Inactive Source, Set Stream Path, Routing Change and Routing Information.
@@ -115,13 +116,16 @@ An example key:
 - tally does not send Request Active Source. A device can answer it with Active Source, and then the TV can change its input.
 - All messages go through one lane of the adapter, one at a time. CEC is one shared bus. A command to a device takes the device lane first, then the adapter lane.
 - When the adapter goes away, the state is `offline`. tally opens it again with backoff (1 s, doubling to 30 s).
+- When the kernel drops received messages, each transmit that waits fails. The next poll asks again.
+- The states of the first scan show when the devices answered, or at the next tick. So no device shows `absent` while its answer is on the way.
+- A failed message (for example, a bad `cec.raw` frame) fails only its action. The bus stays up.
 
 ## Other programs on the adapter
 
 The kernel has one set of logical addresses for each adapter, for all programs.
 
 - tally does not take the adapter from another program. If `cec-client` has addresses on the adapter, the state stays `offline`, and the log tells why. tally tries again with backoff.
-- If `cec-client` starts while tally runs, `cec-client` clears tally's address and claims its own. tally then sees that its address is gone. The state goes to `offline`, and tally tries again with backoff.
+- If `cec-client` starts while tally runs, `cec-client` clears tally's address and claims its own. tally then sees that its address is gone: an event of the adapter tells it, or a transmit fails. The state goes to `offline`, and tally tries again with backoff.
 - libcec asks for the exclusive follower mode. While `cec-client` runs, the kernel gives the received messages to `cec-client` only.
 - At the stop, tally releases its address, but only if the address is still tally's.
 - If tally stops with no release (for example, after `kill -9`), the address stays on the adapter. The next start of tally takes it again: it has tally's name.

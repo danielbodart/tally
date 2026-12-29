@@ -140,15 +140,7 @@ func TestTheFirstScanFindsTheDevicesByPath(t *testing.T) {
 		t.Errorf("powers %s, want %s", g.powers(), want)
 	}
 	sent := g.bus.Sent()
-	want := []string{"path? 0", "power? 0", "name? 0"}
-	for la := 2; la < 15; la++ {
-		l := strconv.Itoa(la)
-		want = append(want, "path? "+l)
-		if la == 4 || la == 5 || la == 8 {
-			want = append(want, "power? "+l, "name? "+l)
-		}
-	}
-	if !slices.Equal(sent, want) {
+	if want := scanOfTheRoom(); !slices.Equal(sent, want) {
 		t.Errorf("sent %q\nwant %q", sent, want)
 	}
 	s := g.state(cec.PowerSource, "sky")
@@ -495,5 +487,107 @@ func TestTheSection(t *testing.T) {
 		if _, err := parse(t, text); err == nil || !strings.HasPrefix(err.Error(), msg) {
 			t.Errorf("%s: %v, want %q", text, err, msg)
 		}
+	}
+}
+
+// A scan of an older bus stops: after the bus went down and up while a
+// poll waited for the bus, the poll sends nothing more, and the new scan
+// runs as a whole.
+func TestAPollOfAnOlderBusStops(t *testing.T) {
+	g := newRig(t, true)
+	g.up()
+	g.bus.Sent()
+	free := g.bus.Hold(g.h.Park)
+	g.h.Advance(10 * time.Second) // the poll waits in "power? 0"
+	g.bus.Down("gone")
+	g.h.Settle()
+	// The new scan waits for the adapter lane: count it as parked.
+	unpark := g.h.Park()
+	g.bus.Up(1)
+	g.h.Settle()
+	free()
+	unpark()
+	g.h.Settle()
+	sent := g.bus.Sent()
+	if len(sent) == 0 || sent[0] != "power? 0" {
+		t.Fatalf("sent %q", sent)
+	}
+	// The answer of the old poll comes on the new bus: tally asks who
+	// sent it, at a time that the scan does not fix. Apart from that
+	// question, the new scan runs, and the old poll sends no more.
+	rest, ok := sent[1:], false
+	for i, l := range rest {
+		if l == "path? 0" && slices.Equal(slices.Delete(slices.Clone(rest), i, i+1), scanOfTheRoom()) {
+			ok = true
+		}
+	}
+	if !ok {
+		t.Errorf("after the old poll: %q\nwant %q and one more \"path? 0\"", rest, scanOfTheRoom())
+	}
+	if want := "projector=standby denon=standby sky=on bluray=standby switch=absent"; g.powers() != want {
+		t.Errorf("powers %s", g.powers())
+	}
+	// The ticks go on.
+	g.h.Advance(10 * time.Second)
+	if sent := g.bus.Sent(); !slices.Equal(sent, []string{"power? 0", "power? 4", "power? 5", "power? 8"}) {
+		t.Errorf("the next poll: %q", sent)
+	}
+}
+
+// scanOfTheRoom is what the first scan of the room sends, with tally at
+// logical address 1.
+func scanOfTheRoom() []string {
+	want := []string{"path? 0", "power? 0", "name? 0"}
+	for la := 2; la < 15; la++ {
+		l := strconv.Itoa(la)
+		want = append(want, "path? "+l)
+		if la == 4 || la == 5 || la == 8 {
+			want = append(want, "power? "+l, "name? "+l)
+		}
+	}
+	return want
+}
+
+// The answers to the power polls of a scan come after the scan on a
+// real bus. Until they came, the first scan does not end: no device
+// shows "absent" for a moment.
+func TestTheFirstScanWaitsForTheAnswers(t *testing.T) {
+	g := newRig(t, true)
+	g.bus.Late(true)
+	g.up()
+	if want := "projector=offline denon=offline sky=offline bluray=offline switch=offline"; g.powers() != want {
+		t.Errorf("before the answers: %s", g.powers())
+	}
+	g.bus.Flush()
+	if want := "projector=standby denon=standby sky=on bluray=standby switch=absent"; g.powers() != want {
+		t.Errorf("after the answers: %s", g.powers())
+	}
+	// A device that wakes shows when its answer comes, not "absent" and
+	// then "on".
+	var seen []string
+	g.h.OnLoop(func() {
+		g.h.Watch(core.SourceRef{Name: cec.PowerSource, Args: []string{"switch"}}, func(s state.State) { seen = append(seen, s.Name) })
+	})
+	g.bus.Wake(11, nswitch)
+	g.h.Settle()
+	g.bus.Flush()
+	g.h.Settle()
+	var got []string
+	g.h.OnLoop(func() { got = seen })
+	if !slices.Equal(got, []string{"absent", "on"}) {
+		t.Errorf("the switch: %q", got)
+	}
+}
+
+// When a device of the scan never answers, the first scan ends at the
+// next tick.
+func TestTheFirstScanEndsAtTheNextTick(t *testing.T) {
+	g := newRig(t, true)
+	g.bus.Late(true)
+	g.up()
+	g.bus.Late(false)
+	g.h.Advance(10 * time.Second)
+	if want := "projector=standby denon=standby sky=on bluray=standby switch=absent"; g.powers() != want {
+		t.Errorf("powers %s", g.powers())
 	}
 }

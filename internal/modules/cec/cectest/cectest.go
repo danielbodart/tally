@@ -38,6 +38,10 @@ type Bus struct {
 	// held Send as parked, so a Settle does not wait for it.
 	hold chan struct{}
 	park func() func()
+	// late holds the answers to the power polls until Flush, as a real
+	// bus gives them after the poll.
+	late    bool
+	answers []cec.Report
 }
 
 // New gives an empty bus.
@@ -116,6 +120,25 @@ func (b *Bus) SetPower(la int, power string) {
 	defer b.mu.Unlock()
 	if d := b.devices[la]; d != nil {
 		d.Power = power
+	}
+}
+
+// Late holds the answers to the power polls until Flush, or tells them
+// at once again.
+func (b *Bus) Late(late bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.late = late
+}
+
+// Flush tells the answers that Late held.
+func (b *Bus) Flush() {
+	b.mu.Lock()
+	out := b.answers
+	b.answers = nil
+	b.mu.Unlock()
+	for _, r := range out {
+		b.report(r)
 	}
 }
 
@@ -217,7 +240,16 @@ func (b *Bus) Send(_ context.Context, c cec.Command) (bool, error) {
 	case cec.AskPath:
 		b.report(cec.Report{Kind: cec.PathReport, From: c.To, Path: d.Path, Type: d.Type})
 	case cec.AskPower:
-		b.report(cec.Report{Kind: cec.PowerReport, From: c.To, Power: d.Power})
+		r := cec.Report{Kind: cec.PowerReport, From: c.To, Power: d.Power}
+		b.mu.Lock()
+		late := b.late
+		if late {
+			b.answers = append(b.answers, r)
+		}
+		b.mu.Unlock()
+		if !late {
+			b.report(r)
+		}
 	case cec.AskName:
 		if d.Name != "" {
 			b.report(cec.Report{Kind: cec.NameReport, From: c.To, Name: d.Name})

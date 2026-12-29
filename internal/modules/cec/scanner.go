@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/core"
@@ -55,11 +56,20 @@ type scanner struct {
 	scanned bool
 	// gen counts the times the bus came up, so the result of a scan of
 	// an older bus is dropped.
-	gen     int
-	slots   [logAddrs]slot
-	last    map[string]int
-	active  string
-	ticking bool
+	gen int
+	// busGen is gen for the goroutines of the polls and scans: a
+	// goroutine of an older bus stops before it sends on the new one.
+	busGen atomic.Int64
+	// awaiting are the logical addresses that took the last scan's
+	// power poll and did not answer yet. The first scan ends when they
+	// answered, or at the next tick, so no device shows "absent" while
+	// its answer is on the way.
+	awaiting    [logAddrs]bool
+	pendingScan bool
+	slots       [logAddrs]slot
+	last        map[string]int
+	active      string
+	ticking     bool
 	// scanning tells that a full scan runs: it asks for the power of
 	// each device by itself.
 	scanning bool
@@ -108,13 +118,22 @@ func (s *scanner) tick() {
 	if !s.up || s.ticking {
 		return
 	}
+	if s.pendingScan {
+		s.finishScan()
+		s.publish()
+	}
 	now := s.h.Clock().Now().UnixNano()
 	if !s.scanned || now-s.lastScan >= int64(rescan) {
 		s.scan()
 		return
 	}
 	s.ticking = true
-	s.poll(s.pollTargets(), func() { s.ticking = false })
+	gen := s.gen
+	s.poll(s.pollTargets(), func() {
+		if gen == s.gen {
+			s.ticking = false
+		}
+	})
 }
 
 // pollTargets are the logical addresses to poll: each one with a
@@ -162,7 +181,7 @@ func (s *scanner) scan() {
 			if la == self {
 				continue
 			}
-			ok, err := s.send(ctx, Command{Op: AskPath, To: la})
+			ok, err := s.send(ctx, gen, Command{Op: AskPath, To: la})
 			if err != nil {
 				errs = err.Error()
 				break
@@ -171,12 +190,12 @@ func (s *scanner) scan() {
 			if !ok {
 				continue
 			}
-			if _, err := s.send(ctx, Command{Op: AskPower, To: la}); err != nil {
+			if _, err := s.send(ctx, gen, Command{Op: AskPower, To: la}); err != nil {
 				errs = err.Error()
 				break
 			}
 			if !named[la] {
-				_, _ = s.send(ctx, Command{Op: AskName, To: la})
+				_, _ = s.send(ctx, gen, Command{Op: AskName, To: la})
 			}
 		}
 		return func() {
@@ -189,11 +208,18 @@ func (s *scanner) scan() {
 				return
 			}
 			for la := 0; la < logAddrs; la++ {
-				if la != self && !acks[la] {
+				switch {
+				case la == self:
+				case !acks[la]:
 					s.clear(la)
+				case s.slots[la].power == "":
+					s.awaiting[la] = true
 				}
 			}
-			s.scanned, s.lastScan = true, s.h.Clock().Now().UnixNano()
+			s.lastScan, s.pendingScan = s.h.Clock().Now().UnixNano(), true
+			if s.scanned || !s.anyAwaiting() {
+				s.finishScan()
+			}
 			s.publish()
 		}
 	})
@@ -209,7 +235,7 @@ func (s *scanner) poll(las []int, done func()) {
 		nacks := [logAddrs]bool{}
 		errs := ""
 		for _, la := range las {
-			ok, err := s.send(ctx, Command{Op: AskPower, To: la})
+			ok, err := s.send(ctx, gen, Command{Op: AskPower, To: la})
 			if err != nil {
 				errs = err.Error()
 				break
@@ -236,14 +262,36 @@ func (s *scanner) poll(las []int, done func()) {
 	})
 }
 
-// send sends one message on the adapter lane.
-func (s *scanner) send(ctx context.Context, c Command) (bool, error) {
+// errStale stops a poll or a scan of an older bus.
+var errStale = errors.New("the bus changed")
+
+// send sends one message on the adapter lane, for the bus of gen. It
+// fails with errStale when the bus went down or up since.
+func (s *scanner) send(ctx context.Context, gen int, c Command) (bool, error) {
 	release, err := s.lane.Acquire(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer release()
+	if s.busGen.Load() != int64(gen) {
+		return false, errStale
+	}
 	return s.bus.Send(ctx, c)
+}
+
+// anyAwaiting tells if a device of the last scan did not answer yet.
+func (s *scanner) anyAwaiting() bool {
+	for _, a := range s.awaiting {
+		if a {
+			return true
+		}
+	}
+	return false
+}
+
+// finishScan ends the scan: the states now show.
+func (s *scanner) finishScan() {
+	s.scanned, s.pendingScan, s.awaiting = true, false, [logAddrs]bool{}
 }
 
 // logErr logs a failure of the bus once, until another one.
@@ -272,13 +320,11 @@ func (s *scanner) report(r Report) {
 	switch r.Kind {
 	case Up:
 		s.up, s.self, s.adapter, s.reason, s.lastErr = true, r.Self, r.Adapter, "", ""
-		s.gen++
-		s.reset()
+		s.nextGen()
 		s.scan()
 	case Down:
 		s.up, s.reason = false, r.Reason
-		s.gen++
-		s.reset()
+		s.nextGen()
 	case ActiveReport:
 		s.active = r.Path
 	case InactiveReport:
@@ -294,10 +340,13 @@ func (s *scanner) report(r Report) {
 	s.publish()
 }
 
-// reset forgets the bus.
-func (s *scanner) reset() {
+// nextGen forgets the bus: it went down or up.
+func (s *scanner) nextGen() {
+	s.gen++
+	s.busGen.Store(int64(s.gen))
 	s.slots = [logAddrs]slot{}
 	s.scanned, s.ticking, s.scanning, s.active = false, false, false, ""
+	s.pendingScan, s.awaiting = false, [logAddrs]bool{}
 }
 
 // device takes a report of the device at r.From.
@@ -323,6 +372,12 @@ func (s *scanner) device(r Report) {
 		}
 	case PowerReport:
 		sl.power, sl.present = r.Power, true
+		if s.awaiting[r.From] {
+			s.awaiting[r.From] = false
+			if s.pendingScan && !s.anyAwaiting() {
+				s.finishScan()
+			}
+		}
 		if sl.power == StateStandby && sl.path != "" && sl.path == s.active {
 			s.active = ""
 		}
@@ -339,9 +394,14 @@ func (s *scanner) device(r Report) {
 
 // askPath asks a logical address for its path.
 func (s *scanner) askPath(la int) {
+	gen := s.gen
 	s.h.Spawn(func(ctx context.Context) func() {
-		_, _ = s.send(ctx, Command{Op: AskPath, To: la})
-		return func() { s.slots[la].asking = false }
+		_, _ = s.send(ctx, gen, Command{Op: AskPath, To: la})
+		return func() {
+			if gen == s.gen {
+				s.slots[la].asking = false
+			}
+		}
 	})
 }
 
@@ -391,11 +451,18 @@ func (s *scanner) activeState(d *device) state.State {
 	return state.New(StateInactive, "path", d.Path)
 }
 
+// answering tells that the device is on the bus, and its power is on
+// the way: its state stays as it was until the answer.
+func (s *scanner) answering(d *device) bool {
+	_, sl := s.find(d.Path)
+	return sl != nil && sl.power == ""
+}
+
 // publish emits the states that changed.
 func (s *scanner) publish() {
 	for _, d := range s.devices {
 		p, a := s.powerState(d), s.activeState(d)
-		if d.has && p.Equal(d.power) && a.Equal(d.active) {
+		if d.has && (s.answering(d) || p.Equal(d.power) && a.Equal(d.active)) {
 			continue
 		}
 		d.power, d.active, d.has = p, a, true
@@ -584,13 +651,14 @@ func (a busAction) Do(ctx context.Context, _ core.Exec, args []string) core.Resu
 		return fail("takes no argument")
 	}
 	var up bool
-	if !onLoop(ctx, s.h, func() { up = s.up }) {
+	var gen int
+	if !onLoop(ctx, s.h, func() { up, gen = s.up, s.gen }) {
 		return fail(ctx.Err().Error())
 	}
 	if !up {
 		return fail(errOffline.Error())
 	}
-	acked, err := s.send(ctx, c)
+	acked, err := s.send(ctx, gen, c)
 	switch {
 	case err != nil:
 		return fail(err.Error())
