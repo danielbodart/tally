@@ -857,7 +857,7 @@ The `headset` section at the top of the file names the keys and dials that use t
 | Field | Default | What it does |
 |---|---|---|
 | `output` | | The id of the key of the headset's audio setup. The key needs a `status`. |
-| `mic` | | The ids of the mic key and the mic dials. The list has at most one key. A mic dial needs the mic key. It needs `output`. |
+| `mic` | | The ids of the mic key and the mic dials. The list has at most one key. A mic dial needs the mic key. It needs `output`. The mute switch of the headset works with `output` only; `mic` adds the faces and the refused presses of these slots. |
 | `mix` | | The id of a balance dial that the ChatMix wheel sets. The dial needs a `turn` and a balance panel. |
 | `batteryLow` | `25` | At or below this percent, the battery is amber. It needs `output`. |
 | `batteryCritical` | `12` | At or below this percent, the battery is red. It must not be more than `batteryLow`. It needs `output`. |

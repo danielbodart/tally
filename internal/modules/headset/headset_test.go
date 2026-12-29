@@ -406,6 +406,28 @@ func TestTheSwitchMutesTheInput(t *testing.T) {
 	}
 }
 
+// The mute rule needs only the output key: "mic" adds the faces and the
+// guards of the mic slots.
+func TestTheSwitchMutesWithNoMicSlots(t *testing.T) {
+	g := newRig(t, Section{Output: "headset", BatteryLow: 25, BatteryCritical: 12})
+	g.setup("Arctis")
+	g.tell(on(MicLive))
+	g.tell(on(MicMuted))
+	g.tell(on(MicLive))
+	if c := g.took(); !slices.Equal(c, []string{muteInput, unmuteInput}) {
+		t.Errorf("calls %q", c)
+	}
+	g.setup("default")
+	g.tell(on(MicMuted))
+	g.setup("Arctis")
+	if c := g.took(); !slices.Equal(c, []string{muteInput}) {
+		t.Errorf("calls when the headset becomes active %q", c)
+	}
+	if u := (Section{Output: "headset"}).Uses(); !slices.Equal(u, []string{muteInput, unmuteInput}) {
+		t.Errorf("uses %q", u)
+	}
+}
+
 func TestTheSwitchDoesNothingWhileAnotherSetupIsActive(t *testing.T) {
 	g := newRig(t, micSection())
 	g.setup("default")

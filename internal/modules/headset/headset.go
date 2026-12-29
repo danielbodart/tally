@@ -163,7 +163,7 @@ func (s Section) Uses() []string {
 			out = append(out, a.Names()...)
 		}
 	}
-	if len(s.Mic) > 0 {
+	if s.Output != "" {
 		out = append(out, muteInput, unmuteInput)
 	}
 	if s.PauseMedia {
@@ -458,7 +458,7 @@ func (r *rules) headset(s State) {
 	if s.Mic != MicUnknown {
 		last := r.last
 		r.last = s.Mic
-		if r.active && len(sec.Mic) > 0 {
+		if r.active {
 			switch {
 			case s.Mic == MicMuted && last != MicMuted:
 				r.setMute(true, "the headset switch muted the mic")
@@ -507,7 +507,7 @@ func (r *rules) outputState(s state.State) {
 	if !active && r.sec.PauseMedia {
 		r.forget("another setup is active")
 	}
-	if active && r.now.Mic == MicMuted && len(r.sec.Mic) > 0 {
+	if active && r.now.Mic == MicMuted {
 		r.setMute(true, "the headset is the active setup, and its switch mutes the mic")
 	}
 	if r.sec.MicKey != "" {
