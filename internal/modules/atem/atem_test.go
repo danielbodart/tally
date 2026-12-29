@@ -202,17 +202,75 @@ func TestOfflineIsAState(t *testing.T) {
 	}
 }
 
-// Offline, the toggle fails, and the action fails with it.
+// Offline, the action fails at once: no fade shows, and no toggle runs.
 func TestFadeOffline(t *testing.T) {
 	g := newRig(t, studio)
 	c := g.conns["10.0.0.227"]
-	c.err = errors.New("atem 10.0.0.227 is offline")
+	n := g.emits("studio")
 	r := result(t, g.fade("studio"))
 	if !r.Failed() || r.Stderr != "atem 10.0.0.227 is offline" {
 		t.Errorf("result %+v", r)
 	}
-	if s := g.now("studio"); s.Name != "offline" {
-		t.Errorf("state %+v", s)
+	if s := g.now("studio"); s.Name != "offline" || g.emits("studio") != n {
+		t.Errorf("state %+v, %d emits", s, g.emits("studio")-n)
+	}
+	noToggle(t, c)
+}
+
+// A fade that waits for its device lane does not fail: the time of
+// fadeWait starts when the action has the lanes.
+func TestFadeWaitsForTheLane(t *testing.T) {
+	g := newRig(t, studio)
+	c := g.conns["10.0.0.227"]
+	c.send(Status{State: Live})
+	c.fade = &Status{State: Transition, Remaining: 25, Rate: 25}
+	release, err := g.h.DeviceLane("studio").Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := g.fade("studio")
+	noToggle(t, c)
+	// The action waits for the lane and is not parked: no Settle here.
+	g.h.FakeClock().Advance(2 * fadeWait)
+	select {
+	case r := <-ch:
+		t.Fatalf("the fade ended while it waited for the lane: %+v", r)
+	case <-time.After(20 * time.Millisecond):
+	}
+	release()
+	g.toggle("10.0.0.227")
+	if r := result(t, ch); r.Failed() {
+		t.Errorf("result %+v", r)
+	}
+}
+
+// cancelled is an Exec whose waits fail: the engine stopped.
+type cancelled struct{ core.Exec }
+
+func (cancelled) Wait(context.Context, core.SourceRef, func(state.State) bool) (state.State, error) {
+	return state.State{}, context.Canceled
+}
+
+// When the engine stops while an action waits for its fade, the action
+// fails and forgets the outcome of its fade.
+func TestFadeForgetsAtTheStop(t *testing.T) {
+	h := modtest.New(t0)
+	defer h.Close()
+	c := newConn("h")
+	var mt *mounted
+	h.OnLoop(func() {
+		mt = (&mod{o: Options{Dial: func(string, func(string)) Conn { return c }}}).mount(h, Config{Switchers: []Switcher{{Name: "s", Host: "h"}}})
+	})
+	c.send(Status{State: Live})
+	r := fadeAction{mt}.Do(context.Background(), cancelled{}, nil)
+	if !r.Failed() {
+		t.Errorf("result %+v", r)
+	}
+	h.Settle()
+	var n int
+	h.OnLoop(func() { n = len(mt.list[0].taps) })
+	if n != 0 {
+		t.Errorf("%d outcomes kept", n)
 	}
 }
 
@@ -407,13 +465,20 @@ func TestOneToggleAtATime(t *testing.T) {
 	first := g.fade("studio")
 	g.toggle("10.0.0.227")
 	// The first fade fails at fadeWait, while its toggle still runs.
+	g.h.Settle()
 	g.h.Advance(fadeWait)
 	second := g.fade("studio")
 	noToggle(t, c)
 	close(gate)
 	r1 := result(t, first)
 	g.toggle("10.0.0.227")
-	g.h.Advance(fadeWait)
+	// The time of the second fade starts when it has the lanes.
+	g.h.Settle()
+	g.h.Advance(fadeWait - time.Millisecond)
+	if s := g.now("studio"); s.Name != "fading" {
+		t.Errorf("the second fade failed early: %+v", s)
+	}
+	g.h.Advance(time.Millisecond)
 	r2 := result(t, second)
 	if !r1.Failed() || !r2.Failed() {
 		t.Errorf("first %+v, second %+v", r1, r2)
@@ -423,6 +488,7 @@ func TestOneToggleAtATime(t *testing.T) {
 // One switcher: the argument can be left out. A bad name fails.
 func TestArguments(t *testing.T) {
 	g := newRig(t, studio)
+	g.conns["10.0.0.227"].send(Status{State: Live})
 	g.conns["10.0.0.227"].err = errors.New("offline")
 	if r := g.h.Run(core.ActionRef{Name: Fade}); r.Stderr != "offline" {
 		t.Errorf("no argument %+v", r)

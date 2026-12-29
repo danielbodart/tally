@@ -198,6 +198,21 @@ func (*mod) Samples(src string) []module.Sample {
 }
 
 func (m *mod) Mount(h module.Host, parsed any) func() {
+	mt := m.mount(h, parsed)
+	h.Source(Source, source{mt})
+	h.Action(Fade, fadeAction{mt})
+	return func() {
+		for _, sw := range mt.list {
+			sw.stopFade("")
+			if sw.conn != nil {
+				_ = sw.conn.Close()
+			}
+		}
+	}
+}
+
+// mount connects to the switchers.
+func (m *mod) mount(h module.Host, parsed any) *mounted {
 	c, _ := parsed.(Config)
 	mt := &mounted{h: h, byName: map[string]*switcher{}}
 	for _, s := range c.Switchers {
@@ -217,16 +232,7 @@ func (m *mod) Mount(h module.Host, parsed any) func() {
 			}()
 		}
 	}
-	h.Source(Source, source{mt})
-	h.Action(Fade, fadeAction{mt})
-	return func() {
-		for _, sw := range mt.list {
-			sw.stopFade("")
-			if sw.conn != nil {
-				_ = sw.conn.Close()
-			}
-		}
-	}
+	return mt
 }
 
 // mounted is the module on one host.
@@ -365,17 +371,41 @@ func (s *switcher) status(st Status) {
 
 // startTap starts the fade of an action: it shows at once. running tells
 // that a fade shows already; then the action does nothing.
-func (s *switcher) startTap() (gen int, running bool) {
+// An offline switcher fails at once: no fade shows.
+func (s *switcher) startTap() (gen int, running, offline bool) {
 	if s.fading != nil {
-		return 0, true
+		return 0, true, false
+	}
+	if s.st.State == Offline {
+		return 0, false, true
 	}
 	s.startFade(s.st.State != Black, true)
 	s.emit()
-	return s.gen, false
+	return s.gen, false, false
 }
 
-// startFade starts a fade. After an action, the fade fails when it does
-// not start within fadeWait.
+// armFail makes the fade of an action fail when it does not start
+// within fadeWait. It starts when the action has the lanes, so the
+// time is the switcher's, not the wait for the lanes.
+func (s *switcher) armFail(gen int) {
+	f := s.fading
+	if f == nil || f.gen != gen || f.started || f.fail != nil {
+		return
+	}
+	f.fail = s.mt.h.After(fadeWait, func() {
+		if gen != s.gen {
+			return
+		}
+		s.stopFade("the ATEM " + s.host + " did not start a fade")
+		s.emit()
+	})
+}
+
+// forget drops the outcome of the fade of an action that ended.
+func (s *switcher) forget(gen int) { delete(s.taps, gen) }
+
+// startFade starts a fade. After an action, it keeps the outcome of the
+// fade for the action; see armFail.
 func (s *switcher) startFade(toBlack, tap bool) {
 	s.stopFade("")
 	g := s.gen
@@ -393,13 +423,6 @@ func (s *switcher) startFade(toBlack, tap bool) {
 	f.tick = h.After(frameEvery, tick)
 	if tap {
 		s.taps[g] = &tapOutcome{}
-		f.fail = h.After(fadeWait, func() {
-			if g != s.gen {
-				return
-			}
-			s.stopFade("the ATEM " + s.host + " did not start a fade")
-			s.emit()
-		})
 	}
 }
 
@@ -509,18 +532,22 @@ func (a fadeAction) Do(ctx context.Context, x core.Exec, args []string) core.Res
 	}
 	h := a.mt.h
 	var gen int
-	var running bool
+	var running, offline bool
 	if !onLoop(ctx, h, func(done func()) {
-		gen, running = s.startTap()
+		gen, running, offline = s.startTap()
 		done()
 	}) {
 		return fail(ctx.Err().Error())
+	}
+	if offline {
+		return fail("atem " + s.host + " is offline")
 	}
 	if running {
 		return r
 	}
 	release, err := core.AcquireBoth(ctx, h.DeviceLane(s.name), s.lane)
 	if err == nil {
+		h.Post(func() { s.armFail(gen) })
 		err = s.conn.Toggle(ctx)
 		release()
 	}
@@ -529,13 +556,14 @@ func (a fadeAction) Do(ctx context.Context, x core.Exec, args []string) core.Res
 		msg := err.Error()
 		onLoop(ctx, h, func(done func()) {
 			s.toggleFailed(gen, msg)
-			s.failure(gen)
+			s.forget(gen)
 			h.Post(done)
 		})
 		return fail(msg)
 	}
 	ref := core.SourceRef{Name: Source, Args: []string{s.name}}
 	if _, err := x.Wait(ctx, ref, func(state.State) bool { return s.settled(gen) }); err != nil {
+		h.Post(func() { s.forget(gen) })
 		return fail(err.Error())
 	}
 	var msg string
