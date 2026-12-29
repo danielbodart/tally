@@ -29,6 +29,7 @@ These are the terms of this document:
 - **Action**: what a key or a dial does when you push or turn it.
 - **Trigger**: an event that makes a key or a dial run its status again.
 - **Module**: a part of tally that adds sources, actions, triggers and a section of the config.
+- **Page**: a set of keys and dials that shows in place of some keys and dials of the config.
 - **Journal**: the systemd journal, where tally writes its log.
 
 How tally works:
@@ -130,6 +131,7 @@ The file has a version, the core fields and one section for each module. All fie
   "keyArea": { "inset": 3, "offset": { "x": -3, "y": 0 } },
   "keys": [ ... ],
   "dials": [ ... ],
+  "pages": { ... },
   "theme": { ... },
   "sleep": { ... },
   "audio": { ... },
@@ -142,6 +144,7 @@ The file has a version, the core fields and one section for each module. All fie
 - `keyArea`: the part of the screen of each key that shows under the key cap. See [Calibrate the key area](#calibrate-the-key-area).
 - `keys`: up to 8. Keys 0 to 3 are the top row, from left to right. Keys 4 to 7 are the bottom row. Use `null` for a blank key.
 - `dials`: up to 4, from left to right. Use `null` for a dial that does nothing and a blank panel.
+- `pages`: other sets of keys and dials. See [Pages](#pages).
 - `theme`: the sizes, spaces and font weights of all keys and panels. See [Theme](#theme).
 - `sleep`: the deck turns off while a source has a state, for example while the monitors are off. See [Sleep](#sleep).
 - `audio`: the keys that show the programs that record, and the inputs that they need. See [The `audio` section](#the-audio-section).
@@ -218,6 +221,9 @@ The actions of tally:
 | `media.forget-pause` | Drops the pause, so `media.resume` does nothing. |
 | `audio.mute-input` | Mutes the default input of the sound server. |
 | `audio.unmute-input` | Unmutes the default input of the sound server. |
+| `deck.brightness` | Sets the brightness of the deck. See [Deck brightness](#deck-brightness). |
+| `page.show` | Shows a page. See [Pages](#pages). |
+| `page.back` | Shows the page before the last `page.show`. See [Pages](#pages). |
 
 tally also drops the pause in these conditions. Then it writes one line to the journal:
 
@@ -686,6 +692,126 @@ The panels:
 - `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while the player plays. Paused shows a PAUSED tag. Use `"status": {"source": "media"}`. It reads the state of [the `media` source](#the-media-source): the name, and the fields `source`, `title`, `artist`, `position` and `length`.
 - `{"kind": "blank"}`, or no panel: nothing.
 
+### List dials
+
+A list dial shows a list of items from a source. A turn moves a cursor over the items. A press runs an action with the item at the cursor. For example, this dial selects the input of a Denon receiver:
+
+```json
+{
+  "list": {
+    "source": "denon.inputs",
+    "label": "Input",
+    "value": "code",
+    "select": { "action": "denon.input", "args": ["{value}"] }
+  }
+}
+```
+
+| Field of `list` | Default | What it does |
+|---|---|---|
+| `source` | | The source of the items: a source name, or any form of a status. Necessary. |
+| `select` | | The [action](#actions) of a press. `{value}`, `{item}` and `{index}` become the value, the text and the place of the item at the cursor. Necessary. |
+| `label` | | The caption of the panel. |
+| `item` | `label` | The name of the fields that give the text of each item. |
+| `value` | `value` | The name of the fields that give the value of each item. |
+| `current` | `index` | The name of the field that gives the place of the item now. |
+
+A source gives a list in this form. All sources of tally that give a list use it:
+
+- `count`: the number of items.
+- `<item>.<i>` and `<value>.<i>`: the text and the value of item `i`. `i` starts at 0. An item with no text shows its value.
+- `<current>`: the place of the item now, for example the input that is live. A list with no such field has no item now.
+
+The panel shows the caption and the place of the cursor, such as `3/6`. It shows the item at the cursor in large text, with the items before and after it. A green dot marks the item now. A bar marks the cursor: green on the item now, amber on another item. Then a press selects that item.
+
+The cursor stops at the first and the last item. After `theme.list.idleMs` with no turn, the cursor goes back to the item now. While the cursor rests, it follows the item now.
+
+A list dial has no `turn`, `press`, `status`, `panel`, `directions` or `step`. It can have `id` and `refresh`.
+
+### Pages
+
+A page is a set of keys and dials. It shows in place of some keys and dials of the config. The keys and dials of the config are the page `base`.
+
+```json
+"pages": {
+  "sky": {
+    "when": { "source": { "source": "denon.live", "args": ["SAT/CBL"] }, "state": "live" },
+    "keys": [
+      { "label": "Back", "press": { "action": "ir.send", "args": ["sky", "back"] } },
+      { "label": "Up", "press": { "action": "ir.send", "args": ["sky", "up"] } }
+    ],
+    "dials": [null, null, null, { "panel": { "kind": "blank" }, "press": { "action": "page.show", "args": ["base"] } }]
+  }
+}
+```
+
+| Field of a page | What it does |
+|---|---|
+| `keys` | Up to 8 keys, as in the config. `null` shows the key of the config in that place. Use `{}` for an empty key. |
+| `dials` | Up to 4 dials, as in the config. `null` shows the dial of the config in that place. |
+| `when` | `{"source": ..., "state": ...}`: the page shows while the source has the state. The source is a source name, or any form of a status. |
+
+The id of a page is letters, digits, `_`, `.` or `-`. `base` is not a correct id. The ids of all keys and dials of all pages are unique.
+
+These events change the page. The last event wins:
+
+- The source of a `when` gets the state: its page shows.
+- The source of a `when` leaves the state: if its page shows, the page of another `when` that holds shows. If no `when` holds, `base` shows.
+- The action `page.show` with the id of a page, for example `{"action": "page.show", "args": ["sky"]}`. `base` is a correct id.
+- The action `page.back`: the page before the last `page.show` shows. With no such page, the page of a `when` that holds shows, else `base`.
+
+The source `page` gives the page that shows: the state is its id, or `base`.
+
+All keys and dials of all pages run their status from the start. When the page changes, the keys and dials of the new page show their state at once. Only the keys and dials of the page that shows take input. A hold of a key stops with no action when the page changes.
+
+The chord of the [configuration mode](#configuration-mode) works on all pages. `tally render` writes the files of each page with the prefix `page-<id>-`, and `page-<id>-deck.png`.
+
+### Deck brightness
+
+The action `deck.brightness` sets the brightness of the deck:
+
+| Argument | What it does |
+|---|---|
+| `+N` or `-N` | Adds N to the brightness, or subtracts N. The brightness stays from 0 to 100. |
+| a number | Sets the brightness, from 0 to 100. |
+| `toggle` | Sets the dim level (10, or a second argument). If the brightness is the dim level or less, it sets the brightness before the last dim again. |
+
+The source `deck.brightness` gives the state `on` with the field `level`. A level panel shows it. This dial sets the brightness:
+
+```json
+{
+  "panel": { "kind": "level", "label": "Deck" },
+  "status": { "source": "deck.brightness" },
+  "directions": { "left": "-", "right": "+" },
+  "step": 5,
+  "turn": { "action": "deck.brightness", "args": ["{direction}{step}"] },
+  "press": { "action": "deck.brightness", "args": ["toggle", "10"] }
+}
+```
+
+tally saves the brightness 1 s after the last change, and when it stops. It saves it as the configuration mode saves its values. See [Where tally saves the values](#where-tally-saves-the-values). The sleep does not change the brightness: the deck is dark while it sleeps, and it comes on with the brightness.
+
+### The strip
+
+The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view.
+
+- **Error.** After a press fails, the strip shows each step of the action with its status. The bottom line shows the step that failed and why: the last line of its error output. A touch on the strip or a push of a dial removes the view, and does nothing else. A turn of a dial removes the view and turns the dial. Else the view goes after `theme.strip.errorMs`.
+- **Progress.** While a press with `all`, `then` or `wait` runs, the strip shows each step: waiting, running, done or failed. The bottom line shows the step that runs. When the action ends with no failure, the view goes. A failure shows the error view. A touch or a push of a dial removes the view.
+
+The marks of the steps: a green dot is done, an amber dot failed, a blue ring runs, a grey ring waits, and a grey ring with a line did not run because a step before it failed.
+
+```json
+"theme": { "strip": { "errors": true, "progress": true, "errorMs": 10000 } }
+```
+
+| Field of `theme.strip` | Default | What it does |
+|---|---|---|
+| `errors` | `true` | Shows the error view after a press fails. |
+| `progress` | `false` | Shows the progress view while a press runs. |
+| `errorMs` | `10000` | The time of the error view, in milliseconds: 1000 to 120000. |
+
+The configuration mode removes the view.
+
 ### Theme
 
 The `theme` object selects a preset. It also changes these values for all keys and all panels:
@@ -693,6 +819,8 @@ The `theme` object selects a preset. It also changes these values for all keys a
 - the sizes, the spaces and the font weights
 - the blink rate
 - the times of the gestures
+- the time of the cursor of a list dial
+- the views over the strip
 - the colours.
 
 A key or a panel cannot have its own theme. All fields are optional. A field that is not there keeps its default. Thus a config with no `theme` draws the design with no changes.
@@ -856,6 +984,14 @@ With Nix: `theme.gestures.longPress = 600;` in `services.tally.settings`.
 | `longPress` | 500 | 200 to 2000 | The time that you hold a key before its long press runs. |
 | `doubleTap` | 250 | 100 to 1000 | The time that a key waits after a tap for a second tap. |
 | `holdFrom` | 200 | 0 to 1950 | When the ring of a hold starts. It must be less than `longPress`. |
+
+`theme.list`: the time of the cursor of a [list dial](#list-dials), in milliseconds.
+
+| Field | Default | Bounds | What it does |
+|---|---|---|---|
+| `idleMs` | 5000 | 500 to 60000 | The time with no turn before the cursor goes back to the item now. |
+
+`theme.strip`: the views over the strip. See [The strip](#the-strip).
 
 `theme.colors`: the main colours, as `#RRGGBB`. Each key tone has one main colour. tally sets the other colours of the tone. The defaults in the table are those of `native`. A preset can have different defaults.
 

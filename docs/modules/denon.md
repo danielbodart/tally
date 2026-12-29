@@ -57,6 +57,7 @@ Each source has the state `offline` when tally has no connection.
 - `denon.inputs` is the list of the inputs in use (`SSSOD`), with the names from the receiver (`SSFUN`).
   `i` starts at 0. `index` is the place of the input now.
   An input with no name in the receiver has its code as its label.
+  The fields follow the list convention of a list dial. Set `"value": "code"` in the `list` of the dial. See "List dials" in the README.
 
 ## Actions
 
@@ -117,5 +118,4 @@ An input key and a volume dial:
 
 ## Not built yet
 
-- A dial cannot scroll a list yet. `denon.inputs` gives the list for this core feature.
 - The sound mode has no "next mode" action. Use `denon.raw` with a mode, for example `MSMOVIE`.

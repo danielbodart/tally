@@ -29,6 +29,10 @@ What is built:
 - **IR** (`ir` module, `driver/ir`, `driver/lirc`): the one IR queue, the emitters, the code library of the Sky puck in `examples/avdeck/layout.json`, `ir.send`, `ir.raw`, the `ir` source and `tally ir learn`. See [`modules/ir.md`](modules/ir.md).
   The decoders read the captures of 29 December 2026 as the codes in "IR (tested on dan-desktop)". The tests use these captures.
   The pulses of Sky Power are the same as the pulses of the tested script.
+- **Core features**: list dials, pages, the deck brightness and the view over the strip. See the README: "List dials", "Pages", "Deck brightness" and "The strip".
+  `examples/avdeck/layout.json` has the volume dial, an input list over `denon.inputs`, a brightness dial and the page `sky`.
+  The page `sky` shows the IR keys of the Sky puck while Sky is live.
+  `examples/avdeck/testdata` has the deck in five states: idle, the page `sky`, the input list, an error and a progress on the strip.
 
 ## Terms
 
@@ -462,7 +466,7 @@ All off is at the end of the top row, away from the input keys.
 - **Manual input override:** a dial lists the inputs in use (`SSSOD ?`) with Dan's names (`SSFUN ?`).
 - **Advanced settings:** a mode that gives the dials other functions.
   The Denon settings in "Other query results" suit this page.
-  tally has only the configuration mode now. So user modes are a new feature.
+  Pages give this now: see "Pages" in the README.
 - **Sleep:** the deck sleeps when the projector is off. The Pi has no GNOME.
 
 ### Rules
