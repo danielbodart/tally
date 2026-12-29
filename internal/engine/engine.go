@@ -357,21 +357,10 @@ func (e *Engine) run(argv []string, then func(core.Result)) {
 // do runs an action and gives its result to then, on the loop.
 func (e *Engine) do(ref core.ActionRef, then func(core.Result)) { e.doVars(ref, nil, then) }
 
-// logFailures logs a failed action: one line for each failed leaf, with
-// its path in a composite action ("key 3 press all[1]: ..."). A single
-// command logs as "key 3 press: <command> exited 1: <stderr>".
+// logFailures logs a failed action: see module.Failures.
 func (e *Engine) logFailures(what string, r core.Result) {
-	fs := core.Failures(r)
-	if len(fs) == 0 {
-		e.log(failure(what, r))
-		return
-	}
-	for _, f := range fs {
-		w := what
-		if f.Path != "" {
-			w += " " + f.Path
-		}
-		e.log(failure(w, f.Result))
+	for _, l := range module.Failures(what, r) {
+		e.log(l)
 	}
 }
 

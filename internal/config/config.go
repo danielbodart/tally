@@ -227,22 +227,12 @@ func (c *Config) Names() map[string]bool {
 			names[s.Name] = true
 		}
 	}
-	var action func(a Action)
-	action = func(a Action) {
+	action := func(a Action) {
 		if a == nil {
 			return
 		}
-		switch a.Name {
-		case core.All, core.Then:
-			for i := range a.Steps {
-				action(&a.Steps[i])
-			}
-		case core.WaitFor:
-			if a.Wait.Source.Name != "" {
-				names[a.Wait.Source.Name] = true
-			}
-		default:
-			names[a.Name] = true
+		for _, n := range a.Names() {
+			names[n] = true
 		}
 	}
 	triggers := func(ts []Trigger) {

@@ -367,17 +367,17 @@ func TestSampleFaces(t *testing.T) {
 	sec := Section{Slots: []Slot{{ID: "mic", Recording: true, Needs: []Need{{"vmic", raw}}}, {ID: "rec", Recording: true}}}
 	face := func(s state.State) view.Face { return view.Face{Label: "Mic", Sub: s.Name} }
 	var names []string
-	for _, s := range m.SampleFaces(sec, "mic", face) {
+	for _, s := range m.SampleFaces(sec, module.SampleKey{Slot: "mic", Face: face}) {
 		names = append(names, s.Name)
 	}
 	want := []string{"recording-firefox", "recording-no-name", "recording-too-wide", "recording-ready", "needs-missing"}
 	if !slices.Equal(names, want) {
 		t.Errorf("samples %v, want %v", names, want)
 	}
-	if s := m.SampleFaces(sec, "rec", face); len(s) != 4 {
+	if s := m.SampleFaces(sec, module.SampleKey{Slot: "rec", Face: face}); len(s) != 4 {
 		t.Errorf("recording only: %v", s)
 	}
-	if s := m.SampleFaces(sec, "x", face); len(s) != 0 {
+	if s := m.SampleFaces(sec, module.SampleKey{Slot: "x", Face: face}); len(s) != 0 {
 		t.Errorf("another key: %v", s)
 	}
 }

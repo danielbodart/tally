@@ -413,11 +413,13 @@ func headsetFace(k *config.CommandKey, st state.State, hs provider.HeadsetState)
 }
 
 // keyFaces are the sample faces that the modules give a key
-// (module.FaceSampler), in the order of the wiring. own are the faces of
-// the module that gives the key's status source: they are all the
-// samples of the key. other are the faces of the other modules, for
-// example the recording-* and needs-missing faces of the audio module:
-// they come after the generic samples.
+// (module.FaceSampler). own are the faces of the module that gives the
+// key's status source: they are all the samples of the key. other are
+// the faces of the other modules, for example the recording-* and
+// needs-missing faces of the audio module: they come after the generic
+// samples, in the reverse order of the wiring. The last overlay wins
+// over the ones before it, so its faces come first: the headset faces
+// of the mic key before the faces of the audio module.
 type keyFaces struct {
 	own, other []sampleFace
 }
@@ -428,7 +430,18 @@ func faceSamplesOf(mods *module.Registry, cfg *config.Config, i int) keyFaces {
 	if !ok {
 		return out
 	}
-	base := func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
+	names := make([]string, 0, len(k.States))
+	for _, s := range k.States {
+		names = append(names, s.Name)
+	}
+	key := module.SampleKey{
+		Slot:     cfg.KeySlot(i),
+		Face:     func(st state.State) view.Face { return face.Select(k.Face, k.States, st) },
+		Selected: func(st state.State) string { return face.SelectState(k.States, st) },
+		Base:     face.Select(k.Face, nil, state.State{}),
+		States:   names,
+	}
+	var others [][]sampleFace
 	for _, m := range mods.Modules() {
 		s, ok := m.(module.FaceSampler)
 		if !ok {
@@ -439,13 +452,18 @@ func faceSamplesOf(mods *module.Registry, cfg *config.Config, i int) keyFaces {
 			continue
 		}
 		own := k.Status.IsSet() && slices.Contains(m.Provides().Sources, k.Status.Name)
-		for _, f := range s.SampleFaces(parsed, cfg.KeySlot(i), base) {
-			if own {
-				out.own = append(out.own, sampleFace{f.Name, f.Face})
-			} else {
-				out.other = append(out.other, sampleFace{f.Name, f.Face})
-			}
+		var faces []sampleFace
+		for _, f := range s.SampleFaces(parsed, key) {
+			faces = append(faces, sampleFace{slug(f.Name), f.Face})
 		}
+		if own {
+			out.own = append(out.own, faces...)
+		} else {
+			others = append(others, faces)
+		}
+	}
+	for j := len(others) - 1; j >= 0; j-- {
+		out.other = append(out.other, others[j]...)
 	}
 	return out
 }

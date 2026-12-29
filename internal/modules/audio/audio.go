@@ -515,7 +515,8 @@ func (m muteAction) Do(ctx context.Context, _ core.Exec, _ []string) core.Result
 // SampleFaces are the sample faces of a key that the section names,
 // for `tally render`: recording-* (a program records, one with no name,
 // a name that is too wide, nothing records) and needs-missing.
-func (m *mod) SampleFaces(parsed any, slot string, face func(state.State) view.Face) []module.FaceSample {
+func (m *mod) SampleFaces(parsed any, k module.SampleKey) []module.FaceSample {
+	slot, face := k.Slot, k.Face
 	sec, _ := parsed.(Section)
 	var out []module.FaceSample
 	for _, s := range sec.Slots {

@@ -126,16 +126,16 @@ func (h host) Action(name string, a core.Action) {
 
 func (h host) Topic(name string) func() { return h.e.addTopic(name) }
 
+func (h host) Listen(topic string, fn func()) func() { return h.e.listen(topic, fn) }
+
 // Overlay keeps the overlay of a slot. The draw of the slot applies its
 // overlays, in the order of the wiring; see overlayKey.
 func (h host) Overlay(slot string, o module.Overlay) {
 	h.e.overlays[slot] = append(h.e.overlays[slot], o)
 }
 
-// Guard keeps the guard of a slot.
-//
-// TODO(step 8): the press of a slot asks its guards, and the core
-// flashes a refusal. No module gives one yet.
+// Guard keeps the guard of a slot. A press of the slot asks its guards,
+// in the order of the wiring; see refused.
 func (h host) Guard(slot string, g module.Guard) { h.e.guards[slot] = append(h.e.guards[slot], g) }
 
 func (h host) Watch(ref core.SourceRef, fn func(state.State)) func() { return h.e.watch(ref, fn) }
@@ -161,10 +161,46 @@ func (h host) Aim(dial string, target float64) {
 	}
 }
 
-// Refresh runs the status of a slot again.
-func (h host) Refresh(slot string) {
+// Refresh runs the status of the slots again, each shared source once.
+func (h host) Refresh(slots ...string) {
+	var bs []*binding
+	for _, slot := range slots {
+		if c := h.e.slot(slot); c != nil {
+			bs = append(bs, c.binding())
+		}
+	}
+	refreshAll(bs...)
+}
+
+// Followers gives the slots whose refresh lists have the topic: the
+// keys, then the dials.
+func (h host) Followers(topic string) []string {
+	var out []string
+	has := func(ts []config.Trigger) bool {
+		for _, t := range ts {
+			if t.Topic == topic {
+				return true
+			}
+		}
+		return false
+	}
+	for i, k := range h.e.cfg.Keys {
+		if k, ok := k.(*config.CommandKey); ok && has(k.Refresh) {
+			out = append(out, h.e.cfg.KeySlot(i))
+		}
+	}
+	for i, d := range h.e.cfg.Dials {
+		if d != nil && has(d.Refresh) {
+			out = append(out, h.e.cfg.DialSlot(i))
+		}
+	}
+	return out
+}
+
+// Redraw draws a slot again.
+func (h host) Redraw(slot string) {
 	if c := h.e.slot(slot); c != nil {
-		c.refreshStatus()
+		c.draw()
 	}
 }
 
@@ -178,8 +214,33 @@ func (h host) Warn(slot string) {
 // slotted is a control that a module can name.
 type slotted interface {
 	draw()
-	refreshStatus()
+	binding() *binding
 	warnNow()
+	// flashFace shows a refused press for WarnFor: the face of a key
+	// over its overlays, or the failure face of a dial.
+	flashFace(face func(view.Face, module.Ctx) view.Face)
+}
+
+// refused asks the guards of a slot about a press with a gesture. The
+// first refusal logs "<slot> <gesture>: <reason>", flashes its slot and
+// tells true: the press then does nothing.
+func (e *Engine) refused(slot, gesture string, s state.State) bool {
+	for _, g := range e.guards[slot] {
+		r := g(module.Press{Slot: slot, Gesture: gesture, State: s})
+		if r == nil {
+			continue
+		}
+		e.log(slot + " " + gesture + ": " + r.Log)
+		to := r.FlashSlot
+		if to == "" {
+			to = slot
+		}
+		if c := e.slot(to); c != nil {
+			c.flashFace(r.Face)
+		}
+		return true
+	}
+	return false
 }
 
 // followOverlays draws a slot again at each emit of a source that one
@@ -220,17 +281,23 @@ func (e *Engine) overlayCtx(slot string, s state.State, selected string) module.
 	return module.Ctx{Slot: slot, State: s, Selected: selected, Get: host{e}.Get}
 }
 
+// keyCtx is what the overlays and the refusals of key i see.
+func (e *Engine) keyCtx(i int, k *config.CommandKey, s state.State, selected string) module.Ctx {
+	c := e.overlayCtx(e.keyName(i), s, selected)
+	c.Hold = e.holdOf(i)
+	c.Face = func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
+	c.Base = face.Select(k.Face, nil, state.State{})
+	return c
+}
+
 // overlayKey applies the overlays of key i to the face of its state.
 // selected is the configured state that the face uses.
 func (e *Engine) overlayKey(i int, k *config.CommandKey, f view.Face, s state.State, selected string) view.Face {
-	slot := e.keyName(i)
-	os := e.overlays[slot]
+	os := e.overlays[e.keyName(i)]
 	if len(os) == 0 {
 		return f
 	}
-	c := e.overlayCtx(slot, s, selected)
-	c.Hold = e.holdOf(i)
-	c.Face = func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
+	c := e.keyCtx(i, k, s, selected)
 	for _, o := range os {
 		if o.Key != nil {
 			f = o.Key(f, c)

@@ -12,10 +12,12 @@ import (
 	"errors"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/view"
@@ -90,6 +92,16 @@ type CheckEnv struct {
 	// KeyStatus gives the status of the key with this id, if it has
 	// one.
 	KeyStatus func(id string) (core.SourceRef, bool)
+	// HasDial tells if a dial has this id.
+	HasDial func(id string) bool
+	// DialAims tells if Host.Aim can turn the dial with this id: it has
+	// a balance panel and a turn.
+	DialAims func(id string) bool
+	// Action reads an action in any form of a key's "press": a
+	// command, {"action": name, "args": [...]} or a composite action.
+	// Its errors are jsonx errors, so only a check that defers
+	// jsonx.Catch can call it.
+	Action func(v any, path string) core.ActionRef
 	// SourceArgs gives the first arguments that a source takes, from
 	// the Args of its module's section. ok is false when no module
 	// tells them. It is set only in Link.
@@ -118,13 +130,17 @@ type Host interface {
 	// any goroutine. Fires in a burst merge: the listeners run once,
 	// 50 ms after the last fire. Call it in Mount.
 	Topic(name string) (fire func())
+	// Listen calls fn on the loop at each fire of a topic, after the
+	// debounce of the topic, until stop.
+	Listen(topic string, fn func()) (stop func())
 	// Overlay changes the face of a slot that the module's config names.
 	Overlay(slot string, o Overlay)
-	// Guard can refuse the presses of a slot.
+	// Guard can refuse the presses of a slot. The core logs the
+	// refusal and flashes its face for FailFor.
 	Guard(slot string, g Guard)
 	// Watch calls fn on the loop with the state of a source now, if it
 	// has one, and at each change, until stop. It opens the source if no
-	// slot uses it. A slot's own state is the source "key:<slot>".
+	// slot uses it. The state of a key is the source KeySource(slot).
 	Watch(ref core.SourceRef, fn func(state.State)) (stop func())
 	// Get gives the state of a source now, if it is open and has one.
 	Get(ref core.SourceRef) (state.State, bool)
@@ -135,8 +151,15 @@ type Host interface {
 	Fire(topic string)
 	// Aim turns a dial to a target position, as the ChatMix wheel does.
 	Aim(dial string, target float64)
-	// Refresh runs the status of a slot again.
-	Refresh(slot string)
+	// Refresh runs the status of the slots again: a source that two of
+	// them share runs once.
+	Refresh(slots ...string)
+	// Followers gives the slots whose refresh lists have a topic, in
+	// the order of the config: the keys, then the dials.
+	Followers(topic string) []string
+	// Redraw draws a slot again, for example when what its overlay
+	// shows changed.
+	Redraw(slot string)
 	// Warn shows the failure face on a slot.
 	Warn(slot string)
 	// DeviceLane gives the lane of a target device by name, the same
@@ -182,7 +205,21 @@ type Ctx struct {
 	// An overlay reads the tone or the icon of a state with it, for
 	// example the tone of the state that a fade goes to.
 	Face func(state.State) view.Face
+	// Base is the key's own face, with no state: for example its own
+	// icon, in place of the icon of a state.
+	Base view.Face
 }
+
+// KeySourcePrefix is the start of the name of a key's source: see
+// KeySource.
+const KeySourcePrefix = "key:"
+
+// KeySource is the source of a key's state, for Host.Watch and
+// Host.Get: the engine emits it at each new state of the key's status,
+// before the key draws. Its name is the name of the key's configured
+// state that the state picks ("default", or "" when the key has no
+// such state), and its fields are the fields of the state.
+func KeySource(slot string) core.SourceRef { return core.SourceRef{Name: KeySourcePrefix + slot} }
 
 // Uses is a parsed section that runs the actions or opens the sources of
 // other modules, such as the command that the camera module runs for
@@ -216,11 +253,12 @@ type Guard func(p Press) *Refusal
 
 // Refusal stops a press. The core owns the time of the flash.
 type Refusal struct {
-	// Log is the reason, for the log.
+	// Log is the reason, for the log: "<slot> <gesture>: <Log>".
 	Log string
-	// Face changes the face of FlashSlot while it flashes. nil is the
+	// Face changes the face of FlashSlot while it flashes: it gets the
+	// face with the overlays, and the Ctx of FlashSlot. nil is the
 	// failure face.
-	Face func(view.Face) view.Face
+	Face func(f view.Face, c Ctx) view.Face
 	// FlashSlot is the slot that flashes. "" is the slot of the press.
 	FlashSlot string
 }
@@ -411,13 +449,64 @@ const SampleArt = "sample:art"
 // The faces of the other modules come after the generic samples.
 type FaceSampler interface {
 	// SampleFaces gives the samples of a key. parsed is what the
-	// module's Section.Check gave. face gives the face of a state of the
-	// key, with no overlay.
-	SampleFaces(parsed any, slot string, face func(state.State) view.Face) []FaceSample
+	// module's Section.Check gave.
+	SampleFaces(parsed any, k SampleKey) []FaceSample
 }
 
-// FaceSample is one sample face, with a name for its file.
+// SampleKey is the key that a FaceSampler gives samples of.
+type SampleKey struct {
+	Slot string
+	// Face gives the face of a state of the key, with no overlay.
+	Face func(state.State) view.Face
+	// Selected gives the name of the key's configured state that a
+	// state picks, as Ctx.Selected.
+	Selected func(state.State) string
+	// Base is the key's own face, as Ctx.Base.
+	Base view.Face
+	// States are the names of the key's configured states, in the
+	// order of the config.
+	States []string
+}
+
+// FaceSample is one sample face, with a name for its file. `tally
+// render` gives the file the slug of the name: "headset-Arctis live"
+// is "headset-arctis-live".
 type FaceSample struct {
 	Name string
 	Face view.Face
+}
+
+// Failures gives the log lines of a failed action: one line for each
+// failed leaf, with its path in a composite action ("key 3 press
+// all[1]: ..."). A single command is "key 3 press: <command> exited 1:
+// <the last line of its stderr>". A result that did not fail gives
+// none.
+func Failures(what string, r core.Result) []string {
+	if !r.Failed() {
+		return nil
+	}
+	fs := core.Failures(r)
+	if len(fs) == 0 {
+		return []string{Failure(what, r)}
+	}
+	out := make([]string, 0, len(fs))
+	for _, f := range fs {
+		w := what
+		if f.Path != "" {
+			w += " " + f.Path
+		}
+		out = append(out, Failure(w, f.Result))
+	}
+	return out
+}
+
+// Failure gives the log line of one failed action: its name (for a
+// command, the command as a shell shows it), its code and the last line
+// of its stderr, if any.
+func Failure(what string, r core.Result) string {
+	msg := what + ": " + r.Name + " exited " + jsfmt.String(float64(r.Code))
+	if s := jsfmt.Trim(r.Stderr); s != "" {
+		msg += ": " + s[strings.LastIndexByte(s, '\n')+1:]
+	}
+	return msg
 }

@@ -138,6 +138,30 @@ type ActionRef struct {
 	Wait Wait
 }
 
+// Names gives the names that an action uses: the name of each leaf
+// action, and the source of each wait, in order. The config mounts the
+// modules that give them.
+func (r ActionRef) Names() []string {
+	var out []string
+	var walk func(r ActionRef)
+	walk = func(r ActionRef) {
+		switch r.Name {
+		case All, Then:
+			for _, s := range r.Steps {
+				walk(s)
+			}
+		case WaitFor:
+			if r.Wait.Source.Name != "" {
+				out = append(out, r.Wait.Source.Name)
+			}
+		default:
+			out = append(out, r.Name)
+		}
+	}
+	walk(r)
+	return out
+}
+
 // ExecRef gives the ref of a command.
 func ExecRef(argv []string) ActionRef { return ActionRef{Name: ExecAction, Args: argv} }
 

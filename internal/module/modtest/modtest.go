@@ -37,10 +37,12 @@ type Host struct {
 	// The loop owns the rest.
 	sources   map[string]core.Source
 	open      map[string]*opened
-	topics    map[string][]func()
+	topics    map[string][]*func()
 	fires     []string
 	warns     []string
 	refreshes []string
+	redraws   []string
+	followers map[string][]string
 	aims      []Aim
 	overlays  map[string][]module.Overlay
 	guards    map[string][]module.Guard
@@ -71,7 +73,7 @@ func New(t0 time.Time) *Host {
 	fake := clock.NewFake(t0)
 	h := &Host{clk: fake, timers: &counting{Fake: fake}, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
 		actions: map[string]core.Action{}, sources: map[string]core.Source{}, open: map[string]*opened{},
-		topics: map[string][]func(){}, overlays: map[string][]module.Overlay{}, guards: map[string][]module.Guard{}}
+		topics: map[string][]*func(){}, followers: map[string][]string{}, overlays: map[string][]module.Overlay{}, guards: map[string][]module.Guard{}}
 	h.cond = sync.NewCond(&h.mu)
 	h.lanes = core.NewLanes()
 	h.exec = &core.Executor{
@@ -313,8 +315,20 @@ func (h *Host) Topic(name string) func() {
 	return func() { h.Post(func() { h.Fire(name) }) }
 }
 
-// Listen adds a listener to a topic, on the loop.
-func (h *Host) Listen(topic string, fn func()) { h.topics[topic] = append(h.topics[topic], fn) }
+// Listen adds a listener to a topic, on the loop, until stop.
+func (h *Host) Listen(topic string, fn func()) (stop func()) {
+	l := &fn
+	h.topics[topic] = append(h.topics[topic], l)
+	return func() {
+		ls := h.topics[topic]
+		for i, x := range ls {
+			if x == l {
+				h.topics[topic] = append(ls[:i:i], ls[i+1:]...)
+				return
+			}
+		}
+	}
+}
 
 func (h *Host) Overlay(slot string, o module.Overlay) {
 	h.overlays[slot] = append(h.overlays[slot], o)
@@ -431,8 +445,8 @@ func (h *Host) Run(ref core.ActionRef) core.Result { return h.exec.Run(h.ctx, re
 
 func (h *Host) Fire(topic string) {
 	h.fires = append(h.fires, topic)
-	for _, fn := range h.topics[topic] {
-		fn()
+	for _, fn := range append([]*func(){}, h.topics[topic]...) {
+		(*fn)()
 	}
 }
 
@@ -453,13 +467,29 @@ func (h *Host) Aims() []Aim {
 	return out
 }
 
-func (h *Host) Refresh(slot string) { h.refreshes = append(h.refreshes, slot) }
+func (h *Host) Refresh(slots ...string) { h.refreshes = append(h.refreshes, slots...) }
 
-// Refreshes gives the slots that Refresh got, and forgets them. Call it
-// on the loop.
+// Refreshes gives the slots that Refresh got, in order, and forgets
+// them. Call it on the loop.
 func (h *Host) Refreshes() []string {
 	out := h.refreshes
 	h.refreshes = nil
+	return out
+}
+
+// SetFollowers sets what Followers gives for a topic. Call it on the
+// loop, or before the mount.
+func (h *Host) SetFollowers(topic string, slots ...string) { h.followers[topic] = slots }
+
+func (h *Host) Followers(topic string) []string { return append([]string(nil), h.followers[topic]...) }
+
+func (h *Host) Redraw(slot string) { h.redraws = append(h.redraws, slot) }
+
+// Redraws gives the slots that Redraw got, in order, and forgets them.
+// Call it on the loop.
+func (h *Host) Redraws() []string {
+	out := h.redraws
+	h.redraws = nil
 	return out
 }
 

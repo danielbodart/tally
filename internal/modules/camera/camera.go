@@ -200,7 +200,8 @@ func link(parsed any, env module.CheckEnv) (err error) {
 // READY and FTB, the waiting ring of STARTING, and the fade to each
 // target. The module gives the key's status, so these are all the
 // samples of the key.
-func (*mod) SampleFaces(parsed any, slot string, face func(state.State) view.Face) []module.FaceSample {
+func (*mod) SampleFaces(parsed any, k module.SampleKey) []module.FaceSample {
+	slot, face := k.Slot, k.Face
 	c, _ := parsed.(Config)
 	if !slices.ContainsFunc(c.Entries, func(e Entry) bool { return e.Slot == slot }) {
 		return nil

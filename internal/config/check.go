@@ -151,6 +151,12 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 		HasSource: mods.HasSource,
 		HasAction: mods.HasAction,
 		KeyStatus: func(id string) (core.SourceRef, bool) { return keyStatus(cfg, id) },
+		HasDial:   func(id string) bool { return dialOf(cfg, id) != nil },
+		DialAims: func(id string) bool {
+			d := dialOf(cfg, id)
+			return d != nil && d.Panel.Kind == panel.Balance && d.Turn != nil
+		},
+		Action: c.actionRef,
 	}
 	for _, s := range sections {
 		sv := o.Get(s.Key)
@@ -846,6 +852,16 @@ func keyStatus(cfg *Config, id string) (core.SourceRef, bool) {
 		}
 	}
 	return core.SourceRef{}, false
+}
+
+// dialOf gives the dial with this id, or nil.
+func dialOf(cfg *Config, id string) *Dial {
+	for _, d := range cfg.Dials {
+		if d != nil && d.ID == id {
+			return d
+		}
+	}
+	return nil
 }
 
 func hasCommandKey(cfg *Config, id string) bool {

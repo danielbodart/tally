@@ -1,10 +1,8 @@
 package engine
 
 import (
-	"strings"
-
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/module"
 )
 
 // reporter logs a failed command: once, and again only when it says
@@ -13,16 +11,8 @@ type reporter struct {
 	last string
 }
 
-// failure gives the log line of a failed action: its name (for a
-// command, the command as a shell shows it), its code and the last
-// line of its stderr, if any.
-func failure(what string, r core.Result) string {
-	msg := what + ": " + r.Name + " exited " + jsfmt.String(float64(r.Code))
-	if s := jsfmt.Trim(r.Stderr); s != "" {
-		msg += ": " + s[strings.LastIndexByte(s, '\n')+1:]
-	}
-	return msg
-}
+// failure gives the log line of a failed action: see module.Failure.
+func failure(what string, r core.Result) string { return module.Failure(what, r) }
 
 // result takes the result of a run: a failure logs if it is new, and a
 // success clears the last failure.

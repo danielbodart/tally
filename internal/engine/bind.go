@@ -10,6 +10,7 @@ import (
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/state"
 )
 
@@ -75,6 +76,10 @@ func (e *Engine) open(key string, ref core.SourceRef) *binding {
 	}
 	b := &binding{ref: ref, watchers: map[int]func(state.State){}, triggers: map[string]bool{}}
 	e.bindings[key] = b
+	if strings.HasPrefix(ref.Name, module.KeySourcePrefix) {
+		// The source of a key: the key emits it (feedKeySource).
+		return b
+	}
 	src := e.sources[ref.Name]
 	if src == nil {
 		e.log(ref.String() + ": no source " + ref.Name)
