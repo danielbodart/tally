@@ -7,7 +7,7 @@ press key 0
 advance 1s
 display off
 # Statuses that change while it sleeps.
-answer /run/current-system/sw/bin/deck-audio source status = "muted 88\n"
+answer /run/current-system/sw/bin/deck-audio source status = "muted\nlevel=88\n"
 fire audio
 display on
 answer playerctl --player playerctld previous = ""

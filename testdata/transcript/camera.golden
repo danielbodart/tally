@@ -5,9 +5,9 @@
 # The answers of Dan's desk, as the helpers print them on dan-desktop:
 # the mic and the output are live, the headset is the active setup, the
 # camera is off, and Spotify plays.
-> answer /run/current-system/sw/bin/deck-audio source status = "live 88\n"
-> answer /run/current-system/sw/bin/deck-audio sink status = "live 100\n"
-> answer /run/current-system/sw/bin/audio-mix status = "0\n"
+> answer /run/current-system/sw/bin/deck-audio source status = "live\nlevel=88\n"
+> answer /run/current-system/sw/bin/deck-audio sink status = "live\nlevel=100\n"
+> answer /run/current-system/sw/bin/audio-mix status = "position=0\n"
 > answer /run/current-system/sw/bin/deck-output-status = "Arctis Nova 3X live\n"
 > answer /run/current-system/sw/bin/studio video status = "off\n"
 > media status=Playing player=spotify url=https://open.spotify.com/track/0AgD1w2SyI5Ck1ECJjilMl title="Anika Na O" artist=Kronan position=60000000 length=174254000 art=https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543
@@ -49,12 +49,12 @@
 > answer /run/current-system/sw/bin/studio video status = "on\n"
 > press key 3
   key 3: face icon=camera label="Camera" sub="Starting" tone="idle" hold=0.0001 ringTone="on" area=4,-4,-4
-  log key 3: camera power on: /run/current-system/sw/bin/studio video on
+  log camera: camera power on: /run/current-system/sw/bin/studio video on
   run /run/current-system/sw/bin/studio video on
   run /run/current-system/sw/bin/studio video status
 # A tap while the ATEM starts does nothing.
 > press key 3
-  log key 3: the ATEM 10.0.0.227 starts; the tap does nothing
+  log camera: the ATEM 10.0.0.227 starts; the tap does nothing
 # The ATEM connects.
 > fade 10.0.0.227 live
   key 3 (x2): face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
@@ -94,7 +94,7 @@
 > press key 3
   fade toggle 10.0.0.227
   key 3 (x2): face icon=camera label="Camera" sub="Ready" tone="on" warn area=4,-4,-4
-  log key 3: atem 10.0.0.227 is offline
+  log camera: atem 10.0.0.227 is offline
 > advance 1500ms
   key 3: face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
   panel 3: now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.355802 last
@@ -105,7 +105,7 @@
   key 3: face icon=camera-off label="Camera" sub="Fading" tone="idle" hold=0.0001 ringTone="alert" area=4,-4,-4
 > advance 3s
   key 3 (x26): face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
-  log key 3: the ATEM 10.0.0.227 did not start a fade
+  log camera: the ATEM 10.0.0.227 did not start a fade
   panel 3 (x3): now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.373019 last
   run /run/current-system/sw/bin/studio video status
 # A long press turns the power off.
@@ -117,7 +117,7 @@
   panel 3: now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.378757 last
 > advance 300ms
   key 3 (x7): face icon=camera-off label="Camera" sub="Off" tone="dim" badge=power hold=1 area=4,-4,-4
-  log key 3: camera power off: /run/current-system/sw/bin/studio video off
+  log camera: camera power off: /run/current-system/sw/bin/studio video off
   run /run/current-system/sw/bin/studio video off
   run /run/current-system/sw/bin/studio video status
 > key up 3

@@ -4,14 +4,14 @@ include on.inc
 # The wheel in the middle: the dial is there already.
 headset connected battery=66 charge=battery mic=live mode=dongle mix=100/100
 # The chat goes down to 30 %: the dial goes to -70 (music side).
-answer /run/current-system/sw/bin/audio-mix music 70 = "-70\n"
+answer /run/current-system/sw/bin/audio-mix music 70 = "position=-70\n"
 headset connected battery=66 charge=battery mic=live mode=dongle mix=100/30
 # The game goes down to 50 %: the dial goes to 50 (voices side).
-answer /run/current-system/sw/bin/audio-mix voices 120 = "50\n"
+answer /run/current-system/sw/bin/audio-mix voices 120 = "position=50\n"
 headset connected battery=66 charge=battery mic=live mode=dongle mix=50/100
 # A turn by hand, two ticks left: voices 10.
-answer /run/current-system/sw/bin/audio-mix voices 10 = "60\n"
+answer /run/current-system/sw/bin/audio-mix voices 10 = "position=60\n"
 turn dial 2 -2
 # The press resets the mix.
-answer /run/current-system/sw/bin/audio-mix reset = "0\n"
+answer /run/current-system/sw/bin/audio-mix reset = "position=0\n"
 press dial 2

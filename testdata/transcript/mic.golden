@@ -4,9 +4,9 @@
 # The answers of Dan's desk, as the helpers print them on dan-desktop:
 # the mic and the output are live, the headset is the active setup, the
 # camera is off, and Spotify plays.
-> answer /run/current-system/sw/bin/deck-audio source status = "live 88\n"
-> answer /run/current-system/sw/bin/deck-audio sink status = "live 100\n"
-> answer /run/current-system/sw/bin/audio-mix status = "0\n"
+> answer /run/current-system/sw/bin/deck-audio source status = "live\nlevel=88\n"
+> answer /run/current-system/sw/bin/deck-audio sink status = "live\nlevel=100\n"
+> answer /run/current-system/sw/bin/audio-mix status = "position=0\n"
 > answer /run/current-system/sw/bin/deck-output-status = "Arctis Nova 3X live\n"
 > answer /run/current-system/sw/bin/studio video status = "off\n"
 > media status=Playing player=spotify url=https://open.spotify.com/track/0AgD1w2SyI5Ck1ECJjilMl title="Anika Na O" artist=Kronan position=60000000 length=174254000 art=https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543
@@ -48,8 +48,8 @@
 > recording on ""
   key 0: face icon=mic label="Mic" sub="Live" tone="active" area=4,-4,-4
 # A press mutes: deck-audio prints the new state.
-> answer /run/current-system/sw/bin/deck-audio source toggle = "muted 88\n"
-> answer /run/current-system/sw/bin/deck-audio source status = "muted 88\n"
+> answer /run/current-system/sw/bin/deck-audio source toggle = "muted\nlevel=88\n"
+> answer /run/current-system/sw/bin/deck-audio source status = "muted\nlevel=88\n"
 > press key 0
   key 0: face icon=mic-off label="Mic" sub="Muted" tone="alert" blink area=4,-4,-4
   panel 0: level label="Mic" value=88 muted badge
@@ -60,14 +60,14 @@
   key 0 (x2): face icon=mic-off label="Mic" sub="Muted" tone="alert" blink area=4,-4,-4
   panel 3: now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.350064 last
 # The press of the mic dial unmutes.
-> answer /run/current-system/sw/bin/deck-audio source toggle = "live 88\n"
-> answer /run/current-system/sw/bin/deck-audio source status = "live 88\n"
+> answer /run/current-system/sw/bin/deck-audio source toggle = "live\nlevel=88\n"
+> answer /run/current-system/sw/bin/deck-audio source status = "live\nlevel=88\n"
 > press dial 0
   panel 0: level label="Mic" value=88 badge
   run /run/current-system/sw/bin/deck-audio source toggle
 # Turns of the mic dial: up 3 ticks, then down 1.
-> answer /run/current-system/sw/bin/deck-audio source up 6 = "live 94\n"
-> answer /run/current-system/sw/bin/deck-audio source down 2 = "live 92\n"
+> answer /run/current-system/sw/bin/deck-audio source up 6 = "live\nlevel=94\n"
+> answer /run/current-system/sw/bin/deck-audio source down 2 = "live\nlevel=92\n"
 > turn dial 0 3
   panel 0: level label="Mic" value=94 badge
   run /run/current-system/sw/bin/deck-audio source up 6
@@ -75,7 +75,7 @@
   panel 0: level label="Mic" value=92 badge
   run /run/current-system/sw/bin/deck-audio source down 2
 # The switch on the headset mutes the mic: tally mutes the input.
-> answer /run/current-system/sw/bin/deck-audio source status = "muted 92\n"
+> answer /run/current-system/sw/bin/deck-audio source status = "muted\nlevel=92\n"
 > headset connected battery=66 charge=battery mic=muted mode=dongle
   key 0 (x2): face icon=mic-off label="Mic" sub="Headset" tone="alert" blink badge=headset area=4,-4,-4
   key 2: face icon=headset label="Headset" sub="Active" tone="active" badge=battery:66% area=4,-4,-4
@@ -86,15 +86,15 @@
 # A press on the deck does nothing: the key flashes PRESS ON HEADSET.
 > press key 0
   key 0: face icon=headset label="Mic" tone="alert" warn reason="Press on headset" area=4,-4,-4
-  log key 0 press: the headset switch mutes the mic; push it on the headset
+  log mic press: the headset switch mutes the mic; push it on the headset
 > press dial 0
   key 0: face icon=headset label="Mic" tone="alert" warn reason="Press on headset" area=4,-4,-4
-  log dial 0 press: the headset switch mutes the mic; push it on the headset
+  log mic-level press: the headset switch mutes the mic; push it on the headset
 > advance 1500ms
   key 0: face icon=mic-off label="Mic" sub="Headset" tone="alert" blink badge=headset area=4,-4,-4
   panel 3: now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.355802 last
 # The switch unmutes: tally unmutes the input.
-> answer /run/current-system/sw/bin/deck-audio source status = "live 92\n"
+> answer /run/current-system/sw/bin/deck-audio source status = "live\nlevel=92\n"
 > headset connected battery=66 charge=battery mic=live mode=dongle
   key 0 (x2): face icon=mic label="Mic" sub="Live" tone="active" area=4,-4,-4
   key 2: face icon=headset label="Headset" sub="Active" tone="active" badge=battery:66% area=4,-4,-4
