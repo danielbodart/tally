@@ -1,41 +1,59 @@
 # A second deck for the AV system
 
 This document is the design for a second Stream Deck + that controls the AV system in the play room.
-tally runs on the Moonlight Raspberry Pi beside the projector.
-The deck selects the input, shows what is live and what is on, and controls play, pause and volume.
+tally runs on the Moonlight Pi, a Raspberry Pi beside the projector.
+The deck selects the input and shows which device is live and which devices are on.
+The deck also controls play, pause and volume.
 
-It replaces the Logitech Harmony Hub. Logitech shut down the Harmony servers, so the hub can no longer change.
-The normal remotes of each device stay in use. The deck is for input changes and a clear view of the current state.
+The deck replaces the Logitech Harmony Hub.
+Logitech shut down the Harmony servers, so it is not possible to change the hub now.
+The normal remote control of each device stays in use.
+The deck is for input changes and a clear view of the current state.
 
 The facts below come from tests on 28 and 29 December 2026.
-"Tested" means that we saw it on the real devices. "Read" means that it comes from documents or source code.
+A fact marked "tested" comes from a test on the real devices.
+A fact marked "read" comes from documents or source code.
 
 ## Status
 
-This is a plan. No code exists yet.
+This document is a plan. No code exists yet.
 `building-blocks.md` gives the changes to tally that come before this work.
+
+## Terms
+
+- **AVR**: audio-video receiver. The Denon AVR-X2300W is the AVR. This document calls it "the Denon".
+- **CEC** (Consumer Electronics Control): a protocol that carries commands and state over the HDMI cables.
+- **IR**: infrared. A remote control sends IR codes.
+- **RC6**: an IR protocol. The Sky puck uses it.
+- **Wake-on-LAN**: a network packet that wakes a device.
+- **PJLink** and **ESC/VP.net**: network protocols that control projectors.
+- **mDNS** (multicast DNS): devices use it to announce their names and services on the local network.
+- **Light standby**: the device is asleep, but it stays on the CEC bus.
+- **Deep standby**: the device is asleep, and it is not on the CEC bus.
+- **Push event**: a message that the Denon sends without a request.
 
 ## The devices
 
 | Device | Connection | Control | State |
 |---|---|---|---|
 | Denon AVR-X2300W | Ethernet, `playroom-avr.lan` (`10.0.0.164`) | Telnet protocol on TCP 23, HTTP on port 80 | Input, power, volume, mute, sound mode, with push events |
-| Epson EH-TW7100 projector | HDMI from the AVR | CEC now. Later Wi-Fi with the ELPAP10 unit. RS-232C is possible. | On or standby over CEC |
-| Sky Stream puck | AVR HDMI 1, network `playroom-sky.lan` (`10.0.0.239`) | IR (RC6) for power and keys, CEC Standby | CEC power status, only when awake |
-| Sony Blu-ray player | AVR HDMI 3 | CEC | On or standby |
-| Nintendo Switch | AVR HDMI 4, network `Playroom-Switch` (`10.0.0.178`) | CEC when awake | On or standby, only when awake |
-| Google TV ("Play Room TV") | AVR HDMI 5, probably `Chromecast` (`10.0.0.125`) on the network | CEC | On or standby |
-| Moonlight Pi (Raspberry Pi 4) | AVR HDMI 6, Ethernet, `moonlight` (`10.0.0.142`) | Runs tally | Itself |
-| PlayStation (visits only) | AVR input `DVD` | Not tested | Not connected now |
+| Epson EH-TW7100 projector | HDMI from the Denon | CEC now. Later Wi-Fi with the ELPAP10. RS-232C is possible. | On or standby over CEC |
+| Sky Stream puck | Denon HDMI 1, network `playroom-sky.lan` (`10.0.0.239`) | IR (RC6) for power and keys, CEC Standby | CEC power status, only when awake |
+| Sony Blu-ray player | Denon HDMI 3 | CEC | On or standby |
+| Nintendo Switch | Denon HDMI 4, network `Playroom-Switch` (`10.0.0.178`) | CEC when awake | On or standby, only when awake |
+| Google TV ("Play Room TV") | Denon HDMI 5. On the network, probably `Chromecast` (`10.0.0.125`) | CEC | On or standby |
+| Moonlight Pi (Raspberry Pi 4) | Denon HDMI 6, Ethernet, `moonlight` (`10.0.0.142`) | Runs tally | Itself |
+| PlayStation (visits only) | Denon input `DVD` | Not tested | Not connected now |
 | Harmony Hub | Network, `10.0.0.244` | Local API, IR for the codes it has | Not used |
 
 The gateway gives the Denon and the Sky puck fixed addresses and names (`nix-config/hosts/gateway/gateway.sh`).
 
 ### Input map (tested)
 
-The AVR gives the input names with `SSFUN ?`. The names below are Dan's names in the AVR.
+The Denon gives the input names with `SSFUN ?`.
+The names below are the names that Dan gave to the inputs in the Denon.
 
-| Denon code | Name in the AVR | HDMI path | CEC |
+| Denon code | Name in the Denon | HDMI path | CEC |
 |---|---|---|---|
 | `SAT/CBL` | Sky | `1.1.0.0` | Yes, only when awake |
 | `BD` | Blu-ray | `1.3.0.0` | Yes |
@@ -45,22 +63,34 @@ The AVR gives the input names with `SSFUN ?`. The names below are Dan's names in
 | `DVD` | Playstation | not known | Not connected now |
 | `TV` | TV Audio | `0.0.0.0` | The projector |
 
-The HDMI path is the CEC physical address. `1.x.0.0` means projector input 1, then AVR input x.
+`SSFUN ?` also gives two inputs that are not in the table: `AUX1` with the name "AUX1", and `CD` with the name "CD".
+
+The HDMI path is the CEC physical address.
+`1.x.0.0` means projector input 1, then Denon input x.
+
+`SSSOD ?` gives `USE` or `DEL` for each source:
+
+- In use: `IRADIO`, `SERVER`, `DVD`, `BD`, `TV`, `SAT/CBL`, `MPLAY`, `BT`, `GAME`, `AUX1`, `AUX2`, `TUNER`.
+- Deleted: `FAVORITES`, `SIRIUSXM`, `CD`, `USB/IPOD`.
 
 ## Denon AVR-X2300W
 
 ### Telnet protocol (tested)
 
+The telnet protocol sends lines of plain text over TCP.
+
 - Connect to TCP port 23. No init message is necessary.
 - End each command with `\r`. Each reply line ends with `\r` only.
 - One query can give several lines. For example, `SI?` gives `SIAUX2` and `SVOFF`.
-- **The AVR accepts one client only.** A second connection is refused while the first is open.
-  A client must reconnect with backoff, because a fast reconnect after a close is sometimes refused.
-- The AVR sends the same lines without a request when its state changes. For example, `SIGAME` or `MV50`.
-  This was read in the denonavr source. It was not tested, because a test needs a real state change.
-- Network Control is set to "Always On" in the AVR menu. ECO mode does not matter.
-- In standby, the AVR keeps its last input. The HTTP status gave `Power OFF` with input `SAT/CBL`.
-- When the Sky puck woke and claimed the active source, the AVR stayed in standby. So tally must send `PWON` itself.
+- **The Denon accepts one client only.** The Denon refuses a second connection while the first is open.
+- The Denon sometimes refuses a fast reconnect after a close.
+  So a client must reconnect with backoff (a longer wait after each failure).
+- When its state changes, the Denon sends the same lines as push events. For example, `SIGAME` or `MV50`.
+  This fact is read in the denonavr source. A test needs a real state change, so this fact is not tested.
+- The Denon menu has Network Control set to "Always On". ECO mode does not matter.
+- In standby, the Denon keeps its last input. The HTTP status gave `Power OFF` with input `SAT/CBL`.
+- The Sky puck woke and claimed the active source, but the Denon stayed in standby.
+  So tally must send `PWON` itself.
 
 Queries and their replies (tested):
 
@@ -76,26 +106,15 @@ SSSOD ?    -> SSSOD<source> USE or DEL, one line for each source
 SSINFFRM ? -> SSINFFRMAVR 3700-4058-3040, SSINFFRMDTS 3.90.50.00
 ```
 
-Other query results (tested): `SI` gives `SAT/CBL`. `MS` gives `DOLBY SURROUND`.
-`PSDYNVOL` gives `MED`. `PSMULTEQ` gives `AUDYSSEY`. `PSBAS` and `PSTRE` give `50`. `PSLFE` gives `00`. `PSDRC` gives `AUTO`.
-These settings suit an advanced page on the dials.
+Other query results (tested):
 
-Input list (tested, read-only). `SSFUN ?` gives each input and its user name:
-
-| Code | Name | Code | Name |
-|---|---|---|---|
-| `DVD` | Playstation | `AUX1` | AUX1 |
-| `BD` | Blu-ray | `CD` | CD |
-| `TV` | TV Audio | `AUX2` | PC |
-| `SAT/CBL` | Sky | `MPLAY` | Google TV |
-| `GAME` | Switch | | |
-
-`SSSOD ?` gives `USE` or `DEL` for each source:
-
-- In use: `IRADIO`, `SERVER`, `DVD`, `BD`, `TV`, `SAT/CBL`, `MPLAY`, `BT`, `GAME`, `AUX1`, `AUX2`, `TUNER`.
-- Deleted: `FAVORITES`, `SIRIUSXM`, `CD`, `USB/IPOD`.
-
-So a dial can list the inputs in use, with Dan's names, for a manual input override.
+- `SI` gives `SAT/CBL`.
+- `MS` gives `DOLBY SURROUND`.
+- `PSDYNVOL` gives `MED`.
+- `PSMULTEQ` gives `AUDYSSEY`.
+- `PSBAS` and `PSTRE` give `50`.
+- `PSLFE` gives `00`.
+- `PSDRC` gives `AUTO`.
 
 Commands (read in the denonavr source, not tested):
 
@@ -108,93 +127,113 @@ Commands (read in the denonavr source, not tested):
 | Sound mode | `MSSTEREO`, `MSDIRECT`, `MSMOVIE`, `MSMUSIC`, `MSGAME`, `MSAUTO` |
 | Quick select | `MSQUICK1` to `MSQUICK4` |
 
-Pacing (read): the denonavr library waits for the reply with the same prefix, up to 2 s.
-Send no more than one command each 100 ms. If nothing arrives for 30 s, send `PW?`. If nothing arrives for 60 s, reconnect.
+### Command rate (read)
+
+- The denonavr library waits up to 2 s for the reply with the same prefix.
+- Send no more than one command each 100 ms.
+- If nothing arrives for 30 s, send `PW?`.
+- If nothing arrives for 60 s, reconnect.
 
 ### Power follow (tested)
 
 - The Denon follows the projector off. About 15 s after the projector goes to standby, the Denon turns off too.
-- The cause is probably the HDMI "Power Off Control" setting of the Denon. This is not confirmed.
+- The probable cause is the HDMI "Power Off Control" setting of the Denon. The cause is not confirmed.
 - Dan plans to turn off the "follow other devices" settings on each device when tally controls the room.
 
 ### HTTP (tested, read-only)
 
 - `GET /goform/formMainZone_MainZoneXmlStatusLite.xml` gives power, input, volume and mute.
 - `POST /goform/AppCommand.xml` works on port 80. Port 8080 does not work on this model.
-- `GET /goform/formiPhoneAppDirect.xml?<command>` sends a telnet command over HTTP. This was read, not tested.
-- HTTP has no push events. Use it only as a fallback.
+- `GET /goform/formiPhoneAppDirect.xml?<command>` sends a telnet command over HTTP. This fact is read, not tested.
+- HTTP has no push events. Use HTTP only as a fallback.
 
 ### Firmware
 
-The AVR has `3700-4058-3040`. AVForums owners report this as the newest version for the AVR-X2300W.
-Denon gives no download or release notes, so this is not confirmed.
+The Denon has firmware `3700-4058-3040`.
+Owners on AVForums report that this is the newest version for the AVR-X2300W.
+Denon gives no downloads or release notes, so this fact is not confirmed.
 
 ## CEC
-
-CEC (Consumer Electronics Control) carries commands and state over the HDMI cables.
 
 ### On the Pi (tested)
 
 - The Pi 4 has the kernel CEC driver: `/dev/cec0` (HDMI 0) and `/dev/cec1`. The group is `video`.
-- moonlight-qt does not use CEC. It has no libcec and no CEC device open.
-- `cec-client` (libcec 7.0.0) is installed. `cec-ctl` is not installed, and apt has no `v4l-utils` on this image.
+- moonlight-qt does not use CEC. It does not use libcec, and it does not open a CEC device.
+- `cec-client` (libcec 7.0.0) is installed. `cec-ctl` is not installed. apt has no `v4l-utils` on this image.
 - `cec-client -s` does not wake devices and does not make the Pi the active source. Use it for scans.
-- To send several messages, run `cec-client -d 8 -t r` without `-s`. Wait about 3 s for it to register, send the `tx` lines, and end with `q`. Without `q`, it does not exit.
-  `-d 8` logs the traffic: `<<` is a message that the Pi sends, `>>` is a message that it receives.
+
+To send several messages:
+
+1. Run `cec-client -d 8 -t r` without `-s`.
+2. Wait about 3 s for `cec-client` to register.
+3. Send the `tx` lines.
+4. Send `q` at the end. Without `q`, `cec-client` does not exit.
+
+`-d 8` logs the traffic. `<<` is a message that the Pi sends. `>>` is a message that the Pi receives.
 
 ### What CEC gives (tested)
 
-- **Power state** for each device: on or standby.
-- **Active source**: the device that is live. The Switch and the Sky puck claimed it when they were live.
+- **Power state** of each device: on or standby.
+- **Active source**: the device that is live. The Switch and the Sky puck claimed the active source when they were live.
   The Pi does not claim it, so `AUX2` shows no active source.
 - **Names**: each device gives a name, for example `Sky`, `NintendoSwitch`, `BD`.
 - **Devices in deep standby leave the bus.** The Sky puck and the Switch do this.
-  So "not on the bus" means "off" for those devices.
-- **The projector leaves the CEC bus while it warms up.** So "not on the bus" does not mean "off" for the projector.
-  Show a warming state for the projector, not an off state.
-- The Sky puck reported "standby" while it was awake but not live. When it was live, it reported "on".
-- With everything off, the projector, the AVR, the Blu-ray player and the Google TV still answer, with "standby".
-- The Switch needs **Match TV Power State** on to use CEC. This setting is on. The Switch was on the bus only on the second scan after it woke.
+  So for these devices, "not on the bus" means "off".
+- **The projector leaves the CEC bus during its warm-up.** So for the projector, "not on the bus" does not mean "off".
+  Show the Warming state for the projector, not an off state.
+- The Sky puck reported "standby" when it was awake but not live. When it was live, it reported "on".
+- When all devices are off, the projector, the Denon, the Blu-ray player and the Google TV still answer with "standby".
+- The Switch needs the **Match TV Power State** setting on to use CEC. This setting is on.
+  After the Switch woke, it was on the bus only at the second scan.
 
 ### Rules for the client
 
 1. **Use a recording device address (1, 2 or 9).** CEC has only three playback addresses (4, 8 and B).
-   With Sky, the Blu-ray player and the Switch awake, all three were in use, and the Pi could not join as a playback device.
-2. **Find each device by its HDMI path or its name, not by its logical address.** The addresses move as devices wake.
-3. Do not claim the active source and do not wake devices, except when the user asks for it.
-4. Use the kernel CEC API from Go with `syscall` ioctls: `CEC_ADAP_S_LOG_ADDRS`, `CEC_S_MODE`, `CEC_TRANSMIT`, `CEC_RECEIVE`, `CEC_DQEVENT`.
-   This needs no cgo and no third-party module.
-5. Listen for `Active Source`, `Report Power Status` and `Routing Change`. Poll the power state of each known path at an interval, because some devices do not announce a change.
-6. Answer `Give OSD Name`. The Sky puck asks the Pi for its name.
+   When the Sky puck, the Blu-ray player and the Switch were awake, they used all three addresses.
+   The Pi could not join as a playback device.
+2. **Find each device by its HDMI path or its name, not by its logical address.** The logical addresses change when devices wake.
+3. Do not claim the active source, except when the user asks for it.
+4. Do not wake devices, except when the user asks for it.
+5. Use the kernel CEC API from Go with `syscall` ioctls: `CEC_ADAP_S_LOG_ADDRS`, `CEC_S_MODE`, `CEC_TRANSMIT`, `CEC_RECEIVE`, `CEC_DQEVENT`.
+   This API needs no cgo and no third-party module.
+6. Listen for `Active Source`, `Report Power Status` and `Routing Change`.
+7. Poll the power state of each known path at an interval. Some devices do not announce a change.
+8. Answer `Give OSD Name`. The Sky puck asks the Pi for its name.
 
 ### Remote keys (tested on the Sky puck only)
 
-CEC `User Control Pressed` sends a remote key to one device. The Epson guide lists play, pause, stop, skip and volume as "Connected Devices Operations", so the bus carries them.
+CEC `User Control Pressed` sends a remote key to one device.
+The Epson guide lists play, pause, stop, skip and volume as "Connected Devices Operations".
+So the bus carries these keys.
 
-- The Sky puck **ignores** the keys. Pause (`0x46`) and Play (`0x44`) did nothing while a program played.
-  The puck sent no `Feature Abort`, so CEC gives no sign that a key failed.
+- The Sky puck **ignores** the keys. Pause (`0x46`) and Play (`0x44`) did nothing during a program.
+  The Sky puck sent no `Feature Abort`. So CEC gives no sign that a key failed.
 - Test the Google TV, the Blu-ray player and the Switch before the deck depends on CEC keys for them.
 
 ## Epson EH-TW7100
 
-- CEC works now. It reports on or standby. Its vendor and CEC version are "unknown".
+- CEC works now. The projector reports on or standby. Its vendor and CEC version are "unknown".
 - CEC Standby (`10:36`, sent from logical address 1) puts the projector in standby. Tested.
-- The projector leaves the CEC bus while it warms up. See the CEC section.
-- When the projector turns off, the Denon turns off about 15 s later. See "Power follow" in the Denon section.
+- For the CEC bus during warm-up, see "What CEC gives". For the Denon after the projector turns off, see "Power follow".
 - The EH-TW7100 guide names the **ELPAP10** wireless LAN unit (802.11b/g/n, 2.4 GHz only, channels 1, 6 and 11).
-  It joins a home network in "Advanced" connection mode. Dan plans to buy one (about £25).
+  The ELPAP10 joins a home network in "Advanced" connection mode. Dan plans to buy one (about £25).
 - With **Extended → Standby Mode → Communication On**, the projector "can be monitored over a network" in standby.
-- The guide does not mention PJLink, ESC/VP.net or web control. Epson business projectors use PJLink on TCP 4352 and ESC/VP.net on TCP 3629. Test both when the ELPAP10 arrives.
-- The home access points use WPA2-PSK with AES (`psk2+ccmp`), optional management frame protection, and 802.11r. A 2015 device supports this.
-  If 802.11r stops the ELPAP10 from connecting, add a second 2.4 GHz SSID without 802.11r. Do not weaken the main network.
-- RS-232C is on the projector. The cable run to the ceiling is about 5 m. RS-232 at 9600 baud works well over that length.
-  Use thin Cat5 and RJ45-to-DB9 adapters if this becomes necessary. Epson usually needs a crossed (null modem) cable.
+- The guide does not mention PJLink, ESC/VP.net or web control.
+  Epson business projectors use PJLink on TCP 4352 and ESC/VP.net on TCP 3629. "Next tests" gives the test.
+- The home access points use WPA2-PSK with AES (`psk2+ccmp`), optional management frame protection, and 802.11r (fast roaming).
+  A device from 2015 supports these settings.
+- If 802.11r stops the ELPAP10 connection, add a second 2.4 GHz SSID without 802.11r. Do not make the main network less secure.
+- The projector has an RS-232C serial port. The cable run to the ceiling is about 5 m.
+  RS-232 at 9600 baud works well over that length.
+- If RS-232C becomes necessary, use thin Cat5 and RJ45-to-DB9 adapters. Epson usually needs a crossed (null modem) cable.
 
 ## Projector screen
 
-- The screen moves with the projector power. The 12 V trigger output of the projector drives the RF remote of the screen. The RF remote moves the screen. Tested.
+- The screen moves with the projector power. Tested:
+  - The 12 V trigger output of the projector drives the RF (radio) remote of the screen.
+  - The RF remote moves the screen.
 - The screen accepts IR, RF and a 12 V trigger.
-- Dan wants to remove the RF remote, because its battery goes flat and it sits on the projector.
+- Dan wants to remove the RF remote. Its battery goes flat, and it sits on the projector.
 
 Options for the replacement:
 
@@ -207,17 +246,20 @@ Options for the replacement:
 
 ### Network (tested)
 
-- MAC address `04:b8:6a:1c:2b:c3`. The vendor prefix `04:b8:6a` is SKY UK LIMITED. The house has two more Sky devices with that prefix, in other rooms.
-- When awake, the puck announces `_rdk-rics._tcp` on port 8091 over mDNS, with the name "Cinema room [1C:2B:C3]".
+- The MAC address is `04:b8:6a:1c:2b:c3`. The vendor prefix `04:b8:6a` is SKY UK LIMITED.
+  The house has two more Sky devices with that prefix, in other rooms.
+- When awake, the Sky puck announces `_rdk-rics._tcp` on port 8091 over mDNS, with the name "Cinema room [1C:2B:C3]".
   The record has `wol_mac=04:b8:6a:1c:2b:c3`, `wol_ip`, `wol_ri=500` and `wol_to=10000`.
-  Read as: send a Wake-on-LAN packet each 500 ms for up to 10 s.
-- Sky gives no local API for Stream. The Home Assistant Sky integration supports Sky+ HD and Sky Q only.
+  The probable meaning is: send a Wake-on-LAN packet each 500 ms, for up to 10 s.
+- Sky gives no local API for Stream. The Home Assistant Sky integration supports only Sky+ HD and Sky Q.
 - A reverse-engineered protocol exists (`jatatech/sky_stream_remote`): a WebSocket on port 8091 with mutual TLS.
-  It uses a client certificate and key taken from Sky's remote app. **Do not use it**: it presents Sky's credentials as if tally were their app, and the certificate expires on 30 April 2027.
+  It uses a client certificate and key from the Sky remote app.
+- **Do not use this protocol.** With it, tally shows Sky's credentials as if tally were the Sky app.
+  Also, the certificate expires on 30 April 2027.
 
 ### Power states (tested)
 
-The puck has three states. Each method works in some states only.
+The Sky puck has three states. Each method works only in some states.
 
 | State | Ping | CEC | Picture |
 |---|---|---|---|
@@ -229,28 +271,33 @@ The puck has three states. Each method works in some states only.
 |---|---|
 | Wake-on-LAN, broadcast to `10.0.0.255:9` | Deep standby → light standby, in about 6 s. **It does not turn on the picture.** |
 | Wake-on-LAN in light standby, broadcast or to `10.0.0.239` ports 9 and 7 | No change |
-| CEC Standby (`14:36`) to the puck | On → light standby. Works. |
+| CEC Standby (`14:36`) to the Sky puck | On → light standby. Works. |
 | CEC "Power On Function" (`0x6D`) and "Power" (`0x40`) keys | No change |
 | CEC Set Stream Path to `1.1.0.0` (`1F:86:11:00`) | No change |
-| **IR Power `0x0081A0C`, 5 frames** | **Light or deep standby → on.** The puck answers ping in about 10 s, and CEC reports "on". |
+| **IR Power `0x0081A0C`, 5 frames** | **Light or deep standby → on.** The Sky puck answers ping in about 10 s, and CEC reports "on". |
 
-- After a CEC Standby, the puck goes to deep standby in about 5.5 minutes (331 s in one test).
-- So ping is not an "off" signal. Use the CEC power status for the key state.
-- **IR Power is the only method that turns the puck on.** Wake-on-LAN is not necessary.
-- Auto-off (tested): with no input, the puck went from on to light standby at 09:09:34. It went to deep standby 4 min 15 s later, at 09:13:48.
-- The Denon stayed on for the whole 40 minute watch after the puck went to sleep. So tally needs a rule for this. See "Rules" in the Design section.
-- When the puck turns on, it also turns on the projector and the Denon. This comes from the "power on with other devices" settings, which Dan plans to turn off when tally controls the room.
+- After a CEC Standby, the Sky puck goes to deep standby in about 5.5 minutes (331 s in one test).
+- The Sky puck answers ping in light standby. So ping is not an "off" signal. Use the CEC power status for the key state.
+- **IR Power is the only method that turns on the Sky puck.** Wake-on-LAN is not necessary.
+- Auto-off (tested): with no input, the Sky puck went from on to light standby at 09:09:34.
+  It went to deep standby 4 min 15 s later, at 09:13:48.
+- After the Sky puck went to sleep, the Denon stayed on for the full 40 minute observation.
+  So tally needs a rule for this. See "Rules" in the Design section.
+- When the Sky puck turns on, it also turns on the projector and the Denon.
+  The "power on with other devices" settings cause this. Dan plans to turn off these settings when tally controls the room.
 
 ### IR (tested on dan-desktop)
 
-The codes below were captured from the play room's Sky Stream remote with the MCE USB unit, on 29 December 2026.
-Each code was confirmed by two presses, or by the HACF forum table.
+The MCE unit captured the codes below from the Sky Stream remote of the play room, on 29 December 2026.
+Two presses, or the HACF forum table, confirm each code.
 
-- **Protocol: RC6 mode 6, 28 bits, 36 kHz.** One unit is 444 µs. The leader is about 2750 µs mark and 800 µs space.
-- A code is 7 hex digits: `0x00`, a 12-bit group, and an 8-bit command. Most keys use group `0x816`. Power and Home use group `0x81A`.
-- The RC6 toggle bit stays at 0. Two Power presses gave the same code, so tally can send the same code each time.
-- **Sky Q codes do not work on the puck** (hifi-remote forum).
-- The Linux kernel encodes RC6 mode 6 with 20, 24 and 32 bits only. tally must build the 28-bit pulses itself.
+- **Protocol: RC6 mode 6, 28 bits, 36 kHz.** One time unit is 444 µs.
+- The leader is about 2750 µs mark and 800 µs space. A mark is a time with IR on. A space is a time with IR off.
+- A code is 7 hex digits: `0x00`, a 12-bit group, and an 8-bit command.
+- Most keys use group `0x816`. Power and Home use group `0x81A`.
+- The RC6 toggle bit stays at 0. Two Power presses gave the same code. So tally can send the same code each time.
+- **Sky Q codes do not work on the Sky puck** (hifi-remote forum).
+- The Linux kernel encodes RC6 mode 6 with 20, 24 and 32 bits only. So tally must make the 28-bit pulses itself.
 - To put the remote in IR mode, hold 4 and 6 together for a few seconds.
 
 | Key | Code | Key | Code |
@@ -265,48 +312,66 @@ Each code was confirmed by two presses, or by the HACF forum table.
 | Right | `0x008165B` | | |
 | Down | `0x0081659` | | |
 
-- A longer press of Power gives `0x0081631` first. A hold then sends the TV's power code again and again.
 - The remote has no Stop, Rewind, Fast Forward or Channel keys.
-- **Mute and Volume send Sony TV codes**, not Sky codes: Sony SIRC, 12 bits, device 1, command `0x14` (Mute), `0x12` (Vol up), `0x13` (Vol down). A hold of Power sends Sony power, command `0x15`.
-  Both remotes in the house do this, so they are set for a Sony TV. tally does not need these codes, because it controls the Denon over telnet.
+- **Mute and Volume send Sony TV codes**, not Sky codes.
+  The codes use Sony SIRC (the Sony IR protocol), 12 bits, device 1.
+  The commands are `0x14` (Mute), `0x12` (Vol up) and `0x13` (Vol down).
+- A longer press of Power gives `0x0081631` first.
+  If you hold Power, the remote then sends the Sony TV power code (command `0x15`) again and again.
+- Both remotes in the house do this, so both remotes are set for a Sony TV.
+  tally does not need these codes, because it controls the Denon over telnet.
 
 ### IR sender (tested)
 
 The MCE USB IR transceiver ("Philips eHome Infrared Transceiver") is the sender.
+This document calls it "the MCE unit".
 
-- The Linux driver `mceusb` loads by itself. It gives `/dev/lirc0`, with send and receive. The node is `root:root`, mode `0600`, so the Pi needs a udev rule for the tally user.
-- It sends through IR emitter leads on two 3.5 mm jacks. The unit itself has no emitter.
-- A Harmony Hub emitter on a 2.5 mm to 3.5 mm adapter works. The driver reports "0x0 cabled", because it does not detect this emitter, but sending still works.
-- Tested with a loopback: `ir-ctl -c 36000 -e 1,2 --send=<capture>` sent Play/Pause, and the unit's receiver decoded `0x008163E`. With the emitter unplugged, nothing arrived.
-- Put the emitter on the puck's IR sensor, or a few centimetres from it.
-- On the moonlight Pi, `/dev/lirc0` is `root:video`, mode `0660`, so a user in the `video` group can send. A loopback with the receiver on top of the puck decoded the sent code correctly.
-- Send each press as several frames, as the remote does: 3 frames for a key, 5 for Power, about 100 ms apart. Play/Pause works this way (tested).
+- The Linux driver `mceusb` loads automatically. It gives `/dev/lirc0`, with send and receive.
+- On dan-desktop, the node is `root:root`, mode `0600`, so a test there needs sudo.
+- The MCE unit sends through IR emitter leads on two 3.5 mm jacks. The MCE unit itself has no emitter.
+- A Harmony Hub emitter on a 2.5 mm to 3.5 mm adapter works.
+  The driver does not detect this emitter, so it reports "0x0 cabled". But the emitter still sends.
+- In a loopback test, the MCE unit receives its own signal:
+  - `ir-ctl -c 36000 -e 1,2 --send=<capture>` sent Play/Pause.
+  - The receiver of the MCE unit decoded `0x008163E`.
+  - With the emitter disconnected, nothing arrived.
+- Put the emitter on the IR sensor of the Sky puck, or a few centimetres from it.
+- On the Pi, `/dev/lirc0` is `root:video`, mode `0660`. So a user in the `video` group can send.
+  A loopback test with the receiver on top of the Sky puck decoded the sent code correctly.
+- Send each press as several frames, as the remote does. Send 3 frames for a key and 5 for Power, about 100 ms apart.
+  Play/Pause works this way (tested).
 - tally writes pulses to `/dev/lirc0` with file writes and one ioctl for the carrier. This needs no new dependency.
-- The unit is also an input device. moonlight-qt opens all input devices, so it can see the received keys.
+- The MCE unit is also an input device. moonlight-qt opens all input devices, so it can see the received keys.
 
 ## Lights and blinds (later)
 
 - Dan has IKEA lights on a **TRÅDFRI gateway**.
-- The gateway has a local protocol: CoAP over DTLS on UDP port 5684. A key is made once with the code on the gateway. After that, no cloud is used.
+- The gateway has a local protocol: CoAP (Constrained Application Protocol) over DTLS (TLS for UDP), on UDP port 5684.
+- You make a key one time with the code on the gateway. After that, the protocol uses no cloud.
 - Go's standard library has no DTLS. `pion/dtls` is the only good Go library, and it breaks tally's dependency rule.
-  So use a command key first, for example `coap-client` from libcoap.
-- IKEA replaced TRÅDFRI with DIRIGERA, which has an HTTPS API. Go supports that with the standard library.
-- Electronic blinds can come later. No model is chosen.
+  So use a command key first: a key that runs a tool such as `coap-client` from libcoap.
+- IKEA replaced TRÅDFRI with DIRIGERA. DIRIGERA has an HTTPS API. Go supports HTTPS with the standard library.
+- Electronic blinds can come later. The blind model is not chosen.
 
 ## Design
 
 ### Where tally runs
 
-- tally runs on the Moonlight Pi, as a system service.
-- The Pi runs Raspberry Pi OS (Debian 13, aarch64), built by nix-raspios-imagebuilder from `nix-config/hosts/moonlight`.
-  The home-manager module does not apply. The image installs the binary, a systemd unit and a udev rule through its `files` option.
-- The tally user needs the `video` group for `/dev/cec0`, access to the deck's hidraw device, and access to `/dev/lirc0`.
+- tally runs on the Pi, as a system service.
+- The Pi runs Raspberry Pi OS (Debian 13, aarch64).
+  nix-raspios-imagebuilder builds the image from `nix-config/hosts/moonlight`.
+- The home-manager module does not apply.
+  The image installs the binary, a systemd unit and a udev rule through its `files` option.
+- The tally user needs:
+  - the `video` group for `/dev/cec0`
+  - access to the hidraw device of the deck
+  - access to `/dev/lirc0`.
 - The arm64 release binary is 8.5 MB, stripped.
 
 ### The deck
 
 - The deck is a second Stream Deck +, with a USB cable to the Pi.
-  A passive USB 2.0 cable works up to 5 m. An active cable works up to about 10 to 15 m.
+- A passive USB 2.0 cable works up to 5 m. An active cable works up to about 10 to 15 m.
 
 ### Signals
 
@@ -319,7 +384,8 @@ The MCE USB IR transceiver ("Philips eHome Infrared Transceiver") is the sender.
 | Projector power | CEC now, later PJLink or ESC/VP.net | Warm-up and cool-down |
 | Active source | CEC | Where play and pause go |
 
-The Denon input is the main signal for "live". CEC active source is not reliable on this bus, because the Pi does not claim it.
+The Denon input is the main signal for "live".
+The CEC active source is not reliable on this bus, because the Pi does not claim it.
 
 ### Key states
 
@@ -328,9 +394,9 @@ The Denon input is the main signal for "live". CEC active source is not reliable
 | Live | The Denon input is this device | Bright, full colour |
 | On | CEC says on, and the device is not live | Normal |
 | Waking | A press started the device, and CEC does not say on yet | Pulse or a "waking" face |
-| Warming | The projector is on its warm-up, so it is not on the CEC bus | Pulse or a "warming" face |
+| Warming | The projector is in its warm-up, so it is not on the CEC bus | Pulse or a "warming" face |
 | Asleep | CEC says standby, or the device is not on the bus | Dim |
-| Unknown | No reply from the AVR | Grey, with the word OFFLINE |
+| Unknown | No reply from the Denon | Grey, with the word OFFLINE |
 
 ### Layout (decided by Dan)
 
@@ -341,24 +407,33 @@ The Denon input is the main signal for "live". CEC active source is not reliable
 
 All off is at the end of the top row, away from the input keys.
 
-- **An input key does everything.** For Sky:
-  1. Turn on the Denon (`PWON`), and select the input (`SISAT/CBL`).
-  2. Turn on the projector over CEC. Its 12 V trigger lowers the screen.
-  3. Wake the device. For Sky: the IR power code. Show "Waking" until CEC says on.
-- **All off:** a CEC Standby to each device, or one broadcast, then `PWSTANDBY` to the Denon. Put it on `longPress`, so that a tap does nothing.
-- **Icons:** each key has a logo. tally reads the icon files from paths in the config. The logos stay in Dan's config, not in the public tally repository, because they are trademarks. Mock up the keys in 3 or 4 styles first.
-- **Dial 1:** AVR volume. The panel shows the level and the mute. A press mutes.
+- **An input key does all the steps.** For Sky:
+  1. Turn on the Denon (`PWON`).
+  2. Select the input (`SISAT/CBL`).
+  3. Turn on the projector over CEC. The 12 V trigger of the projector lowers the screen.
+  4. Wake the device. For Sky, send the IR power code.
+  5. Show "Waking" until CEC says on.
+- **All off:**
+  1. Send a CEC Standby to each device, or send one broadcast.
+  2. Send `PWSTANDBY` to the Denon.
+  3. Put All off on `longPress`, so that a tap does nothing.
+- **Icons:** each key has a logo. tally reads the icon files from paths in the config.
+  The logos are trademarks. So they stay in Dan's config, not in the public tally repository.
+  Mock up the keys in 3 or 4 styles first.
+- **Dial 1:** Denon volume. The panel shows the level and the mute state. A press mutes.
 - **Dial 2:** play and pause to the live device. A turn skips.
-- **Dial 3:** sound mode. A press steps through the modes.
-- **Dial 4:** free. Later the projector or a "more" mode.
-- **Manual input override:** a dial lists the inputs in use (`SSSOD ?`) with the user names (`SSFUN ?`).
-- **Advanced settings:** a mode that gives the dials other functions. The Denon settings in the Telnet section suit this page. tally has only the configuration mode now, so user modes are a new feature.
-- **Sleep:** the deck sleeps when the projector is off. There is no GNOME on the Pi.
+- **Dial 3:** sound mode. A press goes to the next mode.
+- **Dial 4:** free. Later, the projector or a "more" mode.
+- **Manual input override:** a dial lists the inputs in use (`SSSOD ?`) with Dan's names (`SSFUN ?`).
+- **Advanced settings:** a mode that gives the dials other functions.
+  The Denon settings in "Other query results" suit this page.
+  tally has only the configuration mode now. So user modes are a new feature.
+- **Sleep:** the deck sleeps when the projector is off. The Pi has no GNOME.
 
 ### Rules
 
 - When the device of the live input goes to standby, tally puts the Denon and the projector in standby too.
-  The Sky puck sleeps after a time with no input, and the Denon does not follow it.
+  The reason: the Sky puck sleeps after a time with no input, and the Denon does not follow it.
 
 ### IR model
 
@@ -366,23 +441,24 @@ All off is at the end of the top row, away from the input keys.
 - The emitters of the MCE unit (two ports) are outputs of this queue. No device owns an emitter.
 - By default, a code goes to all ports. A code can name one port.
 - Codes are data in a library. Each code has the name `<device>.<key>`.
-- tally can learn new codes with the MCE receiver.
+- tally can learn new codes with the receiver of the MCE unit.
 - Each device also has its own queue, so two commands to one device never overlap.
   The IR queue is a second, shared level below the device queues.
 
 ## Plan
 
-1. Build the building blocks in `building-blocks.md` that this deck needs: the source and action contracts, and a platform with no desktop.
+1. Build the building blocks from `building-blocks.md` that this deck needs.
+   These are the source and action contracts, and a platform with no desktop.
 2. Add the `denon` driver: one telnet connection, push events, reconnect with backoff, and a fake for tests.
 3. Add the `cec` driver: kernel ioctls, a recording device address, devices by HDMI path, and recorded messages for tests.
 4. Add the `ir` driver: RC6 pulses to `/dev/lirc0`, with the carrier ioctl.
 5. Add the Pi to the moonlight image: the binary, the system unit, the udev rule and the groups.
 6. Mock up the keys. Make the layout. Test it with Dan.
-7. When the ELPAP10 arrives, test PJLink and ESC/VP.net. Add a projector source if one works.
+7. When the ELPAP10 arrives, test PJLink and ESC/VP.net. If one works, add a projector source.
 
 ## Next tests
 
 1. Test CEC play and pause on the Google TV and the Blu-ray player.
 2. Test PJLink and ESC/VP.net on the projector when the ELPAP10 arrives.
-3. Learn the IR codes of the screen with the MCE receiver. Send them through the second emitter port.
-4. Turn off "Power Off Control" on the Denon. Check that it no longer follows the projector off.
+3. Learn the IR codes of the screen with the receiver of the MCE unit. Send them through the second emitter port.
+4. Turn off "Power Off Control" on the Denon. Make sure that the Denon does not follow the projector off now.
