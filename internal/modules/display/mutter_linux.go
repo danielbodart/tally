@@ -3,7 +3,7 @@ package display
 import (
 	"context"
 
-	"github.com/danielbodart/tally/internal/driver/mutter"
+	"github.com/danielbodart/tally/driver/mutter"
 )
 
 // Linux gives the driver of Linux: GNOME's Mutter on the session bus.

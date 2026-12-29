@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielbodart/tally/driver/streamdeck"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/atem/atemtest"
@@ -25,7 +26,6 @@ import (
 	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/modules/media/mediatest"
-	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/testkit"
 )

@@ -3,7 +3,7 @@ package media
 import (
 	"context"
 
-	"github.com/danielbodart/tally/internal/driver/mpris"
+	"github.com/danielbodart/tally/driver/mpris"
 )
 
 // Linux gives the drivers of Linux over one MPRIS driver on the session

@@ -3,7 +3,7 @@ package headset
 import (
 	"testing"
 
-	"github.com/danielbodart/tally/internal/driver/arctis"
+	"github.com/danielbodart/tally/driver/arctis"
 )
 
 // Each value of the driver maps to the value of the same meaning, not

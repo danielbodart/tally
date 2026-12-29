@@ -96,6 +96,9 @@ type allowOnly struct {
 	allowed []string
 }
 
+// public are the trees of the public packages, below the module root.
+var public = []string{"clock", "retry", "jsfmt", "driver"}
+
 // The core building blocks import only these tally packages
 // (docs/architecture.md, "Dependency rules").
 var coreRules = []allowOnly{
@@ -106,11 +109,11 @@ var coreRules = []allowOnly{
 	{"internal/face", []string{"internal/view", "internal/theme", "jsfmt", "internal/state"}},
 	{"internal/panel", []string{"internal/view", "internal/face", "jsfmt", "internal/state"}},
 	// A driver knows no tally package but the clock and the restart loop.
-	{"internal/driver", []string{"clock", "retry"}},
+	{"driver", []string{"clock", "retry"}},
 	// A module imports the contracts, the look of its overlays and a
 	// driver. The driver rules are in TestModuleIndependence.
 	{"internal/modules", []string{"internal/core", "internal/module", "internal/state", "clock", "retry",
-		"internal/jsonx", "jsfmt", "internal/view", "internal/theme", "internal/driver"}},
+		"internal/jsonx", "jsfmt", "internal/view", "internal/theme", "driver"}},
 }
 
 // never are the tally packages that the packages below dir never import.
@@ -118,11 +121,11 @@ var never = []struct {
 	dir   string
 	never []string
 }{
-	{"internal/engine", []string{"internal/modules", "internal/driver", "internal/render", "internal/streamdeck",
+	{"internal/engine", []string{"internal/modules", "driver", "internal/render", "driver/streamdeck",
 		"internal/surface", "internal/cli", "internal/app"}},
-	{"internal/config", []string{"internal/modules", "internal/driver", "internal/engine", "internal/render",
-		"internal/streamdeck", "internal/surface", "internal/cli", "internal/app"}},
-	{"internal/cli", []string{"internal/modules", "internal/driver", "internal/app"}},
+	{"internal/config", []string{"internal/modules", "driver", "internal/engine", "internal/render",
+		"driver/streamdeck", "internal/surface", "internal/cli", "internal/app"}},
+	{"internal/cli", []string{"internal/modules", "driver", "internal/app"}},
 }
 
 // pure are the packages with no system integration: no command, no
@@ -139,7 +142,7 @@ func system(imp string) bool {
 		return true
 	}
 	p := own(imp)
-	return under(p, "internal/streamdeck") || under(p, "internal/driver")
+	return under(p, "driver/streamdeck") || under(p, "driver")
 }
 
 // TestModuleIndependence enforces the delete test: a module is its
@@ -172,7 +175,8 @@ func violations(files []goFile) []string {
 			if mod != "" && !same && moduleOf(f.pkg) != "" {
 				bad(f, imp, "a module never imports another module")
 			}
-			if p != "" && under(p, "internal/driver") && !under(f.pkg, "internal/driver") {
+			// The deck driver belongs to the deck adapter, below.
+			if p != "" && under(p, "driver") && !under(p, "driver/streamdeck") && !under(f.pkg, "driver") {
 				if !under(f.pkg, "internal/modules") {
 					bad(f, imp, "only a module imports a driver")
 				} else if f.name != "net.go" && !f.tagged && !hasSystemSuffix(f.name) {
@@ -183,8 +187,8 @@ func violations(files []goFile) []string {
 				}
 				owners[p][f.pkg] = true
 			}
-			if under(p, "internal/streamdeck") && !under(f.pkg, "internal/streamdeck") && f.pkg != "internal/surface" {
-				bad(f, imp, "only internal/surface imports internal/streamdeck")
+			if under(p, "driver/streamdeck") && !under(f.pkg, "driver/streamdeck") && f.pkg != "internal/surface" {
+				bad(f, imp, "only internal/surface imports driver/streamdeck")
 			}
 			if under(p, "internal/render/sfnt") && !under(f.pkg, "internal/render/sfnt") &&
 				f.pkg != "internal/render/textwidth" && f.pkg != "internal/render/raster" {
@@ -269,7 +273,7 @@ func hasSystemSuffix(name string) bool {
 func TestViolations(t *testing.T) {
 	m := func(pkg, name string, imps ...string) goFile {
 		for i, p := range imps {
-			if !strings.Contains(p, ".") && strings.HasPrefix(p, "internal/") {
+			if first, _, _ := strings.Cut(p, "/"); first == "internal" || slices.Contains(public, first) {
 				imps[i] = self + "/" + p
 			}
 		}
@@ -281,17 +285,17 @@ func TestViolations(t *testing.T) {
 	}{
 		{m("internal/modules/audio", "audio.go", "internal/modules/media"), "a module never imports another module"},
 		{m("internal/modules/audio", "audio.go", "internal/engine"), "internal/modules imports only"},
-		{m("internal/modules/audio", "audio.go", "internal/driver/pulse"), "only the adapter file"},
+		{m("internal/modules/audio", "audio.go", "driver/pulse"), "only the adapter file"},
 		{m("internal/engine", "engine.go", "internal/modules/audio"), "internal/engine never imports internal/modules"},
-		{m("internal/engine", "engine.go", "internal/driver/pulse"), "only a module imports a driver"},
+		{m("internal/engine", "engine.go", "driver/pulse"), "only a module imports a driver"},
 		{m("internal/config", "config.go", "internal/modules/headset"), "internal/config never imports internal/modules"},
 		{m("internal/cli", "cli.go", "internal/modules/media"), "only the wiring"},
-		{m("internal/driver/pulse", "pulse_linux.go", "internal/state"), "internal/driver imports only"},
-		{m("internal/driver/pulse", "pulse_linux.go", "internal/modules/audio"), "only the wiring"},
+		{m("driver/pulse", "pulse_linux.go", "internal/state"), "driver imports only"},
+		{m("driver/pulse", "pulse_linux.go", "internal/modules/audio"), "only the wiring"},
 		{m("internal/core", "core.go", "internal/config"), "internal/core imports only"},
 		{m("internal/state", "state.go", "internal/view"), "internal/state imports only"},
 		{m("internal/engine", "engine.go", "os/exec"), "uses no system integration"},
-		{m("internal/view", "view.go", "internal/streamdeck"), "only internal/surface imports"},
+		{m("internal/view", "view.go", "driver/streamdeck"), "only internal/surface imports"},
 		{m("internal/render", "render.go", "internal/render/sfnt"), "only render/textwidth"},
 		{m("internal/testkit", "testkit.go", "internal/modules/atem"), "only the wiring"},
 		{m("internal/modules/atem/atemtest", "atemtest.go", "internal/modules/media"), "a module never imports another module"},
@@ -302,14 +306,14 @@ func TestViolations(t *testing.T) {
 		}
 	}
 	two := violations([]goFile{
-		m("internal/modules/audio", "pulse_linux.go", "internal/driver/pulse"),
-		m("internal/modules/media", "pulse_linux.go", "internal/driver/pulse"),
+		m("internal/modules/audio", "pulse_linux.go", "driver/pulse"),
+		m("internal/modules/media", "pulse_linux.go", "driver/pulse"),
 	})
 	if !slices.ContainsFunc(two, func(s string) bool { return strings.Contains(s, "a driver belongs to one module") }) {
 		t.Errorf("two owners of a driver: %q", two)
 	}
 	for _, f := range []goFile{
-		m("internal/modules/audio", "pulse_linux.go", "internal/driver/pulse", "internal/core"),
+		m("internal/modules/audio", "pulse_linux.go", "driver/pulse", "internal/core"),
 		m("internal/modules/atem/atemtest", "atemtest.go", "internal/modules/atem", "internal/testkit"),
 		m("internal/module/modtest", "modtest.go", "internal/module"),
 		m("internal/app", "app_linux.go", "internal/modules/audio", "internal/cli"),

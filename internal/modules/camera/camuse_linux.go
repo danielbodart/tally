@@ -3,11 +3,11 @@ package camera
 import (
 	"context"
 
-	"github.com/danielbodart/tally/internal/driver/camuse"
+	"github.com/danielbodart/tally/driver/camuse"
 )
 
 // Linux gives the driver of Linux: the use of a camera over PipeWire and
-// /proc (see internal/driver/camuse). It is the only file of the module
+// /proc (see driver/camuse). It is the only file of the module
 // that imports the driver.
 func Linux(log func(string)) Options { return Options{Uses: linuxUses{c: &camuse.Cameras{Log: log}}} }
 

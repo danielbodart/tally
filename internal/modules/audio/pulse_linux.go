@@ -3,7 +3,7 @@ package audio
 import (
 	"context"
 
-	"github.com/danielbodart/tally/internal/driver/pulse"
+	"github.com/danielbodart/tally/driver/pulse"
 )
 
 // Linux gives the drivers of Linux: the sound server over the

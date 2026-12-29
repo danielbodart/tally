@@ -1,7 +1,7 @@
 package atem
 
 // The adapter of the module: a Conn over the ATEM client of
-// internal/driver/atem, on UDP. It is the only file of the module that
+// driver/atem, on UDP. It is the only file of the module that
 // imports the driver. It logs "atem <host>: connected" and
 // "atem <host>: disconnected". Port of src/atem.ts.
 
@@ -10,7 +10,7 @@ import (
 	"errors"
 	"sync"
 
-	wire "github.com/danielbodart/tally/internal/driver/atem"
+	wire "github.com/danielbodart/tally/driver/atem"
 )
 
 // client is the part of *wire.Client that the fade uses.

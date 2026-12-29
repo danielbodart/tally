@@ -3,11 +3,11 @@ package headset
 import (
 	"context"
 
-	"github.com/danielbodart/tally/internal/driver/arctis"
+	"github.com/danielbodart/tally/driver/arctis"
 )
 
 // Linux gives the driver of Linux: the SteelSeries Arctis Nova 3X dongle
-// over hidraw (see internal/driver/arctis). It is the only file of the
+// over hidraw (see driver/arctis). It is the only file of the
 // module that imports the driver.
 func Linux(log func(string)) Options {
 	return Options{Dongle: linuxDongle{h: &arctis.Headset{Log: log}}}

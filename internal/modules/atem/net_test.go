@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	wire "github.com/danielbodart/tally/internal/driver/atem"
+	wire "github.com/danielbodart/tally/driver/atem"
 )
 
 // fakeClient is an ATEM client that the test drives.

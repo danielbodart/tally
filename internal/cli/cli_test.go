@@ -15,13 +15,13 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/driver/streamdeck"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/render"
-	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/view"
 )

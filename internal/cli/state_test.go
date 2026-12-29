@@ -7,8 +7,8 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/danielbodart/tally/driver/streamdeck"
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/streamdeck"
 )
 
 func writeState(t *testing.T, f *fixture, text string) string {
