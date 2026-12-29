@@ -148,6 +148,71 @@ type Config struct {
 	Sleep Sleep
 	// Sections are the parsed sections of the modules, by their key.
 	Sections map[string]any
+	// Pages are the pages, in the order of the file.
+	Pages []Page
+}
+
+// BasePage is the name of the page of the config's own keys and dials:
+// the state of the "page" source when no page shows.
+const BasePage = "base"
+
+// Page is a set of keys and dials over the config's own keys and dials:
+// a slot that the page sets shows the page's key or dial, the other
+// slots show the config's own.
+type Page struct {
+	ID string
+	// Keys and Dials are the slots of the page. nil is the config's own
+	// key or dial in that slot.
+	Keys  [KeyCount]Key
+	Dials [DialCount]*Dial
+	// When, if its source is set, shows the page while the source has
+	// the state, and the config's own slots again when it changes.
+	When When
+}
+
+// When is a state of a source: {"source": ..., "state": ...}.
+type When struct {
+	Source core.SourceRef
+	State  string
+}
+
+// IsSet tells if the page follows a source.
+func (w When) IsSet() bool { return w.Source.Name != "" }
+
+// PageKeySlot gives the slot of key i of page p: its id, or "<page> key
+// i".
+func (c *Config) PageKeySlot(p, i int) string {
+	if k, ok := c.Pages[p].Keys[i].(*CommandKey); ok && k.ID != "" {
+		return k.ID
+	}
+	return c.Pages[p].ID + " key " + itoa(i)
+}
+
+// PageDialSlot gives the slot of dial i of page p: its id, or "<page>
+// dial i".
+func (c *Config) PageDialSlot(p, i int) string {
+	if d := c.Pages[p].Dials[i]; d != nil && d.ID != "" {
+		return d.ID
+	}
+	return c.Pages[p].ID + " dial " + itoa(i)
+}
+
+// AllKeys gives the config's own keys, then the keys of each page.
+func (c *Config) AllKeys() []Key {
+	out := append([]Key(nil), c.Keys[:]...)
+	for _, p := range c.Pages {
+		out = append(out, p.Keys[:]...)
+	}
+	return out
+}
+
+// AllDials gives the config's own dials, then the dials of each page.
+func (c *Config) AllDials() []*Dial {
+	out := append([]*Dial(nil), c.Dials[:]...)
+	for _, p := range c.Pages {
+		out = append(out, p.Dials[:]...)
+	}
+	return out
 }
 
 // KeySlot gives the slot of key i: its id, or "key i".
@@ -197,7 +262,7 @@ func (c *Config) Names() map[string]bool {
 			}
 		}
 	}
-	for _, k := range c.Keys {
+	for _, k := range c.AllKeys() {
 		switch k := k.(type) {
 		case *CommandKey:
 			status(k.Status)
@@ -207,7 +272,7 @@ func (c *Config) Names() map[string]bool {
 			triggers(k.Refresh)
 		}
 	}
-	for _, d := range c.Dials {
+	for _, d := range c.AllDials() {
 		if d != nil {
 			status(d.Status)
 			action(d.Turn)
@@ -220,6 +285,11 @@ func (c *Config) Names() map[string]bool {
 	}
 	if c.Sleep.IsSet() {
 		status(Status{c.Sleep.Source})
+	}
+	for _, p := range c.Pages {
+		if p.When.IsSet() {
+			status(Status{p.When.Source})
+		}
 	}
 	for k, v := range c.Sections {
 		names[k] = true

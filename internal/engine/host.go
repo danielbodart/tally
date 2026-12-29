@@ -130,8 +130,8 @@ func (h host) DeviceLane(device string) *core.Lane           { return h.e.lanes.
 
 // Aim turns a dial to a target, as the ChatMix wheel does.
 func (h host) Aim(dial string, target float64) {
-	for i, d := range h.e.dials {
-		if d != nil && h.e.cfg.DialSlot(i) == dial {
+	for _, d := range h.e.pages.dials {
+		if d.name == dial {
 			d.turns.To(target)
 		}
 	}
@@ -160,14 +160,14 @@ func (h host) Followers(topic string) []string {
 		}
 		return false
 	}
-	for i, k := range h.e.cfg.Keys {
-		if k, ok := k.(*config.CommandKey); ok && has(k.Refresh) {
-			out = append(out, h.e.cfg.KeySlot(i))
+	for _, k := range h.e.pages.keys {
+		if has(k.k.Refresh) {
+			out = append(out, k.name)
 		}
 	}
-	for i, d := range h.e.cfg.Dials {
-		if d != nil && has(d.Refresh) {
-			out = append(out, h.e.cfg.DialSlot(i))
+	for _, d := range h.e.pages.dials {
+		if has(d.d.Refresh) {
+			out = append(out, d.name)
 		}
 	}
 	return out
@@ -258,8 +258,8 @@ func (e *Engine) overlayCtx(slot string, s state.State, selected string) module.
 }
 
 // keyCtx is what the overlays and the refusals of key i see.
-func (e *Engine) keyCtx(i int, k *config.CommandKey, s state.State, selected string) module.Ctx {
-	c := e.overlayCtx(e.keyName(i), s, selected)
+func (e *Engine) keyCtx(i int, name string, k *config.CommandKey, s state.State, selected string) module.Ctx {
+	c := e.overlayCtx(name, s, selected)
 	c.Hold = e.holdOf(i)
 	c.Face = func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
 	c.Base = face.Select(k.Face, nil, state.State{})
@@ -268,12 +268,12 @@ func (e *Engine) keyCtx(i int, k *config.CommandKey, s state.State, selected str
 
 // overlayKey applies the overlays of key i to the face of its state.
 // selected is the configured state that the face uses.
-func (e *Engine) overlayKey(i int, k *config.CommandKey, f view.Face, s state.State, selected string) view.Face {
-	os := e.overlays[e.keyName(i)]
+func (e *Engine) overlayKey(i int, name string, k *config.CommandKey, f view.Face, s state.State, selected string) view.Face {
+	os := e.overlays[name]
 	if len(os) == 0 {
 		return f
 	}
-	c := e.keyCtx(i, k, s, selected)
+	c := e.keyCtx(i, name, k, s, selected)
 	for _, o := range os {
 		if o.Key != nil {
 			f = o.Key(f, c)
@@ -301,13 +301,13 @@ func (e *Engine) overlayPanel(slot string, p view.Panel, s state.State) view.Pan
 // slot gives the control of a slot, or nil. A slot is the id of a key
 // or a dial, or "key N" and "dial N" for one with no id.
 func (e *Engine) slot(name string) slotted {
-	for i, k := range e.keys {
-		if s, ok := k.(slotted); ok && e.cfg.KeySlot(i) == name {
-			return s
+	for _, k := range e.pages.keys {
+		if k.name == name {
+			return k
 		}
 	}
-	for i, d := range e.dials {
-		if d != nil && e.cfg.DialSlot(i) == name {
+	for _, d := range e.pages.dials {
+		if d.name == name {
 			return d
 		}
 	}

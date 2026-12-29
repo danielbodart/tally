@@ -61,30 +61,34 @@ func (e *Engine) drawFace(i int, f view.Face, warn bool) {
 // pressThenRefresh runs a key's press action, if any, warns if it
 // fails, and then always runs the status again. A composite action shows
 // one waiting ring and warns once.
-func (e *Engine) pressThenRefresh(i int, press config.Action, w *warner, src *binding, k *config.CommandKey) {
+func (c *commandKey) pressThenRefresh(press config.Action) {
+	e := c.e
 	if press == nil {
-		src.refresh(nil)
+		c.src.refresh(nil)
 		return
 	}
-	end := e.beginBusy(i, busyFrom)
-	e.runPress(title(k.Face.Label, e.keyName(i)), *press, nil, func(r core.Result) {
+	end := e.beginBusy(c.i, busyFrom)
+	e.runPress(title(c.k.Face.Label, c.name), *press, nil, func(r core.Result) {
 		end()
 		if r.Failed() {
-			e.logFailures(e.keyName(i)+" press", r)
-			w.warn()
+			e.logFailures(c.name+" press", r)
+			c.w.warn()
 		}
-		src.refresh(nil)
+		c.src.refresh(nil)
 	})
 }
 
 // commandKey is the generic key: it shows the state of its status.
 type commandKey struct {
-	e   *Engine
-	i   int
-	k   *config.CommandKey
-	now state.State
-	src *binding
-	w   warner
+	e *Engine
+	i int
+	// name is the slot of the key: its id, else "key i" ("<page> key i"
+	// on a page).
+	name string
+	k    *config.CommandKey
+	now  state.State
+	src  *binding
+	w    warner
 	// refusal shows the face of a refused press (refusalFace) for
 	// WarnFor; see Engine.refused.
 	refusal     warner
@@ -93,8 +97,8 @@ type commandKey struct {
 	endBusy func()
 }
 
-func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
-	c := &commandKey{e: e, i: i, k: k}
+func newCommandKey(e *Engine, i int, name string, k *config.CommandKey) *commandKey {
+	c := &commandKey{e: e, i: i, name: name, k: k}
 	c.w = warner{e: e, redraw: c.draw}
 	c.refusal = warner{e: e, redraw: c.draw}
 	return c
@@ -119,14 +123,17 @@ func (c *commandKey) took(s state.State) {
 // and the face of a refused press over them.
 func (c *commandKey) draw() {
 	selected := face.SelectState(c.k.States, c.now)
-	f := c.e.overlayKey(c.i, c.k, face.Select(c.k.Face, c.k.States, c.now), c.now, selected)
+	f := c.e.overlayKey(c.i, c.name, c.k, face.Select(c.k.Face, c.k.States, c.now), c.now, selected)
 	warn := c.w.on
 	if c.refusal.on {
 		if c.refusalFace == nil {
 			warn = true
 		} else {
-			f = c.refusalFace(f, c.e.keyCtx(c.i, c.k, c.now, selected))
+			f = c.refusalFace(f, c.e.keyCtx(c.i, c.name, c.k, c.now, selected))
 		}
+	}
+	if !c.shown() {
+		return
 	}
 	if cover := c.e.image(face.Image(c.k.Face, c.now)); cover != "" {
 		f.HasBackground = true
@@ -139,7 +146,7 @@ func (c *commandKey) draw() {
 // (module.KeySource), if a module watches it: the name of the
 // configured state that it picks, and its fields.
 func (c *commandKey) feedKeySource() {
-	b := c.e.bindings[module.KeySource(c.e.keyName(c.i)).Key()]
+	b := c.e.bindings[module.KeySource(c.name).Key()]
 	if b == nil {
 		return
 	}
@@ -151,6 +158,9 @@ func (c *commandKey) flashFace(f func(view.Face, module.Ctx) view.Face) {
 	c.refusal.warn()
 }
 
+// shown tells if the key is on the page that shows.
+func (c *commandKey) shown() bool { return c.e.keys[c.i] == control(c) }
+
 func (c *commandKey) start() {
 	c.src = c.e.bindStatus(c.k.Status, c.k.Refresh, c.took)
 }
@@ -159,10 +169,10 @@ func (c *commandKey) binding() *binding { return c.src }
 func (c *commandKey) warnNow()          { c.w.warn() }
 
 func (c *commandKey) press() {
-	if c.e.refused(c.e.keyName(c.i), module.GesturePress, c.now) {
+	if c.e.refused(c.name, module.GesturePress, c.now) {
 		return
 	}
-	c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.src, c.k)
+	c.pressThenRefresh(c.k.Press)
 }
 
 func (c *commandKey) stop() {
@@ -174,6 +184,9 @@ func (c *commandKey) stop() {
 // followBusy laps the waiting ring while the state is busy, such as a
 // camera that starts.
 func (c *commandKey) followBusy() {
+	if !c.shown() {
+		return
+	}
 	switch {
 	case c.now.Busy && c.endBusy == nil:
 		c.endBusy = c.e.beginBusy(c.i, 0)
@@ -192,14 +205,14 @@ func (c *commandKey) gestures() (long, double bool) {
 	return c.k.LongPress != nil, c.k.DoubleTap != nil
 }
 func (c *commandKey) longPress() {
-	if !c.e.refused(c.e.keyName(c.i), module.GestureLongPress, c.now) {
-		c.e.pressThenRefresh(c.i, c.k.LongPress, &c.w, c.src, c.k)
+	if !c.e.refused(c.name, module.GestureLongPress, c.now) {
+		c.pressThenRefresh(c.k.LongPress)
 	}
 }
 
 func (c *commandKey) doubleTap() {
-	if !c.e.refused(c.e.keyName(c.i), module.GestureDoubleTap, c.now) {
-		c.e.pressThenRefresh(c.i, c.k.DoubleTap, &c.w, c.src, c.k)
+	if !c.e.refused(c.name, module.GestureDoubleTap, c.now) {
+		c.pressThenRefresh(c.k.DoubleTap)
 	}
 }
 
@@ -232,10 +245,13 @@ func (e *Engine) loadImage(url string, loaded func(url string)) {
 
 // dialControl runs a dial's commands and shows its panel.
 type dialControl struct {
-	e   *Engine
-	i   int
-	d   *config.Dial
-	now state.State
+	e *Engine
+	i int
+	// name is the slot of the dial: its id, else "dial i" ("<page> dial
+	// i" on a page).
+	name string
+	d    *config.Dial
+	now  state.State
 	// at is the time of now, for the progress of a playing track.
 	at     time.Time
 	ticker *clock.Ticker
@@ -248,8 +264,8 @@ type dialControl struct {
 	idle     discardTimer
 }
 
-func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
-	c := &dialControl{e: e, i: i, d: d}
+func newDialControl(e *Engine, i int, name string, d *config.Dial) *dialControl {
+	c := &dialControl{e: e, i: i, name: name, d: d}
 	c.w = warner{e: e, redraw: c.draw}
 	// A balance dial with a turn can aim: Host.Aim, for the ChatMix
 	// wheel of the headset.
@@ -280,7 +296,7 @@ func (c *dialControl) aim(target float64, done func()) {
 				c.turnTo(from, target, done)
 				return
 			}
-			c.e.log(c.e.dialName(c.i) + ": the panel shows no position; cannot follow the ChatMix wheel")
+			c.e.log(c.name + ": the panel shows no position; cannot follow the ChatMix wheel")
 			done()
 		})
 		return
@@ -346,12 +362,12 @@ func (c *dialControl) act(a core.ActionRef, vars core.Vars, what string, done fu
 	if what == "press" || what == "select" {
 		// A press shows its steps on the strip; a turn does not.
 		run = func(a core.ActionRef, vars core.Vars, then func(core.Result)) {
-			c.e.runPress(title(&c.d.Panel.Label, c.e.dialName(c.i)), a, vars, then)
+			c.e.runPress(title(&c.d.Panel.Label, c.name), a, vars, then)
 		}
 	}
 	run(a, vars, func(r core.Result) {
 		if r.Failed() {
-			c.e.logFailures(c.e.dialName(c.i)+" "+what, r)
+			c.e.logFailures(c.name+" "+what, r)
 			c.w.warn()
 		}
 		if r.State == nil || !c.accept(*r.State, false) {
@@ -366,7 +382,7 @@ func (c *dialControl) act(a core.ActionRef, vars core.Vars, what string, done fu
 
 // press runs the press command. A dial with none does nothing.
 func (c *dialControl) press() {
-	if c.e.refused(c.e.dialName(c.i), module.GesturePress, c.now) {
+	if c.e.refused(c.name, module.GesturePress, c.now) {
 		return
 	}
 	if c.d.List != nil {
@@ -398,12 +414,16 @@ func (c *dialControl) view() view.Panel {
 	if c.d.List != nil {
 		v.List = panel.ListView(c.d.Panel, c.now, c.cursor, c.browsing)
 	}
-	p := c.e.overlayPanel(c.e.dialName(c.i), v, c.now)
+	p := c.e.overlayPanel(c.name, v, c.now)
 	p.Last, p.Warn = c.i == config.DialCount-1, c.w.on
 	return p
 }
 
-func (c *dialControl) draw() { c.e.drawPanel(c.i, c.view()) }
+func (c *dialControl) draw() {
+	if c.e.dials[c.i] == c {
+		c.e.drawPanel(c.i, c.view())
+	}
+}
 func (c *dialControl) start() {
 	c.src = c.e.bindStatus(c.d.Status, c.d.Refresh, func(s state.State) { c.accept(s, true) })
 }

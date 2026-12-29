@@ -116,7 +116,7 @@ func (c *checker) obj(v any, path, place string, allowed ...string) *jsonx.Objec
 }
 
 // coreFields are the top-level fields of the core.
-var coreFields = []string{"$schema", "version", "brightness", "keyArea", "keys", "dials", "theme", "sleep"}
+var coreFields = []string{"$schema", "version", "brightness", "keyArea", "keys", "dials", "pages", "theme", "sleep"}
 
 func check(v any, mods *module.Registry) (_ *Config, err error) {
 	defer jsonx.Catch(&err)
@@ -145,6 +145,8 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	for i, d := range dials {
 		cfg.Dials[i] = c.dial(d, "config.dials["+itoa(i)+"]")
 	}
+	cfg.Pages = c.pages(o.Get("pages"), "config.pages")
+	c.pageRefs(cfg)
 	env := module.CheckEnv{
 		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
 		HasSource: func(name string) bool { return core.IsBuiltinSource(name) || mods.HasSource(name) },
@@ -774,7 +776,7 @@ func keyStatus(cfg *Config, id string) (core.SourceRef, bool) {
 	if id == "" {
 		return core.SourceRef{}, false
 	}
-	for _, k := range cfg.Keys {
+	for _, k := range cfg.AllKeys() {
 		if ck, ok := k.(*CommandKey); ok && ck.ID == id && ck.Status.IsSet() {
 			return ck.Status.SourceRef, true
 		}
@@ -787,7 +789,7 @@ func dialOf(cfg *Config, id string) *Dial {
 	if id == "" {
 		return nil
 	}
-	for _, d := range cfg.Dials {
+	for _, d := range cfg.AllDials() {
 		if d != nil && d.ID == id {
 			return d
 		}
@@ -801,7 +803,7 @@ func hasCommandKey(cfg *Config, id string) bool {
 	if id == "" {
 		return false
 	}
-	for _, k := range cfg.Keys {
+	for _, k := range cfg.AllKeys() {
 		if ck, ok := k.(*CommandKey); ok && ck.ID == id {
 			return true
 		}

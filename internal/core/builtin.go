@@ -8,13 +8,21 @@ const (
 	// with an optional dim level. The source has the state "on" with the
 	// field "level".
 	Brightness = "deck.brightness"
+	// PageShow shows the page with the id of its argument: "base" is the
+	// config's own keys and dials.
+	PageShow = "page.show"
+	// PageBack shows the page before the last page.show.
+	PageBack = "page.back"
+	// PageSource is the source of the page that shows: the state is its
+	// id, or "base".
+	PageSource = "page"
 )
 
 // BuiltinActions are the names of the built-in actions.
-func BuiltinActions() []string { return []string{Brightness} }
+func BuiltinActions() []string { return []string{Brightness, PageShow, PageBack} }
 
 // BuiltinSources are the names of the built-in sources.
-func BuiltinSources() []string { return []string{Brightness} }
+func BuiltinSources() []string { return []string{Brightness, PageSource} }
 
 // IsBuiltinAction tells if the engine gives an action itself.
 func IsBuiltinAction(name string) bool { return contains(BuiltinActions(), name) }

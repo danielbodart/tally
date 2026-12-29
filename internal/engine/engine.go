@@ -120,6 +120,9 @@ type Engine struct {
 	waits [config.KeyCount]keyBusy
 	// strip is the view over the strip: see strip.go.
 	strip stripState
+	// pages are the pages and the controls of each: see pages.go. keys
+	// and dials are the controls of the page that shows.
+	pages pages
 	// bright is the built-in brightness: see brightness.go.
 	bright brightness
 
@@ -164,17 +167,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	}
 	e.quiet = sync.NewCond(&e.mu)
 	e.initHost()
-	for i, k := range cfg.Keys {
-		switch k := k.(type) {
-		case *config.CommandKey:
-			e.keys[i] = newCommandKey(e, i, k)
-		}
-	}
-	for i, dl := range cfg.Dials {
-		if dl != nil {
-			e.dials[i] = newDialControl(e, i, dl)
-		}
-	}
+	e.initPages()
 	return e
 }
 
@@ -254,15 +247,11 @@ func (e *Engine) stopControls() {
 	if e.mode != nil {
 		e.mode.stop()
 	}
-	for _, d := range e.dials {
-		if d != nil {
-			d.stop()
-		}
+	for _, d := range e.pages.dials {
+		d.stop()
 	}
-	for _, k := range e.keys {
-		if k != nil {
-			k.stop()
-		}
+	for _, k := range e.pages.keys {
+		k.stop()
 	}
 }
 
@@ -371,27 +360,18 @@ func (e *Engine) after(d time.Duration, f func()) clock.Timer {
 
 func (e *Engine) log(msg string) { e.d.Log(msg) }
 
-// keyName names key i in the log: its id, else "key i".
-func (e *Engine) keyName(i int) string { return e.cfg.KeySlot(i) }
-
-// dialName names dial i in the log: its id, else "dial i".
-func (e *Engine) dialName(i int) string { return e.cfg.DialSlot(i) }
-
 func (e *Engine) start() {
 	e.mount()
 	e.followOverlays()
 	e.drawAll()
-	for _, k := range e.keys {
-		if k != nil {
-			k.start()
-		}
+	for _, k := range e.pages.keys {
+		k.start()
 	}
-	for _, d := range e.dials {
-		if d != nil {
-			d.start()
-		}
+	for _, d := range e.pages.dials {
+		d.start()
 	}
 	e.startSleep()
+	e.followPages()
 }
 
 // drawAll draws every key and panel from the state of its control.
