@@ -64,4 +64,4 @@
   key 5: face icon=play label="Media" sub="No player" tone="dim" area=4,-4,-4
   log status: media exited 1: No players found
   media now
-  panel 3 (x11): now-playing none last
+  panel 3 (x10): now-playing none last
