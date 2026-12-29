@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/danielbodart/tally/internal/jsonx"
@@ -131,6 +132,18 @@ func OverridesJSON(base, l Look) []byte {
 	}
 	if g := object(gestureFields); g != "" {
 		th = append(th, `"gestures":`+g)
+	}
+	if li := object(listFields); li != "" {
+		th = append(th, `"list":`+li)
+	}
+	var switches []string
+	for _, w := range stripSwitches {
+		if v := *w.get(&l.Theme); v != *w.get(&base.Theme) {
+			switches = append(switches, `"`+w.name+`":`+strconv.FormatBool(v))
+		}
+	}
+	if st := object(stripFields, switches...); st != "" {
+		th = append(th, `"strip":`+st)
 	}
 	var cs []string
 	for _, f := range theme.ColorFields() {

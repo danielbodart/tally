@@ -141,16 +141,41 @@ var gestureFields = section("gestures",
 	size("holdFrom", "Ring from", 0, 1950, 50, "ms", func(l *theme.Layout) *float64 { return &l.Gestures.HoldFrom }),
 )
 
+// listFields are the times of a list dial, in milliseconds.
+var listFields = section("list",
+	size("idleMs", "Cursor idle", 500, 60000, 500, "ms", func(l *theme.Layout) *float64 { return &l.List.Idle }),
+)
+
+// stripFields are the times of the strip, in milliseconds. Its two
+// switches, errors and progress, are not numbers: see stripSwitches.
+var stripFields = section("strip",
+	size("errorMs", "Error time", 1000, 120000, 1000, "ms", func(l *theme.Layout) *float64 { return &l.Strip.ErrorFor }),
+)
+
+// stripSwitches are the on and off values of the strip.
+var stripSwitches = []struct {
+	name string
+	get  func(*theme.Layout) *bool
+}{
+	{"errors", func(l *theme.Layout) *bool { return &l.Strip.Errors }},
+	{"progress", func(l *theme.Layout) *bool { return &l.Strip.Progress }},
+}
+
 // ThemeFields gives every value of the theme object: the key fields,
 // then the panel fields, then the now-playing fields, then the blink
-// fields, then the gesture fields, each in the order of the README.
+// fields, then the gesture fields, then the list and strip fields, each
+// in the order of the README. The configuration mode shows the sections
+// up to the gestures.
 func ThemeFields() []ThemeField {
-	out := make([]ThemeField, 0, len(keyFields)+len(panelFields)+len(nowFields)+len(blinkFields)+len(gestureFields))
+	out := make([]ThemeField, 0, len(keyFields)+len(panelFields)+len(nowFields)+len(blinkFields)+len(gestureFields)+
+		len(listFields)+len(stripFields))
 	out = append(out, keyFields...)
 	out = append(out, panelFields...)
 	out = append(out, nowFields...)
 	out = append(out, blinkFields...)
-	return append(out, gestureFields...)
+	out = append(out, gestureFields...)
+	out = append(out, listFields...)
+	return append(out, stripFields...)
 }
 
 // shortForm is a field that sets two long forms to one value, as a
@@ -246,7 +271,7 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 	if !jsonx.Defined(v) {
 		return l
 	}
-	o := jsonx.Obj(v, path, "preset", "key", "panel", "blink", "gestures", "colors")
+	o := jsonx.Obj(v, path, "preset", "key", "panel", "blink", "gestures", "list", "strip", "colors")
 	// The preset first: the colours and the live style are stored as
 	// changes to it.
 	if pv := o.Get("preset"); jsonx.Defined(pv) {
@@ -282,6 +307,24 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 		gp := path + ".gestures"
 		values(jsonx.Obj(gv, gp, names(gestureFields, nil)...), gp, gestureFields, nil, &l)
 		gesturesFit(l.Gestures, gp)
+	}
+	if lv := o.Get("list"); jsonx.Defined(lv) {
+		lp := path + ".list"
+		values(jsonx.Obj(lv, lp, names(listFields, nil)...), lp, listFields, nil, &l)
+	}
+	if sv := o.Get("strip"); jsonx.Defined(sv) {
+		sp := path + ".strip"
+		extra := make([]string, len(stripSwitches))
+		for i, w := range stripSwitches {
+			extra[i] = w.name
+		}
+		so := jsonx.Obj(sv, sp, names(stripFields, nil, extra...)...)
+		for _, w := range stripSwitches {
+			if b := so.Get(w.name); jsonx.Defined(b) {
+				*w.get(&l) = jsonx.Bool(b, sp+"."+w.name)
+			}
+		}
+		values(so, sp, stripFields, nil, &l)
 	}
 	if cv := o.Get("colors"); jsonx.Defined(cv) {
 		colors(cv, path+".colors", &l.Colors)

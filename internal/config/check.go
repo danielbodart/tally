@@ -654,7 +654,14 @@ func (c *checker) dial(v any, path string) *Dial {
 	if v == nil {
 		return nil
 	}
-	o := c.obj(v, path, "dial", "id", "turn", "directions", "step", "press", "status", "refresh", "panel")
+	o := c.obj(v, path, "dial", "id", "turn", "directions", "step", "press", "status", "refresh", "panel", "list")
+	if o.Has("list") {
+		for _, f := range []string{"turn", "directions", "step", "press", "status", "panel"} {
+			if o.Has(f) {
+				jsonx.Fail(path+"."+f, `cannot be set with "list": a list dial turns its cursor, selects on a press and draws a list panel`)
+			}
+		}
+	}
 	d := &Dial{ID: c.id(o.Get("id"), path+".id"), Directions: Directions{Left: "down", Right: "up"}, Step: 1}
 	if dv := o.Get("directions"); jsonx.Defined(dv) {
 		do := jsonx.Obj(dv, path+".directions", "left", "right")
@@ -669,10 +676,38 @@ func (c *checker) dial(v any, path string) *Dial {
 	d.Status = c.status(o.Get("status"), path+".status")
 	d.Refresh = c.triggers(o.Get("refresh"), path+".refresh")
 	d.Panel = c.panelSpec(o.Get("panel"), path+".panel")
+	if lv := o.Get("list"); jsonx.Defined(lv) {
+		d.List, d.Status, d.Panel = c.list(lv, path+".list")
+	}
 	if len(d.Refresh) > 0 && !d.Status.IsSet() {
 		jsonx.Fail(path+".refresh", "needs a status to run")
 	}
 	return d
+}
+
+// list reads the "list" of a list dial: {"source": status, "label":
+// caption, "item", "value" and "current": field names, "select":
+// action}. It gives the list, the source as the dial's status, and the
+// list panel.
+func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
+	o := jsonx.Obj(v, path, "source", "label", "item", "value", "current", "select")
+	if !o.Has("source") || !o.Has("select") {
+		jsonx.Fail(path, `needs "source" and "select": the source of the items, and the action of a press, such as {"action": "denon.input", "args": ["{value}"]}`)
+	}
+	src := Status{c.namedSource(o.Get("source"), path+".source")}
+	p := panel.Spec{Kind: panel.List, Label: jsonx.Str(orEmpty(o.Get("label")), path+".label"), List: panel.DefaultList}
+	for _, f := range []struct {
+		name string
+		dst  *string
+	}{{"item", &p.List.ItemField}, {"value", &p.List.ValueField}, {"current", &p.List.CurrentField}} {
+		if fv := o.Get(f.name); jsonx.Defined(fv) {
+			*f.dst = jsonx.Str(fv, path+"."+f.name)
+			if *f.dst == "" {
+				jsonx.Fail(path+"."+f.name, "must be the name of a field of the source, such as \"label\"")
+			}
+		}
+	}
+	return &List{Select: c.actionRef(o.Get("select"), path+".select")}, src, p
 }
 
 // list checks a list of at most max entries and pads it with null.

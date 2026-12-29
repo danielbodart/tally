@@ -242,6 +242,10 @@ type dialControl struct {
 	src    *binding
 	turns  *core.Coalescer
 	w      warner
+	// The cursor of a list dial: see list.go.
+	cursor   int
+	browsing bool
+	idle     discardTimer
 }
 
 func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
@@ -304,6 +308,7 @@ func (c *dialControl) accept(s state.State, always bool) bool {
 		return false
 	}
 	c.now = s
+	c.followList()
 	if c.d.Panel.Kind == panel.NowPlaying {
 		c.at = c.e.d.Clock.Now()
 		c.tick()
@@ -357,9 +362,23 @@ func (c *dialControl) press() {
 	if c.e.refused(c.e.dialName(c.i), module.GesturePress, c.now) {
 		return
 	}
+	if c.d.List != nil {
+		c.selectItem()
+		return
+	}
 	if c.d.Press != nil {
 		c.act(*c.d.Press, nil, "press", nil)
 	}
+}
+
+// turn takes the ticks of a turn: a list dial moves its cursor, any
+// other dial runs its turn.
+func (c *dialControl) turn(ticks int) {
+	if c.d.List != nil {
+		c.scroll(ticks)
+		return
+	}
+	c.turns.Add(ticks)
 }
 
 func (c *dialControl) view() view.Panel {
@@ -368,7 +387,11 @@ func (c *dialControl) view() view.Panel {
 		// Whole milliseconds, as Date.now() gave them.
 		elapsed = float64(c.e.d.Clock.Now().UnixMilli()-c.at.UnixMilli()) / 1000
 	}
-	p := c.e.overlayPanel(c.e.dialName(c.i), panel.View(c.d.Panel, c.now, elapsed), c.now)
+	v := panel.View(c.d.Panel, c.now, elapsed)
+	if c.d.List != nil {
+		v.List = panel.ListView(c.d.Panel, c.now, c.cursor, c.browsing)
+	}
+	p := c.e.overlayPanel(c.e.dialName(c.i), v, c.now)
 	p.Last, p.Warn = c.i == config.DialCount-1, c.w.on
 	return p
 }
@@ -386,6 +409,7 @@ func (c *dialControl) flashFace(func(view.Face, module.Ctx) view.Face) { c.w.war
 
 func (c *dialControl) stop() {
 	c.w.stop()
+	c.idle.stop()
 	if c.ticker != nil {
 		c.ticker.Stop()
 		c.ticker = nil

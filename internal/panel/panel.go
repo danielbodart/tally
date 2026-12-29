@@ -8,9 +8,13 @@
 //   - now-playing: the name "playing", "paused" or "stopped" (any other
 //     name is no player), and the fields "source", "title", "artist",
 //     "position" and "length" (in seconds).
+//   - list: the list convention (see ListSpec): the field "count", and
+//     the fields "<item>.<i>", "<value>.<i>" and "<current>".
 package panel
 
 import (
+	"strconv"
+
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/look/view"
 )
@@ -23,6 +27,8 @@ const (
 	Level
 	Balance
 	NowPlaying
+	// List is the panel of a list dial.
+	List
 )
 
 // Spec is a dial's LCD panel. Only the fields of the Kind are set.
@@ -34,6 +40,81 @@ type Spec struct {
 	Color string
 	// Balance: Left, Right, LeftColor, RightColor ("" = the theme's).
 	Left, Right, LeftColor, RightColor string
+	// List: Label is the caption, and List names the fields.
+	List ListSpec
+}
+
+// ListSpec names the fields of a list in a state. This is the list
+// convention of every source that gives a list: the field "count" is
+// the number of items, and for each item i, from 0, the field
+// "<ItemField>.<i>" is its text and "<ValueField>.<i>" is its value. The
+// field CurrentField is the index of the item now (for example the input that is
+// live); a list with no such field has no item now.
+type ListSpec struct {
+	ItemField, ValueField, CurrentField string
+}
+
+// DefaultList is the list convention with the default field names:
+// "label.<i>", "value.<i>" and "index".
+var DefaultList = ListSpec{ItemField: "label", ValueField: "value", CurrentField: "index"}
+
+// Count gives the number of items of a state: its field "count".
+func (l ListSpec) Count(s state.State) int {
+	n, ok := s.Num("count")
+	if !ok || n < 0 {
+		return 0
+	}
+	return int(n)
+}
+
+// Item gives the text of item i. An item with no text shows its value.
+func (l ListSpec) Item(s state.State, i int) string {
+	if t := s.Values[l.ItemField+"."+strconv.Itoa(i)]; t != "" {
+		return t
+	}
+	return l.Value(s, i)
+}
+
+// Value gives the value of item i.
+func (l ListSpec) Value(s state.State, i int) string {
+	return s.Values[l.ValueField+"."+strconv.Itoa(i)]
+}
+
+// Current gives the index of the item now, or -1 for none.
+func (l ListSpec) Current(s state.State) int {
+	n, ok := s.Num(l.CurrentField)
+	if !ok || n < 0 || int(n) >= l.Count(s) || n != float64(int(n)) {
+		return -1
+	}
+	return int(n)
+}
+
+// ListView gives the view of a list panel with the cursor on item
+// cursor. browsing tells that the user moved the cursor: a press then
+// selects that item. A list with no items shows the state's name.
+func ListView(p Spec, s state.State, cursor int, browsing bool) view.List {
+	l := p.List
+	n := l.Count(s)
+	v := view.List{Caption: p.Label, Count: n}
+	if n == 0 {
+		v.Empty = s.Name
+		if v.Empty == "" {
+			v.Empty = "no items"
+		}
+		return v
+	}
+	cursor = max(0, min(n-1, cursor))
+	now := l.Current(s)
+	v.Index = cursor
+	v.Cur, v.CurNow = l.Item(s, cursor), cursor == now
+	if cursor > 0 {
+		v.Prev, v.PrevNow = l.Item(s, cursor-1), cursor-1 == now
+	}
+	if cursor < n-1 {
+		v.Next, v.NextNow = l.Item(s, cursor+1), cursor+1 == now
+	}
+	v.Browsing = browsing && cursor != now
+	return v
 }
 
 // Track is what a now-playing panel shows.
@@ -111,6 +192,9 @@ func View(p Spec, s state.State, elapsed float64) view.Panel {
 		v.Kind = view.PanelBalance
 		v.Balance = view.Balance{Left: p.Left, Right: p.Right, Position: pos, HasPosition: ok,
 			LeftColor: p.LeftColor, RightColor: p.RightColor}
+	case List:
+		v.Kind = view.PanelList
+		v.List = ListView(p, s, p.List.Current(s), false)
 	case NowPlaying:
 		v.Kind = view.PanelNowPlaying
 		if t, ok := TrackOf(s); ok {

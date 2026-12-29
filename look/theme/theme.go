@@ -135,6 +135,11 @@ type Layout struct {
 	Blink BlinkLayout
 	// Gestures are the times of the long press and the double tap.
 	Gestures GestureLayout
+	// List is the time of the cursor of a list dial.
+	List ListLayout
+	// Strip is what the strip shows over the panels: the error of a
+	// failed press, and the progress of a composite action.
+	Strip StripLayout
 	// Colors are the preset and the main colours on top of it. The zero
 	// Colors is the design.
 	Colors Colors
@@ -180,6 +185,26 @@ func (l *Layout) SetOnStyle(style string) {
 // share one clock, so they blink together.
 type BlinkLayout struct {
 	On, Off float64
+}
+
+// ListLayout is the time of the cursor of a list dial, in
+// milliseconds.
+type ListLayout struct {
+	// Idle is how long the cursor stays on an item with no turn, before
+	// it goes back to the item now.
+	Idle float64
+}
+
+// StripLayout is what the strip shows over the four panels.
+type StripLayout struct {
+	// Errors shows the steps of a failed press on the strip.
+	Errors bool
+	// Progress shows the steps of a composite action on the strip while
+	// it runs.
+	Progress bool
+	// ErrorFor is how long an error shows, in milliseconds, if no touch
+	// and no dial press closes it first.
+	ErrorFor float64
 }
 
 // GestureLayout is the times of the key gestures, in milliseconds.
@@ -312,6 +337,8 @@ func Defaults() Layout {
 		},
 		Blink:    BlinkLayout{On: 500, Off: 500},
 		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
+		List:     ListLayout{Idle: 5000},
+		Strip:    StripLayout{Errors: true, ErrorFor: 10000},
 	}
 }
 
@@ -340,6 +367,8 @@ func Original() Layout {
 		},
 		Blink:    BlinkLayout{On: 500, Off: 500},
 		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
+		List:     ListLayout{Idle: 5000},
+		Strip:    StripLayout{Errors: true, ErrorFor: 10000},
 	}
 }
 

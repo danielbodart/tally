@@ -266,6 +266,8 @@ func (r Renderer) panel(p view.Panel) string {
 		b.WriteString(r.value(p.Value))
 	case view.PanelTune:
 		b.WriteString(r.tune(p.Tune))
+	case view.PanelList:
+		b.WriteString(r.list(p.List))
 	}
 	if !p.Last {
 		b.WriteString(separator(r.lcd().Separator))

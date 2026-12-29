@@ -500,7 +500,7 @@ func (e *Engine) input(ev input.Event) {
 			return
 		}
 		if e.dials[ev.Index] != nil {
-			e.dials[ev.Index].turns.Add(ev.Ticks)
+			e.dials[ev.Index].turn(ev.Ticks)
 		}
 	}
 }

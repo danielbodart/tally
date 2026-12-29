@@ -114,6 +114,19 @@ type Dial struct {
 	Status  Status
 	Refresh []Trigger
 	Panel   panel.Spec
+	// List, when it is not nil, makes the dial a list dial: a turn moves
+	// a cursor over the items of the status (the list convention of
+	// panel.ListSpec), and a press selects the item at the cursor. Status
+	// is then the source of the list, the panel is a list panel, and the
+	// dial has no Turn and no Press.
+	List *List
+}
+
+// List is the list of a list dial.
+type List struct {
+	// Select runs on a press, with the vars {value}, {item} and {index}
+	// of the item at the cursor.
+	Select core.ActionRef
 }
 
 // Config is the whole layout.
@@ -200,6 +213,9 @@ func (c *Config) Names() map[string]bool {
 			action(d.Turn)
 			action(d.Press)
 			triggers(d.Refresh)
+			if d.List != nil {
+				action(&d.List.Select)
+			}
 		}
 	}
 	if c.Sleep.IsSet() {

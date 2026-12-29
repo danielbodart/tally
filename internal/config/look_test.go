@@ -164,3 +164,32 @@ func TestOverridesJSONPreset(t *testing.T) {
 		t.Errorf("round trip %+v %v", back, err)
 	}
 }
+
+// The list and strip values are overrides too, with the switches of the
+// strip as true and false.
+func TestOverridesJSONListAndStrip(t *testing.T) {
+	base := mustParse(t, `{}`).Look()
+	l := base
+	l.Theme.List.Idle = 2000
+	l.Theme.Strip.Progress = true
+	l.Theme.Strip.ErrorFor = 5000
+	want := `{
+  "theme": {
+    "list": {
+      "idleMs": 2000
+    },
+    "strip": {
+      "errorMs": 5000,
+      "progress": true
+    }
+  }
+}
+`
+	if got := string(OverridesJSON(base, l)); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	back, err := ParseOverrides(OverridesJSON(base, l), base)
+	if err != nil || back != l {
+		t.Errorf("round trip %+v %v", back, err)
+	}
+}

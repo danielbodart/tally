@@ -135,6 +135,8 @@ const (
 	PanelTestPattern
 	// PanelTune is the colour panel of dial 4 in the Colours section.
 	PanelTune
+	// PanelList is the panel of a list dial.
+	PanelList
 )
 
 // Level is a level panel: a caption, a figure and a bar.
@@ -242,6 +244,25 @@ type Value struct {
 	Nix     bool
 }
 
+// List is the panel of a list dial: the item at the cursor large, with
+// the items before and after it small. An empty Prev or Next shows
+// nothing.
+type List struct {
+	Caption string
+	// Index is the cursor, from 0; Count is the number of items.
+	Index, Count    int
+	Prev, Cur, Next string
+	// PrevNow, CurNow and NextNow mark the item now, such as the input
+	// that is live.
+	PrevNow, CurNow, NextNow bool
+	// Browsing tells that the cursor is on another item than the item
+	// now: a press selects it.
+	Browsing bool
+	// Empty, with a Count of 0, is the text in place of the items, such
+	// as "offline".
+	Empty string
+}
+
 // Panel is one 200 x 100 segment of the LCD strip. Only the field of the
 // Kind is read.
 type Panel struct {
@@ -257,4 +278,5 @@ type Panel struct {
 	Wheel       Wheel
 	Value       Value
 	Tune        Tune
+	List        List
 }
