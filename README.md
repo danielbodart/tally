@@ -895,14 +895,15 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/cli` | The commands: the daemon, `check`, `render`, `calibrate` and `theme`. It reads and writes the saved values of the configuration mode. |
 | `internal/config` | Reads and checks the layout. |
 | `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials, of the configuration mode and of the sleep. Commands and timers post their results to it. |
-| `internal/triggers` | The refresh triggers: audio, player, interval and follow. |
+| `internal/core`, `internal/module` | The contracts between the engine and the modules: sources, actions, topics, the composite actions and the lanes. |
+| `internal/modules/command` | The command module: the `exec` action, a status from a command, and the `follow` trigger. |
 | `internal/status` | Makes faces and panels from status output. |
 | `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
 | `internal/jpeg444` | The JPEG encoder for the deck. |
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | Commands, PulseAudio events, mute and recording streams, MPRIS, the ATEM, the GNOME display, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
+| `internal/provider/...` | PulseAudio events, mute and recording streams, MPRIS, the ATEM, the GNOME display, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |

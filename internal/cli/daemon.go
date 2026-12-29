@@ -37,7 +37,7 @@ func (e *env) daemon(path string) error {
 	if set.Close != nil {
 		defer set.Close()
 	}
-	mods, err := modules(set)
+	mods, err := modules(e.commands, set)
 	if err != nil {
 		return err
 	}
@@ -124,13 +124,10 @@ func (e *env) daemon(path string) error {
 // The engine mounts those that the config uses.
 //
 // TODO(step 4, step 5): the media and audio modules give the "player"
-// and "audio" topics.
-func modules(set platform.Set) (*module.Registry, error) {
-	o := command.Options{Run: runCommand(set.Runner)}
-	if set.Follower != nil {
-		o.Lines = set.Follower.Lines
-	}
-	mods := []module.Module{command.New(o)}
+// and "audio" topics, and the other fields of platform.Set become
+// modules here.
+func modules(commands command.Options, set platform.Set) (*module.Registry, error) {
+	mods := []module.Module{command.New(commands)}
 	if set.Audio != nil {
 		mods = append(mods, module.Events(config.TopicAudio, set.Audio.Changes))
 	}
@@ -138,11 +135,4 @@ func modules(set platform.Set) (*module.Registry, error) {
 		mods = append(mods, module.Events(config.TopicPlayer, set.Media.Changes))
 	}
 	return module.NewRegistry(mods...)
-}
-
-func runCommand(r provider.Runner) func([]string) command.Output {
-	return func(argv []string) command.Output {
-		res := r.Run(argv)
-		return command.Output{Code: res.Code, Stdout: res.Stdout, Stderr: res.Stderr}
-	}
 }

@@ -37,10 +37,12 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/cli` | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`. |
 | `internal/config` | Types and checks of the config, over `jsonx`. `Load`, `Parse`, `CheckKeyArea`. `Error` is `jsonx.Error`. |
 | `internal/jsonx` | The ordered JSON reader (`Parse`, `Object`, `Undefined`) and the check helpers (`Obj`, `Str`, `Num`, `Whole`, `Bool`, `Argv`, `Fail`, `Catch`, `Error`). A module checks its own config section with them. |
-| `internal/engine` | The loop, the controls, gestures, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. |
-| `internal/core` | Building blocks of the engine and the modules: `Serial` (one more run, not many), `Coalescer` (dial ticks and targets), `Debounce` (on `clock.Clock`). |
+| `internal/engine` | The loop, the controls, gestures, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. The `module.Host` of the modules (`host.go`), the bindings of slots to sources and the topics (`bind.go`). |
+| `internal/core` | The contracts: `Source`, `Handle`, `Action`, `Exec`, `Result` (a tree), `ActionRef`, `SourceRef`, `Vars`, `Env`. `Executor`: the leaf actions by name and the composite actions `all`, `then`, `wait`. `Lane` and `Lanes` (device lanes), `AcquireBoth`. `Show`. Building blocks: `Serial` (one more run, not many), `Coalescer` (dial ticks and targets), `Debounce` (on `clock.Clock`). |
+| `internal/module` | `Module`, `Section`, `CheckEnv`, `Host`, `Overlay`, `Guard`, `Refusal`, `Registry` (the wiring builds it), `Events` (a topic from a stream of events). |
+| `internal/module/modtest` | Tests only: a fake `Host` with a loop, a busy count and a fake clock. |
+| `internal/modules/command` | The command module: the `exec` action, the `exec` source (a status from a command), the `follow` source. `os/exec`, no timeout, not killed at the stop. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
 | `internal/state` | `State`: the name that picks a face, named fields, `Busy`, `Quick`. Not used by the engine yet. |
-| `internal/triggers` | `Hub`: audio, player, interval, follow; 50 ms `core.Debounce`; shared sources. |
 | `internal/face` | A face as the config gives it (`Spec`, `State`, `States`), `Merge`, and the rules that pick and fill a face from a status output (`Select`, `SelectState`, `OutputLines`). |
 | `internal/panel` | A dial's panel as the config gives it (`Spec`, `Kind`), `Track`, and `View`: the panel view from a status output (`ParseLevel`, `ParseBalance`). |
 | `internal/status` | The faces of the media, ATEM, camera and headset keys. `ParseTrack` reads a now-playing line. The built-in "media" status. |
@@ -61,38 +63,57 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/atem` | ATEM session layer and the fade to black commands. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
-| `internal/provider` | The provider interfaces: `Runner`, `Follower`, `AudioEvents`, `Media`, `Player`, `Fade`, `Display`, `Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`. |
-| `internal/provider/command` | `os/exec` `Runner` and `Follower`. No timeout. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
+| `internal/provider` | The provider interfaces: `Runner` (only for the playerctl "media" status, until step 4), `AudioEvents`, `Media`, `Player`, `Fade`, `Display`, `Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`. |
 | `internal/provider/pulse` | PulseAudio events with `jfreymuth/pulse` (Linux only). Live test: `-tags live`. |
 | `internal/provider/mpris` | `Media` and `Player` with `godbus/dbus/v5` (Linux only). Follows playerctl 2.4 rules. Live test: `-tags live`. |
 | `internal/provider/atem` | `Fade` over `internal/atem`. |
 | `internal/provider/arctis` | The Arctis Nova 3X dongle over hidraw: battery, power, mode, mute switch, ChatMix. |
 | `internal/provider/camera` | Which program uses a camera: PipeWire links and `/dev/video*` users. |
 | `internal/provider/screen` | GNOME display sleep, from `PowerSaveMode` over D-Bus. |
-| `internal/platform` | `platform_linux.go`: the providers of Linux. The only package that knows them. |
-| `internal/testkit` | Fakes for tests: surface, runner, triggers, fade, media, player, mute, covers, log. They write text lines to a `Tape`. |
+| `internal/platform` | `platform_linux.go`: the providers of Linux. The only package that knows them. Each field moves into its module in a later step. |
+| `internal/testkit` | Fakes for tests: surface, runner, topics, fade, media, player, mute, covers, log. They write text lines to a `Tape`. |
 | `internal/transcript` | Tests only. Runs `examples/desk.json` on the testkit fakes, step by step, against `testdata/transcript`. |
 
 ### Dependency rules
 
-- `view`, `input`, `theme`, `jsfmt`, `clock`, `jsonx`, `state`, `core`, `face`, `panel`, `config`, `status`, `engine`, `triggers`, `render` and its children, and `jpeg444` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
+- `view`, `input`, `theme`, `jsfmt`, `clock`, `jsonx`, `state`, `core`, `module`, `face`, `panel`, `config`, `status`, `engine`, `render` and its children, and `jpeg444` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
 - The core building blocks import only these tally packages:
-  `state` none; `jsonx` only `jsfmt`; `core` only `clock`; `face` only `view`, `theme` and `jsfmt`; `panel` only `view`, `face` and `jsfmt`.
-  So they never import `config`, `engine`, `status`, `triggers` or a provider. `config` imports `jsonx`, `face` and `panel`, not the reverse.
+  `state` none; `jsonx` only `jsfmt`; `core` only `clock` and `state`; `module` only `core`, `state`, `clock`, `jsonx` and `view`; `face` only `view`, `theme` and `jsfmt`; `panel` only `view`, `face` and `jsfmt`.
+  So they never import `config`, `engine`, `status`, a module or a provider. `config` imports `jsonx`, `face` and `panel`, not the reverse.
+- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry` and `jsfmt`, and its own driver. It never imports `engine`, `config` or another module. Two modules link by names only.
+- `engine` imports `module` and `core`, never a module. Only the wiring (`cli`, and tests) imports a module.
 - `engine` does not import `render`. It sends views.
 - Only `surface` imports `streamdeck`. Only `provider/atem` imports `atem`.
 - Only `platform` and `cli` know the concrete providers.
 - No package imports `x/image` or `go-text` (rule 1). Only `render/textwidth` and `render/raster` import `render/sfnt`.
-- Providers do not import `triggers`. The restart loop is in `retry`.
+- The restart loop of the providers and the follow command is in `retry`.
 
 ### Concurrency rules
 
-1. One engine loop goroutine owns all control state and runs the trigger callbacks.
+1. One engine loop goroutine owns all control state and runs the topic listeners and the emits of the sources.
 2. The engine inbox is an unbounded queue. A post never blocks.
 3. `Surface.DrawKey` and `DrawPanel` never block. They keep the newest view per slot and signal the sender. The newest wins.
 4. A command runs in its own goroutine and posts its `Result` to the inbox.
 5. Timers come from `clock.Clock`. A timer posts to the inbox.
 6. The streamdeck read loop may block on its `Events` channel. The surface reads it and posts to the engine, which never blocks. So the chain cannot deadlock.
+
+The rules of the v2 design. Tests depend on them.
+
+- C1. All I/O runs off the loop, at the same time. Actions run in their own goroutines (`Spawn`); two presses run at once. There is no global lock and no queue for each key.
+- C2. Serialisation is only per device. A device lane (core, `Host.DeviceLane(name)`, one for each target device, shared by all modules) orders the commands to one device. A transport lane (the IR queue, the CEC adapter, a telnet link) is private to its module. A command takes its device lane, then its transport lane, always in this order (`core.AcquireBoth`), so it cannot deadlock.
+- C3. The composite actions are core. `all` runs its steps at the same time, with no cancel of the others; its code is the first non-zero code in order. `then` stops at the first failure; the later steps are `Skipped`. `wait` waits for a source state or a delay on `clock.Clock`, with no timeout unless set. A pending wait counts as parked.
+
+- I1. Only the loop changes state; all else posts.
+- I2. `Spawn` counts as work from the call until its result is on the loop. The own goroutine of a source does not count; only its posts do. `Settle` waits until all work is parked.
+- I3. One emit gives one draw, unless the view is equal.
+- I4. Topics debounce by 50 ms on `clock.Clock` (`core.TopicDebounce`), and so does a follow command. An interval does not debounce; its first fire is after one period. A source that starts sends one event, so its listeners run about 50 ms after the start.
+- I5. `Stop` ends the context, stops the tickers and the topics, closes the sources, stops the modules and drops the posts. A command that runs is not killed.
+- I6. A failed status logs once for each new message and never warns. A failed press or turn logs and shows the failure face for 1500 ms. The waiting ring shows after 200 ms.
+- I7. A press ends with a refresh of the slot's status.
+- I8. The loop never blocks and does no I/O.
+- I9. No global lock and no queue for each key: lanes are per device (C2).
+
+A module is mounted only when the config uses it: when a binding or a topic has its name or its prefix. The command module is used when a key or a dial can run a command.
 
 ## Third-party modules
 

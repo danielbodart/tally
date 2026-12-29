@@ -16,9 +16,10 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/golden"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/platform"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/surface"
@@ -84,8 +85,9 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{stdout: newLines(), stderr: newLines(), sigs: make(chan os.Signal, 2), decks: &opener{}, runner: &runner{}}
 	f.env = newEnv("1.2.3", f.stdout, f.stderr)
 	f.env.platform = func(log func(string)) platform.Set {
-		return platform.Set{Runner: f.runner, Decks: f.decks}
+		return platform.Set{Decks: f.decks}
 	}
+	f.env.commands = command.Options{Run: f.runner.output}
 	f.env.signals = func() (<-chan os.Signal, func()) { return f.sigs, func() {} }
 	f.env.clock = clock.NewFake(time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC))
 	dir := t.TempDir()
@@ -102,11 +104,11 @@ type runner struct {
 	runs []string
 }
 
-func (r *runner) Run(argv []string) provider.Result {
+func (r *runner) output(argv []string) command.Output {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.runs = append(r.runs, provider.Show(argv))
-	return provider.Result{}
+	r.runs = append(r.runs, core.Show(argv))
+	return command.Output{}
 }
 
 func TestCommandLine(t *testing.T) {

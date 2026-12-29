@@ -1,17 +1,13 @@
 // Package provider holds the interfaces between tally and the system it
-// runs on: commands, audio events, the programs that record, the media
-// player, the ATEM, the display, the headset and the camera. The implementations are
-// in the packages below this one, and only package platform knows which
-// ones a system gets.
-// This package has no implementation, except Show, a pure function that
-// the logs use.
+// runs on: audio events, the programs that record, the media player,
+// the ATEM, the display, the headset and the camera. The
+// implementations are in the packages below this one, and only package
+// platform knows which ones a system gets. The commands are the command
+// module (internal/modules/command).
+// This package has no implementation.
 package provider
 
-import (
-	"context"
-	"regexp"
-	"strings"
-)
+import "context"
 
 // Result is what a command gave.
 type Result struct {
@@ -21,18 +17,12 @@ type Result struct {
 
 // Runner runs a command (no shell) and waits for it to end. It has no
 // timeout. stdin is closed. A command that cannot start gives code 127
-// and the reason in Stderr.
+// and the reason in Stderr. Only the playerctl "media" status uses it,
+// over the command module's exec action.
+//
+// TODO(step 4): the media module, and this goes.
 type Runner interface {
 	Run(argv []string) Result
-}
-
-// Follower runs a long-lived command and tells when its output has a new
-// line. It sends one value at each (re)start and one for each chunk of
-// output with at least one complete line. It starts the command again
-// when it ends, after 1 s, doubling to 30 s; a run of more than 30 s
-// resets the wait. The channel closes when ctx ends.
-type Follower interface {
-	Lines(ctx context.Context, argv []string) <-chan struct{}
 }
 
 // AudioEvents tells when a sink, a source, the server or a card is new,
@@ -289,21 +279,4 @@ type Sources interface {
 // server: the mute that the desktop shows.
 type SourceMute interface {
 	SetSourceMute(ctx context.Context, muted bool) error
-}
-
-var plain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
-
-// Show gives a command as a shell would show it, for the log: an argument
-// with other characters goes in single quotes, as
-// audio-switch 'Arctis Nova 3X'.
-func Show(argv []string) string {
-	out := make([]string, len(argv))
-	for i, a := range argv {
-		if plain.MatchString(a) {
-			out[i] = a
-		} else {
-			out[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
-		}
-	}
-	return strings.Join(out, " ")
 }

@@ -97,7 +97,7 @@ func steps(t *testing.T, g *rig, b *strings.Builder, name, text string) {
 // step does one step of a script. The steps:
 //
 //	start
-//	answer <argv as provider.Show gives it> = "<stdout>"
+//	answer <argv as core.Show gives it> = "<stdout>"
 //	answer <argv> = exit <code> "<stderr>"
 //	press key <n>                 key down and key up at once
 //	key down <n> | key up <n>

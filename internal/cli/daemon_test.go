@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/streamdeck"
@@ -142,9 +144,9 @@ type seenRunner struct {
 	s *seen
 }
 
-func (r seenRunner) Run(argv []string) provider.Result {
-	res := r.Runner.Run(argv)
-	r.s.add("run " + provider.Show(argv))
+func (r seenRunner) output(argv []string) command.Output {
+	res := r.Runner.Output(argv)
+	r.s.add("run " + core.Show(argv))
 	return res
 }
 
@@ -181,16 +183,19 @@ type drawOpener struct{ d *drawDeck }
 func (o drawOpener) List() ([]streamdeck.Info, error)  { return []streamdeck.Info{o.d.Info()}, nil }
 func (o drawOpener) Open(string) (surface.Deck, error) { return o.d, nil }
 
+// fakeCommands gives the command module's parts as fakes.
+func fakeCommands(s *seen, runner *testkit.Runner) command.Options {
+	return command.Options{Run: seenRunner{runner, s}.output, Lines: fakeFollower{s}.Lines}
+}
+
 // fullPlatform gives a platform.Set with a fake in every field.
-func fullPlatform(s *seen, runner *testkit.Runner) platform.Set {
+func fullPlatform(s *seen) platform.Set {
 	tape := &testkit.Tape{}
 	media := fakeMedia{testkit.NewMedia(tape), s}
 	return platform.Set{
-		Runner:   seenRunner{runner, s},
-		Follower: fakeFollower{s},
-		Audio:    fakeAudio{s},
-		Media:    media,
-		Player:   testkit.NewPlayer(tape),
+		Audio:  fakeAudio{s},
+		Media:  media,
+		Player: testkit.NewPlayer(tape),
 		Fade: func(host string) provider.Fade {
 			s.add("fade open " + host)
 			return testkit.NewFade(host, tape)
@@ -216,7 +221,8 @@ func runDaemon(t *testing.T, config string, answers map[string]string, want ...s
 	for cmd, out := range answers {
 		runner.Answer(cmd, provider.Result{Stdout: out})
 	}
-	f.env.platform = func(func(string)) platform.Set { return fullPlatform(s, runner) }
+	f.env.platform = func(func(string)) platform.Set { return fullPlatform(s) }
+	f.env.commands = fakeCommands(s, runner)
 	code := make(chan int)
 	go func() { code <- f.run("--config", config) }()
 	s.wait(t, want...)

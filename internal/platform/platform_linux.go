@@ -3,7 +3,6 @@
 package platform
 
 import (
-	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/provider/arctis"
 	provatem "github.com/danielbodart/tally/internal/provider/atem"
@@ -15,11 +14,15 @@ import (
 )
 
 // Set is the providers of one system.
+//
+// TODO(step 4 to step 8): each field moves into its module: Audio,
+// Recorders, Sources and Mute into audio (step 5), Media and Player into
+// media (step 4), Display into display (step 6), Fade and Cameras into
+// atem and camera (step 7), Headset into headset (step 8). The commands
+// are the command module now.
 type Set struct {
-	Runner   provider.Runner
-	Follower provider.Follower
-	Audio    provider.AudioEvents
-	Media    provider.Media
+	Audio provider.AudioEvents
+	Media provider.Media
 	// Player pauses and plays the active player. It can be nil.
 	Player provider.Player
 	Fade   func(host string) provider.Fade
@@ -41,7 +44,7 @@ type Set struct {
 	Close func()
 }
 
-// New gives the providers of Linux: commands with os/exec, the events of
+// New gives the providers of Linux: the events of
 // the sound server over the PulseAudio protocol, the media players over
 // MPRIS on the session bus, the ATEM over UDP, the decks over hidraw, and
 // the GNOME display over Mutter's DisplayConfig on the session bus, the
@@ -51,8 +54,6 @@ type Set struct {
 func New(log func(string)) Set {
 	media := &mpris.Media{Log: log}
 	return Set{
-		Runner:    runner{},
-		Follower:  command.Follower{Log: log},
 		Audio:     pulse.Events{Log: log},
 		Media:     media,
 		Player:    media,
@@ -66,14 +67,4 @@ func New(log func(string)) Set {
 		Cameras:   &camera.Cameras{Log: log},
 		Close:     func() { _ = media.Close() },
 	}
-}
-
-// runner is the os/exec Runner of the command module.
-//
-// TODO(step 3, wiring): the engine gets the command module, and this goes.
-type runner struct{}
-
-func (runner) Run(argv []string) provider.Result {
-	o := command.Run(argv)
-	return provider.Result{Code: o.Code, Stdout: o.Stdout, Stderr: o.Stderr}
 }

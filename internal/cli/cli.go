@@ -16,6 +16,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/render/raster"
@@ -49,6 +50,9 @@ type env struct {
 	// platform gives the providers. Only the daemon, calibrate on the
 	// deck and render --live call it.
 	platform func(log func(string)) platform.Set
+	// commands are the parts of the command module. The zero value runs
+	// commands with os/exec.
+	commands command.Options
 	// signals gives the channel of SIGINT and SIGTERM, and a function
 	// that stops it.
 	signals func() (<-chan os.Signal, func())

@@ -14,6 +14,7 @@ import (
 	"github.com/danielbodart/tally/internal/art"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/face"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/render"
@@ -50,7 +51,11 @@ func (e *env) render(args []string, path string) error {
 		if set.Close != nil {
 			defer set.Close()
 		}
-		o.live = &live{runner: set.Runner, media: set.Media, art: art.New(e.artDir(), e.log)}
+		run := e.commands.Run
+		if run == nil {
+			run = command.Run
+		}
+		o.live = &live{run: run, media: set.Media, art: art.New(e.artDir(), e.log)}
 	}
 	files, err := renderAll(cfg, out, r, rs, o)
 	if err != nil {
@@ -60,11 +65,17 @@ func (e *env) render(args []string, path string) error {
 	return nil
 }
 
+// Run runs a command of the playerctl "media" status.
+func (l *live) Run(argv []string) provider.Result {
+	o := l.run(argv)
+	return provider.Result{Code: o.Code, Stdout: o.Stdout, Stderr: o.Stderr}
+}
+
 // live is what render --live reads the state with.
 type live struct {
-	runner provider.Runner
-	media  provider.Media
-	art    interface {
+	run   func(argv []string) command.Output
+	media provider.Media
+	art   interface {
 		Get(url string, done func(uri string))
 	}
 }
@@ -150,9 +161,9 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 			return "", false
 		}
 		if s.Media {
-			return status.Media(context.Background(), o.live.runner, o.live.media).Stdout, true
+			return status.Media(context.Background(), o.live, o.live.media).Stdout, true
 		}
-		return o.live.runner.Run(s.Argv).Stdout, true
+		return o.live.run(s.Argv).Stdout, true
 	}
 
 	var keys [config.KeyCount]string

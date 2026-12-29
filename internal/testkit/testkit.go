@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
@@ -132,7 +133,7 @@ func (s *Surface) Take() {
 }
 
 // Runner is a fake command runner. It answers a command by its argv as
-// provider.Show gives it. An unknown command gives code 127 and "not
+// core.Show gives it. An unknown command gives code 127 and "not
 // found", as a command that cannot start.
 type Runner struct {
 	mu      sync.Mutex
@@ -145,7 +146,7 @@ func NewRunner(tape *Tape) *Runner {
 	return &Runner{answers: map[string]provider.Result{}, tape: tape}
 }
 
-// Answer sets the result of a command, as provider.Show gives it.
+// Answer sets the result of a command, as core.Show gives it.
 func (r *Runner) Answer(cmd string, res provider.Result) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -159,7 +160,7 @@ func (r *Runner) Output(argv []string) command.Output {
 }
 
 func (r *Runner) Run(argv []string) provider.Result {
-	cmd := provider.Show(argv)
+	cmd := core.Show(argv)
 	r.tape.Write("run " + cmd)
 	r.mu.Lock()
 	defer r.mu.Unlock()
