@@ -171,6 +171,21 @@ func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline string
 	return tone, "", outline
 }
 
+// toneColour gives the main colour of a tone on a key: the accent where
+// the preset uses it, else the background of the tone. ok is false for
+// no tone or an unknown one.
+func (r Renderer) toneColour(tone, accent string) (string, bool) {
+	colors := r.layout().Colors
+	t, ok := colors.Tone(tone)
+	if !ok || tone == "" {
+		return "", false
+	}
+	if accent != "" && colors.Base().Accent(tone) != theme.AccentNone && colors.Base().Accent(tone) != theme.AccentTint {
+		return accent, true
+	}
+	return t.BG, true
+}
+
 // design is a face on the 120 px key.
 func (r Renderer) design(face view.Face) string {
 	const size = 120.0
@@ -327,8 +342,8 @@ func (r Renderer) design(face view.Face) string {
 	if !face.Warn {
 		if face.Hold > 0 {
 			ring := RingColor(tone, colors)
-			if t, ok := colors.Tone(face.RingTone); ok && face.RingTone != "" {
-				ring = t.BG
+			if c, ok := r.toneColour(face.RingTone, face.Accent); ok {
+				ring = c
 			}
 			b.WriteString(ringSVG(face.Hold, k.Radius, k.Border, tone, ring))
 		}
