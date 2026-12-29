@@ -77,7 +77,7 @@ func newRig(t *testing.T, path string) *rig {
 		Surface: g.surface,
 		Modules: mods,
 		Art:     testkit.NewArt(tape),
-		Clock:   settledClock{Fake: clk, settle: func() { g.e.Settle() }},
+		Clock:   testkit.SettledClock{Fake: clk, Settle: func() { g.e.Settle() }},
 		Log:     testkit.Log(tape),
 	})
 	t.Cleanup(g.e.Stop)
@@ -115,28 +115,10 @@ func (g *rig) stripTap(i int)    { g.feed(input.StripTap, i, 0) }
 func (g *rig) fireAudio()        { g.topics.Fire(audio.Topic) }
 func (g *rig) firePlayer()       { g.topics.Fire(media.Topic) }
 
-// settledClock is the fake clock that the engine sees. After each timer
-// function it waits until the engine has no work. Then the work of a
-// timer is done before the next timer fires, also when two timers fall
-// due at the same time. Without the settle, the engine works while the
-// clock fires the next timer, and the order of the two changes from run
-// to run.
-type settledClock struct {
-	*clock.Fake
-	settle func()
-}
-
-func (c settledClock) AfterFunc(d time.Duration, f func()) clock.Timer {
-	return c.Fake.AfterFunc(d, func() {
-		f()
-		c.settle()
-	})
-}
-
 func (g *rig) advance(d time.Duration) {
 	// Advance 1 ms at a time, with a settle after each. Every timer of
 	// the engine is a whole number of milliseconds, so a timer fires at
-	// the end of a slice. The settled clock does the work of each timer
+	// the end of a slice. The testkit.SettledClock does the work of each timer
 	// before the next timer fires, as with a real clock. Then the clock
 	// gives the same times in each run.
 	const slice = time.Millisecond

@@ -19,6 +19,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/state"
+	"github.com/danielbodart/tally/internal/testkit"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -392,7 +393,9 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) comm
 	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
 		logs: &logs{}, fade: newFade(), uses: &fakeUses{}, art: newArt(), media: &fakeMedia{}, screen: &fakeScreen{},
 		dongle: &dongle{}}
-	d := Deps{Surface: g.s, Clock: g.clk, Log: g.logs.log, Art: g.art}
+	// The engine sees a settled clock, so the loop does the work of each
+	// timer before the next timer fires.
+	d := Deps{Surface: g.s, Clock: testkit.SettledClock{Fake: g.clk, Settle: g.settle}, Log: g.logs.log, Art: g.art}
 	st := rigSetup{Deps: &d}
 	for _, o := range opts {
 		o(&st)
