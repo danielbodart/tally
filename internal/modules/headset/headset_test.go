@@ -80,6 +80,9 @@ func TestTheErrorsOfTheSection(t *testing.T) {
 		media         bool
 	}{
 		{`{"outptu": "headset"}`, `config.headset.outptu: unknown field`, false},
+		{`{"output": ""}`, `config.headset.output: must be the id of a key or a dial, such as "mic"; "" is no id`, false},
+		{`{"mix": ""}`, `config.headset.mix: must be the id of a key or a dial`, false},
+		{`{"output": "headset", "mic": [""]}`, `config.headset.mic[0]: must be the id of a key or a dial`, false},
 		{`{"output": "nope"}`, `config.headset.output: "nope" is not the id of a key`, false},
 		{`{"output": "plain"}`, `config.headset.output: the key "plain" needs a status`, false},
 		{`{"mix": "mic"}`, `config.headset.mix: "mic" is not the id of a dial`, false},

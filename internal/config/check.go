@@ -733,10 +733,12 @@ func abs(v int) int {
 	return v
 }
 
-// hasCommandKey tells if a key with a status has this id.
 // keyStatus gives the status of the plain key with this id, if it has
-// one.
+// one. No key has the empty id: a key with no id has no slot by id.
 func keyStatus(cfg *Config, id string) (core.SourceRef, bool) {
+	if id == "" {
+		return core.SourceRef{}, false
+	}
 	for _, k := range cfg.Keys {
 		if ck, ok := k.(*CommandKey); ok && ck.ID == id && ck.Status.IsSet() {
 			return ck.Status.SourceRef, true
@@ -745,8 +747,11 @@ func keyStatus(cfg *Config, id string) (core.SourceRef, bool) {
 	return core.SourceRef{}, false
 }
 
-// dialOf gives the dial with this id, or nil.
+// dialOf gives the dial with this id, or nil. No dial has the empty id.
 func dialOf(cfg *Config, id string) *Dial {
+	if id == "" {
+		return nil
+	}
 	for _, d := range cfg.Dials {
 		if d != nil && d.ID == id {
 			return d
@@ -755,7 +760,12 @@ func dialOf(cfg *Config, id string) *Dial {
 	return nil
 }
 
+// hasCommandKey tells if a plain key has this id. No key has the empty
+// id.
 func hasCommandKey(cfg *Config, id string) bool {
+	if id == "" {
+		return false
+	}
 	for _, k := range cfg.Keys {
 		if ck, ok := k.(*CommandKey); ok && ck.ID == id {
 			return true

@@ -802,3 +802,19 @@ func TestRecordingAndNeedsMoved(t *testing.T) {
 		}
 	}
 }
+
+// No key or dial has the empty id, also when a key or a dial has no id:
+// a section that names "" names no slot.
+func TestTheEmptyIDNamesNoSlot(t *testing.T) {
+	cfg := mustParse(t, `{"keys": [{"label": "A", "status": ["s"]}],
+		"dials": [{"turn": ["t", "{direction}"], "panel": {"kind": "balance", "left": "L", "right": "R"}}]}`)
+	if hasCommandKey(cfg, "") {
+		t.Error("a key has the empty id")
+	}
+	if _, ok := keyStatus(cfg, ""); ok {
+		t.Error("a key with the empty id has a status")
+	}
+	if dialOf(cfg, "") != nil {
+		t.Error("a dial has the empty id")
+	}
+}

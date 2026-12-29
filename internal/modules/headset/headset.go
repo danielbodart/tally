@@ -216,7 +216,7 @@ func check(o *jsonx.Object, env module.CheckEnv) (_ any, err error) {
 	sec := Section{BatteryLow: DefaultBatteryLow, BatteryCritical: DefaultBatteryCritical}
 	if v := o.Get("output"); jsonx.Defined(v) {
 		p := path + ".output"
-		sec.Output = jsonx.Str(v, p)
+		sec.Output = nonEmpty(v, p)
 		if !env.HasKey(sec.Output) {
 			jsonx.Fail(p, quote(sec.Output)+" is not the id of a key")
 		}
@@ -226,7 +226,7 @@ func check(o *jsonx.Object, env module.CheckEnv) (_ any, err error) {
 	}
 	if v := o.Get("mix"); jsonx.Defined(v) {
 		p := path + ".mix"
-		sec.Mix = jsonx.Str(v, p)
+		sec.Mix = nonEmpty(v, p)
 		if !env.HasDial(sec.Mix) {
 			jsonx.Fail(p, quote(sec.Mix)+" is not the id of a dial")
 		}
@@ -307,7 +307,7 @@ func mics(v any, path string, sec Section, env module.CheckEnv) (ids []string, k
 	dials := false
 	for i, v := range l {
 		p := path + "[" + strconv.Itoa(i) + "]"
-		id := jsonx.Str(v, p)
+		id := nonEmpty(v, p)
 		switch {
 		case slices.Contains(ids, id):
 			jsonx.Fail(p, quote(id)+" is in the list more than once")
@@ -331,6 +331,15 @@ func mics(v any, path string, sec Section, env module.CheckEnv) (ids []string, k
 		jsonx.Fail(path, "needs the mic key with the dials: the key shows why a press of a dial does nothing")
 	}
 	return ids, key
+}
+
+// nonEmpty reads the id of a key or a dial. The empty id names no slot.
+func nonEmpty(v any, path string) string {
+	id := jsonx.Str(v, path)
+	if id == "" {
+		jsonx.Fail(path, `must be the id of a key or a dial, such as "mic"; "" is no id`)
+	}
+	return id
 }
 
 func percent(v any, path string) int { return jsonx.Whole(v, path, 0, 100, "percent") }
