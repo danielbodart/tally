@@ -1,14 +1,13 @@
 // Package face is the face of a key as the config gives it, its named
-// states, and the rules that pick and fill a face from a status output.
-// Port of src/state.ts.
+// states, and the rules that pick and fill a face from a state: the
+// state's name picks the face state, and its fields fill {field}.
 package face
 
 import (
 	"regexp"
-	"strconv"
-	"strings"
 
 	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -34,7 +33,15 @@ type Spec struct {
 	// state of the config can then turn off the blink of a built-in
 	// state.
 	BlinkSet bool
+	// Image, only on a key's own face, is the URL of an image behind
+	// the face, such as "{art}". "" is no image.
+	Image string
+	// ImageOverlay is the opacity of the black over the image, 0..1.
+	ImageOverlay float64
 }
+
+// DefaultImageOverlay is the ImageOverlay of a face that gives none.
+const DefaultImageOverlay = 0.55
 
 // State is one named state of a key.
 type State struct {
@@ -82,66 +89,59 @@ func Merge(a, b Spec) Spec {
 	return a
 }
 
-// OutputLines gives the output's non-empty lines, trimmed. Line 0 picks
-// the state; the rest fill {1}, {2}...
-func OutputLines(stdout string) []string {
-	var out []string
-	for _, l := range strings.Split(stdout, "\n") {
-		if l = jsfmt.Trim(l); l != "" {
-			out = append(out, l)
-		}
-	}
-	return out
-}
+// placeholder is a field in a template: {level}, {source}.
+var placeholder = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_.-]*)\}`)
 
-var (
-	hasPlaceholder = regexp.MustCompile(`\{[0-9]+\}`)
-	placeholder    = regexp.MustCompile(`\{([0-9]+)\}`)
-)
+// Positional is a placeholder of the old schema: {1}, {2}. The config
+// refuses it.
+var Positional = regexp.MustCompile(`\{[0-9]+\}`)
 
-// fill puts the output lines in the placeholders of a template. A
-// template with placeholders that gives empty text gives nil.
-func fill(template *string, lines []string) *string {
-	if template == nil || !hasPlaceholder.MatchString(*template) {
+// Fill puts the fields of a state in the placeholders of a template. A
+// field that is not there gives "". The result is trimmed.
+func Fill(template string, s state.State) string {
+	if !placeholder.MatchString(template) {
 		return template
 	}
-	out := placeholder.ReplaceAllStringFunc(*template, func(m string) string {
-		i, err := strconv.Atoi(m[1 : len(m)-1])
-		if err != nil || i >= len(lines) {
-			return ""
-		}
-		return lines[i]
-	})
-	out = jsfmt.Trim(out)
+	return jsfmt.Trim(placeholder.ReplaceAllStringFunc(template, func(m string) string {
+		return s.Values[m[1:len(m)-1]]
+	}))
+}
+
+// fill fills a template. A template with placeholders that gives empty
+// text gives nil.
+func fill(template *string, s state.State) *string {
+	if template == nil || !placeholder.MatchString(*template) {
+		return template
+	}
+	out := Fill(*template, s)
 	if out == "" {
 		return nil
 	}
 	return &out
 }
 
-// Select gives the face for a status output: the key's own face, then
-// the fields of the state that line 0 names, or its first word ("live 16"
-// picks "live"), or else "default". A label whose placeholders are all
-// empty falls back to the key's own label. A state's sub does not fall
-// back: when it is empty, the face has no sub.
-func Select(base Spec, states States, stdout string) view.Face {
-	lines := OutputLines(stdout)
-	state, _ := states.Lookup(SelectState(states, stdout))
-	label := fill(state.Label, lines)
+// Select gives the face for a state: the key's own face, then the
+// fields of the state that the state's name picks, or else "default".
+// A label whose placeholders are all empty falls back to the key's own
+// label. A state's sub does not fall back: when it is empty, the face
+// has no sub. The image is not in the face: see Image.
+func Select(base Spec, states States, s state.State) view.Face {
+	st, _ := states.Lookup(SelectState(states, s))
+	label := fill(st.Label, s)
 	if label == nil {
-		label = fill(base.Label, lines)
+		label = fill(base.Label, s)
 	}
 	var sub *string
-	if state.Sub != nil {
-		sub = fill(state.Sub, lines)
+	if st.Sub != nil {
+		sub = fill(st.Sub, s)
 	} else {
-		sub = fill(base.Sub, lines)
+		sub = fill(base.Sub, s)
 	}
-	f := view.Face{Tone: FirstTone(state.Tone, base.Tone), Blink: state.Blink, Accent: state.Accent}
+	f := view.Face{Tone: FirstTone(st.Tone, base.Tone), Blink: st.Blink, Accent: st.Accent}
 	if f.Accent == "" {
 		f.Accent = base.Accent
 	}
-	f.Icon = state.Icon
+	f.Icon = st.Icon
 	if f.Icon == nil {
 		f.Icon = base.Icon
 	}
@@ -154,21 +154,21 @@ func Select(base Spec, states States, stdout string) view.Face {
 	return f
 }
 
-// SelectState gives the name of the state that a status output picks:
-// line 0, or its first word, or else "default". It gives "" when the
-// key has no such state.
-func SelectState(states States, stdout string) string {
-	if lines := OutputLines(stdout); len(lines) > 0 {
-		name := lines[0]
-		if _, ok := states.Lookup(name); ok {
-			return name
-		}
-		word := name
-		if i := strings.IndexFunc(name, jsfmt.IsSpace); i >= 0 {
-			word = name[:i]
-		}
-		if _, ok := states.Lookup(word); ok {
-			return word
+// Image gives the URL of the image of a face for a state: the key's
+// Image, filled. "" is no image.
+func Image(base Spec, s state.State) string {
+	if base.Image == "" {
+		return ""
+	}
+	return Fill(base.Image, s)
+}
+
+// SelectState gives the name of the state that a state picks: its name,
+// or else "default". It gives "" when the key has no such state.
+func SelectState(states States, s state.State) string {
+	if s.Name != "" {
+		if _, ok := states.Lookup(s.Name); ok {
+			return s.Name
 		}
 	}
 	if _, ok := states.Lookup("default"); ok {

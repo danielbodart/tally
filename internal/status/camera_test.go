@@ -5,15 +5,16 @@ import (
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/view"
 )
 
-func TestParsePower(t *testing.T) {
+func TestPowerOf(t *testing.T) {
 	for in, want := range map[string]Power{
-		"on\n": PowerOn, "ON": PowerOn, "off": PowerOff, "Off now": PowerOff, "\n  on  \n": PowerOn,
+		"on": PowerOn, "ON": PowerOn, "off": PowerOff, "Off now": PowerUnknown,
 		"": PowerUnknown, "maybe": PowerUnknown, "online": PowerUnknown,
 	} {
-		if got := ParsePower(in); got != want {
+		if got := PowerOf(state.New(in)); got != want {
 			t.Errorf("%q: %v, want %v", in, got, want)
 		}
 	}

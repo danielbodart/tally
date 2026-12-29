@@ -4,16 +4,17 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/view"
 )
 
 // The faces of the keys that use the headset. See the "headset" object
 // in the README.
 
-// HeadsetActive tells if the status output of the output key picks a
-// state other than "default": the headset is then the active setup.
-func HeadsetActive(k *config.CommandKey, stdout string) bool {
-	s := face.SelectState(k.States, stdout)
+// HeadsetActive tells if the state of the output key picks a state
+// other than "default": the headset is then the active setup.
+func HeadsetActive(k *config.CommandKey, st state.State) bool {
+	s := face.SelectState(k.States, st)
 	return s != "" && s != "default"
 }
 
@@ -23,15 +24,15 @@ func HeadsetActive(k *config.CommandKey, stdout string) bool {
 // Bluetooth rune: blue and dark text when the setup is active, dark blue
 // when not. Else it is the face of the status with the battery: a badge
 // in the corner, and the percent after the state word.
-func HeadsetFace(k *config.CommandKey, stdout string, hs provider.HeadsetState) view.Face {
-	f := face.Select(k.Face, k.States, stdout)
+func HeadsetFace(k *config.CommandKey, st state.State, hs provider.HeadsetState) view.Face {
+	f := face.Select(k.Face, k.States, st)
 	switch {
 	case !hs.Present:
 	case !hs.Connected:
 		f.Tone, f.Icon, f.Sub, f.Blink = "dim", config.BuiltinIcon("headset-off"), "Off", false
 	case hs.Bluetooth:
 		f.Tone, f.Sub, f.Badge, f.Blink = "bluetooth-idle", "Bluetooth", view.BadgeBluetooth, false
-		if HeadsetActive(k, stdout) {
+		if HeadsetActive(k, st) {
 			f.Tone = "bluetooth"
 		}
 		// The icon of the key, not the icon of a state such as a muted
@@ -68,41 +69,41 @@ func BatteryOf(hs provider.HeadsetState, h config.Headset) view.Battery {
 // is not there (missing), it is NoMic. Else, and with flash off, it is
 // the CommandFace. With flash on, it is PRESS ON HEADSET: a press on the
 // deck cannot unmute the switch.
-func MicFace(k *config.CommandKey, stdout string, hs provider.HeadsetState, active, flash, missing bool, rec provider.Recording) view.Face {
+func MicFace(k *config.CommandKey, st state.State, hs provider.HeadsetState, active, flash, missing bool, rec provider.Recording) view.Face {
 	if flash {
-		return PressOnHeadset(face.Select(k.Face, k.States, stdout))
+		return PressOnHeadset(face.Select(k.Face, k.States, st))
 	}
 	if active && hs.Present {
 		switch {
 		case !hs.Connected:
-			return NoMic(k, stdout)
+			return NoMic(k, st)
 		case hs.Bluetooth:
-			f := face.Select(k.Face, k.States, stdout)
+			f := face.Select(k.Face, k.States, st)
 			f.Tone, f.Icon, f.Sub, f.Badge, f.Blink = "bluetooth", config.BuiltinIcon("mic"), "Bluetooth", view.BadgeBluetooth, false
 			return f
 		case hs.Mic == provider.MicMuted:
-			f := face.Select(k.Face, k.States, stdout)
+			f := face.Select(k.Face, k.States, st)
 			f.Tone, f.Icon, f.Sub, f.Badge = "alert", config.BuiltinIcon("mic-off"), "Headset", view.BadgeHeadset
 			return f
 		}
 	}
-	return KeyFace(k, stdout, missing, rec)
+	return KeyFace(k, st, missing, rec)
 }
 
 // KeyFace is the face of a command key that is not a headset key: NoMic
 // while the input that "needs" names is not there (missing), else the
 // CommandFace.
-func KeyFace(k *config.CommandKey, stdout string, missing bool, rec provider.Recording) view.Face {
+func KeyFace(k *config.CommandKey, st state.State, missing bool, rec provider.Recording) view.Face {
 	if missing {
-		return NoMic(k, stdout)
+		return NoMic(k, st)
 	}
-	return CommandFace(k, stdout, rec)
+	return CommandFace(k, st, rec)
 }
 
 // NoMic is the face of a mic key with no mic: dim, with the crossed-out
 // mic and the word NO MIC. A program that records does not change it.
-func NoMic(k *config.CommandKey, stdout string) view.Face {
-	f := face.Select(k.Face, k.States, stdout)
+func NoMic(k *config.CommandKey, st state.State) view.Face {
+	f := face.Select(k.Face, k.States, st)
 	f.Tone, f.Icon, f.Sub, f.Blink = "dim", config.BuiltinIcon("mic-off"), "No mic", false
 	return f
 }
@@ -112,9 +113,9 @@ func NoMic(k *config.CommandKey, stdout string) view.Face {
 // "live", the face tells if a program records: green with the name of
 // the program (LIVE when there is no name, or when the name is too
 // wide), or grey with the word READY when nothing records.
-func CommandFace(k *config.CommandKey, stdout string, rec provider.Recording) view.Face {
-	f := face.Select(k.Face, k.States, stdout)
-	if !k.Recording || face.SelectState(k.States, stdout) != "live" {
+func CommandFace(k *config.CommandKey, st state.State, rec provider.Recording) view.Face {
+	f := face.Select(k.Face, k.States, st)
+	if !k.Recording || face.SelectState(k.States, st) != "live" {
 		return f
 	}
 	switch {

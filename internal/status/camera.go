@@ -1,12 +1,11 @@
 package status
 
 import (
-	"strings"
-
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -24,18 +23,10 @@ const (
 	PowerOff
 )
 
-// ParsePower reads the power status: the first word of the first line,
-// "on" or "off", in any case.
-func ParsePower(stdout string) Power {
-	lines := face.OutputLines(stdout)
-	if len(lines) == 0 {
-		return PowerUnknown
-	}
-	word := lines[0]
-	if i := strings.IndexFunc(word, jsfmt.IsSpace); i >= 0 {
-		word = word[:i]
-	}
-	switch asciiLower(word) {
+// PowerOf reads the state of the power status: the name "on" or
+// "off", in any case.
+func PowerOf(s state.State) Power {
+	switch asciiLower(s.Name) {
 	case "on":
 		return PowerOn
 	case "off":
@@ -98,14 +89,14 @@ const (
 // not known. hold is the progress of a long press, 0 to 1 (0: none):
 // the face then has the ring and a power badge, and the words of the
 // hold. At 1, the icon is the crossed-out camera.
-func CameraFace(key *config.CameraKey, state string, use provider.CameraUse, hold float64) view.Face {
-	s := cameraState(key, state)
-	f := face.Select(CameraBase(key), face.States{{Name: state, Face: s}}, state)
-	if state == "starting" {
+func CameraFace(key *config.CameraKey, name string, use provider.CameraUse, hold float64) view.Face {
+	s := cameraState(key, name)
+	f := face.Select(CameraBase(key), face.States{{Name: name, Face: s}}, state.New(name))
+	if name == "starting" {
 		// The waiting ring of STARTING has the colour of READY.
 		f.RingTone = face.FirstTone(cameraState(key, "ready").Tone, CameraBase(key).Tone)
 	}
-	if state == "live" {
+	if name == "live" {
 		if app := jsfmt.Trim(use.App); app != "" {
 			f.Sub, f.SubFallback = app, f.Sub
 		}
@@ -156,7 +147,7 @@ func CameraFading(key *config.CameraKey, target string, p float64) view.Face {
 	if s.Icon == nil {
 		s.Icon, s.IconName = t.Icon, t.IconName
 	}
-	f := face.Select(CameraBase(key), face.States{{Name: "fading", Face: s}}, "fading")
+	f := face.Select(CameraBase(key), face.States{{Name: "fading", Face: s}}, state.New("fading"))
 	f.Hold = max(p, minRing)
 	f.RingTone = face.FirstTone(t.Tone, CameraBase(key).Tone)
 	return f
