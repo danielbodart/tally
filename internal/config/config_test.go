@@ -557,12 +557,6 @@ func argvJS(a Argv) any {
 	return out
 }
 
-func setArgv(o *jsonx.Object, k string, a Argv) {
-	if a != nil {
-		o.Set(k, argvJS(a))
-	}
-}
-
 func setStatus(o *jsonx.Object, s Status) {
 	if !s.IsSet() {
 		return

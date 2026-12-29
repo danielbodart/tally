@@ -51,9 +51,8 @@ type ArtCache interface {
 }
 
 // Deps is everything the engine uses. Surface and Clock are needed.
-// Modules give the sources, actions and topics: the command module
-// gives the commands, the media module the "media" source. Without Art,
-// no image shows.
+// Modules give the sources, actions and topics by name. Without Art, no
+// image shows.
 type Deps struct {
 	Surface Surface
 	// Modules are the modules of the wiring. The engine mounts those
@@ -331,12 +330,6 @@ func (e *Engine) park() (unpark func()) {
 			e.mu.Unlock()
 		})
 	}
-}
-
-// run runs a command (the exec action) and gives its result to then, on
-// the loop.
-func (e *Engine) run(argv []string, then func(core.Result)) {
-	e.do(core.ExecRef(argv), then)
 }
 
 // do runs an action and gives its result to then, on the loop.

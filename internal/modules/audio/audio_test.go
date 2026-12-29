@@ -77,9 +77,6 @@ func parse(t *testing.T, text string) (*config.Config, error) {
 
 const keys = `"keys": [{"id": "mic", "status": ["s"]}, {"id": "other", "status": ["o"]}]`
 
-// power is the power of a camera key.
-const power = `"power": {"on": ["a"], "off": ["b"], "status": ["c"]}`
-
 // The section names keys by id. Its errors tell where the mistake is,
 // and the old key fields tell where they went.
 func TestSection(t *testing.T) {
