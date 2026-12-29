@@ -30,7 +30,7 @@ func TestDaemonConfigModeSaves(t *testing.T) {
 	d := f.decks.plug()
 	code := make(chan int)
 	go func() { code <- f.run("--config", example) }()
-	d.waitCall(t, "brightness 70")
+	d.waitCall(t, "brightness 50") // the brightness of the example
 	chord := func() {
 		for _, e := range []streamdeck.Event{
 			{Kind: streamdeck.DialDown, Index: 0}, {Kind: streamdeck.DialDown, Index: 3},
@@ -91,7 +91,7 @@ func TestDaemonIgnoresBadOverrides(t *testing.T) {
 	code := make(chan int)
 	go func() { code <- f.run("--config", example) }()
 	f.stderr.wait(t, "ignored the overrides in "+file+": overrides.theme.key.labelSize: must be from 8 to 40")
-	d.waitCall(t, "brightness 70")
+	d.waitCall(t, "brightness 50") // the brightness of the example
 	f.sigs <- syscall.SIGTERM
 	<-code
 }

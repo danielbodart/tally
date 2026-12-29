@@ -102,7 +102,8 @@ GOOS=windows mise exec -- go list -deps . | grep '\.'
 ## Golden tests
 
 `testdata/golden` is a fixed set of fixtures. The TypeScript version of tally recorded it once, before the port to Go.
-Nothing writes it now. These tests draw with `theme.Original()`, the sizes of that time.
+Nothing writes it now. G1 to G4 draw with `theme.Original()`, the sizes of that time.
+G5 and G7 use Dan's desk (`examples/desk.json`) with the defaults. Go writes their files, `testdata/render` and `testdata/transcript`.
 
 | Gate | Test | Pass rule |
 |---|---|---|
@@ -110,7 +111,7 @@ Nothing writes it now. These tests draw with `theme.Original()`, the sizes of th
 | G2 Width | `textwidth` against every entry of `widths.json.gz` | float64 bits equal. Each other result needs Dan's approval, with the list. It must still give equal SVG in G1. |
 | G3 Pixels | `raster` on each golden SVG, at each scale in `cases.json` | `golden.ComparePixels(...).Pass()` (below) for every case |
 | G4 JPEG | `jpeg444` on each scale-1 PNG that has a JPEG | SOF0 sampling factors `0x11` for all three components; decoded pixels within 3 per channel of `jpeg/<case>.jpg` |
-| G5 End to end | `internal/cli` tests: `tally render` on both configs, with and without `--faces`, against the golden files | Same file list (`render-files.json`); each PNG passes G3 |
+| G5 End to end | `internal/cli` `TestRenderParity`: `tally render` on `examples/desk.json`, with and without `--faces`, against `testdata/render` | Same file list (`files.json`), in order; each SVG equal to `svg/<file>.svg`; each PNG passes the pixel rule against `png/<file>` |
 | G6 Behaviour | Config cases and vectors | Messages and values equal |
 | G7 Transcript | `internal/transcript`: each `testdata/transcript/*.script` on Dan's desk config | Text equal to its `.golden` file |
 
@@ -141,6 +142,12 @@ Known residual: the stroker of `render/raster` is not Skia's. So some faces with
 - `config/load-errors.json`: tally gives `<path>: cannot read: ` and `<path>: not JSON: `, then its own reason.
 - A state named `__proto__` is kept. The fixtures lose it, so the test expects the difference.
 - The messages for an unknown field list the fields that came after the fixtures at the end. `withTheme` in `config_test.go` adds them to the fixture message.
+
+### Render files (G5)
+
+`testdata/render` holds the files of `tally render --faces` on `examples/desk.json`. Go writes them.
+To write them again, run `mise exec -- go test ./internal/cli -run TestRenderParity -update`.
+Look at the new PNG files, and review the diff before you commit it.
 
 ### Transcripts (G7)
 

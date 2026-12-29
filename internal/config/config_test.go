@@ -167,11 +167,11 @@ func TestLoad(t *testing.T) {
 	if err != nil || *cfg.Keys[0].(*CommandKey).Face.Label != "a\uFFFDb" {
 		t.Fatalf("got %v %v", cfg, err)
 	}
-	cfg, err = Load(golden.Path("configs/dan-live.json"))
+	cfg, err = Load(desk)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.KeyArea != (view.KeyArea{Inset: 3, X: -3, Y: -3}) {
+	if cfg.KeyArea != (view.KeyArea{Inset: 4, X: -4, Y: -4}) {
 		t.Errorf("key area %v", cfg.KeyArea)
 	}
 }
@@ -210,17 +210,26 @@ func mustParse(t *testing.T, text string) *Config {
 	return cfg
 }
 
+// desk is Dan's real desk config, the one example of the repository.
+var desk = filepath.Join(golden.Dir(), "..", "..", "examples", "desk.json")
+
 func TestDanLayout(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(golden.Dir(), "..", "..", "examples", "dan-desktop.json"))
+	data, err := os.ReadFile(desk)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := mustParse(t, string(data))
-	if cfg.KeyArea != (view.KeyArea{Inset: 3, X: -3, Y: -3}) {
+	if cfg.KeyArea != (view.KeyArea{Inset: 4, X: -4, Y: -4}) {
 		t.Errorf("key area %v", cfg.KeyArea)
 	}
-	if a, ok := cfg.Keys[7].(*AtemKey); !ok || a.Host != "10.0.0.227" {
+	if c, ok := cfg.Keys[3].(*CameraKey); !ok || c.Host != "10.0.0.227" || c.Device != "ATEM Mini Pro" || len(c.Power.Status) == 0 {
+		t.Errorf("key 3 %#v", cfg.Keys[3])
+	}
+	if cfg.Keys[7] != nil {
 		t.Errorf("key 7 %#v", cfg.Keys[7])
+	}
+	if k, ok := cfg.Keys[0].(*CommandKey); !ok || !k.Recording || len(k.Needs) != 1 {
+		t.Errorf("key 0 %#v", cfg.Keys[0])
 	}
 	m, ok := cfg.Keys[5].(*MediaKey)
 	if !ok || !m.Art || m.ArtOverlay != 0.55 || !m.Status.Media || len(m.Refresh) != 1 || m.Refresh[0].Kind != TriggerPlayer {

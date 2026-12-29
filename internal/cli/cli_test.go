@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	goflag "flag"
 	"image"
 	"os"
 	"path/filepath"
@@ -9,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -19,12 +19,14 @@ import (
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/streamdeck"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/view"
 )
 
-var example = filepath.Join("..", "..", "examples", "dan-desktop.json")
+// example is Dan's real desk config, the one example of the repository.
+var example = filepath.Join("..", "..", "examples", "desk.json")
 
 // lines is a writer that sends each line it gets on a channel, so a test
 // can wait for a line without a sleep.
@@ -210,7 +212,7 @@ func TestCalibrateVectors(t *testing.T) {
 func TestCalibrateFile(t *testing.T) {
 	f := newFixture(t)
 	dir := filepath.Join(t.TempDir(), "new")
-	if code := f.run("calibrate", "--config", example, "--offset-y", "0", "--out", dir); code != 0 {
+	if code := f.run("calibrate", "--config", example, "--inset", "3", "--offset-x", "-3", "--offset-y", "0", "--out", dir); code != 0 {
 		t.Fatalf("code %d: %s", code, f.stderr.text())
 	}
 	want := `{"keyArea":{"inset":3,"offset":{"x":-3,"y":0}}}` + "\nwrote " + dir + "/calibrate.png\n"
@@ -245,32 +247,6 @@ func passes(t *testing.T, name string, d golden.Diff) bool {
 	return d.Residual()
 }
 
-// TestRenderParity is G5 in Go: the files of `tally render` for both
-// configs, with and without --faces, are the files the TS wrote, and
-// each SVG and its pixels at scale 2 match the golden case of the same
-// name.
-// withOriginalTheme gives a copy of the config at path with the theme of
-// examples/original-theme.json, which is theme.Original().
-func withOriginalTheme(t *testing.T, path string) string {
-	t.Helper()
-	var example struct {
-		Theme json.RawMessage `json:"theme"`
-	}
-	if err := json.Unmarshal(readFile(t, originalTheme), &example); err != nil {
-		t.Fatal(err)
-	}
-	text := strings.TrimRight(string(readFile(t, path)), "\n")
-	body, ok := strings.CutSuffix(text, "}")
-	if !ok {
-		t.Fatalf("%s: does not end with }", path)
-	}
-	out := filepath.Join(t.TempDir(), filepath.Base(path))
-	if err := os.WriteFile(out, []byte(body+`, "theme": `+string(example.Theme)+"}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
 func readFile(t *testing.T, path string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -280,85 +256,134 @@ func readFile(t *testing.T, path string) []byte {
 	return b
 }
 
-func TestRenderParity(t *testing.T) {
-	var lists map[string][]string
-	if err := json.Unmarshal(golden.Read(t, "render-files.json"), &lists); err != nil {
+// update writes the golden files of TestRenderParity again.
+var update = goflag.Bool("update", false, "write the golden files of the render tests (testdata/render) again")
+
+// renderGolden is testdata/render: the files of `tally render` on
+// examples/desk.json. Go writes them with -update.
+var renderGolden = filepath.Join("..", "..", "testdata", "render")
+
+// renderRun is one run of `tally render` on the example.
+type renderRun struct {
+	files []string          // the PNG files, in the order written
+	svgs  map[string]string // the SVG of each file, by file name
+	out   string            // the directory of the PNG files
+}
+
+// renderExample runs `tally render` on the example, with or without
+// --faces, and gives its files.
+func renderExample(t *testing.T, r render.Renderer, faces bool) renderRun {
+	t.Helper()
+	f := newFixture(t)
+	run := renderRun{svgs: map[string]string{}, out: t.TempDir()}
+	if code := f.run(append([]string{"render", "--config", example, "--out", run.out}, flagIf(faces, "--faces")...)...); code != 0 {
+		t.Fatalf("code %d: %s", code, f.stderr.text())
+	}
+	// The SVG of each file, in order, with no pixels.
+	c, err := loadConfig(example)
+	if err != nil {
 		t.Fatal(err)
 	}
-	cases := map[string]golden.Case{}
-	for _, c := range golden.Cases(t) {
-		cases[c.Name] = c
+	_, err = renderAll(c, t.TempDir(), r, noPixels{}, renderOptions{faces: faces, onSVG: func(file, svg string, scale float64) {
+		run.files = append(run.files, file+".png")
+		run.svgs[file+".png"] = svg
+	}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	// The golden files were drawn with the layout of the TypeScript
-	// tally, so both configs get the theme of theme.Original().
-	configs := map[string]string{"dan-desktop": originalTheme, "dan-live": withOriginalTheme(t, golden.Path("configs/dan-live.json"))}
+	if got := f.stdout.text(); got != "wrote "+itoa(len(run.files))+" files to "+run.out+"\n" {
+		t.Errorf("stdout %q", got)
+	}
+	return run
+}
+
+// writeRenderGolden writes the file lists, and the SVG and the PNG of
+// each file of the --faces run, into testdata/render.
+func writeRenderGolden(t *testing.T, plain, faces renderRun) {
+	t.Helper()
+	for _, dir := range []string{"svg", "png"} {
+		if err := os.RemoveAll(filepath.Join(renderGolden, dir)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(renderGolden, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lists, err := json.MarshalIndent(map[string][]string{"desk": plain.files, "desk --faces": faces.files}, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(renderGolden, "files.json"), append(lists, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range faces.files {
+		name := strings.TrimSuffix(file, ".png")
+		if err := os.WriteFile(filepath.Join(renderGolden, "svg", name+".svg"), []byte(faces.svgs[file]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(renderGolden, "png", file), readFile(t, filepath.Join(faces.out, file)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// renderLists gives the file lists of testdata/render/files.json.
+func renderLists(t *testing.T) map[string][]string {
+	t.Helper()
+	var lists map[string][]string
+	if err := json.Unmarshal(readFile(t, filepath.Join(renderGolden, "files.json")), &lists); err != nil {
+		t.Fatalf("%v (write it with -update)", err)
+	}
+	return lists
+}
+
+// TestRenderParity is G5: `tally render` on examples/desk.json, with and
+// without --faces, writes the files of testdata/render/files.json, in
+// order. Each SVG of the --faces run equals its golden SVG, and its PNG
+// passes the pixel rule against its golden PNG. To write the golden
+// files again, run `go test ./internal/cli -run TestRenderParity -update`.
+// Look at the PNG files before you commit them.
+func TestRenderParity(t *testing.T) {
 	r, _, err := drawing()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var checked atomic.Int32
-	t.Run("runs", func(t *testing.T) {
-		for run, want := range lists {
-			name, faces := strings.CutSuffix(run, " --faces")
-			t.Run(run, func(t *testing.T) {
-				t.Parallel()
-				f := newFixture(t)
-				out := t.TempDir()
-				cfg := configs[name]
-				if code := f.run(append([]string{"render", "--config", cfg, "--out", out}, flagIf(faces, "--faces")...)...); code != 0 {
-					t.Fatalf("code %d: %s", code, f.stderr.text())
-				}
-				if got := f.stdout.text(); got != "wrote "+itoa(len(want))+" files to "+out+"\n" {
-					t.Errorf("stdout %q", got)
-				}
-				if !faces {
-					return
-				}
-				// The SVG of each file, in order, with no pixels.
-				c, err := loadConfig(cfg)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var got, compare []string
-				_, err = renderAll(c, t.TempDir(), r, noPixels{}, renderOptions{faces: true, onSVG: func(file, svg string, scale float64) {
-					got = append(got, file+".png")
-					gc, ok := cases["render/"+name+"/"+file]
-					if !ok {
-						return
-					}
-					if want := golden.SVG(t, gc.Name); svg != want {
-						t.Errorf("%s: SVG differs\n got: %s\nwant: %s", gc.Name, svg, want)
-						return
-					}
-					compare = append(compare, file)
-				}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !slices.Equal(got, want) {
-					t.Errorf("files:\n%v\nwant:\n%v", got, want)
-				}
-				// The pixels of the files that the command wrote.
-				var wg sync.WaitGroup
-				sem := make(chan struct{}, 8)
-				for _, file := range compare {
-					wg.Go(func() {
-						sem <- struct{}{}
-						defer func() { <-sem }()
-						gc := "render/" + name + "/" + file
-						d := golden.ComparePixels(golden.PNG(t, golden.PNGPath(gc, "2")), readPNG(t, filepath.Join(out, file+".png")))
-						if !passes(t, gc, d) {
-							t.Errorf("%s: pixels do not match: %s", gc, d)
-						}
-						checked.Add(1)
-					})
-				}
-				wg.Wait()
-			})
+	plain, faces := renderExample(t, r, false), renderExample(t, r, true)
+	if *update {
+		writeRenderGolden(t, plain, faces)
+	}
+	lists := renderLists(t)
+	if !slices.Equal(plain.files, lists["desk"]) {
+		t.Errorf("files:\n%v\nwant:\n%v", plain.files, lists["desk"])
+	}
+	if !slices.Equal(faces.files, lists["desk --faces"]) {
+		t.Errorf("files with --faces:\n%v\nwant:\n%v", faces.files, lists["desk --faces"])
+	}
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for _, file := range faces.files {
+		name := strings.TrimSuffix(file, ".png")
+		want, err := os.ReadFile(filepath.Join(renderGolden, "svg", name+".svg"))
+		if err != nil {
+			t.Errorf("%v (write it with -update)", err)
+			continue
 		}
-	})
-	if checked.Load() == 0 {
-		t.Error("no golden case was checked")
+		if got := faces.svgs[file]; got != string(want) {
+			t.Errorf("%s: SVG differs\n got: %s\nwant: %s", name, got, want)
+			continue
+		}
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			d := golden.ComparePixels(golden.PNG(t, filepath.Join(renderGolden, "png", file)), readPNG(t, filepath.Join(faces.out, file)))
+			if !d.Pass() {
+				t.Errorf("%s: pixels do not match: %s", name, d)
+			}
+		})
+	}
+	wg.Wait()
+	if len(faces.files) == 0 {
+		t.Error("render wrote no files")
 	}
 }
 
@@ -370,10 +395,7 @@ func (noPixels) Rasterize(string, float64) (*image.NRGBA, error) {
 }
 
 func TestRenderFileList(t *testing.T) {
-	var lists map[string][]string
-	if err := json.Unmarshal(golden.Read(t, "render-files.json"), &lists); err != nil {
-		t.Fatal(err)
-	}
+	lists := renderLists(t)
 	f := newFixture(t)
 	out := t.TempDir()
 	if code := f.run("render", "--config", example, "--out", out); code != 0 {
@@ -387,7 +409,7 @@ func TestRenderFileList(t *testing.T) {
 	for _, e := range entries {
 		got = append(got, e.Name())
 	}
-	want := slices.Clone(lists["dan-desktop"])
+	want := slices.Clone(lists["desk"])
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("files %v, want %v", got, want)

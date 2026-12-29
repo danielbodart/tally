@@ -88,7 +88,7 @@ release() {
 
 # Every face of a layout as PNG files: ./run render [CONFIG] [DIR] [--live].
 render() {
-  config=${1:-examples/dan-desktop.json}
+  config=${1:-examples/desk.json}
   out=${2:-dist/render}
   [ $# -gt 2 ] && shift 2 || set --
   go run . render --config "$config" --out "$out" "$@"

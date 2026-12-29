@@ -262,8 +262,8 @@ func Defaults() Layout {
 
 // Original gives the layout of the TypeScript tally: the first sizes of
 // the design. The golden files in testdata/golden were recorded with it,
-// so the render tests draw with it. examples/original-theme.json gives
-// the same layout as a config theme.
+// so the render tests draw with it. The README gives the same layout as
+// a config theme.
 func Original() Layout {
 	return Layout{
 		Key: KeyLayout{

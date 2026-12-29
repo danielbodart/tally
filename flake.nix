@@ -96,11 +96,9 @@
           '';
           # The installed binary draws: the rasterizer and the fonts inside it work.
           render = pkgs.runCommand "tally-render" { } ''
-            ${lib.getExe package} check --config ${./examples/dan-desktop.json}
-            ${lib.getExe package} render --config ${./examples/dan-desktop.json} --out $out
+            ${lib.getExe package} check --config ${./examples/desk.json}
+            ${lib.getExe package} render --config ${./examples/desk.json} --out $out
             [ -s $out/deck.png ] || { echo "no deck.png"; exit 1; }
-            # The same layout with a theme block.
-            ${lib.getExe package} check --config ${./examples/original-theme.json}
           '';
           home = import ./nix/home-eval.nix { inherit pkgs lib self; };
         }

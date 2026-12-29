@@ -5,16 +5,41 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/danielbodart/tally/internal/theme"
 )
 
-var originalTheme = filepath.Join("..", "..", "examples", "original-theme.json")
+// originalTheme is the theme block that gives theme.Original(): the sizes
+// of the TypeScript tally. The README shows it.
+const originalTheme = `{
+  "key": { "iconSize": 40, "labelSize": 17, "subSize": 13, "strokeWidth": 2.25, "iconToLabel": 11, "cornerRadius": 7, "borderWidth": 3 },
+  "panel": {
+    "padTop": 18, "padX": 18, "padBottom": 14, "captionSize": 13, "barHeight": 6,
+    "nowPlaying": { "padTop": 16, "padX": 16, "padBottom": 14, "artistSize": 15, "barHeight": 3 }
+  }
+}`
 
-// The example with the original theme gives theme.Original().
-func TestOriginalThemeExample(t *testing.T) {
-	c, err := loadConfig(originalTheme)
+// withTheme gives a copy of the config at path, with the theme block
+// themeJSON added at the end.
+func withTheme(t *testing.T, path, themeJSON string) string {
+	t.Helper()
+	text := strings.TrimRight(string(readFile(t, path)), "\n")
+	body, ok := strings.CutSuffix(text, "}")
+	if !ok {
+		t.Fatalf("%s: does not end with }", path)
+	}
+	out := filepath.Join(t.TempDir(), filepath.Base(path))
+	if err := os.WriteFile(out, []byte(body+`, "theme": `+themeJSON+"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// The original theme block gives theme.Original().
+func TestOriginalThemeBlock(t *testing.T) {
+	c, err := loadConfig(withTheme(t, example, originalTheme))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,15 +51,16 @@ func TestOriginalThemeExample(t *testing.T) {
 // The example with a theme checks, and render draws the same files as
 // the example without one, with other pixels.
 func TestRenderUsesTheTheme(t *testing.T) {
+	themed := withTheme(t, example, originalTheme)
 	f := newFixture(t)
-	if code := f.run("check", "--config", originalTheme); code != 0 {
+	if code := f.run("check", "--config", themed); code != 0 {
 		t.Fatal(f.stderr.text())
 	}
-	plain, themed := t.TempDir(), t.TempDir()
-	if code := f.run("render", "--config", example, "--out", plain); code != 0 {
+	plainOut, themedOut := t.TempDir(), t.TempDir()
+	if code := f.run("render", "--config", example, "--out", plainOut); code != 0 {
 		t.Fatal(f.stderr.text())
 	}
-	if code := f.run("render", "--config", originalTheme, "--out", themed); code != 0 {
+	if code := f.run("render", "--config", themed, "--out", themedOut); code != 0 {
 		t.Fatal(f.stderr.text())
 	}
 	names := func(dir string) []string {
@@ -48,15 +74,15 @@ func TestRenderUsesTheTheme(t *testing.T) {
 		}
 		return out
 	}
-	if a, b := names(plain), names(themed); !slices.Equal(a, b) {
+	if a, b := names(plainOut), names(themedOut); !slices.Equal(a, b) {
 		t.Fatalf("files %v, want %v", b, a)
 	}
-	for _, name := range []string{"key-7-black.png", "dial-0-live.png", "dial-3-playing.png", "deck.png"} {
-		a, err := os.ReadFile(filepath.Join(plain, name))
+	for _, name := range []string{"key-0-live.png", "key-3-live.png", "dial-0-live.png", "dial-3-playing.png", "deck.png"} {
+		a, err := os.ReadFile(filepath.Join(plainOut, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := os.ReadFile(filepath.Join(themed, name))
+		b, err := os.ReadFile(filepath.Join(themedOut, name))
 		if err != nil {
 			t.Fatal(err)
 		}

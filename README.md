@@ -71,7 +71,7 @@ Each green build of trunk is a [release](https://github.com/danielbodart/tally/r
 base=https://github.com/danielbodart/tally/releases/latest/download
 install -D -m 755 <(curl -fsSL $base/tally-linux-x64) ~/.local/bin/tally
 curl -fsSL --create-dirs -o ~/.config/systemd/user/tally.service $base/tally.service
-mkdir -p ~/.config/tally && cp examples/dan-desktop.json ~/.config/tally/config.json
+mkdir -p ~/.config/tally && cp examples/desk.json ~/.config/tally/config.json
 systemctl --user enable --now tally
 ```
 
@@ -412,7 +412,17 @@ The `theme` object changes the sizes, the spaces and the font weights of the key
 }
 ```
 
-[`examples/original-theme.json`](examples/original-theme.json) is the dan-desktop layout with the sizes of the first design (`theme.Original()`). These sizes were the defaults before the defaults were tuned on the deck. Run `tally render` on it to see the result.
+This theme gives the sizes of the first design (`theme.Original()`). These sizes were the defaults before the defaults were tuned on the deck. Add it to a config and run `tally render` to see the result.
+
+```json
+"theme": {
+  "key": { "iconSize": 40, "labelSize": 17, "subSize": 13, "strokeWidth": 2.25, "iconToLabel": 11, "cornerRadius": 7, "borderWidth": 3 },
+  "panel": {
+    "padTop": 18, "padX": 18, "padBottom": 14, "captionSize": 13, "barHeight": 6,
+    "nowPlaying": { "padTop": 16, "padX": 16, "padBottom": 14, "artistSize": 15, "barHeight": 3 }
+  }
+}
+```
 
 The sizes are in pixels of the design. A key is 120 px, also when the key area makes the face smaller: the face is then scaled as one. A panel is 200 × 100 px.
 
@@ -434,7 +444,7 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 | `linePitch` | 1.05 | 0.8 to 2 | The distance between the two lines of a label, in em (times the label size). |
 | `letterSpacing` | 0.04 | 0 to 0.3 | The letter spacing of the label and the state word, in em. |
 | `cornerRadius` | 12 | 0 to 30 | The radius of the corners of the face. |
-| `borderWidth` | 5 | 1 to 10 | The width of the ring and of the FAILED border. `examples/original-theme.json` sets 3, the width of the TypeScript tally. |
+| `borderWidth` | 5 | 1 to 10 | The width of the ring and of the FAILED border. The theme of the first design sets 3, the width of the TypeScript tally. |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 
@@ -754,29 +764,29 @@ To keep the values in your config:
 2. Copy the values into your config. With Nix, copy them into `services.tally.settings`.
 3. Run `tally theme --reset` to remove the file.
 
-## Example: dan-desktop
+## Example: Dan's desk
 
-This is the layout of the deck on dan-desktop, in [`examples/dan-desktop.json`](examples/dan-desktop.json). Its commands are small scripts on that machine. The top row is the sound and the camera. The bottom row is the media keys, and fade to black under the camera. Below, the dials go from the mic to the music, so the mix's music side is next to what plays.
+This is the layout of the deck on dan-desktop, in [`examples/desk.json`](examples/desk.json). nix-config's `hosts/dan-desktop/stream-deck.nix` writes it. Its commands are small scripts on that machine. The top row is the sound and the camera. The bottom row is the media keys. Below, the dials go from the mic to the music, so the mix's music side is next to what plays.
 
 | Key | Press | Shows |
 |---|---|---|
-| 0 Mic | `deck-audio source toggle` | LIVE (green word), or MUTED (red) |
-| 1 Speakers | `audio-switch Speakers` | ACTIVE (green) when `audio-switch --current` prints `Speakers`, else READY |
-| 2 Headset | `audio-switch "Arctis Nova 3X"` | the same, for `Arctis Nova 3X` |
-| 3 Camera | `studio video toggle` | ON (amber) or OFF, from `studio video status`, every 30 s |
+| 0 Mic | `deck-audio source toggle` | LIVE (green word), or MUTED (red). It is a [headset](#headset) mic key. It shows [the programs that record](#the-programs-that-record), and NO MIC when [the Vocaster is not there](#a-mic-that-is-not-there). |
+| 1 Speakers | `deck-setup-press Speakers` | ACTIVE (green) when `deck-output-status` prints `Speakers live`, MUTED (red) for `Speakers muted`, else READY |
+| 2 Headset | `deck-setup-press "Arctis Nova 3X"` | the same, for `Arctis Nova 3X`. It is the headset's output key: its power switches the setup, and it pauses the player. |
+| 3 Camera | a [camera key](#the-camera-key): `studio video on\|off`, and the ATEM at 10.0.0.227 | OFF, READY, LIVE or FTB, from `studio video status` every 30 s, the ATEM, and the programs that use the ATEM Mini Pro camera |
 | 4 Previous | `playerctl --player playerctld previous` | |
 | 5 Media | `playerctl --player playerctld play-pause` | a media key: the source, the state, and the cover behind them |
 | 6 Next | `playerctl --player playerctld next` | |
-| 7 Fade to black | the ATEM at 10.0.0.227 | LIVE, or BLACK (red) |
+| 7 | | nothing |
 
 | Dial | Turn | Press | Panel |
 |---|---|---|---|
-| 0 Mic | `deck-audio source up\|down 2` | `deck-audio source toggle` | level, with LIVE |
+| 0 Mic | `deck-audio source up\|down 2` | `deck-audio source toggle` | level, with LIVE. It is the headset's mic dial. |
 | 1 Volume | `deck-audio sink up\|down 2` | `deck-audio sink toggle` | level |
-| 2 Mix | left: `audio-mix voices 5`, right: `audio-mix music 5` | `audio-mix reset` | balance: Voices, Music |
+| 2 Mix | left: `audio-mix voices 5`, right: `audio-mix music 5` | `audio-mix reset` | balance: Voices, Music. The headset's ChatMix wheel sets it. |
 | 3 Now playing | seek 5 s a tick: `playerctl --player playerctld position 5+\|5-` | play-pause | now playing, from the built-in `media` status |
 
-Its deck has a key area of `{"inset": 3, "offset": {"x": -3, "y": -3}}`.
+Its deck has a key area of `{"inset": 4, "offset": {"x": -4, "y": -4}}`.
 
 Three of its entries in full:
 
@@ -784,10 +794,11 @@ Three of its entries in full:
 {
   "icon": "speaker",
   "label": "Speakers",
-  "press": ["audio-switch", "Speakers"],
-  "status": ["audio-switch", "--current"],
+  "press": ["/run/current-system/sw/bin/deck-setup-press", "Speakers"],
+  "status": ["/run/current-system/sw/bin/deck-output-status"],
   "states": {
-    "Speakers": { "sub": "Active", "tone": "active" },
+    "Speakers live": { "sub": "Active", "tone": "active" },
+    "Speakers muted": { "sub": "Muted", "tone": "alert", "icon": "speaker-off", "blink": true },
     "default": { "sub": "Ready" }
   },
   "refresh": ["audio"]
@@ -795,7 +806,7 @@ Three of its entries in full:
 ```
 
 ```json
-{ "kind": "media", "press": ["playerctl", "--player", "playerctld", "play-pause"] }
+{ "kind": "media", "art": true, "press": ["playerctl", "--player", "playerctld", "play-pause"] }
 ```
 
 ```json
@@ -834,7 +845,7 @@ To find the values:
 
 You can also give the values: `tally calibrate --inset 3 --offset-x -3`. Add `--out DIR` to write the pattern to `DIR/calibrate.png` and not use the deck.
 
-On dan-desktop, the screen sits to the right and low. Its key area is `{"inset": 3, "offset": {"x": -3, "y": -3}}`: a face of 114 px at x 0 to 113 and y 0 to 113.
+On dan-desktop, the screen sits to the right and low. Its key area is `{"inset": 4, "offset": {"x": -4, "y": -4}}`: a face of 112 px at x 0 to 111 and y 0 to 111.
 
 ## The design
 
@@ -854,7 +865,7 @@ tally is written in Go. [mise](https://mise.jdx.dev) pins the Go toolchain. [`./
 mise install
 ./run check     # gofmt, go vet (also for Windows), the allowed modules, and the release.json test
 ./run test      # the tests, with -race
-./run render    # draw examples/dan-desktop.json to dist/render
+./run render    # draw examples/desk.json to dist/render
 ./run build     # one binary for this machine, in dist/tally
 ./run release   # the release binaries, unit and checksums, in dist/release
 ```
@@ -864,6 +875,8 @@ The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix 
 To run from the source, use `go run . --config FILE`.
 
 The tests compare the drawings with the files in [`testdata/golden`](testdata/golden). These files come from the TypeScript version of tally, before the port to Go. They use the first sizes, so these tests draw with `theme.Original()`, not with the defaults. [`docs/architecture.md`](docs/architecture.md) gives the pixel rule.
+
+[`testdata/render`](testdata/render) holds the files of `tally render --faces` on `examples/desk.json`, with the defaults. Go writes them. When a face changes on purpose, run `mise exec -- go test ./internal/cli -run TestRenderParity -update`. Look at the new PNG files before you commit them.
 
 [`docs/deck.png`](docs/deck.png) is the `deck.png` of `./run render`. When the design changes, run `./run render` and copy `dist/render/deck.png` to `docs/deck.png`.
 

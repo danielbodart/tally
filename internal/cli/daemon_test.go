@@ -20,9 +20,6 @@ import (
 	"github.com/danielbodart/tally/internal/testkit"
 )
 
-// desk is Dan's real desk config.
-var desk = filepath.Join("..", "..", "examples", "desk.json")
-
 // seen is what the fake providers of a whole daemon saw, as lines: the
 // pumps that started, the commands that ran, the deck calls.
 type seen struct {
@@ -254,7 +251,7 @@ func TestDaemonColdStartOnTheDesk(t *testing.T) {
 	}
 	used := []string{"pump display", "pump headset chatmix=true", "pump recorders", "pump sources",
 		"pump camera ATEM Mini Pro", "pump audio", "pump player", "fade open 10.0.0.227"}
-	s := runDaemon(t, desk, answers, append(want, used...)...)
+	s := runDaemon(t, example, answers, append(want, used...)...)
 	for _, p := range pumps {
 		if !slices.Contains(used, p) && s.has(p) {
 			t.Errorf("%s started, but the desk does not use it", p)

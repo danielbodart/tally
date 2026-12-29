@@ -6,7 +6,7 @@ The TypeScript tally and its recorder are gone since the cutover to Go.
 So these files are now fixed fixtures. Nothing can record them again.
 
 Go tests read these files. Go never writes them. Do not edit them by hand.
-The files use the sizes of the TypeScript tally. In Go, these sizes are `theme.Original()`, and `examples/original-theme.json` gives them as a config theme. The tests that compare with these files draw with these sizes. So a change of `theme.Defaults()` does not make these files wrong.
+The files use the sizes of the TypeScript tally. In Go, these sizes are `theme.Original()`. The tests that compare with these files draw with these sizes. So a change of `theme.Defaults()` does not make these files wrong.
 
 | Path | What it is |
 |---|---|
@@ -15,8 +15,6 @@ The files use the sizes of the TypeScript tally. In Go, these sizes are `theme.O
 | `png/<case>@<scale>.png` | The straight RGBA pixels that resvg-js gave, as PNG. Scale 1 is the deck path (`rasterize`); other scales are `png()` of `tally render`. |
 | `jpeg/<case>.jpg` | The JPEG bytes the deck got for a 120 x 120 key or a 200 x 100 panel: @elgato-stream-deck's transform, then jpeg-js at quality 100. |
 | `covers/` | The fixed test covers (640 x 640 PNG and JPEG) that the cover cases use as data URIs. |
-| `configs/dan-live.json` | Dan's live config, as nix-config's `hosts/dan-desktop/stream-deck.nix` writes it (keys sorted by Nix). |
-| `render-files.json` | The files of `tally render` for both configs, with and without `--faces`, in order. |
 | `widths.json.gz` | Every `textWidth` call made while the cases rendered, and a broad sample: text, size, weight, letter spacing, width, and the float64 bits of the width. |
 | `glyphs.json` | For the sample strings: the glyph ids, advances (font units) and kerning values that opentype.js used, per weight. |
 | `config/cases.json.gz` | Config JSON texts (key order kept) with the exact error message, or the parsed config as JSON.stringify gave it. Hand cases, and mutations of both configs. |
@@ -32,4 +30,5 @@ Notes:
 
 - The `proto key` config case shows a TS bug: a state named `__proto__` is lost. Go must not copy it.
 - The warn panels copy the border text of `DialControl.svg()` in `src/engine.ts` at that commit.
+- The `render/dan-desktop` and `render/dan-live` cases are the `tally render --faces` files of the two TypeScript-era configs. The configs are gone. G3 and G4 still use these cases. The end-to-end test of `tally render` (G5) uses `examples/desk.json` and `testdata/render`.
 - The docs case copies the faces of `scripts/docs-image.ts` at that commit. It was `docs/deck.png`. Now `docs/deck.png` comes from `./run render`, with the defaults.

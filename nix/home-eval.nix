@@ -2,9 +2,9 @@
 # check needs no home-manager input: the service runs this flake's binary
 # on the settings, checked, with the tools of the commands on PATH; playerctld is
 # on unless turned off, tally starts after it, and its D-Bus activation
-# starts the unit; a theme block, theme colours, a sleep block and headset objects in the
-# settings pass through to the checked config; and nothing is set when it
-# is off.
+# starts the unit; the headset, recording and needs fields of the example, and a
+# theme block, theme colours and a sleep block added to it, pass through to the
+# checked config; and nothing is set when it is off.
 {
   pkgs,
   lib,
@@ -49,16 +49,19 @@ let
       ];
     }).config;
 
-  settings = lib.importJSON ../examples/dan-desktop.json;
+  # Dan's desk: it has a mic key with recording and needs, a headset output key
+  # with pauseMedia and autoSwitch, and the mic and mix dials of the headset.
+  settings = lib.importJSON ../examples/desk.json;
   on = eval {
     enable = true;
     inherit settings;
   };
   # The free-form settings carry the optional theme object as it is.
-  themedSettings = lib.importJSON ../examples/original-theme.json;
   themed = eval {
     enable = true;
-    settings = themedSettings;
+    settings = settings // {
+      theme.key.labelSize = 17;
+    };
   };
   # The theme's colours pass `tally check` and stay.
   coloured = eval {
@@ -80,48 +83,6 @@ let
       };
     };
   };
-  # The headset objects pass `tally check` and stay: the mic key (with
-  # recording and needs) and the mic dial, the headset's setup key (with
-  # pauseMedia and autoSwitch), and the mix dial.
-  headset = eval {
-    enable = true;
-    settings = settings // {
-      keys = lib.imap0 (
-        i: k:
-        if i == 0 then
-          k
-          // {
-            headset.role = "mic";
-            recording = true;
-            needs.vocaster_hostmic = "alsa_input.usb-Focusrite_Vocaster_Two_USB-00.pro-input-0";
-          }
-        else if i == 2 then
-          k
-          // {
-            headset = {
-              role = "output";
-              batteryLow = 30;
-              pauseMedia = true;
-              autoSwitch = {
-                on = [ "audio-switch" "Arctis Nova 3X" ];
-                off = [ "audio-switch" "Speakers" ];
-              };
-            };
-          }
-        else
-          k
-      ) settings.keys;
-      dials = lib.imap0 (
-        i: d:
-        if i == 0 then
-          d // { headset.role = "mic"; }
-        else if i == 2 then
-          d // { headset.role = "mix"; }
-        else
-          d
-      ) settings.dials;
-    };
-  };
   noPlayerctld = eval {
     enable = true;
     playerctld = false;
@@ -134,7 +95,6 @@ let
   themedStart = themed.systemd.user.services.tally.Service.ExecStart;
   sleptStart = slept.systemd.user.services.tally.Service.ExecStart;
   colouredStart = coloured.systemd.user.services.tally.Service.ExecStart;
-  headsetStart = headset.systemd.user.services.tally.Service.ExecStart;
 in
 assert lib.assertMsg (unit.Service.Restart == "always") "not restarted";
 assert lib.assertMsg (
@@ -155,9 +115,6 @@ assert lib.assertMsg (
 ) "playerctld on when asked not to be";
 assert lib.assertMsg (on.home.packages == [ package ]) "packages ${toString on.home.packages}";
 assert lib.assertMsg (
-  themedSettings.theme.key.labelSize == 17
-) "the example has no theme";
-assert lib.assertMsg (
   off.systemd.user.services == { } && off.home.packages == [ ]
 ) "disabled but configured";
 # The start script, read when the check is built rather than when it is
@@ -174,10 +131,9 @@ pkgs.runCommand "tally-home-eval" { } ''
   # The checked config of the slept settings still has the sleep.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${sleptStart})
   grep -q '"quietMs": *300' "$config" || { echo "no sleep in $config"; cat "$config"; exit 1; }
-  # The checked config of the headset settings still has the headset.
-  config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${headsetStart})
-  grep -q '"batteryLow": *30' "$config" || { echo "no headset in $config"; cat "$config"; exit 1; }
-  for want in '"recording": *true' '"pauseMedia": *true' '"role": *"mix"' '"vocaster_hostmic": *"alsa_input' '"autoSwitch"'; do
+  # The checked config of the example still has the headset, recording and needs fields.
+  config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${start})
+  for want in '"recording": *true' '"pauseMedia": *true' '"role": *"output"' '"role": *"mix"' '"vocaster_hostmic": *"alsa_input' '"autoSwitch"'; do
     grep -q "$want" "$config" || { echo "no $want in $config"; cat "$config"; exit 1; }
   done
   touch $out
