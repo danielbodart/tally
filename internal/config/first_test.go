@@ -3,6 +3,8 @@ package config
 import (
 	"reflect"
 	"testing"
+
+	"github.com/danielbodart/tally/internal/panel"
 )
 
 func TestFirstStatus(t *testing.T) {
@@ -38,5 +40,13 @@ func TestFirstStatusRefusals(t *testing.T) {
 		if err == nil || err.Error() != c.want {
 			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
 		}
+	}
+}
+
+func TestTextPanel(t *testing.T) {
+	cfg := mustParse(t, `{"dials": [{"press": ["x"], "panel": {"kind": "text", "label": "Inputs", "text": "Back", "hint": "Push"}}]}`)
+	p := cfg.Dials[0].Panel
+	if p.Kind != panel.Text || p.Label != "Inputs" || p.Text != "Back" || p.Hint != "Push" {
+		t.Fatalf("panel %+v", p)
 	}
 }

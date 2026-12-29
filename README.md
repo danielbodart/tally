@@ -726,6 +726,7 @@ The panels:
 - `{"kind": "level", "label": "Volume"}`: a label, a large percentage and a bar. Add `"badge": true` to show LIVE next to the bar. It reads the field `level`, from 0 to 100. The name `muted`, or a field `muted=true`, makes the bar red and shows MUTED. `color` changes the colour of the bar.
 - `{"kind": "balance", "left": "Music", "right": "Voices"}`: two sides on one track. It reads the field `position`, from -100 to 100. Above 0, the right side goes down to 100 − position %. Below 0, the left side goes down to 100 + position %. The marker moves to the louder side, and the fill goes from the centre to the marker. The fill has the colour of that side. `leftColor` and `rightColor` change the colours of the sides.
 - `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while the player plays. Paused shows a PAUSED tag. Use `"status": {"source": "media"}`. It reads the state of [the `media` source](#the-media-source): the name, and the fields `source`, `title`, `artist`, `position` and `length`.
+- `{"kind": "text", "label": "Inputs", "text": "Back", "hint": "Push for the inputs"}`: fixed text. `label` is the caption on top, `text` is large, and `hint` is small below it. All three are optional. Use it to show what a push of the dial does.
 - `{"kind": "blank"}`, or no panel: nothing.
 
 ### List dials

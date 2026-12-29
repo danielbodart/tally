@@ -139,7 +139,14 @@ const (
 	PanelList
 	// PanelStrip is one part of a view over the whole strip.
 	PanelStrip
+	// PanelText is a panel of fixed text: a caption, a text and a hint.
+	PanelText
 )
+
+// Text is a panel of fixed text, such as the name of what a push does.
+type Text struct {
+	Caption, Text, Hint string
+}
 
 // Level is a level panel: a caption, a figure and a bar.
 type Level struct {
@@ -331,4 +338,5 @@ type Panel struct {
 	Tune        Tune
 	List        List
 	Strip       Strip
+	Text        Text
 }

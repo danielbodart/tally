@@ -461,6 +461,8 @@ func samplePanels(d *config.Dial) []samplePanel {
 		}
 		return []samplePanel{{"now", list(0, false)}, {"browsing", list(2, true)},
 			{"empty", out(state.New("offline"))}}
+	case panel.Text:
+		return []samplePanel{{"text", out(state.State{})}}
 	case panel.NowPlaying:
 		return []samplePanel{
 			{"playing", out(state.New("playing", "source", "Spotify",

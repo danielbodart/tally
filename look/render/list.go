@@ -7,6 +7,25 @@ import (
 	"github.com/danielbodart/tally/look/view"
 )
 
+// text is a panel of fixed text, in the rows of the list panel: the
+// caption on top, the text at the place of the cursor's item, and the
+// hint below it.
+func (r Renderer) text(t view.Text) string {
+	lcd := r.lcd()
+	maxW := panelW - 2*editor.padX
+	var b strings.Builder
+	if t.Caption != "" {
+		b.WriteString(r.editorCaption(t.Caption, editor.padX, editor.captionBase, lcd.Muted, false))
+	}
+	if t.Text != "" {
+		b.WriteString(r.plainText(ellipsize(r.M, t.Text, editor.curSize, 700, maxW, 0), editor.padX, editor.curBase, editor.curSize, 700, lcd.Text, false))
+	}
+	if t.Hint != "" {
+		b.WriteString(r.plainText(ellipsize(r.M, t.Hint, editor.rowSize, 500, maxW, 0), editor.padX, editor.nextBase, editor.rowSize, 500, lcd.Muted, false))
+	}
+	return b.String()
+}
+
 // list is the panel of a list dial. It has the rows of the
 // configuration mode's lists (wheel): the caption and the place of the
 // cursor ("3/12") on top, then the item before the cursor, the item at

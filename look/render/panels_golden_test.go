@@ -143,3 +143,12 @@ func TestStripDrawsHostileText(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTextPanelsAreTheGoldens(t *testing.T) {
+	r := Renderer{M: measurer(t)}
+	text := func(x view.Text) view.Panel { return view.Panel{Kind: view.PanelText, Text: x} }
+	checkPanelGoldens(t, "text", []goldenPanel{
+		{"back", text(view.Text{Caption: "Inputs", Text: "Back", Hint: "Push for the inputs"})},
+		{"long", text(view.Text{Caption: "Inputs", Text: "A text that is much too long", Hint: "A hint that is much too long for the panel"})},
+	}, r.Panel)
+}

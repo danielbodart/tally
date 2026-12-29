@@ -724,8 +724,14 @@ func (c *checker) panelSpec(v any, path string) panel.Spec {
 	case "now-playing":
 		c.obj(o, path, "panel", "kind")
 		return panel.Spec{Kind: panel.NowPlaying}
+	case "text":
+		jsonx.Obj(o, path, "kind", "label", "text", "hint")
+		p := panel.Spec{Kind: panel.Text, Label: jsonx.Str(orEmpty(o.Get("label")), path+".label")}
+		p.Text = jsonx.Str(orEmpty(o.Get("text")), path+".text")
+		p.Hint = jsonx.Str(orEmpty(o.Get("hint")), path+".hint")
+		return p
 	}
-	jsonx.Fail(path+".kind", `must be "level", "balance", "now-playing" or "blank"`)
+	jsonx.Fail(path+".kind", `must be "level", "balance", "now-playing", "text" or "blank"`)
 	return panel.Spec{}
 }
 

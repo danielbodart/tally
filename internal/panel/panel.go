@@ -29,6 +29,8 @@ const (
 	NowPlaying
 	// List is the panel of a list dial.
 	List
+	// Text is fixed text: Label is the caption, then Text and Hint.
+	Text
 )
 
 // Spec is a dial's LCD panel. Only the fields of the Kind are set.
@@ -42,6 +44,8 @@ type Spec struct {
 	Left, Right, LeftColor, RightColor string
 	// List: Label is the caption, and List names the fields.
 	List ListSpec
+	// Text: Label is the caption, then Text large and Hint small.
+	Text, Hint string
 }
 
 // ListSpec names the fields of a list in a state. This is the list
@@ -195,6 +199,9 @@ func View(p Spec, s state.State, elapsed float64) view.Panel {
 	case List:
 		v.Kind = view.PanelList
 		v.List = ListView(p, s, p.List.Current(s), false)
+	case Text:
+		v.Kind = view.PanelText
+		v.Text = view.Text{Caption: p.Label, Text: p.Text, Hint: p.Hint}
 	case NowPlaying:
 		v.Kind = view.PanelNowPlaying
 		if t, ok := TrackOf(s); ok {
