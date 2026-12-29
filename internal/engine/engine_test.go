@@ -438,8 +438,7 @@ func TestRefreshWhileRunningRunsOnceMore(t *testing.T) {
 }
 
 func TestDialPressFailureWarnsAndAcceptsOutput(t *testing.T) {
-	// The strip shows no error view here: the test reads the panels.
-	g := newRig(t, `{"theme": {"strip": {"errors": false}}, "dials": [{"press": ["mute"], "status": ["st"], "panel": {"kind": "balance", "left": "L", "right": "R"}},
+	g := newRig(t, `{"dials": [{"press": ["mute"], "status": ["st"], "panel": {"kind": "balance", "left": "L", "right": "R"}},
 		{"turn": ["t", "{direction}"], "panel": {"kind": "level", "label": "x"}}]}`,
 		map[string]func([]string) command.Output{
 			"st":   out("position=10"),
@@ -480,9 +479,7 @@ func TestStopEndsTimers(t *testing.T) {
 	g.e.Start()
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
 	g.settle()
-	// The failure face, the tick of the track and the error view of the
-	// strip.
-	if g.clk.Pending() != 3 {
+	if g.clk.Pending() != 2 {
 		t.Fatalf("%d timers", g.clk.Pending())
 	}
 	g.e.Stop()

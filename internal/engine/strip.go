@@ -15,8 +15,10 @@ import (
 // It shows the steps of a press (a key's press, long press or double
 // tap, a dial's press, the select of a list dial):
 //
-//   - the error of a failed press: each step with its status, the step
-//     that failed and why. It is on by default (theme.strip.errors). It
+//   - the error of a failed composite press (two steps or more): each
+//     step with its status, the step that failed and why. A single
+//     action that fails shows the warn face of its key, as before. It is
+//     on by default (theme.strip.errors). It
 //     goes after theme.strip.errorMs, at a touch of the strip or at a
 //     dial push. A turn of a dial closes it too, and turns the dial.
 //   - the progress of a composite press while it runs: each step
@@ -90,7 +92,7 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 	if id != 0 && s.run == id {
 		s.run, s.steps = 0, nil
 	}
-	if r.Failed() && e.look.Theme.Strip.Errors && e.mode == nil {
+	if r.Failed() && ref.Composite() && e.look.Theme.Strip.Errors && e.mode == nil {
 		steps := core.StepsOf(ref, vars, r)
 		reason := ""
 		for _, st := range steps {
@@ -99,9 +101,9 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 				break
 			}
 		}
-		if len(steps) == 1 && steps[0].Status != core.StepFailed {
-			// A leaf with a code but no failed step: the result is the step.
-			steps[0].Status, reason = core.StepFailed, core.Reason(r)
+		if reason == "" {
+			// A failure with no failed step, such as a stop.
+			reason = core.Reason(r)
 		}
 		e.showSteps(view.StripError, title, steps, reason)
 		s.gen++

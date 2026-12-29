@@ -33,13 +33,13 @@ type Step struct {
 	Reason string
 }
 
-// Composite tells if an action has steps: all, then or wait.
+// Composite tells if an action has more than one step: an all or a
+// then with two leaves or more. A single action, a single wait, or an
+// all of one action is not composite.
 func (r ActionRef) Composite() bool {
-	switch r.Name {
-	case All, Then, WaitFor:
-		return true
-	}
-	return false
+	n := 0
+	walkSteps(r, nil, "", func(string, ActionRef) { n++ })
+	return n > 1
 }
 
 // Steps gives the leaves of an action, pending, with the vars filled.

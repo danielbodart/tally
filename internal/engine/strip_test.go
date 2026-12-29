@@ -94,6 +94,20 @@ func TestStripErrorsOff(t *testing.T) {
 	}
 }
 
+// A single action that fails keeps the warn face of its key: no strip.
+func TestStripSkipsASingleAction(t *testing.T) {
+	g := newRig(t, `{"keys": [{"label": "Play", "press": ["input", "sat"]}, {"label": "One", "press": {"then": [["input", "sat"]]}}],
+		"dials": [{"press": ["dial"], "panel": {"kind": "level", "label": "Volume"}}]}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	for i := 0; i < 2; i++ {
+		pressKey(g, i)
+		if p := g.s.panel(0); p.Kind != view.PanelLevel {
+			t.Fatalf("key %d: panel %+v", i, p)
+		}
+	}
+}
+
 // The progress view shows each step while the press runs, and goes when
 // it ends well.
 func TestStripProgress(t *testing.T) {

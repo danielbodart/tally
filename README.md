@@ -793,10 +793,10 @@ tally saves the brightness 1 s after the last change, and when it stops. It save
 
 ### The strip
 
-The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view.
+The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more. A single action that fails shows the warn face of its key, as before.
 
-- **Error.** After a press fails, the strip shows each step of the action with its status. The bottom line shows the step that failed and why: the last line of its error output. A touch on the strip or a push of a dial removes the view, and does nothing else. A turn of a dial removes the view and turns the dial. Else the view goes after `theme.strip.errorMs`.
-- **Progress.** While a press with `all`, `then` or `wait` runs, the strip shows each step: waiting, running, done or failed. The bottom line shows the step that runs. When the action ends with no failure, the view goes. A failure shows the error view. A touch or a push of a dial removes the view.
+- **Error.** After a composite press fails, the strip shows each step of the action with its status. The bottom line shows the step that failed and why: the last line of its error output. A touch on the strip or a push of a dial removes the view, and does nothing else. A turn of a dial removes the view and turns the dial. Else the view goes after `theme.strip.errorMs`.
+- **Progress.** While a composite press runs, the strip shows each step: waiting, running, done or failed. The bottom line shows the step that runs. When the action ends with no failure, the view goes. A failure shows the error view. A touch or a push of a dial removes the view.
 
 The marks of the steps: a green dot is done, an amber dot failed, a blue ring runs, a grey ring waits, and a grey ring with a line did not run because a step before it failed.
 
