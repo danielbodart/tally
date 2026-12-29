@@ -7,7 +7,7 @@ The deck selects the input, shows what is live and what is on, and controls play
 It replaces the Logitech Harmony Hub. Logitech shut down the Harmony servers, so the hub can no longer change.
 The normal remotes of each device stay in use. The deck is for input changes and a clear view of the current state.
 
-The facts below come from tests on 28 December 2026, unless a line says otherwise.
+The facts below come from tests on 28 and 29 December 2026.
 "Tested" means that we saw it on the real devices. "Read" means that it comes from documents or source code.
 
 ## Status
@@ -72,8 +72,30 @@ MV?        -> MV255, MVMAX 98      (25.5 on a 0-98 scale; dB = value - 80 = -54.
 MU?        -> MUOFF
 MS?        -> MSSTEREO, PSDRC AUTO, PSLFE 00, PSBAS 50, PSTRE 50, PSTONE CTRL OFF
 SSFUN ?    -> SSFUNSAT/CBL Sky, SSFUNMPLAY Google TV, SSFUNGAME Switch, ...
+SSSOD ?    -> SSSOD<source> USE or DEL, one line for each source
 SSINFFRM ? -> SSINFFRMAVR 3700-4058-3040, SSINFFRMDTS 3.90.50.00
 ```
+
+Other query results (tested): `SI` gives `SAT/CBL`. `MS` gives `DOLBY SURROUND`.
+`PSDYNVOL` gives `MED`. `PSMULTEQ` gives `AUDYSSEY`. `PSBAS` and `PSTRE` give `50`. `PSLFE` gives `00`. `PSDRC` gives `AUTO`.
+These settings suit an advanced page on the dials.
+
+Input list (tested, read-only). `SSFUN ?` gives each input and its user name:
+
+| Code | Name | Code | Name |
+|---|---|---|---|
+| `DVD` | Playstation | `AUX1` | AUX1 |
+| `BD` | Blu-ray | `CD` | CD |
+| `TV` | TV Audio | `AUX2` | PC |
+| `SAT/CBL` | Sky | `MPLAY` | Google TV |
+| `GAME` | Switch | | |
+
+`SSSOD ?` gives `USE` or `DEL` for each source:
+
+- In use: `IRADIO`, `SERVER`, `DVD`, `BD`, `TV`, `SAT/CBL`, `MPLAY`, `BT`, `GAME`, `AUX1`, `AUX2`, `TUNER`.
+- Deleted: `FAVORITES`, `SIRIUSXM`, `CD`, `USB/IPOD`.
+
+So a dial can list the inputs in use, with Dan's names, for a manual input override.
 
 Commands (read in the denonavr source, not tested):
 
@@ -88,6 +110,12 @@ Commands (read in the denonavr source, not tested):
 
 Pacing (read): the denonavr library waits for the reply with the same prefix, up to 2 s.
 Send no more than one command each 100 ms. If nothing arrives for 30 s, send `PW?`. If nothing arrives for 60 s, reconnect.
+
+### Power follow (tested)
+
+- The Denon follows the projector off. About 15 s after the projector goes to standby, the Denon turns off too.
+- The cause is probably the HDMI "Power Off Control" setting of the Denon. This is not confirmed.
+- Dan plans to turn off the "follow other devices" settings on each device when tally controls the room.
 
 ### HTTP (tested, read-only)
 
@@ -122,6 +150,8 @@ CEC (Consumer Electronics Control) carries commands and state over the HDMI cabl
 - **Names**: each device gives a name, for example `Sky`, `NintendoSwitch`, `BD`.
 - **Devices in deep standby leave the bus.** The Sky puck and the Switch do this.
   So "not on the bus" means "off" for those devices.
+- **The projector leaves the CEC bus while it warms up.** So "not on the bus" does not mean "off" for the projector.
+  Show a warming state for the projector, not an off state.
 - The Sky puck reported "standby" while it was awake but not live. When it was live, it reported "on".
 - With everything off, the projector, the AVR, the Blu-ray player and the Google TV still answer, with "standby".
 - The Switch needs **Match TV Power State** on to use CEC. This setting is on. The Switch was on the bus only on the second scan after it woke.
@@ -148,7 +178,9 @@ CEC `User Control Pressed` sends a remote key to one device. The Epson guide lis
 ## Epson EH-TW7100
 
 - CEC works now. It reports on or standby. Its vendor and CEC version are "unknown".
-- When the projector turns on, its 12 V trigger lowers the screen. tally does nothing for the screen. The screen also accepts IR and RF.
+- CEC Standby (`10:36`, sent from logical address 1) puts the projector in standby. Tested.
+- The projector leaves the CEC bus while it warms up. See the CEC section.
+- When the projector turns off, the Denon turns off about 15 s later. See "Power follow" in the Denon section.
 - The EH-TW7100 guide names the **ELPAP10** wireless LAN unit (802.11b/g/n, 2.4 GHz only, channels 1, 6 and 11).
   It joins a home network in "Advanced" connection mode. Dan plans to buy one (about £25).
 - With **Extended → Standby Mode → Communication On**, the projector "can be monitored over a network" in standby.
@@ -157,6 +189,19 @@ CEC `User Control Pressed` sends a remote key to one device. The Epson guide lis
   If 802.11r stops the ELPAP10 from connecting, add a second 2.4 GHz SSID without 802.11r. Do not weaken the main network.
 - RS-232C is on the projector. The cable run to the ceiling is about 5 m. RS-232 at 9600 baud works well over that length.
   Use thin Cat5 and RJ45-to-DB9 adapters if this becomes necessary. Epson usually needs a crossed (null modem) cable.
+
+## Projector screen
+
+- The screen moves with the projector power. The 12 V trigger output of the projector drives the RF remote of the screen. The RF remote moves the screen. Tested.
+- The screen accepts IR, RF and a 12 V trigger.
+- Dan wants to remove the RF remote, because its battery goes flat and it sits on the projector.
+
+Options for the replacement:
+
+| Option | Parts | Software | Note |
+|---|---|---|---|
+| A. A direct 12 V wire from the projector trigger to the 12 V input of the screen | One cable | None | No battery. Needs a cable run to the screen motor. |
+| B. tally sends the IR codes of the screen through the second emitter port of the MCE unit | One emitter | IR codes in the library | The MCE unit learns the codes from the IR remote of the screen. tally can then move the screen without the projector. |
 
 ## Sky Stream puck
 
@@ -192,6 +237,8 @@ The puck has three states. Each method works in some states only.
 - After a CEC Standby, the puck goes to deep standby in about 5.5 minutes (331 s in one test).
 - So ping is not an "off" signal. Use the CEC power status for the key state.
 - **IR Power is the only method that turns the puck on.** Wake-on-LAN is not necessary.
+- Auto-off (tested): with no input, the puck went from on to light standby at 09:09:34. It went to deep standby 4 min 15 s later, at 09:13:48.
+- The Denon stayed on for the whole 40 minute watch after the puck went to sleep. So tally needs a rule for this. See "Rules" in the Design section.
 - When the puck turns on, it also turns on the projector and the Denon. This comes from the "power on with other devices" settings, which Dan plans to turn off when tally controls the room.
 
 ### IR (tested on dan-desktop)
@@ -281,6 +328,7 @@ The Denon input is the main signal for "live". CEC active source is not reliable
 | Live | The Denon input is this device | Bright, full colour |
 | On | CEC says on, and the device is not live | Normal |
 | Waking | A press started the device, and CEC does not say on yet | Pulse or a "waking" face |
+| Warming | The projector is on its warm-up, so it is not on the CEC bus | Pulse or a "warming" face |
 | Asleep | CEC says standby, or the device is not on the bus | Dim |
 | Unknown | No reply from the AVR | Grey, with the word OFFLINE |
 
@@ -303,8 +351,24 @@ All off is at the end of the top row, away from the input keys.
 - **Dial 2:** play and pause to the live device. A turn skips.
 - **Dial 3:** sound mode. A press steps through the modes.
 - **Dial 4:** free. Later the projector or a "more" mode.
-- **Advanced settings:** a mode that gives the dials other functions. tally has only the configuration mode now, so user modes are a new feature.
+- **Manual input override:** a dial lists the inputs in use (`SSSOD ?`) with the user names (`SSFUN ?`).
+- **Advanced settings:** a mode that gives the dials other functions. The Denon settings in the Telnet section suit this page. tally has only the configuration mode now, so user modes are a new feature.
 - **Sleep:** the deck sleeps when the projector is off. There is no GNOME on the Pi.
+
+### Rules
+
+- When the device of the live input goes to standby, tally puts the Denon and the projector in standby too.
+  The Sky puck sleeps after a time with no input, and the Denon does not follow it.
+
+### IR model
+
+- The room has one IR queue. The IR codes of every device go through it.
+- The emitters of the MCE unit (two ports) are outputs of this queue. No device owns an emitter.
+- By default, a code goes to all ports. A code can name one port.
+- Codes are data in a library. Each code has the name `<device>.<key>`.
+- tally can learn new codes with the MCE receiver.
+- Each device also has its own queue, so two commands to one device never overlap.
+  The IR queue is a second, shared level below the device queues.
 
 ## Plan
 
@@ -320,3 +384,5 @@ All off is at the end of the top row, away from the input keys.
 
 1. Test CEC play and pause on the Google TV and the Blu-ray player.
 2. Test PJLink and ESC/VP.net on the projector when the ELPAP10 arrives.
+3. Learn the IR codes of the screen with the MCE receiver. Send them through the second emitter port.
+4. Turn off "Power Off Control" on the Denon. Check that it no longer follows the projector off.
