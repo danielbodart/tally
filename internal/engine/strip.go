@@ -96,7 +96,10 @@ func (e *Engine) stepChanged(id int, title, path string, st core.StepStatus) {
 // the press away.
 func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Vars, r core.Result) {
 	s := &e.strip
-	if id != 0 && s.run == id {
+	// shown tells that the progress of this press shows. The progress of
+	// a later press may show in its place: that one stays.
+	shown := id != 0 && s.run == id
+	if shown {
 		s.run, s.steps = 0, nil
 	}
 	if r.Failed() && ref.Composite() && e.look.Theme.Strip.Errors && e.mode == nil {
@@ -122,7 +125,7 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 		})
 		return
 	}
-	if s.on && s.v.Kind == view.StripProgress && id != 0 {
+	if shown && s.on && s.v.Kind == view.StripProgress {
 		e.hideStrip()
 	}
 }

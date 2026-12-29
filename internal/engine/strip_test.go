@@ -208,3 +208,28 @@ func TestStripKeepsTheChord(t *testing.T) {
 		}
 	}
 }
+
+// Two presses run: the end of the first does not take away the progress
+// of the second.
+func TestStripProgressOfTwoPresses(t *testing.T) {
+	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [
+		{"label": "One", "press": {"then": [["a"], {"wait": {"source": "display", "state": "on"}}]}},
+		{"label": "Two", "press": {"then": [["b"], {"wait": {"delay": "5s"}}]}}]}`,
+		map[string]func([]string) command.Output{"*": out("")})
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	pressKey(g, 1)
+	if s := g.s.panel(0).Strip; s.Title != "Two" {
+		t.Fatalf("strip %+v", s)
+	}
+	g.screen.set("on")
+	g.settle()
+	if p := g.s.panel(0); p.Kind != view.PanelStrip || p.Strip.Title != "Two" {
+		t.Fatalf("after the first ends %+v", p)
+	}
+	g.advance(5 * time.Second)
+	if p := g.s.panel(0); p.Kind == view.PanelStrip {
+		t.Fatalf("after the second ends %+v", p)
+	}
+}
