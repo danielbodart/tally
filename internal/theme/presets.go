@@ -18,6 +18,40 @@ const (
 // LiveStyles gives the live styles in their fixed order.
 func LiveStyles() []string { return []string{LiveFill, LiveOutline} }
 
+// The on styles: how a key in the "on" tone shows in the outline live
+// style. They are an experiment, so Dan can compare them on the deck.
+// OnTone is the default and keeps the colours of the tone. The other
+// styles draw a pattern along the edge in the colour of the "active"
+// tone, so that "on" has the full colour but does not look like a lit
+// key.
+const (
+	// OnTone: the key is outlined in the colour of the "on" tone.
+	OnTone = "tone"
+	// OnDashed: dashes along the edge.
+	OnDashed = "dashed"
+	// OnDotted: dots along the edge.
+	OnDotted = "dotted"
+	// OnCorners: an L-shaped bracket at each corner.
+	OnCorners = "corners"
+	// OnHatch: a band of diagonal stripes along the top edge.
+	OnHatch = "hatch"
+)
+
+// OnStyles gives the on styles in their fixed order.
+func OnStyles() []string { return []string{OnTone, OnDashed, OnDotted, OnCorners, OnHatch} }
+
+// The inks of a key in an on style with a pattern.
+const (
+	// OnInkLit: the icon and the words have the colour of the pattern.
+	OnInkLit = "lit"
+	// OnInkIdle: the icon and the words have the colours of the idle
+	// key. Only the pattern has the colour.
+	OnInkIdle = "idle"
+)
+
+// OnInks gives the inks of an on style in their fixed order.
+func OnInks() []string { return []string{OnInkLit, OnInkIdle} }
+
 // litTones are the tones that fill a key with their colour in the fill
 // style. In the outline style, they draw a line and words in it.
 var litTones = []string{"active", "on", "alert", "bluetooth"}

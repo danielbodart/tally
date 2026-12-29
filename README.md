@@ -648,6 +648,23 @@ The lit tones are `active`, `on`, `alert` and the headset's Bluetooth tone. `the
 
 Without `liveStyle`, the key uses the style of the preset.
 
+##### The on style (experimental)
+
+In the outline style, a key in the `on` tone has a line in the `on` colour. In `night`, this colour is a weaker, greyer amber. `theme.key.onStyle` is an experiment that replaces it with a pattern in the full `active` colour, on the idle background. The pattern makes `on` different from a lit key, without a different colour. The fill style ignores `onStyle`.
+
+- `tone`: the line in the `on` colour. This is the default.
+- `dashed`: dashes along the edge, 3 border widths long.
+- `dotted`: dots along the edge, 1 border width wide.
+- `corners`: an L-shaped bracket at each corner.
+- `hatch`: a band of diagonal stripes along the top edge.
+
+`theme.key.onInk` sets the colour of the icon and the words of a pattern key:
+
+- `lit`: the colour of the pattern. This is the default.
+- `idle`: the colours of the idle key. Only the pattern has the colour.
+
+`testdata/render-presets/night-on.png` shows each style with `night`, and `night-on@2x.png` shows it at 2x. These fields can change or go away when one style becomes part of a preset.
+
 `testdata/render-presets/sheet.png` shows Dan's desk with each preset, from left to right: `native`, `night`, `colours`.
 
 #### The other fields
@@ -686,6 +703,8 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 | `cornerRadius` | 12 | 0 to 30 | The radius of the corners of the face. |
 | `borderWidth` | 5 | 1 to 10 | The width of the ring, of the FAILED border, of an outline and of the accent bar. The theme of the first design sets 3, the width of the TypeScript tally. |
 | `liveStyle` | the preset's | `"fill"` or `"outline"` | How the lit tones show. See [Presets](#presets). |
+| `onStyle` | `"tone"` | `"tone"`, `"dashed"`, `"dotted"`, `"corners"` or `"hatch"` | Experimental. How the `on` tone shows in the outline style. See [The on style](#the-on-style-experimental). |
+| `onInk` | `"lit"` | `"lit"` or `"idle"` | Experimental. The colour of the icon and the words of an `on` key with a pattern. |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 

@@ -93,3 +93,48 @@ func TestColoursPresetAccent(t *testing.T) {
 		t.Errorf("dim: %s", dim)
 	}
 }
+
+// An on style with a pattern draws the "on" key of the outline style on
+// the idle background, with the pattern in the colour of "active". The
+// default style, the fill style and the other tones do not change.
+func TestOnStyles(t *testing.T) {
+	m := measurer(t)
+	night := withColors(theme.Colors{Preset: "night"})
+	on := view.Face{Label: "Camera", Sub: "Ready", Tone: "on"}
+	plain := Renderer{M: m, Layout: night}.Face(on, 120)
+	withStyle := func(l theme.Layout, style, ink string) Renderer {
+		l.Key.OnStyle, l.Key.OnInk = style, ink
+		return Renderer{M: m, Layout: l}
+	}
+	if got := withStyle(night, theme.OnTone, "").Face(on, 120); got != plain {
+		t.Errorf("tone changed: %s", got)
+	}
+	native := Renderer{M: m}.Face(on, 120)
+	if got := withStyle(theme.Defaults(), theme.OnDashed, "").Face(on, 120); got != native {
+		t.Errorf("fill style changed: %s", got)
+	}
+	for _, tone := range []string{"active", "idle", "dim"} {
+		f := view.Face{Label: "Camera", Sub: "Live", Tone: tone}
+		if got := withStyle(night, theme.OnDashed, "").Face(f, 120); got != (Renderer{M: m, Layout: night}).Face(f, 120) {
+			t.Errorf("%s changed: %s", tone, got)
+		}
+	}
+	marks := map[string]string{
+		theme.OnDashed: `<path d="M`, theme.OnDotted: `<circle `, theme.OnCorners: `<path d="M`, theme.OnHatch: `<g clip-path="url(#hatch)">`,
+	}
+	for _, style := range theme.OnStyles()[1:] {
+		got := withStyle(night, style, "").Face(on, 120)
+		for _, want := range []string{marks[style], `fill="#F0962E">CAMERA<`, `rx="12" fill="#0A0A0B"/>`} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: no %s: %s", style, want, got)
+			}
+		}
+		if strings.Contains(got, `stroke="#B98A52"`) || strings.Contains(got, `stroke-width="5"/>`) {
+			t.Errorf("%s: an outline: %s", style, got)
+		}
+		quiet := withStyle(night, style, theme.OnInkIdle).Face(on, 120)
+		if !strings.Contains(quiet, `fill="#A5A8AE">CAMERA<`) || !strings.Contains(quiet, marks[style]) {
+			t.Errorf("%s idle ink: %s", style, quiet)
+		}
+	}
+}

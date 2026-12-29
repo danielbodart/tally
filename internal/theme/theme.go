@@ -198,6 +198,11 @@ type KeyLayout struct {
 	// is the live style of the preset. Use Layout.LiveStyle to read it
 	// and Layout.SetLiveStyle to change it.
 	LiveStyle string
+	// OnStyle is how the "on" tone shows in the outline live style: one
+	// of OnStyles(). "" is OnTone. OnInk is the ink of an on style with
+	// a pattern: one of OnInks(). "" is OnInkLit. Both are an
+	// experiment: the configuration mode does not change them.
+	OnStyle, OnInk string
 	// The weights of the label and of the state word. On a cover, each
 	// is one step heavier, up to 700.
 	LabelWeight, SubWeight int

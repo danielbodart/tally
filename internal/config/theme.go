@@ -254,10 +254,16 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 	}
 	if kv := o.Get("key"); jsonx.Defined(kv) {
 		kp := path + ".key"
-		ko := jsonx.Obj(kv, kp, names(keyFields, keyShort, "liveStyle")...)
+		ko := jsonx.Obj(kv, kp, names(keyFields, keyShort, "liveStyle", "onStyle", "onInk")...)
 		values(ko, kp, keyFields, keyShort, &l)
 		if sv := ko.Get("liveStyle"); jsonx.Defined(sv) {
-			l.SetLiveStyle(liveStyle(sv, kp+".liveStyle"))
+			l.SetLiveStyle(oneOf(sv, kp+".liveStyle", theme.LiveStyles()))
+		}
+		if sv := ko.Get("onStyle"); jsonx.Defined(sv) {
+			l.Key.OnStyle = oneOf(sv, kp+".onStyle", theme.OnStyles())
+		}
+		if sv := ko.Get("onInk"); jsonx.Defined(sv) {
+			l.Key.OnInk = oneOf(sv, kp+".onInk", theme.OnInks())
 		}
 		keyFits(l.Key, kp)
 	}
@@ -299,16 +305,15 @@ func preset(v any, path string) string {
 	return name
 }
 
-// liveStyle reads a live style: "fill" or "outline".
-func liveStyle(v any, path string) string {
+// oneOf reads a string that must be one of all.
+func oneOf(v any, path string, all []string) string {
 	s := jsonx.Str(v, path)
-	all := theme.LiveStyles()
 	for _, w := range all {
 		if s == w {
 			return s
 		}
 	}
-	jsonx.Fail(path, `must be "`+strings.Join(all, `" or "`)+`"`)
+	jsonx.Fail(path, `must be "`+strings.Join(all[:len(all)-1], `", "`)+`" or "`+all[len(all)-1]+`"`)
 	return ""
 }
 

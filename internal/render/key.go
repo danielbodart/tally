@@ -141,10 +141,11 @@ func borderSVG(k theme.KeyLayout, color string) string {
 }
 
 // faceTone gives the colours of a face in its tone, with the preset's
-// use of the key's accent and the live style. bar is the colour of the
-// bar along the top edge, outline the colour of the line along the
-// edge; "" is none.
-func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline string) {
+// use of the key's accent, the live style and the on style. bar is the
+// colour of the bar along the top edge, outline the colour of the line
+// along the edge, pattern the colour of the pattern of the on style;
+// "" is none.
+func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline, pattern string) {
 	l := r.layout()
 	colors := l.Colors
 	tone, _ = colors.Tone(face.Tone)
@@ -158,11 +159,20 @@ func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline string
 	case theme.AccentBar:
 		tone, _ = colors.Tone("idle")
 		tone.Icon, tone.Sub, bar = face.Accent, face.Accent, face.Accent
-		return tone, bar, ""
+		return tone, bar, "", ""
 	case theme.AccentTint:
 		tone.Icon = theme.Mix(tone.BG, face.Accent, theme.AccentTintMix)
 	case theme.AccentIcon:
 		tone.Icon = face.Accent
+	}
+	if face.Tone == "on" && l.LiveStyle() == theme.LiveOutline && l.Key.OnStyle != "" && l.Key.OnStyle != theme.OnTone {
+		// The full colour of a lit key, on the idle background.
+		active, _ := colors.Tone("active")
+		tone, _ = colors.Tone("idle")
+		if l.Key.OnInk != theme.OnInkIdle {
+			tone.Icon, tone.Label, tone.Sub = active.BG, active.BG, active.BG
+		}
+		return tone, "", "", active.BG
 	}
 	if theme.Lit(face.Tone) && l.LiveStyle() == theme.LiveOutline {
 		idle, _ := colors.Tone("idle")
@@ -170,7 +180,7 @@ func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline string
 		tone = theme.Tone{BG: theme.Mix(idle.BG, c, theme.OutlineTint), Icon: c, Label: c, Sub: c}
 		outline = c
 	}
-	return tone, "", outline
+	return tone, "", outline, ""
 }
 
 // toneColour gives the main colour of a tone on a key: the accent where
@@ -197,12 +207,12 @@ func (r Renderer) design(face view.Face) string {
 	warn := colors.WarnColor()
 	hasBackground := face.HasBackground && !face.Warn
 	tone := colors.Base().OnImage
-	var bar, outline string
+	var bar, outline, pattern string
 	switch {
 	case face.Warn:
 		tone, _ = colors.Tone("idle")
 	case !hasBackground:
-		tone, bar, outline = r.faceTone(face)
+		tone, bar, outline, pattern = r.faceTone(face)
 	}
 	// On a picture, one weight heavier (to 700 at most), so the words hold
 	// against it.
@@ -311,6 +321,8 @@ func (r Renderer) design(face view.Face) string {
 		b.WriteString(borderSVG(k, warn))
 	case outline != "":
 		b.WriteString(borderSVG(k, outline))
+	case pattern != "":
+		b.WriteString(onPatternSVG(k, k.OnStyle, pattern))
 	}
 	if face.Icon != nil {
 		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y+slot-iconSize, iconSize, k.StrokeWidth, tone.Icon))
