@@ -21,7 +21,7 @@ This is a plan. No code exists yet.
 |---|---|---|---|
 | Denon AVR-X2300W | Ethernet, `playroom-avr.lan` (`10.0.0.164`) | Telnet protocol on TCP 23, HTTP on port 80 | Input, power, volume, mute, sound mode, with push events |
 | Epson EH-TW7100 projector | HDMI from the AVR | CEC now. Later Wi-Fi with the ELPAP10 unit. RS-232C is possible. | On or standby over CEC |
-| Sky Stream puck | AVR HDMI 1, network `playroom-sky.lan` (`10.0.0.239`) | Wake-on-LAN, CEC Standby, IR for keys | CEC power status, only when awake |
+| Sky Stream puck | AVR HDMI 1, network `playroom-sky.lan` (`10.0.0.239`) | Wake-on-LAN, CEC Standby, IR (RC6) for power and keys | CEC power status, only when awake |
 | Sony Blu-ray player | AVR HDMI 3 | CEC | On or standby |
 | Nintendo Switch | AVR HDMI 4, network `Playroom-Switch` (`10.0.0.178`) | CEC when awake | On or standby, only when awake |
 | Google TV ("Play Room TV") | AVR HDMI 5, probably `Chromecast` (`10.0.0.125`) on the network | CEC | On or standby |
@@ -190,43 +190,48 @@ The puck has three states. Each method works in some states only.
 
 - After a CEC Standby, the puck stayed in light standby for at least 70 s. In a later test it went to deep standby within a few minutes.
 - So ping is not an "off" signal. Use the CEC power status for the key state.
-- **No tested method goes from standby to on.** The IR power code is the next test.
+- **No tested method goes from standby to on.** The IR power code `0x0081A0C` is the next test.
 
-### IR (read, not tested)
+### IR (tested on dan-desktop)
 
-There are no official IR docs. A post on the HACF forum gives Pronto codes for the puck. A hifi-remote post agrees on the protocol.
+The codes below were captured from the play room's Sky Stream remote with the MCE USB unit, on 29 December 2026.
+Each code was confirmed by two presses, or by the HACF forum table.
 
-- **Protocol: RC6 mode 6, 28 bits, 36 kHz.** Device `0x00`, sub-device `0x816` (2070), then an 8-bit command.
-- **Sky Q codes do not work on the puck** (hifi-remote).
+- **Protocol: RC6 mode 6, 28 bits, 36 kHz.** One unit is 444 µs. The leader is about 2750 µs mark and 800 µs space.
+- A code is 7 hex digits: `0x00`, a 12-bit group, and an 8-bit command. Most keys use group `0x816`. Power and Home use group `0x81A`.
+- The RC6 toggle bit stays at 0. Two Power presses gave the same code, so tally can send the same code each time.
+- **Sky Q codes do not work on the puck** (hifi-remote forum).
 - The Linux kernel encodes RC6 mode 6 with 20, 24 and 32 bits only. tally must build the 28-bit pulses itself.
-- Forum users say that the Sky Stream remote changes to IR mode when you hold 4 and 6 together. This is not confirmed.
+- To put the remote in IR mode, hold 4 and 6 together for a few seconds.
 
-| Button | Command |
-|---|---|
-| Play/Pause | `0x3E` |
-| Up, Down, Left, Right | `0x58`, `0x59`, `0x5A`, `0x5B` |
-| OK | `0x5C` |
-| Back | `0x83` |
-| Digits 0 to 9 | `0x00` to `0x09` |
-| "+" | `0x30` |
-| "Colour", "…" | `0x2F`, `0x2C` |
-| Home | not known: its decode does not fit the pattern |
+| Key | Code | Key | Code |
+|---|---|---|---|
+| Power | `0x0081A0C` | Back | `0x0081683` |
+| Colours | `0x008162F` | Home | `0x0081ACC` |
+| "…" | `0x008162C` | "+" | `0x0081630` |
+| Play/Pause | `0x008163E` | Mic | `0x008162B` |
+| Up | `0x0081658` | Digits 1 to 9 | `0x0081601` to `0x0081609` |
+| Left | `0x008165A` | Digit 0 | `0x0081600` |
+| OK (centre of the ring) | `0x008165C` | | |
+| Right | `0x008165B` | | |
+| Down | `0x0081659` | | |
 
-- **The page has no power code for the puck.** Its Power, Mute and Volume codes use NEC at 38 kHz with other addresses, so they are for a TV or a soundbar. Sky Q uses `0x0C` for power. Try `0x0C` with sub-device `0x816`. This is a guess.
-- The page has no Stop, Rewind, Fast Forward or Channel codes.
+- A longer press of Power gives `0x0081631` first. A hold then sends the TV's power code again and again.
+- The remote has no Stop, Rewind, Fast Forward or Channel keys.
+- **Mute and Volume send Sony TV codes**, not Sky codes: Sony SIRC, 12 bits, device 1, command `0x14` (Mute), `0x12` (Vol up), `0x13` (Vol down). A hold of Power sends Sony power, command `0x15`.
+  Both remotes in the house do this, so they are set for a Sony TV. tally does not need these codes, because it controls the Denon over telnet.
 
-### IR sender
+### IR sender (tested on dan-desktop)
 
-Dan has an old Microsoft MCE USB IR transceiver. This is the first choice.
+The MCE USB IR transceiver ("Philips eHome Infrared Transceiver") is the sender.
 
-- The Linux driver `mceusb` supports send and receive. It gives `/dev/lirc0`, and the carrier can be set to 36 kHz.
-- It sends through IR emitter leads on 3.5 mm jacks only. The unit itself has no emitter. Put one lead on the puck's IR sensor.
-  If the leads are lost, a replacement MCE emitter lead is cheap. An IR LED on a 3.5 mm mono plug also works.
-- It can learn. Use it to capture the real power code from the Sky remote in IR mode.
+- The Linux driver `mceusb` loads by itself. It gives `/dev/lirc0`, with send and receive. The node is `root:root`, mode `0600`, so the Pi needs a udev rule for the tally user.
+- It sends through IR emitter leads on two 3.5 mm jacks. The unit itself has no emitter.
+- A Harmony Hub emitter on a 2.5 mm to 3.5 mm adapter works. The driver reports "0x0 cabled", because it does not detect this emitter, but sending still works.
+- Tested with a loopback: `ir-ctl -c 36000 -e 1,2 --send=<capture>` sent Play/Pause, and the unit's receiver decoded `0x008163E`. With the emitter unplugged, nothing arrived.
+- Put the emitter on the puck's IR sensor, or a few centimetres from it.
 - tally writes pulses to `/dev/lirc0` with file writes and one ioctl for the carrier. This needs no new dependency.
 - The unit is also an input device. moonlight-qt opens all input devices, so it can see the received keys.
-
-Other choices: an IR LED and a transistor on a Pi GPIO pin (`gpio-ir-tx`), a Broadlink RM4 mini, or the Harmony Hub's local API. The Harmony Hub has no puck codes if it was set up for Sky Q.
 
 ## Lights and blinds (later)
 
@@ -287,7 +292,7 @@ All off is at the end of the top row, away from the input keys.
 - **An input key does everything.** For Sky:
   1. Turn on the Denon (`PWON`), and select the input (`SISAT/CBL`).
   2. Turn on the projector over CEC. Its 12 V trigger lowers the screen.
-  3. Wake the device. For Sky: Wake-on-LAN, then the IR power code when it is known.
+  3. Wake the device. For Sky: Wake-on-LAN, then the IR power code.
 - **All off:** a CEC Standby to each device, or one broadcast, then `PWSTANDBY` to the Denon. Put it on `longPress`, so that a tap does nothing.
 - **Icons:** each key has a logo. tally reads the icon files from paths in the config. The logos stay in Dan's config, not in the public tally repository, because they are trademarks. Mock up the keys in 3 or 4 styles first.
 - **Dial 1:** AVR volume. The panel shows the level and the mute. A press mutes.
@@ -309,8 +314,8 @@ All off is at the end of the top row, away from the input keys.
 
 ## Next tests
 
-1. Plug the MCE USB IR unit into the Pi. Check that `mceusb` loads and that `/dev/lirc0` appears.
-2. Capture the Sky remote's power and play/pause codes in IR mode. Compare them with the table.
-3. Send the power code to the puck in light and deep standby. Dan watches the screen.
+1. Send the IR power code to the puck in light and deep standby. Dan watches the screen.
+2. Send IR Play/Pause to the puck while a program plays.
+3. Plug the MCE USB IR unit into the Pi. Check that `mceusb` loads and that `/dev/lirc0` appears.
 4. Test CEC play and pause on the Google TV and the Blu-ray player.
 5. Test PJLink and ESC/VP.net on the projector when the ELPAP10 arrives.
