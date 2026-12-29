@@ -148,7 +148,7 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": {"panel": {"nowPlaying": {"padY": 6, "padBottom": 5}}}}`, "config.theme.panel.nowPlaying.padBottom: cannot be set with padY: padY sets padTop and padBottom; use one or the other"},
 		{`{"theme": {"panel": {"padY": 41}}}`, "config.theme.panel.padY: must be from 0 to 40"},
 	} {
-		_, err := Parse([]byte(c.text))
+		_, err := parseText((c.text))
 		if err == nil || err.Error() != c.want {
 			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
 		}
@@ -159,21 +159,21 @@ func TestThemeRefusals(t *testing.T) {
 // shows them.
 func TestCalibratePanelDoesNotLimitTheTheme(t *testing.T) {
 	text := `{"theme": {"panel": {"padY": 18, "barHeight": 1, "captionSize": 30, "bigSize": 60, "nowPlaying": {"titleSize": 8, "artistSize": 6}}}}`
-	if _, err := Parse([]byte(text)); err != nil {
+	if _, err := parseText((text)); err != nil {
 		t.Fatalf("%s: %v", text, err)
 	}
 }
 
 func TestThemeIsCheckedAfterTheDials(t *testing.T) {
-	_, err := Parse([]byte(`{"theme": {"key": {"labelSize": 0}}, "dials": [{"step": -1}]}`))
+	_, err := parseText((`{"theme": {"key": {"labelSize": 0}}, "dials": [{"step": -1}]}`))
 	if err == nil || err.Error() != "config.dials[0].step: must be from 0 to 1000" {
 		t.Errorf("got %v", err)
 	}
 }
 
 func TestTopLevelMessageListsTheme(t *testing.T) {
-	_, err := Parse([]byte(`{"themes": {}}`))
-	if err == nil || err.Error() != "config.themes: unknown field; expected one of $schema, brightness, keyArea, keys, dials, theme, sleep" {
+	_, err := parseText((`{"themes": {}}`))
+	if err == nil || err.Error() != "config.themes: unknown field; expected one of $schema, version, brightness, keyArea, keys, dials, theme, sleep, media" {
 		t.Errorf("got %v", err)
 	}
 }
@@ -217,7 +217,7 @@ func TestThemePreset(t *testing.T) {
 		{`{"theme": {"preset": 1}}`, "config.theme.preset: must be a string"},
 		{`{"theme": {"key": {"liveStyle": "line"}}}`, `config.theme.key.liveStyle: must be "fill" or "outline"`},
 	} {
-		_, err := Parse([]byte(c.text))
+		_, err := parseText((c.text))
 		if err == nil || err.Error() != c.want {
 			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
 		}
@@ -234,10 +234,10 @@ func TestKeyAccent(t *testing.T) {
 	}
 	for _, c := range []struct{ text, want string }{
 		{`{"keys": [{"accent": "blue"}]}`, "config.keys[0].accent: must be a colour like #2BD46A"},
-		{`{"keys": [{"kind": "media", "accent": 2}]}`, "config.keys[0].accent: must be a string"},
+		{`{"keys": [{"status": {"source": "media"}, "accent": 2}]}`, "config.keys[0].accent: must be a string"},
 		{`{"keys": [{"status": ["s"], "states": {"a": {"accent": "#12"}}}]}`, "config.keys[0].states.a.accent: must be a colour like #2BD46A"},
 	} {
-		_, err := Parse([]byte(c.text))
+		_, err := parseText((c.text))
 		if err == nil || err.Error() != c.want {
 			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
 		}

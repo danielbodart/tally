@@ -5,6 +5,7 @@
       "headset": {
         "role": "mic"
       },
+      "id": "mic-level",
       "panel": {
         "badge": true,
         "kind": "level",
@@ -32,6 +33,7 @@
       ]
     },
     {
+      "id": "volume",
       "panel": {
         "kind": "level",
         "label": "Volume"
@@ -65,6 +67,7 @@
       "headset": {
         "role": "mix"
       },
+      "id": "mix",
       "panel": {
         "kind": "balance",
         "left": "Voices",
@@ -92,6 +95,7 @@
         "left": "-",
         "right": "+"
       },
+      "id": "seek",
       "panel": {
         "kind": "now-playing"
       },
@@ -102,12 +106,14 @@
         "play-pause"
       ],
       "refresh": [
-        "player",
+        "media",
         {
           "interval": 10
         }
       ],
-      "status": "media",
+      "status": {
+        "source": "media"
+      },
       "step": 5,
       "turn": [
         "playerctl",
@@ -131,6 +137,7 @@
         "role": "mic"
       },
       "icon": "mic",
+      "id": "mic",
       "label": "Mic",
       "needs": {
         "vocaster_hostmic": "alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0"
@@ -164,6 +171,7 @@
     },
     {
       "icon": "speaker",
+      "id": "speakers",
       "label": "Speakers",
       "press": [
         "/run/current-system/sw/bin/deck-setup-press",
@@ -207,6 +215,7 @@
         "role": "output"
       },
       "icon": "headset",
+      "id": "headset",
       "label": "Headset",
       "press": [
         "/run/current-system/sw/bin/deck-setup-press",
@@ -238,6 +247,7 @@
       "device": "ATEM Mini Pro",
       "host": "10.0.0.227",
       "icon": "camera",
+      "id": "camera",
       "kind": "camera",
       "label": "Camera",
       "power": {
@@ -270,6 +280,7 @@
     },
     {
       "icon": "previous",
+      "id": "previous",
       "label": "Previous",
       "press": [
         "playerctl",
@@ -279,17 +290,45 @@
       ]
     },
     {
-      "art": true,
-      "kind": "media",
+      "id": "media",
+      "image": "{art}",
+      "label": "{source}",
       "press": [
         "playerctl",
         "--player",
         "playerctld",
         "play-pause"
-      ]
+      ],
+      "refresh": [
+        "media"
+      ],
+      "states": {
+        "none": {
+          "icon": "play",
+          "label": "Media",
+          "sub": "No player",
+          "tone": "dim"
+        },
+        "paused": {
+          "icon": "play",
+          "sub": "Paused"
+        },
+        "playing": {
+          "icon": "pause",
+          "sub": "Playing"
+        },
+        "stopped": {
+          "icon": "play",
+          "sub": "Stopped"
+        }
+      },
+      "status": {
+        "source": "media"
+      }
     },
     {
       "icon": "next",
+      "id": "next",
       "label": "Next",
       "press": [
         "playerctl",
@@ -299,5 +338,6 @@
       ]
     },
     null
-  ]
+  ],
+  "version": 2
 }

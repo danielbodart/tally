@@ -48,12 +48,16 @@ in
 
     settings = lib.mkOption {
       inherit (json) type;
-      default = { };
+      default = {
+        version = 2;
+      };
       example = lib.literalExpression ''
         {
+          version = 2;
           brightness = 70;
           keys = [
             {
+              id = "speakers";
               icon = "speaker";
               label = "Speakers";
               press = [ "audio-switch" "Speakers" ];
@@ -72,7 +76,7 @@ in
       '';
       description = ''
         The layout, as the README describes it. It becomes the JSON file
-        that tally reads.
+        that tally reads. It must have `version = 2`.
       '';
     };
 

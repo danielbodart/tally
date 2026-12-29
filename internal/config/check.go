@@ -6,20 +6,24 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/jsonx"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
 
-// Load reads and checks the config file at path.
+// Load reads and checks the config file at path, with the modules of
+// the wiring. mods may be nil: then only the core forms are known.
 //
 // Errors: "<path>: cannot read: <reason>", "<path>: not JSON: <reason>",
 // or a check's *Error. The reasons are Go's, not Bun's.
-func Load(path string) (*Config, error) {
+func Load(path string, mods *module.Registry) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		var pe *fs.PathError
@@ -32,17 +36,18 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, &Error{Path: path, Message: "not JSON: " + err.Error()}
 	}
-	return check(v)
+	return check(v, mods)
 }
 
-// Parse checks the JSON text of a config. Text that is not JSON gives an
-// *Error with the path "config".
-func Parse(data []byte) (*Config, error) {
+// Parse checks the JSON text of a config, with the modules of the
+// wiring (mods may be nil). Text that is not JSON gives an *Error with
+// the path "config".
+func Parse(data []byte, mods *module.Registry) (*Config, error) {
 	v, err := jsonx.Parse(jsfmt.DecodeText(data))
 	if err != nil {
 		return nil, &Error{Path: "config", Message: "not JSON: " + err.Error()}
 	}
-	return check(v)
+	return check(v, mods)
 }
 
 // CheckKeyArea checks a key area as `tally calibrate` gives it from its
@@ -73,26 +78,128 @@ var builtinIcons = func() map[string]*theme.Icon {
 	return m
 }()
 
-func check(v any) (_ *Config, err error) {
+// checker checks one config with the modules of the wiring.
+type checker struct {
+	mods *module.Registry
+	// ids gives the path of each id that a key or a dial has.
+	ids map[string]string
+}
+
+// coreMoved are the "moved; use ..." texts of the core forms.
+var coreMoved = map[string]string{
+	"kind.command": `a key with no "kind": it is the generic key`,
+}
+
+// moved fails with the "moved; use ..." text of a removed form, if it
+// has one.
+func (c *checker) moved(key, path string) {
+	t, ok := coreMoved[key]
+	if !ok {
+		t, ok = c.mods.Moved(key)
+	}
+	if ok {
+		jsonx.Fail(path, "moved; use "+t)
+	}
+}
+
+// obj is jsonx.Obj, but a removed field of the place (key, dial or
+// panel) fails with its "moved; use ..." text first.
+func (c *checker) obj(v any, path, place string, allowed ...string) *jsonx.Object {
+	if o, ok := v.(*jsonx.Object); ok {
+		for _, k := range o.Keys() {
+			if !contains(allowed, k) {
+				c.moved(place+"."+k, path+"."+k)
+			}
+		}
+	}
+	return jsonx.Obj(v, path, allowed...)
+}
+
+// coreFields are the top-level fields of the core.
+var coreFields = []string{"$schema", "version", "brightness", "keyArea", "keys", "dials", "theme", "sleep"}
+
+func check(v any, mods *module.Registry) (_ *Config, err error) {
 	defer jsonx.Catch(&err)
-	o := jsonx.Obj(v, "config", "$schema", "brightness", "keyArea", "keys", "dials", "theme", "sleep")
-	cfg := &Config{Brightness: 70}
+	c := &checker{mods: mods, ids: map[string]string{}}
+	top, ok := v.(*jsonx.Object)
+	if !ok {
+		jsonx.Fail("config", "must be an object")
+	}
+	version(top.Get("version"))
+	allowed := append([]string(nil), coreFields...)
+	sections := mods.Sections()
+	for _, s := range sections {
+		allowed = append(allowed, s.Key)
+	}
+	o := jsonx.Obj(top, "config", allowed...)
+	cfg := &Config{Version: Version, Brightness: 70}
 	if b := o.Get("brightness"); jsonx.Defined(b) {
 		cfg.Brightness = jsonx.Num(b, "config.brightness", 0, 100)
 	}
 	cfg.KeyArea = keyArea(o.Get("keyArea"), "config.keyArea")
 	keys := list(o.Get("keys"), "config.keys", KeyCount)
 	for i, k := range keys {
-		cfg.Keys[i] = key(k, "config.keys["+itoa(i)+"]")
+		cfg.Keys[i] = c.key(k, "config.keys["+itoa(i)+"]")
 	}
 	dials := list(o.Get("dials"), "config.dials", DialCount)
 	for i, d := range dials {
-		cfg.Dials[i] = dial(d, "config.dials["+itoa(i)+"]")
+		cfg.Dials[i] = c.dial(d, "config.dials["+itoa(i)+"]")
 	}
 	headsetRoles(cfg)
+	env := module.CheckEnv{
+		HasSlot:   func(id string) bool { _, ok := c.ids[id]; return ok },
+		HasSource: mods.HasSource,
+		HasAction: mods.HasAction,
+	}
+	for _, s := range sections {
+		sv := o.Get(s.Key)
+		if !jsonx.Defined(sv) {
+			continue
+		}
+		so, ok := sv.(*jsonx.Object)
+		if !ok {
+			jsonx.Fail("config."+s.Key, "must be an object")
+		}
+		parsed, err := s.Check(so, env)
+		if err != nil {
+			return nil, err
+		}
+		if cfg.Sections == nil {
+			cfg.Sections = map[string]any{}
+		}
+		cfg.Sections[s.Key] = parsed
+	}
 	cfg.Theme = layout(o.Get("theme"), "config.theme", theme.Defaults())
 	cfg.Sleep = sleep(o.Get("sleep"), "config.sleep")
 	return cfg, nil
+}
+
+// version checks the schema version: it must be Version.
+func version(v any) {
+	if !jsonx.Defined(v) {
+		jsonx.Fail("config.version", "missing; this tally needs "+itoa(Version))
+	}
+	if n, ok := v.(float64); !ok || n != Version {
+		jsonx.Fail("config.version", "must be "+itoa(Version)+"; this tally reads only schema version "+itoa(Version)+": see the README")
+	}
+}
+
+var idRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// id reads the optional id of a key or a dial. Ids are unique.
+func (c *checker) id(v any, path string) string {
+	if !jsonx.Defined(v) {
+		return ""
+	}
+	id := jsonx.Str(v, path)
+	if !idRE.MatchString(id) {
+		jsonx.Fail(path, "must be letters, digits, _, . or -, such as \"mic\"")
+	}
+	if at, ok := c.ids[id]; ok {
+		jsonx.Fail(path, `"`+id+`" is the id of `+at+` too; each id must be unique`)
+	}
+	c.ids[id] = strings.TrimSuffix(strings.TrimPrefix(path, "config."), ".id")
+	return id
 }
 
 func sleep(v any, path string) Sleep {
@@ -125,29 +232,149 @@ func millis(v any, path string, min, max float64) int {
 
 func itoa(i int) string { return jsfmt.String(float64(i)) }
 
-func status(v any, path string) Status {
-	if v == "media" {
-		return Status{Media: true}
+// statusForms are the forms of a status, for its error.
+const statusForms = `must be a command (a list of strings), {"source": name} or {"cmd": [command...]}`
+
+// status reads a status: an argv (the source "exec"), {"cmd": argv}, or
+// {"source": name, "args": [...]} for a source of a module. Missing is
+// no status.
+func (c *checker) status(v any, path string) Status {
+	if !jsonx.Defined(v) {
+		return Status{}
 	}
-	if _, ok := v.(string); ok {
-		jsonx.Fail(path, `must be a command (a list of strings) or "media"`)
-	}
-	return Status{Argv: jsonx.OptArgv(v, path)}
+	return Status{c.sourceRef(v, path)}
 }
 
-func hostMap(v any, path string) map[string]string {
-	hosts := DefaultHosts()
+func (c *checker) sourceRef(v any, path string) core.SourceRef {
+	switch v := v.(type) {
+	case string:
+		c.moved("status."+v, path)
+	case []any:
+		return core.SourceRef{Name: core.ExecSource, Args: jsonx.Argv(v, path)}
+	case *jsonx.Object:
+		switch {
+		case v.Has("cmd"):
+			o := jsonx.Obj(v, path, "cmd")
+			return core.SourceRef{Name: core.ExecSource, Args: jsonx.Argv(o.Get("cmd"), path+".cmd")}
+		case v.Has("source"):
+			o := jsonx.Obj(v, path, "source", "args")
+			name := jsonx.Str(o.Get("source"), path+".source")
+			if !c.hasSource(name) {
+				jsonx.Fail(path+".source", `unknown source "`+name+`"; no module of this tally gives it`)
+			}
+			ref := core.SourceRef{Name: name}
+			if a := o.Get("args"); jsonx.Defined(a) {
+				ref.Args = jsonx.Argv(a, path+".args")
+			}
+			return ref
+		}
+	}
+	jsonx.Fail(path, statusForms)
+	return core.SourceRef{}
+}
+
+func (c *checker) hasSource(name string) bool {
+	return name == core.ExecSource || c.mods.HasSource(name)
+}
+
+func (c *checker) hasAction(name string) bool {
+	return name == core.ExecAction || c.mods.HasAction(name)
+}
+
+// actionForms are the forms of an action, for its error.
+const actionForms = `must be a command (a list of strings), {"action": name, "args": [...]}, {"all": [...]}, {"then": [...]} or {"wait": {...}}`
+
+// action reads an action. Missing is none: nil.
+func (c *checker) action(v any, path string) Action {
 	if !jsonx.Defined(v) {
-		return hosts
+		return nil
 	}
+	a := c.actionRef(v, path)
+	return &a
+}
+
+func (c *checker) actionRef(v any, path string) core.ActionRef {
+	switch v := v.(type) {
+	case []any:
+		return core.ExecRef(jsonx.Argv(v, path))
+	case *jsonx.Object:
+		switch {
+		case v.Has("action"):
+			o := jsonx.Obj(v, path, "action", "args")
+			name := jsonx.Str(o.Get("action"), path+".action")
+			switch name {
+			case core.All, core.Then, core.WaitFor:
+				jsonx.Fail(path+".action", `"`+name+`" is a composite action: use {"`+name+`": ...}`)
+			}
+			if !c.hasAction(name) {
+				jsonx.Fail(path+".action", `unknown action "`+name+`"; no module of this tally gives it`)
+			}
+			ref := core.ActionRef{Name: name}
+			if a := o.Get("args"); jsonx.Defined(a) {
+				ref.Args = jsonx.Argv(a, path+".args")
+			}
+			return ref
+		case v.Has(core.All), v.Has(core.Then):
+			name := core.All
+			if v.Has(core.Then) {
+				name = core.Then
+			}
+			o := jsonx.Obj(v, path, name)
+			p := path + "." + name
+			l, ok := o.Get(name).([]any)
+			if !ok || len(l) == 0 {
+				jsonx.Fail(p, "must be a non-empty list of actions")
+			}
+			ref := core.ActionRef{Name: name, Steps: make([]core.ActionRef, len(l))}
+			for i, s := range l {
+				ref.Steps[i] = c.actionRef(s, p+"["+itoa(i)+"]")
+			}
+			return ref
+		case v.Has(core.WaitFor):
+			o := jsonx.Obj(v, path, core.WaitFor)
+			return core.ActionRef{Name: core.WaitFor, Wait: c.wait(o.Get(core.WaitFor), path+"."+core.WaitFor)}
+		}
+	}
+	jsonx.Fail(path, actionForms)
+	return core.ActionRef{}
+}
+
+// wait reads the condition of a wait step: {"source": status, "state":
+// name, "timeout": "30s"} or {"delay": "2s"}.
+func (c *checker) wait(v any, path string) core.Wait {
 	o, ok := v.(*jsonx.Object)
-	if !ok {
-		jsonx.Fail(path, "must be an object from host name to site name")
+	if ok && o.Has("delay") {
+		o = jsonx.Obj(o, path, "delay")
+		return core.Wait{Delay: duration(o.Get("delay"), path+".delay")}
 	}
-	for _, h := range o.Keys() {
-		hosts[jsLower(h)] = jsonx.Str(o.Get(h), path+"."+h)
+	o = jsonx.Obj(v, path, "source", "state", "timeout")
+	if !o.Has("source") {
+		jsonx.Fail(path, `needs "source" and "state", or "delay"`)
 	}
-	return hosts
+	w := core.Wait{}
+	if name, ok := o.Get("source").(string); ok {
+		if !c.hasSource(name) {
+			jsonx.Fail(path+".source", `unknown source "`+name+`"; no module of this tally gives it`)
+		}
+		w.Source = core.SourceRef{Name: name}
+	} else {
+		w.Source = c.sourceRef(o.Get("source"), path+".source")
+	}
+	w.State = jsonx.Str(o.Get("state"), path+".state")
+	if t := o.Get("timeout"); jsonx.Defined(t) {
+		w.Timeout = duration(t, path+".timeout")
+	}
+	return w
+}
+
+// duration reads a time such as "2s" or "500ms": more than 0.
+func duration(v any, path string) time.Duration {
+	s := jsonx.Str(v, path)
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		jsonx.Fail(path, `must be a time such as "2s" or "500ms"`)
+	}
+	return d
 }
 
 var colourRE = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -192,8 +419,8 @@ var stateFields = []string{"icon", "label", "sub", "tone", "accent", "blink"}
 func faceSpec(o *jsonx.Object, path string) face.Spec {
 	var f face.Spec
 	icon(o.Get("icon"), path+".icon", &f)
-	f.Label = jsonx.OptStr(o.Get("label"), path+".label")
-	f.Sub = jsonx.OptStr(o.Get("sub"), path+".sub")
+	f.Label = template(o.Get("label"), path+".label")
+	f.Sub = template(o.Get("sub"), path+".sub")
 	if t := o.Get("tone"); jsonx.Defined(t) {
 		s := jsonx.Str(t, path+".tone")
 		if _, ok := theme.ToneOf(s); !ok {
@@ -205,13 +432,25 @@ func faceSpec(o *jsonx.Object, path string) face.Spec {
 	return f
 }
 
+// template reads a text that can hold {field}. A {1} of the old schema
+// fails: the fields have names now.
+func template(v any, path string) *string {
+	t := jsonx.OptStr(v, path)
+	if t != nil {
+		if m := face.Positional.FindString(*t); m != "" {
+			jsonx.Fail(path, m+" moved; use a named field, such as {level}: the status prints level=16 on a line of its own")
+		}
+	}
+	return t
+}
+
 func states(v any, path string) face.States {
 	if !jsonx.Defined(v) {
 		return nil
 	}
 	o, ok := v.(*jsonx.Object)
 	if !ok {
-		jsonx.Fail(path, "must be an object from status output to a face")
+		jsonx.Fail(path, "must be an object from a state name to a face")
 	}
 	out := make(face.States, 0, o.Len())
 	for _, k := range o.Keys() {
@@ -225,10 +464,12 @@ func states(v any, path string) face.States {
 	return out
 }
 
-func trigger(v any, path string) Trigger {
-	switch v {
-	case TopicAudio, TopicPlayer:
-		return Trigger{Topic: v.(string)}
+func (c *checker) trigger(v any, path string) Trigger {
+	if name, ok := v.(string); ok {
+		if c.mods.HasTopic(name) {
+			return Trigger{Topic: name}
+		}
+		c.moved("refresh."+name, path)
 	}
 	if o, ok := v.(*jsonx.Object); ok {
 		if o.Has("interval") {
@@ -240,11 +481,15 @@ func trigger(v any, path string) Trigger {
 			return Trigger{Follow: jsonx.Argv(o.Get("follow"), path+".follow")}
 		}
 	}
-	jsonx.Fail(path, `must be "audio", "player", {"interval": seconds} or {"follow": [command...]}`)
+	forms := ""
+	for _, t := range c.mods.Topics() {
+		forms += `"` + t + `", `
+	}
+	jsonx.Fail(path, "must be "+forms+`{"interval": seconds} or {"follow": [command...]}`)
 	return Trigger{}
 }
 
-func triggers(v any, path string) []Trigger {
+func (c *checker) triggers(v any, path string) []Trigger {
 	if !jsonx.Defined(v) {
 		return nil
 	}
@@ -254,7 +499,7 @@ func triggers(v any, path string) []Trigger {
 	}
 	out := make([]Trigger, len(l))
 	for i, t := range l {
-		out[i] = trigger(t, path+"["+itoa(i)+"]")
+		out[i] = c.trigger(t, path+"["+itoa(i)+"]")
 	}
 	return out
 }
@@ -263,7 +508,14 @@ func withFace(extra ...string) []string {
 	return append(extra, faceFields...)
 }
 
-func key(v any, path string) Key {
+// genericKeyFields are the fields of the generic key.
+//
+// TODO(step 5, step 8): headset, recording and needs move to the
+// sections of the headset and audio modules.
+var genericKeyFields = withFace("id", "press", "longPress", "doubleTap", "status", "states", "refresh", "image", "imageOverlay",
+	"headset", "recording", "needs")
+
+func (c *checker) key(v any, path string) Key {
 	if v == nil {
 		return nil
 	}
@@ -271,20 +523,22 @@ func key(v any, path string) Key {
 	if !ok {
 		jsonx.Fail(path, "must be an object or null")
 	}
-	switch o.Get("kind") {
+	switch kind := o.Get("kind"); kind {
 	case "atem-fade-to-black":
-		jsonx.Obj(o, path, withFace("kind", "host", "states")...)
-		k := &AtemKey{Host: jsonx.Str(o.Get("host"), path+".host")}
+		// TODO(step 7): the atem module.
+		jsonx.Obj(o, path, withFace("kind", "id", "host", "states")...)
+		k := &AtemKey{ID: c.id(o.Get("id"), path+".id"), Host: jsonx.Str(o.Get("host"), path+".host")}
 		k.Face = faceSpec(o, path)
 		k.States = states(o.Get("states"), path+".states")
 		return k
 	case "camera":
-		jsonx.Obj(o, path, withFace("kind", "host", "power", "device", "states")...)
-		k := &CameraKey{Host: jsonx.Str(o.Get("host"), path+".host")}
+		// TODO(step 7): the camera module.
+		jsonx.Obj(o, path, withFace("kind", "id", "host", "power", "device", "states")...)
+		k := &CameraKey{ID: c.id(o.Get("id"), path+".id"), Host: jsonx.Str(o.Get("host"), path+".host")}
 		if k.Host == "" {
 			jsonx.Fail(path+".host", "must be the address of the ATEM")
 		}
-		k.Power = power(o.Get("power"), path+".power")
+		k.Power = c.power(o.Get("power"), path+".power")
 		if d := jsonx.OptStr(o.Get("device"), path+".device"); d != nil {
 			if *d == "" {
 				jsonx.Fail(path+".device", "must be a part of the camera's V4L2 name, such as \"ATEM Mini Pro\"")
@@ -299,56 +553,49 @@ func key(v any, path string) Key {
 			}
 		}
 		return k
-	case "media":
-		jsonx.Obj(o, path, withFace("kind", "press", "longPress", "doubleTap", "status", "states", "refresh", "art", "artOverlay", "hosts")...)
-		art := jsonx.Bool(o.Get("art"), path+".art")
-		k := &MediaKey{Press: jsonx.OptArgv(o.Get("press"), path+".press")}
-		k.Gestures = gestures(o, path)
-		k.Status = status(o.Get("status"), path+".status")
-		if !k.Status.IsSet() {
-			k.Status = Status{Media: true}
-		}
-		k.Face = faceSpec(o, path)
-		k.States = states(o.Get("states"), path+".states")
-		if r := o.Get("refresh"); !jsonx.Defined(r) {
-			k.Refresh = []Trigger{{Topic: TopicPlayer}}
-		} else {
-			k.Refresh = triggers(r, path+".refresh")
-		}
-		k.Art = art || !jsonx.Defined(o.Get("art"))
-		k.ArtOverlay = 0.55
-		if a := o.Get("artOverlay"); jsonx.Defined(a) {
-			k.ArtOverlay = jsonx.Num(a, path+".artOverlay", 0, 1)
-		}
-		k.Hosts = hostMap(o.Get("hosts"), path+".hosts")
-		return k
-	case jsonx.Undefined{}, "command":
+	case jsonx.Undefined{}:
 	default:
-		jsonx.Fail(path+".kind", `must be "command", "media", "atem-fade-to-black" or "camera"`)
+		if name, ok := kind.(string); ok {
+			c.moved("kind."+name, path+".kind")
+		}
+		jsonx.Fail(path+".kind", `must be "atem-fade-to-black" or "camera", or left out for the generic key`)
 	}
-	jsonx.Obj(o, path, withFace("kind", "press", "longPress", "doubleTap", "status", "states", "refresh", "headset", "recording", "needs")...)
-	k := &CommandKey{Press: jsonx.OptArgv(o.Get("press"), path+".press")}
-	k.Gestures = gestures(o, path)
-	k.Status = status(o.Get("status"), path+".status")
+	o = c.obj(o, path, "key", genericKeyFields...)
+	k := &CommandKey{ID: c.id(o.Get("id"), path+".id"), Press: c.action(o.Get("press"), path+".press")}
+	k.Gestures = c.gestures(o, path)
+	k.Status = c.status(o.Get("status"), path+".status")
 	k.Face = faceSpec(o, path)
+	k.Face.Image = jsonx.Str(orEmpty(o.Get("image")), path+".image")
+	k.Face.ImageOverlay = face.DefaultImageOverlay
+	if a := o.Get("imageOverlay"); jsonx.Defined(a) {
+		k.Face.ImageOverlay = jsonx.Num(a, path+".imageOverlay", 0, 1)
+	}
 	k.States = states(o.Get("states"), path+".states")
-	k.Refresh = triggers(o.Get("refresh"), path+".refresh")
+	k.Refresh = c.triggers(o.Get("refresh"), path+".refresh")
 	k.Headset = headset(o.Get("headset"), path+".headset", true)
 	if k.Headset.Role == HeadsetOutput && !k.Status.IsSet() {
-		jsonx.Fail(path+".headset", "needs a status command: its state tells if the headset is the active setup")
+		jsonx.Fail(path+".headset", "needs a status: its state tells if the headset is the active setup")
 	}
 	k.Recording = jsonx.Bool(o.Get("recording"), path+".recording")
 	if _, live := k.States.Lookup("live"); k.Recording && (!k.Status.IsSet() || !live) {
-		jsonx.Fail(path+".recording", `needs a status command and a state "live": the key shows the programs that record while the mic is live`)
+		jsonx.Fail(path+".recording", `needs a status and a state "live": the key shows the programs that record while the mic is live`)
 	}
 	k.Needs = needs(o.Get("needs"), path+".needs")
 	if len(k.States) > 0 && !k.Status.IsSet() {
-		jsonx.Fail(path+".states", "needs a status command to choose between them")
+		jsonx.Fail(path+".states", "needs a status to choose between them")
 	}
 	if len(k.Refresh) > 0 && !k.Status.IsSet() {
-		jsonx.Fail(path+".refresh", "needs a status command to run")
+		jsonx.Fail(path+".refresh", "needs a status to run")
 	}
 	return k
+}
+
+// orEmpty gives "" for a missing value.
+func orEmpty(v any) any {
+	if !jsonx.Defined(v) {
+		return ""
+	}
+	return v
 }
 
 // cameraStates are the states of a camera key, in the order of the
@@ -358,16 +605,18 @@ var cameraStates = []string{"off", "unknown", "starting", "ready", "live", "ftb"
 // CameraStates gives the state names of a camera key.
 func CameraStates() []string { return append([]string(nil), cameraStates...) }
 
-// gestures reads the "longPress" and "doubleTap" commands of a key.
-func gestures(o *jsonx.Object, path string) Gestures {
+// gestures reads the "longPress" and "doubleTap" actions of a key.
+func (c *checker) gestures(o *jsonx.Object, path string) Gestures {
 	return Gestures{
-		LongPress: jsonx.OptArgv(o.Get("longPress"), path+".longPress"),
-		DoubleTap: jsonx.OptArgv(o.Get("doubleTap"), path+".doubleTap"),
+		LongPress: c.action(o.Get("longPress"), path+".longPress"),
+		DoubleTap: c.action(o.Get("doubleTap"), path+".doubleTap"),
 	}
 }
 
 // power reads the "power" object of a camera key.
-func power(v any, path string) Power {
+//
+// TODO(step 7): the camera module's section, with the action forms.
+func (c *checker) power(v any, path string) Power {
 	if !jsonx.Defined(v) {
 		jsonx.Fail(path, `is needed: {"on": [command...], "off": [command...], "status": [command...]}`)
 	}
@@ -380,7 +629,7 @@ func power(v any, path string) Power {
 	if r := o.Get("refresh"); !jsonx.Defined(r) {
 		p.Refresh = []Trigger{{Seconds: 30}}
 	} else {
-		p.Refresh = triggers(r, path+".refresh")
+		p.Refresh = c.triggers(r, path+".refresh")
 	}
 	return p
 }
@@ -409,7 +658,7 @@ func needs(v any, path string) map[string]string {
 	return out
 }
 
-func panelSpec(v any, path string) panel.Spec {
+func (c *checker) panelSpec(v any, path string) panel.Spec {
 	if !jsonx.Defined(v) || v == nil {
 		return panel.Spec{Kind: panel.Blank}
 	}
@@ -435,43 +684,45 @@ func panelSpec(v any, path string) panel.Spec {
 		p.RightColor = colour(o.Get("rightColor"), path+".rightColor")
 		return p
 	case "now-playing":
-		jsonx.Obj(o, path, "kind", "hosts")
-		return panel.Spec{Kind: panel.NowPlaying, Hosts: hostMap(o.Get("hosts"), path+".hosts")}
+		c.obj(o, path, "panel", "kind")
+		return panel.Spec{Kind: panel.NowPlaying}
 	}
 	jsonx.Fail(path+".kind", `must be "level", "balance", "now-playing" or "blank"`)
 	return panel.Spec{}
 }
 
-func dial(v any, path string) *Dial {
+func (c *checker) dial(v any, path string) *Dial {
 	if v == nil {
 		return nil
 	}
-	o := jsonx.Obj(v, path, "turn", "directions", "step", "press", "status", "refresh", "panel", "headset")
-	d := &Dial{Directions: Directions{Left: "down", Right: "up"}, Step: 1}
+	o := c.obj(v, path, "dial", "id", "turn", "directions", "step", "press", "status", "refresh", "panel", "headset")
+	d := &Dial{ID: c.id(o.Get("id"), path+".id"), Directions: Directions{Left: "down", Right: "up"}, Step: 1}
 	if dv := o.Get("directions"); jsonx.Defined(dv) {
 		do := jsonx.Obj(dv, path+".directions", "left", "right")
 		d.Directions.Left = jsonx.Str(do.Get("left"), path+".directions.left")
 		d.Directions.Right = jsonx.Str(do.Get("right"), path+".directions.right")
 	}
-	d.Turn = jsonx.OptArgv(o.Get("turn"), path+".turn")
+	d.Turn = c.action(o.Get("turn"), path+".turn")
 	if s := o.Get("step"); jsonx.Defined(s) {
 		d.Step = jsonx.Num(s, path+".step", 0, 1000)
 	}
-	d.Press = jsonx.OptArgv(o.Get("press"), path+".press")
-	d.Status = status(o.Get("status"), path+".status")
-	d.Refresh = triggers(o.Get("refresh"), path+".refresh")
-	d.Panel = panelSpec(o.Get("panel"), path+".panel")
+	d.Press = c.action(o.Get("press"), path+".press")
+	d.Status = c.status(o.Get("status"), path+".status")
+	d.Refresh = c.triggers(o.Get("refresh"), path+".refresh")
+	d.Panel = c.panelSpec(o.Get("panel"), path+".panel")
 	d.Headset = headset(o.Get("headset"), path+".headset", false)
 	if d.Headset.Role == HeadsetMix && (d.Panel.Kind != panel.Balance || d.Turn == nil) {
-		jsonx.Fail(path+".headset.role", `"mix" needs a balance panel and a turn command: tally turns the dial to the position of the wheel`)
+		jsonx.Fail(path+".headset.role", `"mix" needs a balance panel and a turn: tally turns the dial to the position of the wheel`)
 	}
 	if len(d.Refresh) > 0 && !d.Status.IsSet() {
-		jsonx.Fail(path+".refresh", "needs a status command to run")
+		jsonx.Fail(path+".refresh", "needs a status to run")
 	}
 	return d
 }
 
 // headset reads a "headset" object. A dial can have the role mic or mix.
+//
+// TODO(step 8): the headset module's section.
 func headset(v any, path string, isKey bool) Headset {
 	if !jsonx.Defined(v) {
 		return Headset{}
@@ -622,27 +873,4 @@ func abs(v int) int {
 		return -v
 	}
 	return v
-}
-
-// DefaultHosts gives a new copy of the default map from a host name to a
-// site name.
-func DefaultHosts() map[string]string {
-	return map[string]string{
-		"youtube.com":       "YouTube",
-		"music.youtube.com": "YouTube Music",
-		"youtu.be":          "YouTube",
-		"open.spotify.com":  "Spotify",
-		"soundcloud.com":    "SoundCloud",
-		"twitch.tv":         "Twitch",
-		"vimeo.com":         "Vimeo",
-		"netflix.com":       "Netflix",
-		"bbc.co.uk":         "BBC",
-	}
-}
-
-// jsLower is JavaScript's toLowerCase for host names. It is Go's
-// strings.ToLower, except that U+0130 gives "i" and a combining dot, as
-// in JavaScript. The final sigma rule of JavaScript is not copied.
-func jsLower(s string) string {
-	return strings.ToLower(strings.ReplaceAll(s, "\u0130", "i\u0307"))
 }

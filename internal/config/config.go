@@ -1,8 +1,11 @@
-// Package config reads the layout from one JSON file. It checks every
-// field and says where a mistake is, so a bad file fails at start and not
-// on a press. The schema, the messages and the order of the checks are
-// those of the TypeScript tally (src/config.ts): only the first error is
-// told, so the order decides which one shows.
+// Package config reads the layout from one JSON file, schema version 2.
+// It checks every field and says where a mistake is, so a bad file fails
+// at start and not on a press. Only the first error is told, so the
+// order of the checks decides which one shows.
+//
+// The modules of the wiring check their own parts: the registry gives
+// the names of their sources, actions and topics, their sections, and
+// the "moved; use ..." texts of the forms that they removed.
 //
 // The JSON reader keeps the order of object keys: the order of the
 // states decides the files of `tally render`, and the first unknown
@@ -10,6 +13,7 @@
 package config
 
 import (
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/panel"
@@ -29,17 +33,16 @@ const (
 // error of jsonx, so that a module's check gives the same type.
 type Error = jsonx.Error
 
+// Version is the schema version that this tally reads.
+const Version = 2
+
 // Argv is a command: a program and its arguments, with no shell.
 type Argv []string
 
 // Trigger is one entry of a refresh list: one of a topic, an interval
 // or a follow command.
-//
-// TODO(step 4): the registry gives the topic names and the trigger
-// kinds; the config checks them through it. Until then the config
-// knows the topics "audio" and "player".
 type Trigger struct {
-	// Topic is the name of a topic, such as "audio" or "player".
+	// Topic is the name of a topic that a module gives, such as "audio".
 	Topic string
 	// Seconds is the period of an interval trigger: 0.1..86400.
 	Seconds float64
@@ -47,23 +50,22 @@ type Trigger struct {
 	Follow Argv
 }
 
-// The topics that the config knows.
-const (
-	TopicAudio  = "audio"
-	TopicPlayer = "player"
-)
-
-// Status is a status command, or the built-in "media" status. The zero
-// Status is no status.
-type Status struct {
-	Media bool
-	Argv  Argv
-}
+// Status is the source of a slot's state: a command (the source
+// "exec") or a source of a module. The zero Status is no status.
+type Status struct{ core.SourceRef }
 
 // IsSet tells if there is a status.
-func (s Status) IsSet() bool { return s.Media || len(s.Argv) > 0 }
+func (s Status) IsSet() bool { return s.Name != "" }
 
-// Key is one of *CommandKey, *MediaKey, *AtemKey or *CameraKey.
+// Action is what a press, a gesture or a turn runs: a command (the
+// action "exec"), an action of a module, or a composite action. nil is
+// none.
+type Action = *core.ActionRef
+
+// Key is one of *CommandKey, *AtemKey or *CameraKey.
+//
+// TODO(step 7): the atem and camera modules, and only the generic key
+// stays.
 type Key interface{ isKey() }
 
 // Gestures are the optional long press and double tap of a key. A key
@@ -71,19 +73,21 @@ type Key interface{ isKey() }
 type Gestures struct {
 	// LongPress runs when the key is held for the theme's long press
 	// time. The tap then acts on the release. nil is none.
-	LongPress Argv
+	LongPress Action
 	// DoubleTap runs on a second tap within the theme's double-tap time.
 	// A single tap then waits that time. nil is none.
-	DoubleTap Argv
+	DoubleTap Action
 }
 
 // Any tells if the key has a gesture.
 func (g Gestures) Any() bool { return g.LongPress != nil || g.DoubleTap != nil }
 
-// CommandKey runs a command on a press and shows the state its status
-// command prints.
+// CommandKey is the generic key: it runs an action on a press and shows
+// the state of its status.
 type CommandKey struct {
-	Press Argv
+	// ID names the key for the modules' sections. "" is none.
+	ID    string
+	Press Action
 	Gestures
 	Status  Status
 	Face    face.Spec
@@ -91,9 +95,13 @@ type CommandKey struct {
 	Refresh []Trigger
 	// Headset tells what the key shows of the headset. The zero value
 	// is nothing.
+	//
+	// TODO(step 8): the headset module's section.
 	Headset Headset
 	// Recording: while the status picks the state "live", the key tells
 	// if a program records, and which one.
+	//
+	// TODO(step 5): the audio module's section.
 	Recording bool
 	// Needs maps the name of a default input of the sound server to the
 	// name of an input that must be there while it is the default: the
@@ -153,29 +161,9 @@ const (
 	DefaultBatteryCritical = 12
 )
 
-// MediaKey shows the last active player: its source, its state and its
-// cover.
-type MediaKey struct {
-	Press Argv
-	Gestures
-	// Status is "media" when not given.
-	Status Status
-	Face   face.Spec
-	// States by name: "playing", "paused", "stopped" and "none".
-	States face.States
-	// Refresh is [player] when not given.
-	Refresh []Trigger
-	// Art shows the cover behind the face (default true).
-	Art bool
-	// ArtOverlay is the opacity of the black over the cover, 0..1 (default 0.55).
-	ArtOverlay float64
-	// Hosts maps a host name (lower case) to a site name: the defaults
-	// with the config's entries added or replaced.
-	Hosts map[string]string
-}
-
 // AtemKey toggles the fade to black of a Blackmagic ATEM switcher.
 type AtemKey struct {
+	ID     string
 	Host   string
 	Face   face.Spec
 	States face.States
@@ -186,6 +174,7 @@ type AtemKey struct {
 // on. While it is on, a tap toggles the fade to black and a long press
 // turns the power off.
 type CameraKey struct {
+	ID string
 	// Host is the ATEM's address.
 	Host string
 	// Power holds the commands of the power.
@@ -212,7 +201,6 @@ type Power struct {
 }
 
 func (*CommandKey) isKey() {}
-func (*MediaKey) isKey()   {}
 func (*AtemKey) isKey()    {}
 func (*CameraKey) isKey()  {}
 
@@ -223,23 +211,29 @@ type Directions struct {
 
 // Dial is one dial with its LCD panel.
 type Dial struct {
-	// Turn may hold {direction} and {step}.
-	Turn Argv
+	// ID names the dial for the modules' sections. "" is none.
+	ID string
+	// Turn may hold {direction} and {step} in its arguments.
+	Turn Action
 	// Directions default to down and up.
 	Directions Directions
 	// Step is 0..1000 (default 1).
 	Step    float64
-	Press   Argv
+	Press   Action
 	Status  Status
 	Refresh []Trigger
 	Panel   panel.Spec
 	// Headset is HeadsetMic for the dial of the mic, HeadsetMix for the
 	// dial that the ChatMix wheel sets, or HeadsetNone.
+	//
+	// TODO(step 8): the headset module's section.
 	Headset Headset
 }
 
 // Config is the whole layout.
 type Config struct {
+	// Version is the schema version: always Version.
+	Version int
 	// Brightness is 0..100 (default 70); a fraction is allowed.
 	Brightness float64
 	KeyArea    view.KeyArea
@@ -253,6 +247,106 @@ type Config struct {
 	Theme theme.Layout
 	// Sleep tells how the deck sleeps with the display.
 	Sleep Sleep
+	// Sections are the parsed sections of the modules, by their key.
+	Sections map[string]any
+}
+
+// KeySlot gives the slot of key i: its id, or "key i".
+func (c *Config) KeySlot(i int) string {
+	switch k := c.Keys[i].(type) {
+	case *CommandKey:
+		if k.ID != "" {
+			return k.ID
+		}
+	case *AtemKey:
+		if k.ID != "" {
+			return k.ID
+		}
+	case *CameraKey:
+		if k.ID != "" {
+			return k.ID
+		}
+	}
+	return "key " + itoa(i)
+}
+
+// DialSlot gives the slot of dial i: its id, or "dial i".
+func (c *Config) DialSlot(i int) string {
+	if d := c.Dials[i]; d != nil && d.ID != "" {
+		return d.ID
+	}
+	return "dial " + itoa(i)
+}
+
+// Names gives the names that the config uses, for the choice of the
+// modules: the source of each status, the actions of each press,
+// gesture and turn (each leaf of a composite action), the topics of the
+// refresh lists, "follow" for a follow trigger, and the keys of the
+// sections. The legacy camera and headset commands use "exec".
+func (c *Config) Names() map[string]bool {
+	names := map[string]bool{}
+	status := func(s Status) {
+		if s.IsSet() {
+			names[s.Name] = true
+		}
+	}
+	var action func(a Action)
+	action = func(a Action) {
+		if a == nil {
+			return
+		}
+		switch a.Name {
+		case core.All, core.Then:
+			for i := range a.Steps {
+				action(&a.Steps[i])
+			}
+		case core.WaitFor:
+			if a.Wait.Source.Name != "" {
+				names[a.Wait.Source.Name] = true
+			}
+		default:
+			names[a.Name] = true
+		}
+	}
+	triggers := func(ts []Trigger) {
+		for _, t := range ts {
+			switch {
+			case t.Topic != "":
+				names[t.Topic] = true
+			case t.Follow != nil:
+				names[core.FollowSource] = true
+			}
+		}
+	}
+	for _, k := range c.Keys {
+		switch k := k.(type) {
+		case *CommandKey:
+			status(k.Status)
+			action(k.Press)
+			action(k.LongPress)
+			action(k.DoubleTap)
+			triggers(k.Refresh)
+			if k.Headset.AutoSwitch.On != nil || k.Headset.AutoSwitch.Off != nil {
+				names[core.ExecAction] = true
+			}
+		case *CameraKey:
+			names[core.ExecAction] = true
+			names[core.ExecSource] = true
+			triggers(k.Power.Refresh)
+		}
+	}
+	for _, d := range c.Dials {
+		if d != nil {
+			status(d.Status)
+			action(d.Turn)
+			action(d.Press)
+			triggers(d.Refresh)
+		}
+	}
+	for k := range c.Sections {
+		names[k] = true
+	}
+	return names
 }
 
 // HeadsetKeys gives the index of the output key and of the mic key, or
