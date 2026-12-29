@@ -198,7 +198,7 @@ A preset is fixed data in `internal/theme/presets.go`: the colours of each tone 
 A value that is the same as the preset's value is stored as `""`. So it follows the preset when the preset changes.
 The `native` preset is the design. Its renders must stay byte for byte the same: G1 to G5 and G7 check this.
 
-`testdata/render-presets` holds the files of `tally render` on Dan's desk with `night` and with `colours`. The `colours` run gives the first four keys an accent, because the desk has none.
+`testdata/render-presets` holds the files of `tally render` on Dan's desk with `night` and with `colours`. Each key of the desk has an `accent`. Only the `colours` run shows them: native and night ignore them.
 To write them again, run `mise exec -- go test ./internal/cli -run TestRenderPresets -update`. This also writes `sheet.png`: the three decks side by side.
 Look at the PNG files and `sheet.png`, and review the diff before you commit it.
 

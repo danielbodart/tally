@@ -187,6 +187,7 @@
   },
   "keys": [
     {
+      "accent": "#E04FB0",
       "icon": "mic",
       "id": "mic",
       "label": "Mic",
@@ -217,6 +218,7 @@
       ]
     },
     {
+      "accent": "#14C8B4",
       "icon": "speaker",
       "id": "speakers",
       "label": "Speakers",
@@ -247,6 +249,7 @@
       ]
     },
     {
+      "accent": "#6B7BFF",
       "icon": "headset",
       "id": "headset",
       "label": "Headset",
@@ -277,6 +280,7 @@
       ]
     },
     {
+      "accent": "#A66BFF",
       "icon": "camera",
       "id": "camera",
       "label": "Camera",
@@ -333,6 +337,7 @@
       }
     },
     {
+      "accent": "#1DB954",
       "icon": "previous",
       "id": "previous",
       "label": "Previous",
@@ -344,6 +349,7 @@
       ]
     },
     {
+      "accent": "#1DB954",
       "id": "media",
       "image": "{art}",
       "label": "{source}",
@@ -381,6 +387,7 @@
       }
     },
     {
+      "accent": "#1DB954",
       "icon": "next",
       "id": "next",
       "label": "Next",

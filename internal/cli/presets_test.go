@@ -22,12 +22,7 @@ import (
 // preset side by side. Go writes them with -update.
 var presetGolden = filepath.Join("..", "..", "testdata", "render-presets")
 
-// presetAccents are the accents of the keys of the desk in the colours
-// preset: the desk has none, so the files would show native.
-var presetAccents = map[int]string{0: "#E04FB0", 1: "#14C8B4", 2: "#6B7BFF", 3: "#A66BFF"}
-
-// presetConfig writes the desk config with a preset, and with the
-// accents for colours. JSON objects lose their order, so the desk must
+// presetConfig writes the desk config with a preset. JSON objects lose their order, so the desk must
 // be in key order already (nix-config writes it so), or the state order
 // of the files changes. The test checks it.
 func presetConfig(t *testing.T, preset string) string {
@@ -45,12 +40,6 @@ func presetConfig(t *testing.T, preset string) string {
 		t.Fatal("examples/desk.json is not in key order: the preset files would change their order")
 	}
 	desk["theme"] = map[string]any{"preset": preset}
-	if preset == "colours" {
-		keys := desk["keys"].([]any)
-		for i, c := range presetAccents {
-			keys[i].(map[string]any)["accent"] = c
-		}
-	}
 	out, err := json.Marshal(desk)
 	if err != nil {
 		t.Fatal(err)
