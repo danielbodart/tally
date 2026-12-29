@@ -153,55 +153,85 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 		return state.State{}, false
 	}
 
-	var keys [config.KeyCount]string
-	for i, key := range cfg.Keys {
-		first, err := renderKey(i, key, drawKey, now, o.live, samplesOf(o.mods, key), faceSamplesOf(o.mods, cfg, i))
-		if err != nil {
-			return nil, err
-		}
-		if first == "" {
-			first = r.Key(view.Key{Kind: view.KeyBlank})
-		}
-		keys[i] = first
-	}
-
-	var panels [config.DialCount]string
-	for i, dial := range cfg.Dials {
-		last := i == config.DialCount-1
-		blank := r.Panel(view.Panel{Kind: view.PanelBlank, Last: last})
-		if dial == nil {
-			panels[i] = blank
-			if err := write(fmt.Sprintf("dial-%d-blank", i), blank, 2); err != nil {
-				return nil, err
+	// set writes the files of the keys and dials of one page, with the
+	// prefix of the page in their names, and gives their images for the
+	// overview. A slot of a page that it does not set shows the image of
+	// the config's own slot.
+	set := func(prefix string, ks [config.KeyCount]config.Key, ds [config.DialCount]*config.Dial, faces func(i int) keyFaces,
+		under *[config.KeyCount]string, underPanels *[config.DialCount]string) ([config.KeyCount]string, [config.DialCount]string, error) {
+		var keys [config.KeyCount]string
+		var panels [config.DialCount]string
+		pageKey := func(name string, f view.Face) (string, error) { return drawKey(prefix+name, f) }
+		for i, key := range ks {
+			if key == nil && under != nil {
+				keys[i] = under[i]
+				continue
 			}
-			continue
-		}
-		first := ""
-		for _, s := range samplePanels(dial) {
-			s.panel.Last = last
-			svg := r.Panel(s.panel)
+			first, err := renderKey(i, key, pageKey, now, o.live, samplesOf(o.mods, key), faces(i))
+			if err != nil {
+				return keys, panels, err
+			}
 			if first == "" {
-				first = svg
+				first = r.Key(view.Key{Kind: view.KeyBlank})
 			}
-			if err := write(fmt.Sprintf("dial-%d-%s", i, s.name), svg, 2); err != nil {
-				return nil, err
+			keys[i] = first
+		}
+		for i, dial := range ds {
+			last := i == config.DialCount-1
+			if dial == nil && underPanels != nil {
+				panels[i] = underPanels[i]
+				continue
 			}
-		}
-		if st, ok := now(dial.Status); ok {
-			p := panel.View(dial.Panel, st, 0)
-			p.Last = last
-			first = r.Panel(p)
-			if err := write(fmt.Sprintf("dial-%d-now", i), first, 2); err != nil {
-				return nil, err
+			blank := r.Panel(view.Panel{Kind: view.PanelBlank, Last: last})
+			if dial == nil {
+				panels[i] = blank
+				if err := write(fmt.Sprintf("%sdial-%d-blank", prefix, i), blank, 2); err != nil {
+					return keys, panels, err
+				}
+				continue
 			}
+			first := ""
+			for _, s := range samplePanels(dial) {
+				s.panel.Last = last
+				svg := r.Panel(s.panel)
+				if first == "" {
+					first = svg
+				}
+				if err := write(fmt.Sprintf("%sdial-%d-%s", prefix, i, s.name), svg, 2); err != nil {
+					return keys, panels, err
+				}
+			}
+			if st, ok := now(dial.Status); ok {
+				p := panel.View(dial.Panel, st, 0)
+				p.Last = last
+				first = r.Panel(p)
+				if err := write(fmt.Sprintf("%sdial-%d-now", prefix, i), first, 2); err != nil {
+					return keys, panels, err
+				}
+			}
+			if first == "" {
+				first = blank
+			}
+			panels[i] = first
 		}
-		if first == "" {
-			first = blank
-		}
-		panels[i] = first
+		return keys, panels, nil
+	}
+	keys, panels, err := set("", cfg.Keys, cfg.Dials, func(i int) keyFaces { return faceSamplesOf(o.mods, cfg, i) }, nil, nil)
+	if err != nil {
+		return nil, err
 	}
 	if err := write("deck", r.Deck(keys, panels), 2); err != nil {
 		return nil, err
+	}
+	for _, pg := range cfg.Pages {
+		prefix := "page-" + slug(pg.ID) + "-"
+		pk, pp, err := set(prefix, pg.Keys, pg.Dials, func(int) keyFaces { return keyFaces{} }, &keys, &panels)
+		if err != nil {
+			return nil, err
+		}
+		if err := write(prefix+"deck", r.Deck(pk, pp), 2); err != nil {
+			return nil, err
+		}
 	}
 	if o.configMode {
 		if err := renderConfigMode(cfg, r, write); err != nil {
@@ -419,6 +449,18 @@ func samplePanels(d *config.Dial) []samplePanel {
 		pos := func(v string) view.Panel { return out(state.New("", "position", v)) }
 		return []samplePanel{{"centre", pos("0")}, {"right-louder", pos("-30")},
 			{"left-louder", pos("60")}, {"unknown", out(state.State{})}}
+	case panel.List:
+		l := p.List
+		items := state.New("ready", "count", "4", l.CurrentField, "0",
+			l.ItemField+".0", "First item", l.ValueField+".0", "1",
+			l.ItemField+".1", "Second item", l.ValueField+".1", "2",
+			l.ItemField+".2", "Third item", l.ValueField+".2", "3",
+			l.ItemField+".3", "Fourth item", l.ValueField+".3", "4")
+		list := func(cursor int, browsing bool) view.Panel {
+			return view.Panel{Kind: view.PanelList, List: panel.ListView(p, items, cursor, browsing)}
+		}
+		return []samplePanel{{"now", list(0, false)}, {"browsing", list(2, true)},
+			{"empty", out(state.New("offline"))}}
 	case panel.NowPlaying:
 		return []samplePanel{
 			{"playing", out(state.New("playing", "source", "Spotify",
