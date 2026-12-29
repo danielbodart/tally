@@ -43,12 +43,34 @@ var _ Exec = (*Executor)(nil)
 // Run runs an action. An unknown action gives code 127, as a command
 // that is not there.
 func (x *Executor) Run(ctx context.Context, ref ActionRef, vars Vars) Result {
+	return x.run(ctx, ref, vars, nil, "")
+}
+
+// run runs an action at a path, and tells progress (it may be nil)
+// about each leaf.
+func (x *Executor) run(ctx context.Context, ref ActionRef, vars Vars, progress Progress, path string) Result {
 	switch ref.Name {
 	case All:
-		return x.all(ctx, ref, vars)
+		return x.all(ctx, ref, vars, progress, path)
 	case Then:
-		return x.then(ctx, ref, vars)
-	case WaitFor:
+		return x.then(ctx, ref, vars, progress, path)
+	}
+	if progress != nil {
+		progress(path, StepRunning, Result{})
+		r := x.leaf(ctx, ref, vars)
+		st := StepDone
+		if r.Failed() {
+			st = StepFailed
+		}
+		progress(path, st, r)
+		return r
+	}
+	return x.leaf(ctx, ref, vars)
+}
+
+// leaf runs a leaf action or a wait.
+func (x *Executor) leaf(ctx context.Context, ref ActionRef, vars Vars) Result {
+	if ref.Name == WaitFor {
 		return x.wait(ctx, ref.Wait)
 	}
 	args := vars.Fill(ref.Args)
@@ -98,7 +120,7 @@ func (x *Executor) park() func() {
 
 // all runs the steps at the same time. A failure does not cancel the
 // other steps.
-func (x *Executor) all(ctx context.Context, ref ActionRef, vars Vars) Result {
+func (x *Executor) all(ctx context.Context, ref ActionRef, vars Vars, progress Progress, path string) Result {
 	out := Result{Name: All, Children: make([]Result, len(ref.Steps))}
 	if len(ref.Steps) > 0 {
 		// The parent only waits for its steps: it is parked, so a step
@@ -113,7 +135,7 @@ func (x *Executor) all(ctx context.Context, ref ActionRef, vars Vars) Result {
 		done := make(chan struct{})
 		for i, s := range ref.Steps {
 			x.goFn(func() {
-				out.Children[i] = x.Run(ctx, s, vars)
+				out.Children[i] = x.run(ctx, s, vars, progress, childPath(path, All, i))
 				mu.Lock()
 				left--
 				if left == 0 {
@@ -143,19 +165,25 @@ func (x *Executor) all(ctx context.Context, ref ActionRef, vars Vars) Result {
 
 // then runs the steps in order. It stops at the first failure, and at
 // the end of ctx.
-func (x *Executor) then(ctx context.Context, ref ActionRef, vars Vars) Result {
+func (x *Executor) then(ctx context.Context, ref ActionRef, vars Vars, progress Progress, path string) Result {
 	out := Result{Name: Then, Children: make([]Result, 0, len(ref.Steps))}
-	for _, s := range ref.Steps {
+	skip := func(i int, s ActionRef) {
+		out.Children = append(out.Children, Result{Name: stepName(s), Skipped: true})
+		if progress != nil {
+			walkSteps(s, vars, childPath(path, Then, i), func(p string, _ ActionRef) { progress(p, StepSkipped, Result{}) })
+		}
+	}
+	for i, s := range ref.Steps {
 		if out.Code != 0 {
-			out.Children = append(out.Children, Result{Name: stepName(s), Skipped: true})
+			skip(i, s)
 			continue
 		}
 		if ctx.Err() != nil {
 			out.Code, out.Stderr = 1, "stopped"
-			out.Children = append(out.Children, Result{Name: stepName(s), Skipped: true})
+			skip(i, s)
 			continue
 		}
-		r := x.Run(ctx, s, vars)
+		r := x.run(ctx, s, vars, progress, childPath(path, Then, i))
 		out.Children = append(out.Children, r)
 		out.Code = r.Code
 	}

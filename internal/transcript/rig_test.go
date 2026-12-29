@@ -73,6 +73,11 @@ func newRig(t *testing.T, path string) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The scripts record the panels of the desk. The error view over
+	// the strip came after them; the engine's tests cover it.
+	look := cfg.Look()
+	look.Theme.Strip.Errors = false
+	cfg = cfg.WithLook(look)
 	g.e = engine.New(cfg, engine.Deps{
 		Surface: g.surface,
 		Modules: mods,

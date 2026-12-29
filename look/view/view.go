@@ -137,6 +137,8 @@ const (
 	PanelTune
 	// PanelList is the panel of a list dial.
 	PanelList
+	// PanelStrip is one part of a view over the whole strip.
+	PanelStrip
 )
 
 // Level is a level panel: a caption, a figure and a bar.
@@ -263,6 +265,55 @@ type List struct {
 	Empty string
 }
 
+// StripKind tells what a strip view shows.
+type StripKind int
+
+const (
+	// StripProgress is the steps of a composite action while it runs.
+	StripProgress StripKind = iota
+	// StripError is the steps of a failed action, and why it failed.
+	StripError
+)
+
+// StepStatus is the status of one step on the strip.
+type StepStatus int
+
+const (
+	StepPending StepStatus = iota
+	StepRunning
+	StepDone
+	StepFailed
+	StepSkipped
+)
+
+// StripStep is one step of an action on the strip.
+type StripStep struct {
+	Name   string
+	Status StepStatus
+}
+
+// MaxStripSteps is the most steps that a strip view holds.
+const MaxStripSteps = 8
+
+// Strip is a view over the whole strip, the four panels as one: the
+// steps of an action. Each panel shows its Part of it.
+type Strip struct {
+	Kind StripKind
+	// Title names what runs, such as the label of the key.
+	Title string
+	// Steps are the first Count steps (MaxStripSteps at most); Total is
+	// the number of all steps.
+	Steps        [MaxStripSteps]StripStep
+	Count, Total int
+	// Focus is the step of the bottom line: the failed step, or the
+	// step that runs. -1 is none.
+	Focus int
+	// Reason is why the focus step failed.
+	Reason string
+	// Part is the panel, 0 to 3, that this view draws.
+	Part int
+}
+
 // Panel is one 200 x 100 segment of the LCD strip. Only the field of the
 // Kind is read.
 type Panel struct {
@@ -279,4 +330,5 @@ type Panel struct {
 	Value       Value
 	Tune        Tune
 	List        List
+	Strip       Strip
 }

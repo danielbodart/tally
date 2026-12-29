@@ -61,13 +61,13 @@ func (e *Engine) drawFace(i int, f view.Face, warn bool) {
 // pressThenRefresh runs a key's press action, if any, warns if it
 // fails, and then always runs the status again. A composite action shows
 // one waiting ring and warns once.
-func (e *Engine) pressThenRefresh(i int, press config.Action, w *warner, src *binding) {
+func (e *Engine) pressThenRefresh(i int, press config.Action, w *warner, src *binding, k *config.CommandKey) {
 	if press == nil {
 		src.refresh(nil)
 		return
 	}
 	end := e.beginBusy(i, busyFrom)
-	e.do(*press, func(r core.Result) {
+	e.runPress(title(k.Face.Label, e.keyName(i)), *press, nil, func(r core.Result) {
 		end()
 		if r.Failed() {
 			e.logFailures(e.keyName(i)+" press", r)
@@ -162,7 +162,7 @@ func (c *commandKey) press() {
 	if c.e.refused(c.e.keyName(c.i), module.GesturePress, c.now) {
 		return
 	}
-	c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.src)
+	c.e.pressThenRefresh(c.i, c.k.Press, &c.w, c.src, c.k)
 }
 
 func (c *commandKey) stop() {
@@ -193,13 +193,13 @@ func (c *commandKey) gestures() (long, double bool) {
 }
 func (c *commandKey) longPress() {
 	if !c.e.refused(c.e.keyName(c.i), module.GestureLongPress, c.now) {
-		c.e.pressThenRefresh(c.i, c.k.LongPress, &c.w, c.src)
+		c.e.pressThenRefresh(c.i, c.k.LongPress, &c.w, c.src, c.k)
 	}
 }
 
 func (c *commandKey) doubleTap() {
 	if !c.e.refused(c.e.keyName(c.i), module.GestureDoubleTap, c.now) {
-		c.e.pressThenRefresh(c.i, c.k.DoubleTap, &c.w, c.src)
+		c.e.pressThenRefresh(c.i, c.k.DoubleTap, &c.w, c.src, c.k)
 	}
 }
 
@@ -342,7 +342,14 @@ func (c *dialControl) tick() {
 // this one did not, the status runs. The output counts even after a
 // failure, if the panel can read it.
 func (c *dialControl) act(a core.ActionRef, vars core.Vars, what string, done func()) {
-	c.e.doVars(a, vars, func(r core.Result) {
+	run := c.e.doVars
+	if what == "press" || what == "select" {
+		// A press shows its steps on the strip; a turn does not.
+		run = func(a core.ActionRef, vars core.Vars, then func(core.Result)) {
+			c.e.runPress(title(&c.d.Panel.Label, c.e.dialName(c.i)), a, vars, then)
+		}
+	}
+	run(a, vars, func(r core.Result) {
 		if r.Failed() {
 			c.e.logFailures(c.e.dialName(c.i)+" "+what, r)
 			c.w.warn()

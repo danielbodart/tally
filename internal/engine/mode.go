@@ -153,6 +153,7 @@ func (e *Engine) enter() {
 	m.index = make([]int, len(m.sections))
 	// A key hold ends without its action; its release does nothing.
 	e.stopGestures(true)
+	e.hideStrip()
 	e.mode = m
 	e.log("configuration mode: on")
 	m.touch()

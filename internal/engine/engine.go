@@ -118,6 +118,8 @@ type Engine struct {
 	gest [config.KeyCount]keyGesture
 	// waits are the waiting rings of the keys.
 	waits [config.KeyCount]keyBusy
+	// strip is the view over the strip: see strip.go.
+	strip stripState
 	// bright is the built-in brightness: see brightness.go.
 	bright brightness
 
@@ -237,6 +239,10 @@ func (e *Engine) Settle() {
 
 func (e *Engine) stopControls() {
 	e.cancel()
+	e.strip.gen++
+	if e.strip.timer != nil {
+		e.strip.timer.Stop()
+	}
 	e.stopSources()
 	e.stopGestures(false)
 	e.stopBusy()
@@ -436,7 +442,7 @@ func (e *Engine) showKey(i int) {
 // configuration mode shows.
 func (e *Engine) drawPanel(i int, p view.Panel) {
 	e.panelViews[i] = p
-	if e.mode == nil {
+	if e.mode == nil && !e.strip.on {
 		e.d.Surface.DrawPanel(i, p)
 	}
 }
@@ -452,6 +458,7 @@ func (e *Engine) input(ev input.Event) {
 		e.holds = [config.DialCount]hold{}
 		e.sleep.forget()
 		e.stopGestures(false)
+		e.hideStrip()
 		if e.mode != nil {
 			e.leave(true, "the deck is gone")
 		}
@@ -461,6 +468,9 @@ func (e *Engine) input(ev input.Event) {
 		return
 	}
 	if e.swallow(ev) {
+		return
+	}
+	if e.stripInput(stripKind(ev.Kind)) {
 		return
 	}
 	if e.mode != nil {

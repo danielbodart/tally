@@ -76,6 +76,8 @@ func (r Renderer) Panel(p view.Panel) string {
 		return r.calibrationPanel(p.Calibration.Index, p.Calibration.Area)
 	case view.PanelTestPattern:
 		return r.testPattern()
+	case view.PanelStrip:
+		return r.stripPart(p.Strip)
 	}
 	s := r.panel(p)
 	if p.Warn {

@@ -1,0 +1,78 @@
+package core
+
+import (
+	"context"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/state"
+)
+
+type fnAction func(args []string) Result
+
+func (f fnAction) Do(_ context.Context, _ Exec, args []string) Result { return f(args) }
+
+func stepsExec() *Executor {
+	return &Executor{Lookup: func(name string) (Action, bool) {
+		switch name {
+		case "ok":
+			return fnAction(func([]string) Result { return Result{} }), true
+		case "fail":
+			return fnAction(func([]string) Result { return Result{Code: 1, Stderr: "first\nthe receiver is offline\n"} }), true
+		}
+		return nil, false
+	}, Watch: func(SourceRef, time.Duration, func(state.State)) func() { return func() {} }}
+}
+
+var stepsRef = ActionRef{Name: Then, Steps: []ActionRef{
+	{Name: "ok", Args: []string{"{v}"}},
+	{Name: All, Steps: []ActionRef{{Name: "ok"}, {Name: "fail"}}},
+	{Name: "ok", Args: []string{"late"}},
+}}
+
+func TestStepsAndProgressShareThePaths(t *testing.T) {
+	vars := Vars{"v": "on"}
+	want := []Step{
+		{Path: "then[0]", Name: "ok on"},
+		{Path: "then[1].all[0]", Name: "ok"},
+		{Path: "then[1].all[1]", Name: "fail"},
+		{Path: "then[2]", Name: "ok late"},
+	}
+	if got := Steps(stepsRef, vars); !reflect.DeepEqual(got, want) {
+		t.Fatalf("steps %+v", got)
+	}
+	var mu sync.Mutex
+	last := map[string]StepStatus{}
+	r := stepsExec().RunSteps(context.Background(), stepsRef, vars, func(path string, s StepStatus, _ Result) {
+		mu.Lock()
+		defer mu.Unlock()
+		last[path] = s
+	})
+	wantLast := map[string]StepStatus{"then[0]": StepDone, "then[1].all[0]": StepDone, "then[1].all[1]": StepFailed, "then[2]": StepSkipped}
+	if !reflect.DeepEqual(last, wantLast) {
+		t.Errorf("progress %v", last)
+	}
+	got := StepsOf(stepsRef, vars, r)
+	want[0].Status, want[1].Status, want[2].Status, want[3].Status = StepDone, StepDone, StepFailed, StepSkipped
+	want[2].Reason = "the receiver is offline"
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("steps of the result %+v", got)
+	}
+}
+
+func TestReason(t *testing.T) {
+	for _, c := range []struct {
+		r    Result
+		want string
+	}{
+		{Result{Code: 2, Stderr: "a\nb\n"}, "b"},
+		{Result{Code: 2, Notice: "Busy"}, "Busy"},
+		{Result{Code: 3}, "exited 3"},
+	} {
+		if got := Reason(c.r); got != c.want {
+			t.Errorf("%+v: %q", c.r, got)
+		}
+	}
+}

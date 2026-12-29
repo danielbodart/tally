@@ -1,0 +1,140 @@
+package engine
+
+import (
+	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/look/view"
+)
+
+// stripKey is a key whose press has three steps; the second fails.
+const stripKey = `"keys": [{"label": "Sky", "press": {"then": [["power", "on"], ["input", "sat"], ["wake"]]}}],
+	"dials": [{"press": ["dial"], "panel": {"kind": "level", "label": "Volume"}}]`
+
+func stripAnswers() map[string]func([]string) command.Output {
+	return map[string]func([]string) command.Output{
+		"power on":  out(""),
+		"input sat": func([]string) command.Output { return command.Output{Code: 1, Stderr: "the receiver is offline\n"} },
+		"*":         out(""),
+	}
+}
+
+func pressKey(g *rig, i int) {
+	g.e.Feed(input.Event{Kind: input.KeyDown, Index: i})
+	g.e.Feed(input.Event{Kind: input.KeyUp, Index: i})
+	g.settle()
+}
+
+func TestStripShowsTheFailedStep(t *testing.T) {
+	g := newRig(t, `{`+stripKey+`}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	for i := 0; i < 4; i++ {
+		p := g.s.panel(i)
+		if p.Kind != view.PanelStrip || p.Strip.Part != i || p.Last != (i == 3) {
+			t.Fatalf("panel %d %+v", i, p)
+		}
+	}
+	s := g.s.panel(0).Strip
+	want := []view.StripStep{{Name: "power on", Status: view.StepDone}, {Name: "input sat", Status: view.StepFailed},
+		{Name: "wake", Status: view.StepSkipped}}
+	if s.Kind != view.StripError || s.Title != "Sky" || s.Count != 3 || s.Focus != 1 || s.Reason != "the receiver is offline" {
+		t.Fatalf("strip %+v", s)
+	}
+	for i, w := range want {
+		if s.Steps[i] != w {
+			t.Errorf("step %d %+v, want %+v", i, s.Steps[i], w)
+		}
+	}
+	// A dial push closes it, and does not press the dial.
+	g.e.Feed(input.Event{Kind: input.DialDown, Index: 0})
+	g.e.Feed(input.Event{Kind: input.DialUp, Index: 0})
+	g.settle()
+	if p := g.s.panel(0); p.Kind != view.PanelLevel {
+		t.Fatalf("after a push %+v", p)
+	}
+	for _, c := range g.r.took() {
+		if c == "dial" {
+			t.Error("the push pressed the dial")
+		}
+	}
+}
+
+func TestStripErrorGoesAfterItsTimeAndAtATouch(t *testing.T) {
+	g := newRig(t, `{"theme": {"strip": {"errorMs": 3000}}, `+stripKey+`}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	g.advance(2999 * time.Millisecond)
+	if g.s.panel(2).Kind != view.PanelStrip {
+		t.Fatal("gone too soon")
+	}
+	g.advance(time.Millisecond)
+	if p := g.s.panel(2); p.Kind != view.PanelBlank {
+		t.Fatalf("after the time %+v", p)
+	}
+	pressKey(g, 0)
+	g.e.Feed(input.Event{Kind: input.StripTap, Index: 3})
+	g.settle()
+	if p := g.s.panel(0); p.Kind != view.PanelLevel {
+		t.Fatalf("after a touch %+v", p)
+	}
+}
+
+func TestStripErrorsOff(t *testing.T) {
+	g := newRig(t, `{"theme": {"strip": {"errors": false}}, `+stripKey+`}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	if p := g.s.panel(0); p.Kind != view.PanelLevel {
+		t.Fatalf("panel %+v", p)
+	}
+}
+
+// The progress view shows each step while the press runs, and goes when
+// it ends well.
+func TestStripProgress(t *testing.T) {
+	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "Sky",
+		"press": {"then": [["power", "on"], {"wait": {"source": "display", "state": "on"}}, ["wake"]]}}]}`,
+		map[string]func([]string) command.Output{"*": out("")})
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	s := g.s.panel(1).Strip
+	if g.s.panel(1).Kind != view.PanelStrip || s.Kind != view.StripProgress || s.Count != 3 || s.Focus != 1 {
+		t.Fatalf("while it waits %+v", s)
+	}
+	want := []view.StepStatus{view.StepDone, view.StepRunning, view.StepPending}
+	for i, w := range want {
+		if s.Steps[i].Status != w {
+			t.Errorf("step %d %v, want %v", i, s.Steps[i].Status, w)
+		}
+	}
+	if s.Steps[1].Name != "wait display on" {
+		t.Errorf("wait step %q", s.Steps[1].Name)
+	}
+	g.screen.set("on")
+	g.settle()
+	if p := g.s.panel(1); p.Kind != view.PanelBlank {
+		t.Fatalf("after the end %+v", p)
+	}
+}
+
+// The configuration mode takes the strip.
+func TestStripGoesInTheConfigurationMode(t *testing.T) {
+	g := newRig(t, `{`+stripKey+`}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	g.e.Feed(input.Event{Kind: input.StripTap, Index: 0})
+	g.settle()
+	pressKey(g, 0)
+	g.e.post(func() { g.e.enter() })
+	g.settle()
+	if p := g.s.panel(0); p.Kind != view.PanelWheel {
+		t.Fatalf("panel %+v", p)
+	}
+}
