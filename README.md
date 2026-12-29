@@ -172,8 +172,11 @@ The actions of tally:
 
 | Action | What it does |
 |---|---|
-| `media.pause-playing` | Pauses the active player, if it plays. |
-| `media.resume` | Plays the player again that `media.pause-playing` paused. |
+| `media.pause-playing` | Pauses the active player, if it plays. tally holds the pause. |
+| `media.resume` | Plays the player again that `media.pause-playing` paused, if the pause still holds: the same player is the active one, and it stayed paused. Then tally drops the pause. |
+| `media.forget-pause` | Drops the pause, so `media.resume` does nothing. |
+
+tally also drops the pause when another player becomes the active one, or when you play the player after tally saw it paused. It writes one line to the journal then.
 | `audio.mute-input` | Mutes the default input of the sound server. |
 | `audio.unmute-input` | Unmutes the default input of the sound server. |
 

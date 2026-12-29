@@ -72,7 +72,6 @@ func newRig(t *testing.T, path string) *rig {
 		Art:     testkit.NewArt(tape),
 		Clock:   settledClock{Fake: clk, settle: func() { g.e.Settle() }},
 		Log:     testkit.Log(tape),
-		Player:  g.player,
 	})
 	t.Cleanup(g.e.Stop)
 	return g

@@ -7,9 +7,12 @@
 //     field that is not known is not there. "source" is the site of the
 //     URL (open.spotify.com is "Spotify"), else the player, else "Media".
 //   - the topic "media": the player, its state or its track changes.
-//   - the actions "media.pause-playing" (pause the active player if it
-//     plays, and keep it) and "media.resume" (play the player that
-//     pause-playing paused, once).
+//   - the actions "media.pause-playing", "media.resume" and
+//     "media.forget-pause": see pauseAction, resumeAction and
+//     forgetAction. The module holds the pause of pause-playing until
+//     resume or forget-pause, or until it does not hold: another player
+//     is the active one, or the player plays after the module saw it
+//     paused. It checks that at each fire of its topic.
 //
 // Its section "media" can give "hosts": host names to site names, over
 // the defaults. The driver is in Options: on Linux, MPRIS (see Linux).
@@ -34,6 +37,7 @@ const (
 	Topic        = "media"
 	PausePlaying = "media.pause-playing"
 	Resume       = "media.resume"
+	ForgetPause  = "media.forget-pause"
 )
 
 // NoPlayer is the failure of the source when no player runs, as
@@ -86,7 +90,7 @@ type mod struct {
 func (*mod) Name() string { return Name }
 
 func (*mod) Provides() module.Provides {
-	return module.Provides{Sources: []string{Source}, Actions: []string{PausePlaying, Resume}, Topics: []string{Topic}}
+	return module.Provides{Sources: []string{Source}, Actions: []string{PausePlaying, Resume, ForgetPause}, Topics: []string{Topic}}
 }
 
 // Moved are the forms of the old media key, and where they went.
@@ -160,7 +164,9 @@ func (m *mod) Mount(h module.Host, parsed any) func() {
 	k := &keeper{p: m.o.Player}
 	h.Action(PausePlaying, pauseAction{k})
 	h.Action(Resume, resumeAction{k})
+	h.Action(ForgetPause, forgetAction{k})
 	fire := h.Topic(Topic)
+	h.Listen(Topic, func() { k.check(h) })
 	ctx, cancel := context.WithCancel(context.Background())
 	if m.o.Media != nil {
 		ch := m.o.Media.Changes(ctx)
@@ -294,20 +300,56 @@ type handle struct{ serial *core.Serial }
 func (h *handle) Refresh(done func()) { h.serial.Run(done) }
 func (h *handle) Close()              {}
 
-// keeper keeps the player that pause-playing paused.
+// keeper holds the pause of pause-playing: the bus name of the player
+// that it paused, while the pause holds, or "". Actions run off the
+// loop, so a mutex guards it.
 type keeper struct {
-	p      Player
-	mu     sync.Mutex
-	paused string
+	p  Player
+	mu sync.Mutex
+	// paused is the bus name of the player, or "". sawPaused tells that
+	// a check after the pause saw the player paused: a play after that
+	// is the user's.
+	paused    string
+	sawPaused bool
+	// gen counts the pauses and the forgets, so that a late result of
+	// an old pause or check changes nothing.
+	gen int
+}
+
+// forget drops the pause and gives the bus name of the player that it
+// held, or "". The caller holds mu.
+func (k *keeper) forget() string {
+	bus := k.paused
+	k.paused, k.sawPaused = "", false
+	k.gen++
+	return bus
+}
+
+// PlayerName gives the name of a player for the log: "spotify" for
+// org.mpris.MediaPlayer2.spotify.
+func PlayerName(bus string) string { return strings.TrimPrefix(bus, "org.mpris.MediaPlayer2.") }
+
+// playerState is the state of an action's result: name, with the fields
+// "bus" and "player" of the player.
+func playerState(name, bus string) *state.State {
+	s := state.New(name, "bus", bus, "player", PlayerName(bus))
+	return &s
 }
 
 type pauseAction struct{ k *keeper }
 
-// Do pauses the active player if it plays, and keeps its bus name.
+// Do pauses the active player if it plays, and holds the pause. It
+// drops the pause that it held before. The state of the result is
+// "paused" with the fields "bus" and "player", or "idle" when nothing
+// plays.
 func (a pauseAction) Do(ctx context.Context, _ core.Exec, _ []string) core.Result {
 	r := core.Result{Name: PausePlaying}
+	a.k.mu.Lock()
+	a.k.forget()
+	gen := a.k.gen
+	a.k.mu.Unlock()
 	if a.k.p == nil {
-		r.Code, r.Stderr = 1, "no player control"
+		r.Code, r.Stderr, r.Missing = 1, "no player control", true
 		return r
 	}
 	bus, status, ok, err := a.k.p.Active(ctx)
@@ -316,6 +358,8 @@ func (a pauseAction) Do(ctx context.Context, _ core.Exec, _ []string) core.Resul
 		r.Code, r.Stderr = 1, err.Error()
 		return r
 	case !ok || status != "Playing":
+		idle := state.New("idle")
+		r.State = &idle
 		return r
 	}
 	if err := a.k.p.Pause(ctx, bus); err != nil {
@@ -323,31 +367,102 @@ func (a pauseAction) Do(ctx context.Context, _ core.Exec, _ []string) core.Resul
 		return r
 	}
 	a.k.mu.Lock()
-	a.k.paused = bus
+	if gen == a.k.gen {
+		a.k.paused, a.k.sawPaused = bus, false
+	}
 	a.k.mu.Unlock()
+	r.State = playerState("paused", bus)
 	return r
 }
 
 type resumeAction struct{ k *keeper }
 
-// Do plays the player that pause-playing paused, once.
+// Do plays the player that pause-playing paused, if its pause still
+// holds: it is the active player and it is paused. It drops the pause
+// in any case. The state of the result is "playing" (it played it),
+// "gone" (the pause did not hold), both with the fields "bus" and
+// "player", or "none" (no pause).
 func (a resumeAction) Do(ctx context.Context, _ core.Exec, _ []string) core.Result {
 	r := core.Result{Name: Resume}
 	a.k.mu.Lock()
-	bus := a.k.paused
-	a.k.paused = ""
+	bus := a.k.forget()
 	a.k.mu.Unlock()
 	if bus == "" {
+		none := state.New("none")
+		r.State = &none
 		return r
 	}
+	r.State = playerState("gone", bus)
 	if a.k.p == nil {
-		r.Code, r.Stderr = 1, "no player control"
+		r.Code, r.Stderr, r.Missing = 1, "no player control", true
+		return r
+	}
+	now, status, ok, err := a.k.p.Active(ctx)
+	switch {
+	case err != nil:
+		r.Code, r.Stderr = 1, err.Error()
+		return r
+	case !ok || now != bus || status != "Paused":
 		return r
 	}
 	if err := a.k.p.Play(ctx, bus); err != nil {
 		r.Code, r.Stderr = 1, err.Error()
+		return r
 	}
+	r.State = playerState("playing", bus)
 	return r
+}
+
+type forgetAction struct{ k *keeper }
+
+// Do drops the pause of pause-playing, also one that runs now. The
+// state of the result is "forgot" with the fields "bus" and "player",
+// or "none" when there was no pause.
+func (a forgetAction) Do(context.Context, core.Exec, []string) core.Result {
+	r := core.Result{Name: ForgetPause}
+	a.k.mu.Lock()
+	bus := a.k.forget()
+	a.k.mu.Unlock()
+	if bus == "" {
+		none := state.New("none")
+		r.State = &none
+		return r
+	}
+	r.State = playerState("forgot", bus)
+	return r
+}
+
+// check runs on the loop at a fire of the topic: the module forgets
+// its pause when another player is the active one, or when the player
+// plays after a check saw it paused.
+func (k *keeper) check(h module.Host) {
+	k.mu.Lock()
+	gen, bus := k.gen, k.paused
+	k.mu.Unlock()
+	if bus == "" || k.p == nil {
+		return
+	}
+	p := k.p
+	h.Spawn(func(ctx context.Context) func() {
+		now, status, ok, err := p.Active(ctx)
+		return func() {
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			if err != nil || gen != k.gen || k.paused != bus {
+				return
+			}
+			switch {
+			case !ok || now != bus:
+				h.Log("media: another player is active; tally forgets its pause of " + PlayerName(bus))
+				k.forget()
+			case status == "Paused":
+				k.sawPaused = true
+			case status == "Playing" && k.sawPaused:
+				h.Log("media: " + PlayerName(bus) + " plays again; tally forgets its pause")
+				k.forget()
+			}
+		}
+	})
 }
 
 // Samples are sample states of the source, for `tally render`. The

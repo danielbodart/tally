@@ -192,9 +192,8 @@ func fullPlatform(s *seen) platform.Set {
 	tape := &testkit.Tape{}
 	player := testkit.NewPlayer(tape)
 	return platform.Set{
-		Audio:  audio.Options{Server: fakeAudio{testkit.NewAudio(tape), s}},
-		Media:  media.Options{Media: fakeMedia{testkit.NewMedia(tape), s}, Player: player},
-		Player: player,
+		Audio: audio.Options{Server: fakeAudio{testkit.NewAudio(tape), s}},
+		Media: media.Options{Media: fakeMedia{testkit.NewMedia(tape), s}, Player: player},
 		Atem: atem.Options{Dial: func(host string, _ func(string)) atem.Conn {
 			s.add("fade open " + host)
 			return testkit.NewFade(host, tape)

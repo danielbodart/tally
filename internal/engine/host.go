@@ -73,7 +73,7 @@ func (e *Engine) initHost() {
 // wiring.
 func (e *Engine) mount() {
 	h := host{e}
-	for _, m := range e.d.Modules.Used(uses(e.cfg, e.d.Player != nil)) {
+	for _, m := range e.d.Modules.Used(uses(e.cfg)) {
 		if stop := m.Mount(h, e.cfg.Sections[m.Section().Key]); stop != nil {
 			e.unmount = append(e.unmount, stop)
 		}
@@ -81,13 +81,13 @@ func (e *Engine) mount() {
 }
 
 // uses gives the names that the config uses, for the choice of the
-// modules (see config.Names). The output key's pauseMedia listens to the
-// "media" topic when there is a Player to pause. The mic key's headset
-// switch mutes the input with the audio module's actions.
+// modules (see config.Names). The output key's pauseMedia uses the media
+// module's actions. The mic key's headset switch mutes the input with
+// the audio module's actions.
 //
 // TODO(step 8): the headset module names the actions of the media and
 // audio modules.
-func uses(cfg *config.Config, player bool) map[string]bool {
+func uses(cfg *config.Config) map[string]bool {
 	names := cfg.Names()
 	for _, k := range cfg.Keys {
 		k, ok := k.(*config.CommandKey)
@@ -95,8 +95,10 @@ func uses(cfg *config.Config, player bool) map[string]bool {
 			continue
 		}
 		switch {
-		case k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia && player:
-			names[mediaTopic] = true
+		case k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia:
+			names[mediaPause] = true
+			names[mediaResume] = true
+			names[mediaForget] = true
 		case k.Headset.Role == config.HeadsetMic:
 			names[muteInput] = true
 			names[unmuteInput] = true

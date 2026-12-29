@@ -9,7 +9,7 @@ func TestNewGivesEveryProvider(t *testing.T) {
 	defer s.Close()
 	for name, ok := range map[string]bool{
 		"Audio": s.Audio.Server != nil,
-		"Media": s.Media.Media != nil, "Player": s.Player != nil, "Atem": s.Atem.Dial != nil, "Decks": s.Decks != nil,
+		"Media": s.Media.Media != nil, "Atem": s.Atem.Dial != nil, "Decks": s.Decks != nil,
 		"Display": s.Display.Watcher != nil, "Headset": s.Headset != nil,
 		"Camera": s.Camera.Uses != nil, "Close": s.Close != nil,
 	} {

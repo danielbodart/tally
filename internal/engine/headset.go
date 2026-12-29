@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"strings"
-
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/provider"
@@ -64,14 +62,6 @@ type headsetState struct {
 	active bool
 	// output and mic are the keys with these roles, or nil.
 	output, mic *commandKey
-	// paused is the bus name of the player that tally paused, while that
-	// pause holds, or "". sawPaused tells that a check after the pause
-	// saw the player paused: a play after that is the user's.
-	paused    string
-	sawPaused bool
-	// pauseGen counts the pauses, so that a late check of an old pause
-	// changes nothing.
-	pauseGen int
 	// connecting tells that the headset connected while tally ran, and
 	// did not tell its mode yet: autoSwitch then waits for the mode.
 	connecting bool
@@ -82,16 +72,6 @@ func onDongle(s provider.HeadsetState) bool { return s.Present && s.Connected &&
 
 // pauses tells if the output key pauses the media.
 func (h *headsetState) pauses() bool { return h.output != nil && h.output.k.Headset.PauseMedia }
-
-// startHeadset subscribes to the player trigger when the output key
-// pauses the media: each change of the player checks a pause that tally
-// holds.
-func (e *Engine) startHeadset() {
-	if !e.hs.pauses() || e.d.Player == nil {
-		return
-	}
-	e.listen(mediaTopic, e.checkPause)
-}
 
 // Headset tells the engine the new state of the headset. It never
 // blocks and is safe from any goroutine.
@@ -126,9 +106,8 @@ func (e *Engine) headset(s provider.HeadsetState) {
 			e.pauseMedia("the headset went to Bluetooth mode")
 		case prev.Present && prev.Connected && prev.Bluetooth && onDongle(s):
 			e.resumeMedia()
-		case prev.Connected && !s.Connected && h.paused != "":
-			e.log("headset: the headset is off; tally forgets its pause of " + mpName(h.paused))
-			e.forgetPause()
+		case prev.Connected && !s.Connected:
+			e.forgetPause("the headset is off")
 		}
 	}
 	if h.output != nil {
@@ -240,9 +219,8 @@ func (e *Engine) headsetStatus(s state.State) {
 		return
 	}
 	h.active = active
-	if !active && h.paused != "" {
-		e.log("headset: another setup is active; tally forgets its pause of " + mpName(h.paused))
-		e.forgetPause()
+	if !active && h.pauses() {
+		e.forgetPause("another setup is active")
 	}
 	if active && h.now.Mic == provider.MicMuted {
 		e.setSourceMute(true, "the headset is the active setup, and its switch mutes the mic")
@@ -346,111 +324,68 @@ func (e *Engine) keyName(i int) string { return e.cfg.KeySlot(i) }
 func (e *Engine) dialName(i int) string { return e.cfg.DialSlot(i) }
 
 // pauseMedia pauses the active player if it plays, while the headset is
-// the active setup, and remembers the pause.
+// the active setup, with the media module's action. The media module
+// holds the pause.
 func (e *Engine) pauseMedia(why string) {
-	h := &e.hs
-	switch {
-	case e.d.Player == nil:
-		e.log("headset: " + why + "; cannot pause the player on this system")
-		return
-	case !h.active:
+	if !e.hs.active {
 		e.log("headset: " + why + "; the headset is not the active setup, so tally does not pause the player")
 		return
 	}
-	e.forgetPause()
-	gen := h.pauseGen
-	p, ctx := e.d.Player, e.ctx
-	e.spawn(func() func() {
-		bus, st, ok, err := p.Active(ctx)
-		playing := err == nil && ok && st == "Playing"
-		if playing {
-			err = p.Pause(ctx, bus)
-		}
-		return func() {
-			switch {
-			case err != nil:
-				e.log("headset: " + why + "; cannot pause the player: " + err.Error())
-			case !playing:
-				e.log("headset: " + why + "; nothing plays")
-			default:
-				e.log("headset: " + why + "; paused " + mpName(bus))
-				if gen == h.pauseGen {
-					h.paused, h.sawPaused = bus, false
-				}
-			}
+	e.do(core.ActionRef{Name: mediaPause}, func(r core.Result) {
+		player, _ := playerOf(r)
+		switch {
+		case r.Missing:
+			e.log("headset: " + why + "; cannot pause the player on this system")
+		case r.Failed():
+			e.log("headset: " + why + "; cannot pause the player: " + r.Stderr)
+		case r.State != nil && r.State.Name == "paused":
+			e.log("headset: " + why + "; paused " + player)
+		default:
+			e.log("headset: " + why + "; nothing plays")
 		}
 	})
 }
 
 // resumeMedia plays the player that tally paused, if the headset is the
-// active setup and the pause still holds.
+// active setup and the pause still holds. Else it forgets the pause.
 func (e *Engine) resumeMedia() {
-	h := &e.hs
-	bus := h.paused
-	// Also a pause that runs now is not kept: the headset is back.
-	e.forgetPause()
-	if bus == "" || !h.active || e.d.Player == nil {
+	if !e.hs.active {
+		e.forgetPause("")
 		return
 	}
-	p, ctx := e.d.Player, e.ctx
-	e.spawn(func() func() {
-		now, st, ok, err := p.Active(ctx)
-		holds := err == nil && ok && now == bus && st == "Paused"
-		if holds {
-			err = p.Play(ctx, bus)
-		}
-		return func() {
-			switch {
-			case err != nil:
-				e.log("headset: the headset is back; cannot play " + mpName(bus) + ": " + err.Error())
-			case !holds:
-				e.log("headset: the headset is back; the pause of " + mpName(bus) + " does not hold, so tally does not play it")
-			default:
-				e.log("headset: the headset is back; plays " + mpName(bus) + " again")
-			}
+	e.do(core.ActionRef{Name: mediaResume}, func(r core.Result) {
+		player, name := playerOf(r)
+		switch {
+		case r.Missing:
+		case r.Failed():
+			e.log("headset: the headset is back; cannot play " + player + ": " + r.Stderr)
+		case name == "playing":
+			e.log("headset: the headset is back; plays " + player + " again")
+		case name == "gone":
+			e.log("headset: the headset is back; the pause of " + player + " does not hold, so tally does not play it")
 		}
 	})
 }
 
-// checkPause runs at a change of the player: tally forgets its pause when
-// another player is the active one, or when the player plays after a
-// check saw it paused.
-func (e *Engine) checkPause() {
-	h := &e.hs
-	if h.paused == "" {
-		return
-	}
-	gen, bus := h.pauseGen, h.paused
-	p, ctx := e.d.Player, e.ctx
-	e.spawn(func() func() {
-		now, st, ok, err := p.Active(ctx)
-		return func() {
-			if err != nil || gen != h.pauseGen || h.paused != bus {
-				return
-			}
-			switch {
-			case !ok || now != bus:
-				e.log("headset: another player is active; tally forgets its pause of " + mpName(bus))
-				e.forgetPause()
-			case st == "Paused":
-				h.sawPaused = true
-			case st == "Playing" && h.sawPaused:
-				e.log("headset: " + mpName(bus) + " plays again; tally forgets its pause")
-				e.forgetPause()
-			}
+// forgetPause drops the pause of the media module, and logs why when
+// there was one. why "" logs nothing.
+func (e *Engine) forgetPause(why string) {
+	e.do(core.ActionRef{Name: mediaForget}, func(r core.Result) {
+		if player, name := playerOf(r); why != "" && name == "forgot" {
+			e.log("headset: " + why + "; tally forgets its pause of " + player)
 		}
 	})
 }
 
-func (e *Engine) forgetPause() {
-	h := &e.hs
-	h.paused, h.sawPaused = "", false
-	h.pauseGen++
+// playerOf gives the player and the state name of the result of a media
+// action.
+func playerOf(r core.Result) (player, name string) {
+	if r.State == nil {
+		return "", ""
+	}
+	player, _ = r.State.Get("player")
+	return player, r.State.Name
 }
-
-// mpName gives the name of a player for the log: "spotify" for
-// org.mpris.MediaPlayer2.spotify.
-func mpName(bus string) string { return strings.TrimPrefix(bus, "org.mpris.MediaPlayer2.") }
 
 // MixPosition gives the balance position of a ChatMix position: the
 // chat is the left side (or the right side with chatRight), and the
@@ -470,7 +405,9 @@ func MixPosition(m provider.ChatMix, chatRight bool) float64 {
 //
 // TODO(step 8): the headset module names them in its own code.
 const (
-	mediaTopic  = "media"
+	mediaPause  = "media.pause-playing"
+	mediaResume = "media.resume"
+	mediaForget = "media.forget-pause"
 	audioTopic  = "audio"
 	muteInput   = "audio.mute-input"
 	unmuteInput = "audio.unmute-input"

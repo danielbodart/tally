@@ -87,7 +87,8 @@ func TestWaitRefreshesOnTheTopicOfItsSource(t *testing.T) {
 	if got := g.r.took(); !slices.Equal(got, []string{"pp"}) {
 		t.Fatalf("ran on while it plays: %q", got)
 	}
-	if n := len(g.e.topics["media"].listeners); n != 1 {
+	// The wait's listener, and the media module's check of its pause.
+	if n := len(g.e.topics["media"].listeners); n != 2 {
 		t.Errorf("%d listeners while the wait is pending", n)
 	}
 	g.media.set(media.Track{Status: "Paused", Player: "spotify"})
@@ -96,7 +97,7 @@ func TestWaitRefreshesOnTheTopicOfItsSource(t *testing.T) {
 	if got := g.r.took(); !slices.Equal(got, []string{"pp", "after"}) {
 		t.Errorf("calls %q", got)
 	}
-	if n := len(g.e.topics["media"].listeners); n != 0 {
+	if n := len(g.e.topics["media"].listeners); n != 1 {
 		t.Errorf("%d listeners after the wait", n)
 	}
 }

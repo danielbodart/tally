@@ -16,7 +16,7 @@ import (
 
 // Set is the providers of one system.
 //
-// TODO(step 8): Headset and Player move into the headset module. The
+// TODO(step 8): Headset moves into the headset module. The
 // commands are the command module, and the sound server, the media, the
 // display, the ATEM and the camera drivers the Options of their modules.
 type Set struct {
@@ -24,9 +24,6 @@ type Set struct {
 	Audio audio.Options
 	// Media are the drivers of the media module.
 	Media media.Options
-	// Player pauses and plays the active player, for the headset's
-	// pauseMedia. It can be nil.
-	Player provider.Player
 	// Atem and Camera are the drivers of the atem and camera modules.
 	Atem   atem.Options
 	Camera camera.Options
@@ -50,7 +47,6 @@ func New(log func(string)) Set {
 	return Set{
 		Audio:   audio.Linux(log),
 		Media:   media.Linux(player),
-		Player:  player,
 		Atem:    atem.Options{Dial: atem.Net},
 		Camera:  camera.Linux(log),
 		Decks:   surface.HID{},

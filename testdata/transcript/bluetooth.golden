@@ -84,7 +84,7 @@
 > player org.mpris.MediaPlayer2.spotify Playing
 > fire player
   key 5: face icon=play label="Spotify" sub="Paused" tone="idle" background="cover:https://i.scdn.co/image/ab67616d0000b273f351e70012b5594847e79543"@0.55 area=4,-4,-4
-  log headset: spotify plays again; tally forgets its pause
+  log media: spotify plays again; tally forgets its pause
   media now
   panel 3: now-playing status="paused" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.344325 last
 # Back on the dongle: the pause does not hold, so tally does not play.

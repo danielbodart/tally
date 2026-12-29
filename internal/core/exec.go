@@ -58,7 +58,7 @@ func (x *Executor) Run(ctx context.Context, ref ActionRef, vars Vars) Result {
 		a, ok = x.Lookup(ref.Name)
 	}
 	if !ok {
-		return Result{Name: leafName(ref.Name, args), Code: 127, Stderr: "no action " + ref.Name}
+		return Result{Name: leafName(ref.Name, args), Code: 127, Stderr: "no action " + ref.Name, Missing: true}
 	}
 	r := a.Do(ctx, x, args)
 	if r.Name == "" {

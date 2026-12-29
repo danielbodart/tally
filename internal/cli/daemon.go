@@ -58,7 +58,6 @@ func (e *env) daemon(path string) error {
 		Log:     e.log,
 		Base:    &base,
 		Save:    func(l config.Look) error { return saveOverrides(file, base, l) },
-		Player:  set.Player,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

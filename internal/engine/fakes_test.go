@@ -366,6 +366,8 @@ type rigSetup struct {
 	*Deps
 	// Audio is the sound server of the audio module. nil is none.
 	Audio *audio
+	// Player is the player control of the media module. nil is none.
+	Player media.Player
 }
 
 // v2 puts "version": 2 first in a config text, so a test gives only
@@ -399,7 +401,7 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) comm
 		mods, err := module.NewRegistry(command.New(command.Options{Run: g.run}),
 			atem.New(atem.Options{Dial: func(string, func(string)) atem.Conn { return g.fade }}),
 			camera.New(camera.Options{Uses: g.uses}), audiomod.New(audiomod.Options{Server: srv}),
-			media.New(media.Options{Media: g.media}), screenModule{g.screen})
+			media.New(media.Options{Media: g.media, Player: st.Player}), screenModule{g.screen})
 		if err != nil {
 			t.Fatal(err)
 		}

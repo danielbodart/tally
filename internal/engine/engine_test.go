@@ -351,12 +351,13 @@ func TestMediaKeyCover(t *testing.T) {
 	if f := g.face(0); f.HasBackground || f.Sub != "Paused" {
 		t.Errorf("stale: %+v", f)
 	}
-	// The refresh of the key is the media topic.
+	// The refresh of the key is the media topic. The media module
+	// listens to it too, for the check of its pause.
 	listeners := map[string]int{}
 	for name, tp := range g.e.topics {
 		listeners[name] = len(tp.listeners)
 	}
-	if len(g.e.tickers) != 0 || listeners["media"] != 1 || listeners["audio"] != 0 {
+	if len(g.e.tickers) != 0 || listeners["media"] != 2 || listeners["audio"] != 0 {
 		t.Errorf("triggers %v, %d tickers", listeners, len(g.e.tickers))
 	}
 }

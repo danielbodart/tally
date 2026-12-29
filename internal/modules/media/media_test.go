@@ -3,6 +3,8 @@ package media
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,40 +121,159 @@ func TestRead(t *testing.T) {
 	}
 }
 
+// player is playerctld's active player. A pause or a play changes its
+// status.
 type player struct {
+	mu     sync.Mutex
+	bus    string
 	status string
 	calls  []string
 }
 
 func (p *player) Active(context.Context) (string, string, bool, error) {
-	return "bus.a", p.status, true, nil
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.bus, p.status, p.bus != "", nil
 }
 func (p *player) Pause(_ context.Context, bus string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.calls = append(p.calls, "pause "+bus)
+	p.status = "Paused"
 	return nil
 }
 func (p *player) Play(_ context.Context, bus string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.calls = append(p.calls, "play "+bus)
+	p.status = "Playing"
 	return nil
 }
 
-// pause-playing pauses only a player that plays; resume plays it once.
+func (p *player) set(bus, status string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.bus, p.status = bus, status
+}
+
+func (p *player) took() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := p.calls
+	p.calls = nil
+	return out
+}
+
+const spotify = "org.mpris.MediaPlayer2.spotify"
+
+// stateOf gives the name and the player of an action's result.
+func stateOf(r core.Result) string {
+	if r.State == nil {
+		return "<nil>"
+	}
+	if p, ok := r.State.Get("player"); ok {
+		return r.State.Name + " " + p
+	}
+	return r.State.Name
+}
+
+// pause-playing pauses only a player that plays, and holds the pause;
+// resume plays it again once, only while the pause holds; forget-pause
+// drops it.
 func TestActions(t *testing.T) {
 	h := modtest.New(t0)
 	defer h.Close()
-	p := &player{status: "Paused"}
+	p := &player{bus: spotify, status: "Paused"}
 	h.Mount(New(Options{Player: p}), nil)
-	for _, a := range []string{PausePlaying, Resume} {
-		if r := h.Run(core.ActionRef{Name: a}); r.Failed() {
+	run := func(a string) string {
+		r := h.Run(core.ActionRef{Name: a})
+		if r.Failed() {
 			t.Errorf("%s: %+v", a, r)
 		}
+		return stateOf(r)
 	}
-	p.status = "Playing"
-	for _, a := range []string{PausePlaying, Resume, Resume} {
-		h.Run(core.ActionRef{Name: a})
+	for _, c := range []struct {
+		setup  func()
+		action string
+		want   string
+		calls  []string
+	}{
+		{nil, PausePlaying, "idle", nil},
+		{nil, Resume, "none", nil},
+		{func() { p.set(spotify, "Playing") }, PausePlaying, "paused spotify", []string{"pause " + spotify}},
+		{nil, Resume, "playing spotify", []string{"play " + spotify}},
+		{nil, Resume, "none", nil},
+		// The pause does not hold: the user played the player.
+		{nil, PausePlaying, "paused spotify", []string{"pause " + spotify}},
+		{func() { p.set(spotify, "Playing") }, Resume, "gone spotify", nil},
+		{nil, PausePlaying, "paused spotify", []string{"pause " + spotify}},
+		{nil, ForgetPause, "forgot spotify", nil},
+		{nil, ForgetPause, "none", nil},
+		{nil, Resume, "none", nil},
+	} {
+		if c.setup != nil {
+			c.setup()
+		}
+		if got := run(c.action); got != c.want {
+			t.Errorf("%s: %s, want %s", c.action, got, c.want)
+		}
+		if got := p.took(); !slices.Equal(got, c.calls) {
+			t.Errorf("%s: calls %q, want %q", c.action, got, c.calls)
+		}
 	}
-	if len(p.calls) != 2 || p.calls[0] != "pause bus.a" || p.calls[1] != "play bus.a" {
-		t.Errorf("calls %v", p.calls)
+	none := modtest.New(t0)
+	defer none.Close()
+	none.Mount(New(Options{}), nil)
+	if got := none.Run(core.ActionRef{Name: PausePlaying}); got.Code != 1 || got.Stderr != "no player control" || !got.Missing {
+		t.Errorf("no player control: %+v", got)
+	}
+}
+
+// At each fire of the topic, the module checks its pause: another
+// active player, or a play after a check saw the player paused, drops
+// it, with one log line.
+func TestTheTopicChecksThePause(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		moves func(h *modtest.Host, p *player)
+		log   string
+	}{
+		{"another player", func(h *modtest.Host, p *player) {
+			p.set("org.mpris.MediaPlayer2.vlc", "Playing")
+			h.OnLoop(func() { h.Fire(Topic) })
+		},
+			"media: another player is active; tally forgets its pause of spotify"},
+		{"no player", func(h *modtest.Host, p *player) { p.set("", ""); h.OnLoop(func() { h.Fire(Topic) }) },
+			"media: another player is active; tally forgets its pause of spotify"},
+		{"a play after a pause", func(h *modtest.Host, p *player) {
+			h.OnLoop(func() { h.Fire(Topic) })
+			p.set(spotify, "Playing")
+			h.OnLoop(func() { h.Fire(Topic) })
+		}, "media: spotify plays again; tally forgets its pause"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := modtest.New(t0)
+			defer h.Close()
+			p := &player{bus: spotify, status: "Playing"}
+			h.Mount(New(Options{Player: p}), nil)
+			h.Run(core.ActionRef{Name: PausePlaying})
+			// A play before a check saw the pause is not the user's: the
+			// player can tell its pause late.
+			p.set(spotify, "Playing")
+			h.OnLoop(func() { h.Fire(Topic) })
+			p.set(spotify, "Paused")
+			if l := h.Logs(); len(l) != 0 {
+				t.Fatalf("logs %q", l)
+			}
+			c.moves(h, p)
+			h.Settle()
+			if l := h.Logs(); !slices.Equal(l, []string{c.log}) {
+				t.Errorf("logs %q, want %q", l, c.log)
+			}
+			if got := stateOf(h.Run(core.ActionRef{Name: Resume})); got != "none" {
+				t.Errorf("resume after the check: %s", got)
+			}
+		})
 	}
 }
 

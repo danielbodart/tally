@@ -15,7 +15,6 @@ import (
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -71,11 +70,6 @@ type Deps struct {
 	// Save keeps the look when the configuration mode ends. It runs on
 	// the loop, so it must be quick. nil saves nothing.
 	Save func(config.Look) error
-	// Player pauses and plays the active media player, for the output
-	// key's pauseMedia. nil cannot.
-	//
-	// TODO(step 8): the headset module uses the media module's actions.
-	Player provider.Player
 	// PressOnly binds no refresh trigger: no topic, interval or follow
 	// command. Only a press runs a status again. `tally render
 	// --config-mode` uses it.
@@ -387,7 +381,6 @@ func (e *Engine) start() {
 	e.mount()
 	e.followOverlays()
 	e.drawAll()
-	e.startHeadset()
 	for _, k := range e.keys {
 		if k != nil {
 			k.start()

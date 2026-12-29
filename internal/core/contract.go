@@ -97,6 +97,10 @@ type Result struct {
 	// Skipped tells that a step of then did not run, because a step
 	// before it failed.
 	Skipped bool
+	// Missing tells that the action cannot run on this system: no
+	// module gives it (the code is then 127, as for a command that is
+	// not there), or its module has no driver.
+	Missing bool
 }
 
 // Failed tells if the result is a failure.

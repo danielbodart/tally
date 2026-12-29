@@ -229,7 +229,7 @@ func TestThenStopsWhenCtxEnds(t *testing.T) {
 func TestUnknownAction(t *testing.T) {
 	x := executor(newWork(), nil, nil)
 	r := x.Run(context.Background(), ActionRef{Name: "denon.input", Args: []string{"SAT/CBL"}}, nil)
-	if r.Code != 127 || r.Name != "denon.input SAT/CBL" || r.Stderr != "no action denon.input" {
+	if r.Code != 127 || r.Name != "denon.input SAT/CBL" || r.Stderr != "no action denon.input" || !r.Missing {
 		t.Errorf("result %+v", r)
 	}
 }
