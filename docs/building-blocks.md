@@ -284,3 +284,25 @@ Many users will copy a package or fork the repository, not import it. The public
 7. **AV deck.** Add the `denon` and `cec` modules and the Pi wiring (`av-control.md`).
 
 Steps 6 and 7 do not depend on each other. Either can come first.
+
+### Status of the v2 refactor
+
+The refactor follows the build sequence of the v2 design. Its steps are not the steps above.
+
+| Step | What | Status |
+|---|---|---|
+| 0 to 3 | Safety net, example swap, pure extractions, contracts and the command module | Done |
+| 4 | The state model, config schema version 2, the media module, `{field}` fills. Dan's scripts and config moved. | Done |
+| 5 | The audio module: recording, needs, the mute of the input, the `audio` topic | Next |
+| 6 | The display module | |
+| 7 | The ATEM and camera modules | |
+| 8 | The headset module | |
+| 9 | The wiring: modules in place of `platform.Set` | |
+| 10 | Public packages | |
+
+What stays from version 1 until a later step:
+
+- Step 5: `recording` and `needs` on a key; the `audio` topic of `module.Events`.
+- Step 7: the keys with `"kind": "atem-fade-to-black"` and `"kind": "camera"`, and the commands of `power`.
+- Step 8: `headset` on keys and dials, with the commands of `autoSwitch`; `provider.Player` for `pauseMedia`.
+- Step 9: `platform.Set`, and `internal/status`.

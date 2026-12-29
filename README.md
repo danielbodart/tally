@@ -56,7 +56,7 @@ The module options:
 |---|---|---|
 | `enable` | `false` | Runs tally as a systemd user service with the graphical session. It restarts always. |
 | `package` | the flake's package | The tally package to run. |
-| `settings` | `{}` | The layout. It becomes the JSON file that tally reads. |
+| `settings` | `{"version": 2}` | The layout. It becomes the JSON file that tally reads. It must have `version = 2`. |
 | `checkConfig` | `true` | Runs `tally check` on the settings when you build the configuration. A bad layout fails the switch, not the service. |
 | `path` | `[ pulseaudio playerctl systemd ]` | Packages put in front of the service's PATH, for the commands of your layout, for example `playerctl` and `pactl`. tally itself needs none of them. |
 | `playerctld` | `true` | Turns on `services.playerctld`. Then `playerctl --player playerctld` controls the player that played last, as GNOME's media keys do. tally starts after it. A D-Bus file in your data directory makes a D-Bus call start the same systemd unit, so there is only one playerctld. |
@@ -96,51 +96,105 @@ Use `render` to see a layout without the deck. It writes each state of each key 
 
 ## The layout
 
-The file has six fields. All are optional.
+The file has a version and seven optional fields.
 
 ```json
 {
+  "version": 2,
   "brightness": 70,
   "keyArea": { "inset": 3, "offset": { "x": -3, "y": 0 } },
   "keys": [ ... ],
   "dials": [ ... ],
   "theme": { ... },
-  "sleep": { ... }
+  "sleep": { ... },
+  "media": { ... }
 }
 ```
 
+- `version`: the schema of the file. It must be `2`. A file without it fails `tally check`. To move a version 1 file, see [Moved in version 2](#moved-in-version-2).
 - `brightness`: 0 to 100.
 - `keyArea`: the part of each key's screen that shows under the key cap. See [Calibrate the key area](#calibrate-the-key-area).
 - `keys`: up to 8. Keys 0 to 3 are the top row, left to right. Keys 4 to 7 are the bottom row. Use `null` for a blank key.
 - `dials`: up to 4, left to right. Use `null` for a dial that does nothing and a blank panel.
 - `theme`: the sizes, spaces and font weights of all keys and panels. See [Theme](#theme).
 - `sleep`: the deck turns off while the monitors are off. See [Sleep](#sleep).
+- `media`: the settings of the media source. See [The `media` source](#the-media-source).
 
 A command is always a list of strings, for example `["playerctl", "next"]`. tally does not use a shell. To use one, write `["sh", "-c", "..."]`.
+
+### States
+
+A key or a dial shows a state. A state has a name and fields. A status gives the state. A status is a command, or a source of tally:
+
+| Status | What it is |
+|---|---|
+| `["cmd", "arg"]` | A command. Its output gives the state. |
+| `{"cmd": ["cmd", "arg"]}` | The same command, in the long form. |
+| `{"source": "media"}` | A source of tally. Add `"args": [...]` if the source takes arguments. |
+
+The output of a status command gives the state by one rule:
+
+1. Line 1, trimmed, is the name of the state.
+2. Each later line of the form `key=value` is a field. tally trims the key and the value. It ignores the other lines.
+3. If line 1 has a `=`, it is a field, and there is no name line. Then the field `state` gives the name.
+4. Empty output, or a command that fails, gives the default state: no name and no fields.
+
+For example, `deck-audio source status` prints:
+
+```
+live
+level=88
+```
+
+The state is `live`, with the field `level` = `88`. A balance dial's status can print only `position=-20`.
+
+A key selects its face by the name. If no state of the key has the name, it uses the state `default`, if there is one. `{field}` in a `label`, a `sub` or an `image` becomes the value of that field. A field that the state does not have becomes empty, and then the key's own field shows.
+
+A failed status shows the default state, and tally writes the failure to the journal. A status that more keys or dials share runs one time, and writes one line, with no key name: `status: deck-output-status exited 1: ...`.
+
+### Actions
+
+`press`, `longPress`, `doubleTap` and a dial's `turn` and `press` are actions. An action is one of:
+
+| Action | What it does |
+|---|---|
+| `["cmd", "arg"]` | Runs the command. |
+| `{"action": "media.pause-playing", "args": [...]}` | Runs an action of tally by its name. `args` is optional. |
+| `{"all": [action, ...]}` | Runs the actions at the same time, and waits for all of them. |
+| `{"then": [action, ...]}` | Runs the actions one after the other. It stops at the first that fails. |
+| `{"wait": {"delay": "300ms"}}` | Waits for a time. |
+| `{"wait": {"source": "media", "state": "paused", "timeout": "2s"}}` | Waits until the source shows the state. At the timeout, the wait fails. |
+
+The actions of tally:
+
+| Action | What it does |
+|---|---|
+| `media.pause-playing` | Pauses the active player, if it plays. |
+| `media.resume` | Plays the player again that `media.pause-playing` paused. |
+
+A time is a number with a unit, such as `300ms`, `2s` or `1m`. `tally check` checks each name and each time.
+
+When a step of `all` or `then` fails, tally writes one line for each step that failed, with its place in the action: `scene press all[1]: bad exited 1: ...`.
 
 ### Keys
 
 | Field | What it does |
 |---|---|
-| `press` | The command to run on a press. |
-| `longPress` | The command to run when you hold the key. See [Gestures](#gestures). |
-| `doubleTap` | The command to run when you tap the key two times. See [Gestures](#gestures). |
-| `status` | The command that tells the state, or `"media"`. Its stdout selects a state. |
+| `id` | The name of the key in the journal, such as `mic`. Letters, digits, `_`, `.` and `-`. Each id must be unique among the keys and the dials. Without an id, the journal says `key 0`. |
+| `press` | The [action](#actions) to run on a press. |
+| `longPress` | The action to run when you hold the key. See [Gestures](#gestures). |
+| `doubleTap` | The action to run when you tap the key two times. See [Gestures](#gestures). |
+| `status` | The [status](#states) that gives the state. |
 | `icon`, `label`, `sub`, `tone`, `accent` | The key's own face. A state replaces these field by field. |
-| `states` | A map from status output to a face. See below. |
+| `image` | An image behind the face: a URL, usually `"{art}"`. See [The media key](#the-media-key). |
+| `imageOverlay` | The opacity of the black over the image, from 0 to 1. The default is `0.55`. |
+| `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See below. |
 | `headset` | The key uses the headset: `{"role": "output"}` or `{"role": "mic"}`. See [Headset](#headset). |
 | `recording` | `true`: while the mic is live, the key tells which program records. See [The programs that record](#the-programs-that-record). |
 | `needs` | A map from a default input to the input that must be there. See [A mic that is not there](#a-mic-that-is-not-there). |
 
-How tally selects the state:
-
-1. It takes the first non-empty line of the status output, trimmed.
-2. If a state has that name, it uses that state.
-3. Else, if a state has the name of the line's first word, it uses that state. So `live 16` selects `live`.
-4. Else it uses the state `default`, if there is one.
-
-The later lines of the output fill `{1}`, `{2}` and so on in a state's `label` and `sub`. If they are empty, the key's own field shows.
+The name of the state selects the face, and its fields fill `{field}`. See [States](#states).
 
 The fields of a face:
 
@@ -169,7 +223,7 @@ The table gives the colours of the `native` preset. The other [presets](#presets
 
 ### Gestures
 
-A command key and a media key can have a long press and a double tap. Each is a command, as `press` is. Both are optional.
+A key can have a long press and a double tap. Each is an [action](#actions), as `press` is. Both are optional.
 
 ```json
 { "label": "Speakers", "press": ["audio-switch", "Speakers"], "longPress": ["deck-audio", "sink", "toggle"] }
@@ -313,39 +367,63 @@ A press toggles fade to black on mix effect 1. The key shows the ATEM's state: `
 
 ### The media key
 
+The media key is a plain key on the `media` source:
+
 ```json
-{ "kind": "media", "press": ["playerctl", "--player", "playerctld", "play-pause"] }
+{
+  "id": "media",
+  "press": ["playerctl", "--player", "playerctld", "play-pause"],
+  "status": { "source": "media" },
+  "refresh": ["media"],
+  "label": "{source}",
+  "image": "{art}",
+  "states": {
+    "playing": { "icon": "pause", "sub": "Playing" },
+    "paused": { "icon": "play", "sub": "Paused" },
+    "stopped": { "icon": "play", "sub": "Stopped" },
+    "none": { "icon": "play", "label": "Media", "sub": "No player", "tone": "dim" }
+  }
+}
 ```
 
-The media key shows what the last active player does. It reads the built-in `media` status (see below) and refreshes on the `player` trigger.
-
 - The label is the source: the site of the track's URL, for example SPOTIFY or YOUTUBE, or else the player's name. The now-playing panel shows the same source.
-- The icon is pause while it plays, and play while it is paused or stopped. The state word is PLAYING, PAUSED or STOPPED.
+- The icon is pause while it plays, and play while it is paused or stopped.
 - With no player, the key shows MEDIA and NO PLAYER, dim.
-- The cover (`mpris:artUrl`) fills the face, under a black overlay, and the words are light on it. Until the cover is there, or if there is none, the key shows the plain face.
+- The cover fills the face, under a black overlay, and the words are light on it. Until the cover is there, or if there is none, the key shows the plain face. Leave out `image` for no cover.
 
-| Field | Default | What it does |
-|---|---|---|
-| `press` | none | The command to run on a press. |
-| `longPress`, `doubleTap` | none | The commands of a hold and of two taps. See [Gestures](#gestures). |
-| `art` | `true` | Show the cover behind the face. |
-| `artOverlay` | `0.55` | The opacity of the black over the cover, from 0 to 1. |
-| `hosts` | see the now-playing panel | More site names, by host. |
-| `states` | | Faces by state: `playing`, `paused`, `stopped`, `none`. |
-| `icon`, `label`, `sub`, `tone` | | The key's own face. A `label` here replaces the source. |
-| `status`, `refresh` | `"media"`, `["player"]` | As for other keys. |
+tally gets each image in the background, with a timeout of 10 s. It keeps 16 images in memory and 200 in `$XDG_CACHE_HOME/tally/art`. It takes only `https://` and `file://` URLs, and only a JPEG or a PNG of at most 2 MB, by the file's first bytes.
 
-tally gets each cover in the background, with a timeout of 10 s. It keeps 16 covers in memory and 200 in `$XDG_CACHE_HOME/tally/art`. It takes only `https://` and `file://` URLs, and only a JPEG or a PNG of at most 2 MB, by the file's first bytes.
+### The `media` source
 
-### The `media` status
+`{"source": "media"}` reads the player over MPRIS on the session bus. It runs no command. playerctld follows the player that was active last, and tally reads it. "playerctld" never shows as a player.
 
-Use `"status": "media"` in place of a command, on any key or dial. tally then reads the player over MPRIS on the session bus, and makes one line of eight fields, separated by tabs: status, player, URL, title, artist, position (µs), length (µs) and cover URL. This is the line that the now-playing panel and the media key read. It is the line that `playerctl --player playerctld metadata` gives with the same fields.
+The name of the state is `playing`, `paused`, `stopped` or `none`. `none` means no player. The fields:
 
-playerctld follows the player that was active last. tally asks playerctld for its list of players, and reads the first. "playerctld" never shows.
+| Field | What it is |
+|---|---|
+| `player` | The name of the player, for example `spotify`. |
+| `url` | The URL of the track. |
+| `source` | The site of the URL, by `hosts`, else the player, else `Media`. |
+| `title`, `artist`, `album` | The track. |
+| `art` | The URL of the cover. |
+| `position` | The position in seconds. |
+| `length` | The length in seconds, if it is known. |
+
+A field that the player does not give is not there.
+
+The `media` object at the top of the file names more sites, by host:
+
+```json
+"media": { "hosts": { "example.org": "Example" } }
+```
+
+The default hosts give names to YouTube, YouTube Music, Spotify, SoundCloud, Twitch, Vimeo, Netflix and the BBC. A host of your own replaces a default host with the same name.
+
+A command of your own can give the same state: it prints `playing`, then `title=...`, `artist=...`, `position=...`, `length=...` and so on.
 
 ### The programs that record
 
-Give the mic key `"recording": true`. Its status still tells live or muted, as `live 40` or `muted 40`. The key needs a state `live`. While the status selects `live`, tally adds what records:
+Give the mic key `"recording": true`. Its status still gives the state `live` or `muted`. The key needs a state `live`. While the status selects `live`, tally adds what records:
 
 - A program records: green (tone `active`), with the name of the program as the state word, for example FIREFOX or SLACK. The name is the `application.name` of the recording stream, as the sound server gives it. When the stream has no name, or the name is too wide for the key, the word is LIVE.
 - Nothing records: grey (tone `idle`), with the word READY.
@@ -380,7 +458,7 @@ The names are the node names, as `pactl list short sources` prints them. While t
 | Trigger | When it fires |
 |---|---|
 | `"audio"` | A sink, source, card or default changes in PulseAudio or PipeWire. tally keeps one connection to the sound server for all keys, over the PulseAudio protocol. Bursts count as one event, 50 ms after the last. |
-| `"player"` | The last active media player starts, pauses, stops or changes track. tally gets the MPRIS signals of playerctld on the session bus. |
+| `"media"` | The last active media player starts, pauses, stops or changes track. tally gets the MPRIS signals of playerctld on the session bus. |
 | `{"interval": 30}` | Every 30 seconds. |
 | `{"follow": ["cmd", "arg"]}` | Each line the command prints. tally starts it again if it ends. |
 
@@ -388,20 +466,21 @@ The names are the node names, as `pactl list short sources` prints them. While t
 
 | Field | What it does |
 |---|---|
-| `turn` | The command for a turn. `{direction}` becomes a word from `directions`. `{step}` becomes `step` × the number of ticks. |
+| `id` | The name of the dial in the journal, as for keys. |
+| `turn` | The [action](#actions) for a turn. `{direction}` becomes a word from `directions`. `{step}` becomes `step` × the number of ticks. Its output is the new state of the dial. |
 | `directions` | The words for `{direction}`. The default is `{"left": "down", "right": "up"}`. |
 | `step` | The amount for one tick. The default is 1. |
-| `press` | The command for a press of the dial, or a tap on its panel. Dial 1 and dial 4 run it when you release the dial, so that their [chord](#configuration-mode) runs no command. The other dials run it when you push. A tap runs it at once. |
-| `status` | The command that tells the state. Its output feeds the panel. |
+| `press` | The action for a press of the dial, or a tap on its panel. Dial 1 and dial 4 run it when you release the dial, so that their [chord](#configuration-mode) runs no command. The other dials run it when you push. A tap runs it at once. |
+| `status` | The [status](#states) that gives the state. Its fields feed the panel. |
 | `refresh` | Triggers, as for keys. |
 | `panel` | What the LCD segment shows. |
 | `headset` | `{"role": "mic"}` for the dial of the mic, or `{"role": "mix"}` for a balance dial that the ChatMix wheel sets. See [Headset](#headset). |
 
 The panels:
 
-- `{"kind": "level", "label": "Volume"}`: a label, a big percentage and a bar. Add `"badge": true` to show LIVE next to the bar. The output is `live 40`, `muted 40`, `40` or `40%`. Muted makes the bar red and shows MUTED. `color` changes the bar's colour.
-- `{"kind": "balance", "left": "Music", "right": "Voices"}`: two sides on one track. The output is a position from -100 to 100. Above 0 lowers the right side to 100 − position %. Below 0 lowers the left side to 100 + position %. The marker moves toward the louder side, and the fill runs from the centre to it, in that side's colour. `leftColor` and `rightColor` change the colours.
-- `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while it plays. Paused shows a PAUSED tag. Use `"status": "media"`. A command of your own must print the same line of fields, separated by tabs: status, player name, URL, title, artist, position (µs), length (µs), and the cover URL if you like. If the URL is on a known site, the source is the site's name, for example YOUTUBE for a video in Firefox. Else it is the player's name. Add `"hosts": {"example.org": "Example"}` to name more sites.
+- `{"kind": "level", "label": "Volume"}`: a label, a big percentage and a bar. Add `"badge": true` to show LIVE next to the bar. It reads the field `level`, from 0 to 100. The name `muted`, or a field `muted=true`, makes the bar red and shows MUTED. `color` changes the bar's colour.
+- `{"kind": "balance", "left": "Music", "right": "Voices"}`: two sides on one track. It reads the field `position`, from -100 to 100. Above 0 lowers the right side to 100 − position %. Below 0 lowers the left side to 100 + position %. The marker moves toward the louder side, and the fill runs from the centre to it, in that side's colour. `leftColor` and `rightColor` change the colours.
+- `{"kind": "now-playing"}`: the source, the title, the artist and a progress bar. The bar moves once a second while it plays. Paused shows a PAUSED tag. Use `"status": {"source": "media"}`. It reads the state of [the `media` source](#the-media-source): the name, and the fields `source`, `title`, `artist`, `position` and `length`.
 - `{"kind": "blank"}`, or no panel: nothing.
 
 ### Theme
@@ -719,6 +798,25 @@ The rule must come before `73-seat-late.rules`, so the priority of its file must
 
 Without access, tally writes one line to the journal and goes on. The headset faces then do not show.
 
+### Moved in version 2
+
+Version 2 changed these fields. `tally check` tells the new form of each one, as `moved; use ...`.
+
+| Version 1 | Version 2 |
+|---|---|
+| no `version` | `"version": 2` |
+| `"kind": "command"` | no `kind`: it is the plain key |
+| `"kind": "media"` | a plain key with `"status": {"source": "media"}`, `"image": "{art}"` and a state for each of `playing`, `paused`, `stopped` and `none`. See [The media key](#the-media-key). |
+| `"status": "media"` | `"status": {"source": "media"}` |
+| `"art": true` | `"image": "{art}"` |
+| `"artOverlay": 0.55` | `"imageOverlay": 0.55` |
+| `"hosts"` on a media key or a now-playing panel | `"media": {"hosts": ...}` at the top of the file |
+| the trigger `"player"` | `"media"` |
+| `{1}`, `{2}` in a face | a named field, such as `{level}`: the status prints `level=16` on a line of its own |
+| a status that prints `live 16` | `live`, then `level=16` |
+| a balance status that prints `-20` | `position=-20` |
+| a now-playing status that prints a line of tab-separated fields | the name and the fields of [the `media` source](#the-media-source) |
+
 ## Configuration mode
 
 The configuration mode lets you tune the theme (also its preset and its colours), the key area and the brightness on the deck. The keys show your real faces, and they change as you turn a dial.
@@ -807,7 +905,7 @@ This is the layout of the deck on dan-desktop, in [`examples/desk.json`](example
 | 2 Headset | `deck-setup-press "Arctis Nova 3X"` | the same, for `Arctis Nova 3X`. It is the headset's output key: its power switches the setup, and it pauses the player. |
 | 3 Camera | a [camera key](#the-camera-key): `studio video on\|off`, and the ATEM at 10.0.0.227 | OFF, READY, LIVE or FTB, from `studio video status` every 30 s, the ATEM, and the programs that use the ATEM Mini Pro camera |
 | 4 Previous | `playerctl --player playerctld previous` | |
-| 5 Media | `playerctl --player playerctld play-pause` | a media key: the source, the state, and the cover behind them |
+| 5 Media | `playerctl --player playerctld play-pause` | a [media key](#the-media-key): the source, the state, and the cover behind them |
 | 6 Next | `playerctl --player playerctld next` | |
 | 7 | | nothing |
 
@@ -816,14 +914,15 @@ This is the layout of the deck on dan-desktop, in [`examples/desk.json`](example
 | 0 Mic | `deck-audio source up\|down 2` | `deck-audio source toggle` | level, with LIVE. It is the headset's mic dial. |
 | 1 Volume | `deck-audio sink up\|down 2` | `deck-audio sink toggle` | level |
 | 2 Mix | left: `audio-mix voices 5`, right: `audio-mix music 5` | `audio-mix reset` | balance: Voices, Music. The headset's ChatMix wheel sets it. |
-| 3 Now playing | seek 5 s a tick: `playerctl --player playerctld position 5+\|5-` | play-pause | now playing, from the built-in `media` status |
+| 3 Now playing | seek 5 s a tick: `playerctl --player playerctld position 5+\|5-` | play-pause | now playing, from the `media` source |
 
 Its deck has a key area of `{"inset": 4, "offset": {"x": -4, "y": -4}}`.
 
-Three of its entries in full:
+Two of its entries in full:
 
 ```json
 {
+  "id": "speakers",
   "icon": "speaker",
   "label": "Speakers",
   "press": ["/run/current-system/sw/bin/deck-setup-press", "Speakers"],
@@ -837,21 +936,30 @@ Three of its entries in full:
 }
 ```
 
-```json
-{ "kind": "media", "art": true, "press": ["playerctl", "--player", "playerctld", "play-pause"] }
-```
+The media key is the one in [The media key](#the-media-key), with the id `media`.
 
 ```json
 {
+  "id": "seek",
   "turn": ["playerctl", "--player", "playerctld", "position", "{step}{direction}"],
   "directions": { "left": "-", "right": "+" },
   "step": 5,
   "press": ["playerctl", "--player", "playerctld", "play-pause"],
-  "status": "media",
-  "refresh": ["player", { "interval": 10 }],
+  "status": { "source": "media" },
+  "refresh": ["media", { "interval": 10 }],
   "panel": { "kind": "now-playing" }
 }
 ```
+
+The status commands of the desk print the state in the [one form](#states):
+
+| Command | Output |
+|---|---|
+| `deck-audio source status` | `live` or `muted`, then `level=88` |
+| `deck-audio sink status` | the same, for the output |
+| `audio-mix status` | `position=0` |
+| `deck-output-status` | `Speakers live`, `Arctis Nova 3X muted`, ... |
+| `studio video status` | `on` or `off` |
 
 ## Calibrate the key area
 

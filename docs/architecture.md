@@ -35,17 +35,19 @@ Tests must not sleep for time. Use `clock.Fake`.
 |---|---|
 | `main.go` | Calls `cli.Main`. `-ldflags "-X main.version=..."` sets the version. |
 | `internal/cli` | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`. |
-| `internal/config` | Types and checks of the config, over `jsonx`. `Load`, `Parse`, `CheckKeyArea`. `Error` is `jsonx.Error`. |
+| `internal/config` | Types and checks of the config, schema version 2, over `jsonx`. `Load` and `Parse` take the module registry: each module's `Section` checks its own top-level section and gives its "moved" errors. The status forms (`SourceRef`) and the action forms (`ActionRef`) are checked and resolved here. `KeySlot`, `DialSlot` (the id, else the place), `Names`, `CheckKeyArea`. `Error` is `jsonx.Error`. |
 | `internal/jsonx` | The ordered JSON reader (`Parse`, `Object`, `Undefined`) and the check helpers (`Obj`, `Str`, `Num`, `Whole`, `Bool`, `Argv`, `Fail`, `Catch`, `Error`). A module checks its own config section with them. |
 | `internal/engine` | The loop, the controls, gestures, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. The `module.Host` of the modules (`host.go`), the bindings of slots to sources and the topics (`bind.go`). |
 | `internal/core` | The contracts: `Source`, `Handle`, `Action`, `Exec`, `Result` (a tree), `ActionRef`, `SourceRef`, `Vars`, `Env`. `Executor`: the leaf actions by name and the composite actions `all`, `then`, `wait`. `Lane` and `Lanes` (device lanes), `AcquireBoth`. `Show`. Building blocks: `Serial` (one more run, not many), `Coalescer` (dial ticks and targets), `Debounce` (on `clock.Clock`). |
-| `internal/module` | `Module`, `Section`, `CheckEnv`, `Host`, `Overlay`, `Guard`, `Refusal`, `Registry` (the wiring builds it), `Events` (a topic from a stream of events). |
+| `internal/module` | `Module`, `Provides` (the source, action and topic names that a module owns), `Section` (with `Moved`), `CheckEnv`, `Host`, `Overlay`, `Guard`, `Refusal`, `Registry` (the wiring builds it; it asks each module for its names), `Events` (a topic from a stream of events), `Sampler` (the sample states of a source, for `tally render`). |
 | `internal/module/modtest` | Tests only: a fake `Host` with a loop, a busy count and a fake clock. |
-| `internal/modules/command` | The command module: the `exec` action, the `exec` source (a status from a command), the `follow` source. `os/exec`, no timeout, not killed at the stop. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
-| `internal/state` | `State`: the name that picks a face, named fields, `Busy`, `Quick`. Not used by the engine yet. |
-| `internal/face` | A face as the config gives it (`Spec`, `State`, `States`), `Merge`, and the rules that pick and fill a face from a status output (`Select`, `SelectState`, `OutputLines`). |
-| `internal/panel` | A dial's panel as the config gives it (`Spec`, `Kind`), `Track`, and `View`: the panel view from a status output (`ParseLevel`, `ParseBalance`). |
-| `internal/status` | The faces of the media, ATEM, camera and headset keys. `ParseTrack` reads a now-playing line. The built-in "media" status. |
+| `internal/modules/command` | The command module: the `exec` action, the `exec` source (a status from a command), the `follow` source. `Parse` reads the one output form into a `State`. `os/exec`, no timeout, not killed at the stop. A signal gives 128 + the signal. `ChildEnv` drops `TALLY_LIBRARY_PATH`. |
+| `internal/modules/media` | The media module: the `media` source (name `playing`, `paused`, `stopped` or `none`, and the track fields), the `media` topic, the `media.pause-playing` and `media.resume` actions, the `media` section (`hosts`), and the "moved" errors of the old media key. `Linux` adapts `driver/mpris`. |
+| `internal/driver/mpris` | The MPRIS driver with `godbus/dbus/v5` (Linux only): `Media` (the track and its changes) and the player control. Follows playerctl 2.4 rules. Live test: `-tags live`. |
+| `internal/state` | `State`: the name that picks a face, named fields, `Busy`, `Quick`. Every source emits one. The engine keeps one for each slot. |
+| `internal/face` | A face as the config gives it (`Spec`, `State`, `States`, `Image`), `Merge`, and the rules that pick and fill a face from a state (`Select`, `SelectState`, `Fill`, `Image`). |
+| `internal/panel` | A dial's panel as the config gives it (`Spec`, `Kind`), `Track`, and `View`: the panel view from a state (`LevelOf`, `BalanceOf`, `TrackOf`). |
+| `internal/status` | The faces of the ATEM, camera and headset keys, from a state. They move to their modules in steps 7 and 8. |
 | `internal/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`. Comparable with `==`, so optional values use `Has...` flags, not pointers. |
 | `internal/input` | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
 | `internal/theme` | Tones, icons, colours, the fixed tokens, the presets (`native`, `night`, `colours`) and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
@@ -63,9 +65,8 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/atem` | ATEM session layer and the fade to black commands. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
-| `internal/provider` | The provider interfaces: `Runner` (only for the playerctl "media" status, until step 4), `AudioEvents`, `Media`, `Player`, `Fade`, `Display`, `Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`. |
+| `internal/provider` | The provider interfaces that have no module yet: `AudioEvents`, `Player` (for the headset's pauseMedia, until step 8), `Fade`, `Display`, `Headset`, `Recorders`, `Cameras`, `Sources`, `SourceMute`. |
 | `internal/provider/pulse` | PulseAudio events with `jfreymuth/pulse` (Linux only). Live test: `-tags live`. |
-| `internal/provider/mpris` | `Media` and `Player` with `godbus/dbus/v5` (Linux only). Follows playerctl 2.4 rules. Live test: `-tags live`. |
 | `internal/provider/atem` | `Fade` over `internal/atem`. |
 | `internal/provider/arctis` | The Arctis Nova 3X dongle over hidraw: battery, power, mode, mute switch, ChatMix. |
 | `internal/provider/camera` | Which program uses a camera: PipeWire links and `/dev/video*` users. |
@@ -78,9 +79,9 @@ Tests must not sleep for time. Use `clock.Fake`.
 
 - `view`, `input`, `theme`, `jsfmt`, `clock`, `jsonx`, `state`, `core`, `module`, `face`, `panel`, `config`, `status`, `engine`, `render` and its children, and `jpeg444` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
 - The core building blocks import only these tally packages:
-  `state` none; `jsonx` only `jsfmt`; `core` only `clock` and `state`; `module` only `core`, `state`, `clock`, `jsonx` and `view`; `face` only `view`, `theme` and `jsfmt`; `panel` only `view`, `face` and `jsfmt`.
-  So they never import `config`, `engine`, `status`, a module or a provider. `config` imports `jsonx`, `face` and `panel`, not the reverse.
-- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry` and `jsfmt`, and its own driver. It never imports `engine`, `config` or another module. Two modules link by names only.
+  `state` none; `jsonx` only `jsfmt`; `core` only `clock` and `state`; `module` only `core`, `state`, `clock`, `jsonx` and `view`; `face` only `view`, `theme`, `jsfmt` and `state`; `panel` only `view`, `face`, `jsfmt` and `state`.
+  So they never import `config`, `engine`, `status`, a module or a provider. `config` imports `jsonx`, `core`, `module`, `face` and `panel`, not the reverse. It knows no module: the registry gives the names and the sections.
+- A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, and its own driver (`internal/driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its `*_linux.go` adapter file imports the driver.
 - `engine` imports `module` and `core`, never a module. Only the wiring (`cli`, and tests) imports a module.
 - `engine` does not import `render`. It sends views.
 - Only `surface` imports `streamdeck`. Only `provider/atem` imports `atem`.
@@ -108,12 +109,13 @@ The rules of the v2 design. Tests depend on them.
 - I3. One emit gives one draw, unless the view is equal.
 - I4. Topics debounce by 50 ms on `clock.Clock` (`core.TopicDebounce`), and so does a follow command. An interval does not debounce; its first fire is after one period. A source that starts sends one event, so its listeners run about 50 ms after the start.
 - I5. `Stop` ends the context, stops the tickers and the topics, closes the sources, stops the modules and drops the posts. A command that runs is not killed.
-- I6. A failed status logs once for each new message and never warns. A failed press or turn logs and shows the failure face for 1500 ms. The waiting ring shows after 200 ms.
+- I6. A failed status gives the default state, logs once for each new message and never warns. A shared source logs one line, with its name and no slot: `status: <source> exited N: ...`. A failed press or turn logs and shows the failure face for 1500 ms; a composed action logs one line for each failed step, with its path (`all[1].then[0]`). The waiting ring shows after 200 ms.
+- I10. A slot's name in the log is its config `id`, else `key N` or `dial N`.
 - I7. A press ends with a refresh of the slot's status.
 - I8. The loop never blocks and does no I/O.
 - I9. No global lock and no queue for each key: lanes are per device (C2).
 
-A module is mounted only when the config uses it: when a binding or a topic has its name or its prefix. The command module is used when a key or a dial can run a command.
+A module is mounted only when the config uses it: when a status, an action, a wait or a trigger names a source, an action or a topic that the module provides (`Provides`), or when the config has the module's section. There is no guess from a prefix. The command module is used when a key or a dial can run a command.
 
 ## Third-party modules
 
@@ -171,7 +173,7 @@ Known residual: the stroker of `render/raster` is not Skia's. So some faces with
 - `config/cases.json.gz`: each case has JSON text, and either `error` (the exact message) or `parsed` (the config as `JSON.stringify` wrote it: absent fields are left out).
 - `config/load-errors.json`: tally gives `<path>: cannot read: ` and `<path>: not JSON: `, then its own reason.
 - A state named `__proto__` is kept. The fixtures lose it, so the test expects the difference.
-- The messages for an unknown field list the fields that came after the fixtures at the end. `withTheme` in `config_test.go` adds them to the fixture message.
+- Schema version 2 changed the cases on purpose. Each case text has `"version": 2`, and the cases that used a moved form use the new form. `go test ./internal/config -run TestGoldenCases -update` writes the errors and the configs again from Go. Review the diff before you commit it.
 
 ### Render files (G5)
 
