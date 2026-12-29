@@ -74,7 +74,8 @@
   },
   "keys": [
     {
-      "label": "Sky",
+      "id": "Sky",
+      "icon": "sky",
       "status": {
         "first": [
           {
@@ -151,7 +152,8 @@
       }
     },
     {
-      "label": "Google TV",
+      "id": "GoogleTV",
+      "icon": "google",
       "status": {
         "first": [
           {
@@ -209,7 +211,8 @@
       }
     },
     {
-      "label": "Blu-ray",
+      "id": "Blu-ray",
+      "icon": "disc",
       "status": {
         "first": [
           {
@@ -268,6 +271,7 @@
     },
     {
       "label": "All off",
+      "icon": "power",
       "status": {
         "source": "denon.power"
       },
@@ -292,7 +296,8 @@
       }
     },
     {
-      "label": "Switch",
+      "id": "Switch",
+      "icon": "nintendo-switch",
       "status": {
         "first": [
           {
@@ -350,6 +355,7 @@
     },
     {
       "label": "PC",
+      "icon": "monitor",
       "status": {
         "source": "denon.live",
         "args": ["AUX2"]
@@ -378,7 +384,8 @@
       }
     },
     {
-      "label": "PlayStation",
+      "id": "PlayStation",
+      "icon": "playstation",
       "status": {
         "source": "denon.live",
         "args": ["DVD"]
@@ -407,7 +414,8 @@
       }
     },
     {
-      "label": "Lights"
+      "label": "Lights",
+      "icon": "bulb"
     }
   ],
   "dials": [
@@ -473,14 +481,17 @@
       "keys": [
         {
           "label": "Back",
+          "icon": "back",
           "press": {"action": "ir.send", "args": ["sky", "back"]}
         },
         {
           "label": "Up",
+          "icon": "up",
           "press": {"action": "ir.send", "args": ["sky", "up"]}
         },
         {
           "label": "Home",
+          "icon": "home",
           "press": {"action": "ir.send", "args": ["sky", "home"]}
         },
         {
@@ -490,18 +501,22 @@
         },
         {
           "label": "Left",
+          "icon": "left",
           "press": {"action": "ir.send", "args": ["sky", "left"]}
         },
         {
           "label": "Down",
+          "icon": "down",
           "press": {"action": "ir.send", "args": ["sky", "down"]}
         },
         {
           "label": "Right",
+          "icon": "right",
           "press": {"action": "ir.send", "args": ["sky", "right"]}
         },
         {
           "label": "OK",
+          "icon": "ok",
           "press": {"action": "ir.send", "args": ["sky", "ok"]}
         }
       ],

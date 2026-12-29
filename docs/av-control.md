@@ -459,12 +459,13 @@ All off is at the end of the top row, away from the input keys.
   1. Send a CEC Standby to each device, or send one broadcast.
   2. Send `PWSTANDBY` to the Denon.
   3. Put All off on `longPress`, so that a tap does nothing.
-- **Icons:** each key has a logo. tally reads the icon files from paths in the config.
-  The logos are trademarks. So they stay in Dan's config, not in the public tally repository.
-  Today a key shows a file as the image behind its face: `"image": "file:///home/dan/.config/tally/logos/sky.png", "imageOverlay": 0.3`.
-  An icon from a file has the size of the built-in icons: `"icon": "file:///home/dan/.config/tally/logos/sky.svg"`.
+- **Icons:** the input keys show a logo and no label: `sky`, `google`, `disc`, `nintendo-switch` and `playstation`.
+  A key with no label has a larger icon. Its `id` names it on the strip.
+  The other keys show a tally icon and a label.
+  The logos come from open icon sets. THIRD_PARTY_NOTICES.md gives the sources and the licences.
+  A different logo can come from a file: `"icon": "file:///home/dan/.config/tally/logos/sky.svg"`.
   An SVG file in one colour takes the colour of the tone. See "Icons from a file" in the README.
-  Mock up the keys in 3 or 4 styles first.
+  Dan selected the icons from the mockups and from candidates of seven icon sets.
 - **Dial 1:** Denon volume. The panel shows the level and the mute state. A press mutes.
 - **Dial 2:** play and pause to the live device. A turn skips.
 - **Dial 3:** sound mode. A press goes to the next mode.
