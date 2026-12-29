@@ -19,7 +19,8 @@ const (
 	StepRunning
 	StepDone
 	StepFailed
-	// StepSkipped is a step of then after a failure.
+	// StepSkipped is a step of then after a failure, or the step of an
+	// if that does not run.
 	StepSkipped
 )
 
@@ -35,8 +36,9 @@ type Step struct {
 }
 
 // Composite tells if an action has more than one step: an all or a
-// then with two leaves or more. A single action, a single wait, or an
-// all of one action is not composite.
+// then with two leaves or more, or an if (its test is a step too). A
+// single action, a single wait, or an all of one action is not
+// composite.
 func (r ActionRef) Composite() bool {
 	n := 0
 	walkSteps(r, nil, "", func(string, ActionRef) { n++ })
@@ -52,11 +54,20 @@ func Steps(ref ActionRef, vars Vars) []Step {
 	return out
 }
 
+// ifTest names the test of an If as a step of walkSteps.
+const ifTest = "if.test"
+
 func walkSteps(ref ActionRef, vars Vars, path string, leaf func(path string, ref ActionRef)) {
 	switch ref.Name {
 	case All, Then:
 		for i, s := range ref.Steps {
 			walkSteps(s, vars, childPath(path, ref.Name, i), leaf)
+		}
+	case If:
+		// The test is the first step; the steps follow it.
+		leaf(childPath(path, If, 0), ActionRef{Name: ifTest, Test: ref.Test})
+		for i, s := range ref.Steps {
+			walkSteps(s, vars, childPath(path, If, i+1), leaf)
 		}
 	default:
 		leaf(path, ref)
@@ -75,6 +86,8 @@ func leafStepName(ref ActionRef, vars Vars) string {
 	switch ref.Name {
 	case WaitFor:
 		return waitName(ref.Wait)
+	case ifTest:
+		return Plain(ref.Test.String())
 	case ExecAction:
 		// A command shows as a shell shows it, as its result names it.
 		return Plain(Show(vars.Fill(ref.Args)))
@@ -89,7 +102,19 @@ func StepsOf(ref ActionRef, vars Vars, r Result) []Step {
 	var walk func(ref ActionRef, r Result, path string, skipped bool)
 	walk = func(ref ActionRef, r Result, path string, skipped bool) {
 		skipped = skipped || r.Skipped
+		child := func(i int) Result {
+			if i < len(r.Children) {
+				return r.Children[i]
+			}
+			return Result{Skipped: true}
+		}
 		switch ref.Name {
+		case If:
+			walk(ActionRef{Name: ifTest, Test: ref.Test}, child(0), childPath(path, If, 0), skipped)
+			for i, s := range ref.Steps {
+				walk(s, child(i+1), childPath(path, If, i+1), skipped)
+			}
+			return
 		case All, Then:
 			for i, s := range ref.Steps {
 				var c Result

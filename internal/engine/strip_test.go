@@ -233,3 +233,27 @@ func TestStripProgressOfTwoPresses(t *testing.T) {
 		t.Fatalf("after the second ends %+v", p)
 	}
 }
+
+// An if shows its test as a step, and the step that did not run as
+// skipped.
+func TestStripShowsAnIf(t *testing.T) {
+	g := newRig(t, `{"keys": [{"label": "Sky", "press": {"if": {"source": "display", "state": "on"},
+		"then": ["input", "sat"], "else": ["b"]}}]}`, stripAnswers())
+	g.e.Start()
+	g.settle()
+	// The test waits for the first state of its source.
+	pressKey(g, 0)
+	g.screen.set("on")
+	g.settle()
+	s := g.s.panel(0).Strip
+	want := []view.StripStep{{Name: "if display on", Status: view.StepDone}, {Name: "input sat", Status: view.StepFailed},
+		{Name: "b", Status: view.StepSkipped}}
+	if s.Kind != view.StripError || s.Count != 3 || s.Focus != 1 {
+		t.Fatalf("strip %+v", s)
+	}
+	for i, w := range want {
+		if s.Steps[i] != w {
+			t.Errorf("step %d %+v, want %+v", i, s.Steps[i], w)
+		}
+	}
+}

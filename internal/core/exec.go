@@ -54,6 +54,8 @@ func (x *Executor) run(ctx context.Context, ref ActionRef, vars Vars, progress P
 		return x.all(ctx, ref, vars, progress, path)
 	case Then:
 		return x.then(ctx, ref, vars, progress, path)
+	case If:
+		return x.cond(ctx, ref, vars, progress, path)
 	}
 	if progress != nil {
 		progress(path, StepRunning, Result{})
@@ -190,10 +192,58 @@ func (x *Executor) then(ctx context.Context, ref ActionRef, vars Vars, progress 
 	return out
 }
 
+// cond runs an If: the test, then the step that it gives. The result
+// has the test as its first child, then the steps; the step that does
+// not run is Skipped. A test that cannot read its source fails, and
+// both steps are skipped.
+func (x *Executor) cond(ctx context.Context, ref ActionRef, vars Vars, progress Progress, path string) Result {
+	out := Result{Name: If, Children: make([]Result, 1, 1+len(ref.Steps))}
+	tp := childPath(path, If, 0)
+	if progress != nil {
+		progress(tp, StepRunning, Result{})
+	}
+	t := ref.Test
+	s, err := x.waitState(ctx, t.Source, func(state.State) bool { return true }, 0, 0)
+	test := Result{Name: t.String(), State: &s}
+	if err != nil {
+		test = Result{Name: t.String(), Code: 1, Stderr: err.Error()}
+	}
+	out.Children[0] = test
+	if progress != nil {
+		st := StepDone
+		if test.Failed() {
+			st = StepFailed
+		}
+		progress(tp, st, test)
+	}
+	run := -1
+	if !test.Failed() {
+		run = 1
+		if t.Holds(s) {
+			run = 0
+		}
+	}
+	out.Code = test.Code
+	for i, step := range ref.Steps {
+		p := childPath(path, If, i+1)
+		if i != run {
+			out.Children = append(out.Children, Result{Name: stepName(step), Skipped: true})
+			if progress != nil {
+				walkSteps(step, vars, p, func(q string, _ ActionRef) { progress(q, StepSkipped, Result{}) })
+			}
+			continue
+		}
+		r := x.run(ctx, step, vars, progress, p)
+		out.Children = append(out.Children, r)
+		out.Code = r.Code
+	}
+	return out
+}
+
 // stepName gives the name of a step that did not run.
 func stepName(ref ActionRef) string {
 	switch ref.Name {
-	case All, Then:
+	case All, Then, If:
 		return ref.Name
 	case WaitFor:
 		return waitName(ref.Wait)

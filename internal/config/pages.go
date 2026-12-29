@@ -58,6 +58,10 @@ func (c *checker) pageRefs(cfg *Config) {
 			for i, s := range r.Steps {
 				walk(s, path+"."+r.Name+"["+itoa(i)+"]")
 			}
+		case core.If:
+			for i, s := range r.Steps {
+				walk(s, path+"."+[]string{"then", "else"}[i])
+			}
 		case core.PageShow:
 			if len(r.Args) != 1 {
 				jsonx.Fail(path+".args", `needs one argument: the id of a page`)

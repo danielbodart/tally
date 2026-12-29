@@ -319,7 +319,7 @@ func (c *checker) hasAction(name string) bool {
 }
 
 // actionForms are the forms of an action, for its error.
-const actionForms = `must be a command (a list of strings), {"action": name, "args": [...]}, {"all": [...]}, {"then": [...]} or {"wait": {...}}`
+const actionForms = `must be a command (a list of strings), {"action": name, "args": [...]}, {"all": [...]}, {"then": [...]}, {"wait": {...}} or {"if": {...}, "then": action, "else": action}`
 
 // action reads an action. Missing is none: nil.
 func (c *checker) action(v any, path string) Action {
@@ -340,7 +340,7 @@ func (c *checker) actionRef(v any, path string) core.ActionRef {
 			o := jsonx.Obj(v, path, "action", "args")
 			name := jsonx.Str(o.Get("action"), path+".action")
 			switch name {
-			case core.All, core.Then, core.WaitFor:
+			case core.All, core.Then, core.WaitFor, core.If:
 				jsonx.Fail(path+".action", `"`+name+`" is a composite action: use {"`+name+`": ...}`)
 			}
 			if !c.hasAction(name) {
@@ -349,6 +349,17 @@ func (c *checker) actionRef(v any, path string) core.ActionRef {
 			ref := core.ActionRef{Name: name}
 			if a := o.Get("args"); jsonx.Defined(a) {
 				ref.Args = jsonx.Argv(a, path+".args")
+			}
+			return ref
+		case v.Has(core.If):
+			o := jsonx.Obj(v, path, core.If, "then", "else")
+			if !o.Has("then") {
+				jsonx.Fail(path, `needs "then": the action to run if the test holds`)
+			}
+			ref := core.ActionRef{Name: core.If, Test: c.test(o.Get(core.If), path+"."+core.If),
+				Steps: []core.ActionRef{c.actionRef(o.Get("then"), path+".then")}}
+			if e := o.Get("else"); jsonx.Defined(e) {
+				ref.Steps = append(ref.Steps, c.actionRef(e, path+".else"))
 			}
 			return ref
 		case v.Has(core.All), v.Has(core.Then):
@@ -374,6 +385,31 @@ func (c *checker) actionRef(v any, path string) core.ActionRef {
 	}
 	jsonx.Fail(path, actionForms)
 	return core.ActionRef{}
+}
+
+// test reads the test of an if: {"source": status, "state": name} or
+// {"source": status, "not": name}. A name can also be a list of names.
+func (c *checker) test(v any, path string) core.Test {
+	o := jsonx.Obj(v, path, "source", "state", "not")
+	if !o.Has("source") || o.Has("state") == o.Has("not") {
+		jsonx.Fail(path, `needs "source", and "state" or "not"`)
+	}
+	t := core.Test{Source: c.namedSource(o.Get("source"), path+".source")}
+	key := "state"
+	if o.Has("not") {
+		key, t.Not = "not", true
+	}
+	p := path + "." + key
+	switch s := o.Get(key).(type) {
+	case string:
+		t.States = []string{s}
+	case []any:
+		t.States = jsonx.Argv(s, p)
+	}
+	if len(t.States) == 0 {
+		jsonx.Fail(p, "must be a state name or a non-empty list of state names")
+	}
+	return t
 }
 
 // wait reads the condition of a wait step: {"source": status, "state":

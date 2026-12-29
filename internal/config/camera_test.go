@@ -72,7 +72,7 @@ func TestCameraAndGestureRefusals(t *testing.T) {
 	const key = `"keys": [` + cam + `], "atem": {"switchers": {"s": {"host": "h"}}}`
 	for _, c := range []struct{ text, want string }{
 		{`{"keys": [{"press": ["a"], "longPress": []}]}`, `config.keys[0].longPress: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
-		{`{"keys": [{"press": ["a"], "doubleTap": "x"}]}`, `config.keys[0].doubleTap: must be a command (a list of strings), {"action": name, "args": [...]}, {"all": [...]}, {"then": [...]} or {"wait": {...}}`},
+		{`{"keys": [{"press": ["a"], "doubleTap": "x"}]}`, `config.keys[0].doubleTap: must be a command (a list of strings), {"action": name, "args": [...]}, {"all": [...]}, {"then": [...]}, {"wait": {...}} or {"if": {...}, "then": action, "else": action}`},
 		{`{"keys": [{"kind": "camera", "host": "h"}]}`, `config.keys[0].kind: moved; use a key with an "id" and the "camera" section`},
 		{`{"keys": [{"host": "h"}]}`, `config.keys[0].host: moved; use the "host" of a switcher in the "atem" section`},
 		{`{"keys": [{"power": {}}]}`, `config.keys[0].power: moved; use the "power" of the key's entry in the "camera" section`},

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -118,6 +119,10 @@ const (
 	Then = "then"
 	// WaitFor waits for a state of a source, or for a delay.
 	WaitFor = "wait"
+	// If tests the state of a source, and runs its first step if the
+	// test holds, else its second step, if it has one. The step that does
+	// not run is Skipped. Its code is the code of the step that ran.
+	If = "if"
 	// ExecAction is the action of a command: an argv in the config.
 	// The command module gives it.
 	ExecAction = "exec"
@@ -136,10 +141,36 @@ const (
 type ActionRef struct {
 	Name string
 	Args []string
-	// Steps are the steps of All and Then.
+	// Steps are the steps of All and Then; of If, the step to run if the
+	// test holds and, if it has one, the step to run if it does not.
 	Steps []ActionRef
 	// Wait is the condition of WaitFor.
 	Wait Wait
+	// Test is the condition of If.
+	Test Test
+}
+
+// Test is the condition of an If: the state of a source now is one of
+// States, or with Not, none of them. A source with no state yet is
+// waited for, with no timeout.
+type Test struct {
+	Source SourceRef
+	States []string
+	Not    bool
+}
+
+// Holds tells if a state passes the test.
+func (t Test) Holds(s state.State) bool {
+	return slices.Contains(t.States, s.Name) != t.Not
+}
+
+// String gives the test for a person: "if cec.power sky not on".
+func (t Test) String() string {
+	out := "if " + t.Source.String() + " "
+	if t.Not {
+		out += "not "
+	}
+	return out + strings.Join(t.States, "|")
 }
 
 // Names gives the names that an action uses: the name of each leaf
@@ -151,6 +182,11 @@ func (r ActionRef) Names() []string {
 	walk = func(r ActionRef) {
 		switch r.Name {
 		case All, Then:
+			for _, s := range r.Steps {
+				walk(s)
+			}
+		case If:
+			out = append(out, r.Test.Source.Name)
 			for _, s := range r.Steps {
 				walk(s)
 			}

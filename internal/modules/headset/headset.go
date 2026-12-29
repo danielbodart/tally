@@ -578,7 +578,7 @@ func show(a core.ActionRef) string {
 	switch a.Name {
 	case core.ExecAction:
 		return core.Show(a.Args)
-	case core.All, core.Then, core.WaitFor:
+	case core.All, core.Then, core.WaitFor, core.If:
 		return a.Name
 	}
 	if len(a.Args) == 0 {
