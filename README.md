@@ -637,7 +637,7 @@ A preset is a set of colours for the tones and the strip, and a live style. `the
 |---|---|
 | `native` | The design: the tone fills the key. |
 | `night` | Night ink, for a dark room. The keys are near-black, with no fills. A lit key has an amber outline and amber words. The strip is amber on black. All colours are warm. |
-| `colours` | Source colours. The design, and each key can have its own `accent`. A lit key (`active`) fills with its accent. A key that is on (`on`, `live`) shows a bar of its accent along its top edge, and its state word in the accent. A faded key (`dim`) shows a hint of its accent in its icon. A key with no accent keeps the colours of its tone. |
+| `colours` | Source colours. The design, and each key can have its own `accent`. A lit key (`active`) fills with its accent. A key that is on (`on`, `live`) shows a bar of its accent along its top edge, and its icon and its state word in the accent. An idle key (`idle`, `pending`) shows its icon in its accent. A faded key (`dim`) shows a hint of its accent in its icon. A key with no accent keeps the colours of its tone. |
 
 The other fields of `theme` apply on top of the preset. A colour in `theme.colors` replaces the colour of the preset. A colour that is the same as the preset's colour follows the preset when the preset changes. The `color`, `leftColor` and `rightColor` of a dial panel have priority over the preset.
 

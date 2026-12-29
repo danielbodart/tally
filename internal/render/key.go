@@ -157,10 +157,12 @@ func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline string
 		tone = theme.InkedTone(face.Tone, face.Accent)
 	case theme.AccentBar:
 		tone, _ = colors.Tone("idle")
-		tone.Sub, bar = face.Accent, face.Accent
+		tone.Icon, tone.Sub, bar = face.Accent, face.Accent, face.Accent
 		return tone, bar, ""
 	case theme.AccentTint:
 		tone.Icon = theme.Mix(tone.BG, face.Accent, theme.AccentTintMix)
+	case theme.AccentIcon:
+		tone.Icon = face.Accent
 	}
 	if theme.Lit(face.Tone) && l.LiveStyle() == theme.LiveOutline {
 		idle, _ := colors.Tone("idle")
@@ -172,7 +174,7 @@ func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline string
 }
 
 // toneColour gives the main colour of a tone on a key: the accent where
-// the preset uses it, else the background of the tone. ok is false for
+// the preset makes it the main colour, else the background of the tone. ok is false for
 // no tone or an unknown one.
 func (r Renderer) toneColour(tone, accent string) (string, bool) {
 	colors := r.layout().Colors
@@ -180,7 +182,7 @@ func (r Renderer) toneColour(tone, accent string) (string, bool) {
 	if !ok || tone == "" {
 		return "", false
 	}
-	if accent != "" && colors.Base().Accent(tone) != theme.AccentNone && colors.Base().Accent(tone) != theme.AccentTint {
+	if accent != "" && colors.Base().Accent(tone).Main() {
 		return accent, true
 	}
 	return t.BG, true

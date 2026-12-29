@@ -44,12 +44,19 @@ const (
 	AccentNone AccentUse = iota
 	// AccentFill: the accent is the colour of the tone, with its ink.
 	AccentFill
-	// AccentBar: the key is the idle key with the state word in the
-	// accent, and a bar of the accent along its top edge.
+	// AccentBar: the key is the idle key with the icon and the state
+	// word in the accent, and a bar of the accent along its top edge.
 	AccentBar
 	// AccentTint: the icon takes the accent, faded into the background.
 	AccentTint
+	// AccentIcon: the icon takes the accent. The tone keeps its other
+	// colours.
+	AccentIcon
 )
+
+// Main tells that the accent is the main colour of the tone: the fill,
+// or the bar and the state word.
+func (u AccentUse) Main() bool { return u == AccentFill || u == AccentBar }
 
 // AccentTintMix is how much of the accent a tinted icon takes, over the
 // background.
@@ -155,12 +162,16 @@ func night() Preset {
 
 // colours is the look of the design, with the accent colour of each
 // key: a lit key fills with its accent, a key that is on shows a bar of
-// it, and a faded key keeps a hint of it in its icon. A key with no
-// accent keeps the colours of its tone.
+// it and its icon and word in it, an idle key shows its icon in it, and
+// a faded key keeps a hint of it in its icon. A key with no accent
+// keeps the colours of its tone.
 func colours() Preset {
 	p := native()
 	p.Name, p.Label = "colours", "Colours"
-	p.accent = map[string]AccentUse{"active": AccentFill, "on": AccentBar, "live": AccentBar, "dim": AccentTint}
+	p.accent = map[string]AccentUse{
+		"idle": AccentIcon, "pending": AccentIcon,
+		"active": AccentFill, "on": AccentBar, "live": AccentBar, "dim": AccentTint,
+	}
 	return p
 }
 

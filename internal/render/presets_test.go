@@ -61,8 +61,8 @@ func TestNightPreset(t *testing.T) {
 }
 
 // In the colours preset, a lit key fills with its accent, a key that is
-// on shows a bar of it and the word in it, and a faded key tints its
-// icon.
+// on shows a bar of it and the icon and the word in it, an idle key
+// shows its icon in it, and a faded key tints its icon.
 func TestColoursPresetAccent(t *testing.T) {
 	m := measurer(t)
 	r := Renderer{M: m, Layout: withColors(theme.Colors{Preset: "colours"})}
@@ -73,10 +73,19 @@ func TestColoursPresetAccent(t *testing.T) {
 		t.Errorf("live: %s", live)
 	}
 	for _, tone := range []string{"on", "live"} {
-		on := r.Face(view.Face{Label: "Sky", Sub: "On", Tone: tone, Accent: blue}, 120)
+		on := r.Face(view.Face{Icon: &icon, Label: "Sky", Sub: "On", Tone: tone, Accent: blue}, 120)
 		if !strings.Contains(on, `<g clip-path="url(#bar)"><rect width="120" height="5" fill="`+blue+`"/></g>`) ||
-			!strings.Contains(on, `rx="12" fill="#26282C"/>`) || !strings.Contains(on, `fill="`+blue+`">ON<`) {
+			!strings.Contains(on, `rx="12" fill="#26282C"/>`) || !strings.Contains(on, `fill="`+blue+`">ON<`) ||
+			!strings.Contains(on, `stroke="`+blue+`"`) {
 			t.Errorf("%s: %s", tone, on)
+		}
+	}
+	for _, tone := range []string{"idle", "pending"} {
+		plain := r.Face(view.Face{Icon: &icon, Label: "Sky", Sub: "Ready", Tone: tone}, 120)
+		idle := r.Face(view.Face{Icon: &icon, Label: "Sky", Sub: "Ready", Tone: tone, Accent: blue}, 120)
+		if !strings.Contains(idle, `stroke="`+blue+`"`) || strings.Contains(idle, `fill="`+blue+`"`) ||
+			strings.Contains(idle, `url(#bar)`) || strings.Replace(idle, blue, "#E9EAEC", -1) != plain {
+			t.Errorf("%s: %s", tone, idle)
 		}
 	}
 	dim := r.Face(view.Face{Icon: &icon, Label: "Sky", Sub: "Asleep", Tone: "dim", Accent: blue}, 120)
