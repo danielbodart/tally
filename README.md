@@ -1356,7 +1356,7 @@ The engine, the config and the look do not run commands. They use no D-Bus, HID 
 
 The `tally` binary is the config level: one app with every standard module. The JSON config selects which modules mount. The library level is your own `main.go`. It gives your own list of modules to `cli.Main`.
 
-[`examples/avdeck`](examples/avdeck) is a small example: the start of the AV deck on a Raspberry Pi. It has only the command module, and marked slots for the Denon, CEC and IR modules. Run it as the `tally` binary:
+[`examples/avdeck`](examples/avdeck) is a small example: the start of the AV deck on a Raspberry Pi. It has the command, Denon, CEC and IR modules. Run it as the `tally` binary:
 
 ```sh
 go run ./examples/avdeck check --config examples/avdeck/layout.json

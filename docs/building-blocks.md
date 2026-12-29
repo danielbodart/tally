@@ -6,7 +6,7 @@ It is the preparation for two new uses: the AV deck on a Raspberry Pi (`av-contr
 ## Status
 
 The v2 refactor is done: steps 0 to 10 of its build sequence. The contracts, the modules, the wiring and the public packages exist.
-What remains is the `cec` module and Windows. The `denon` and `ir` modules are built: see `modules/denon.md` and `modules/ir.md`. See "Order of work".
+What remains is Windows. The `denon`, `cec` and `ir` modules are built: see `modules/denon.md`, `modules/cec.md` and `modules/ir.md`. See "Order of work".
 The rules of `architecture.md` and the library rules of `libraries/PLANS.md` apply.
 
 ## Aim
@@ -322,7 +322,7 @@ Many users will copy a package or fork the repository, not import it. The public
 
 ## Order of work
 
-1. **AV deck.** Add the `denon`, `cec` and `ir` modules, one commit each, in the slots of `examples/avdeck`, with the Pi wiring (`av-control.md`).
+1. **AV deck.** Done: the `denon`, `cec` and `ir` modules, in `examples/avdeck`. Next is the Pi wiring (`av-control.md`).
 2. **Windows.** Follow the order in "Windows".
 
 These two do not depend on each other. Either can come first.
