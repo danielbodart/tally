@@ -1,0 +1,32 @@
+package core
+
+// The built-in names: the engine gives these actions and sources itself,
+// on every deck, with no module. A module never gives them.
+const (
+	// Brightness is the action and the source of the deck's brightness.
+	// The action takes "+N", "-N", a level from 0 to 100, or "toggle"
+	// with an optional dim level. The source has the state "on" with the
+	// field "level".
+	Brightness = "deck.brightness"
+)
+
+// BuiltinActions are the names of the built-in actions.
+func BuiltinActions() []string { return []string{Brightness} }
+
+// BuiltinSources are the names of the built-in sources.
+func BuiltinSources() []string { return []string{Brightness} }
+
+// IsBuiltinAction tells if the engine gives an action itself.
+func IsBuiltinAction(name string) bool { return contains(BuiltinActions(), name) }
+
+// IsBuiltinSource tells if the engine gives a source itself.
+func IsBuiltinSource(name string) bool { return contains(BuiltinSources(), name) }
+
+func contains(l []string, s string) bool {
+	for _, v := range l {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}

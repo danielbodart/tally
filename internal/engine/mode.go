@@ -171,6 +171,9 @@ func (e *Engine) leave(save bool, why string) {
 	if save {
 		if m.edit != e.look {
 			e.look = m.edit
+			// The mode saves the brightness too.
+			e.bright.saving = false
+			e.emitBrightness()
 			if e.d.Save != nil {
 				if err := e.d.Save(e.look); err != nil {
 					e.log("configuration mode: cannot save: " + err.Error())

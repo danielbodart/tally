@@ -147,8 +147,8 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	}
 	env := module.CheckEnv{
 		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
-		HasSource: mods.HasSource,
-		HasAction: mods.HasAction,
+		HasSource: func(name string) bool { return core.IsBuiltinSource(name) || mods.HasSource(name) },
+		HasAction: func(name string) bool { return core.IsBuiltinAction(name) || mods.HasAction(name) },
 		KeyStatus: func(id string) (core.SourceRef, bool) { return keyStatus(cfg, id) },
 		HasDial:   func(id string) bool { return dialOf(cfg, id) != nil },
 		DialAims: func(id string) bool {
@@ -309,11 +309,11 @@ func (c *checker) sourceRef(v any, path string) core.SourceRef {
 }
 
 func (c *checker) hasSource(name string) bool {
-	return name == core.ExecSource || c.mods.HasSource(name)
+	return name == core.ExecSource || core.IsBuiltinSource(name) || c.mods.HasSource(name)
 }
 
 func (c *checker) hasAction(name string) bool {
-	return name == core.ExecAction || c.mods.HasAction(name)
+	return name == core.ExecAction || core.IsBuiltinAction(name) || c.mods.HasAction(name)
 }
 
 // actionForms are the forms of an action, for its error.

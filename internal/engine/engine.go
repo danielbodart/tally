@@ -118,6 +118,8 @@ type Engine struct {
 	gest [config.KeyCount]keyGesture
 	// waits are the waiting rings of the keys.
 	waits [config.KeyCount]keyBusy
+	// bright is the built-in brightness: see brightness.go.
+	bright brightness
 
 	// The parts of the modules: see host.go and bind.go.
 	exec  *core.Executor
@@ -210,6 +212,8 @@ func (e *Engine) Stop() {
 	e.post(func() {
 		// A stop in the configuration mode keeps the session's values.
 		e.leave(true, "stop")
+		// A change of the brightness that waits to be saved.
+		e.saveNow()
 		e.stopControls()
 		e.mu.Lock()
 		e.stopped = true

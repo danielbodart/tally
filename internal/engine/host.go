@@ -31,6 +31,7 @@ func (e *Engine) initHost() {
 	e.overlays = map[string][]module.Overlay{}
 	e.guards = map[string][]module.Guard{}
 	e.lanes = core.NewLanes()
+	e.initBrightness()
 	e.exec = &core.Executor{
 		Lookup: func(name string) (core.Action, bool) {
 			e.amu.Lock()
