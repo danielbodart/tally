@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/atem"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/view"
 )
 
 // newFadeRig is a camera key with the power on, the ATEM in state s and
 // a fake ATEM that only counts the toggles: the test moves its state.
-func newFadeRig(t *testing.T, s provider.FadeState, sub string) *rig {
+func newFadeRig(t *testing.T, s atem.FadeState, sub string) *rig {
 	t.Helper()
 	g, _ := newCameraRig(t, true)
 	g.fade.mu.Lock()
@@ -32,9 +33,7 @@ func (g *rig) tap(i int) {
 // take it.
 func (g *rig) frames(t *testing.T, remaining, rate int) {
 	t.Helper()
-	g.e.post(func() {
-		g.e.keys[0].(*cameraKey).fadeStatus(provider.FadeStatus{State: provider.FadeTransition, Remaining: remaining, Rate: rate})
-	})
+	g.fade.send(atem.Status{State: atem.Transition, Remaining: remaining, Rate: rate})
 	g.settle()
 }
 
@@ -53,7 +52,7 @@ func checkFading(t *testing.T, f view.Face, ring, icon string, hold float64) {
 // To black: the face shows at once on the release, the ring laps until
 // the ATEM starts, then follows the frames, then FTB.
 func TestFadeToBlack(t *testing.T) {
-	g := newFadeRig(t, provider.FadeLive, "Ready")
+	g := newFadeRig(t, atem.Live, "Ready")
 	g.tap(0)
 	checkFading(t, g.face(0), "alert", "camera-off", minRingTest)
 	if g.fade.toggles != 1 {
@@ -71,7 +70,7 @@ func TestFadeToBlack(t *testing.T) {
 	g.frames(t, 5, 25)
 	g.advance(frameEvery)
 	checkFading(t, g.face(0), "alert", "camera-off", 0.8)
-	g.fadeTo(t, provider.FadeBlack, "FTB")
+	g.fadeTo(t, atem.Black, "FTB")
 	if f := g.face(0); f.Hold != 0 || f.RingTone != "" || f.Tone != "alert" || !f.Blink {
 		t.Errorf("ftb %+v", f)
 	}
@@ -82,20 +81,20 @@ func TestFadeToBlack(t *testing.T) {
 	}
 }
 
-// minRingTest is status.minRing: the faint track at the start.
+// minRingTest is the faint track at the start of a fade.
 const minRingTest = 0.0001
 
 // To live: the ring has the colour of READY, or of LIVE when a program
 // uses the camera.
 func TestFadeToLive(t *testing.T) {
-	g := newFadeRig(t, provider.FadeBlack, "FTB")
+	g := newFadeRig(t, atem.Black, "FTB")
 	g.tap(0)
 	checkFading(t, g.face(0), "on", "camera", minRingTest)
 	g.frames(t, 10, 20)
-	g.e.Camera("ATEM Mini Pro", provider.CameraUse{On: true, App: "zoom"})
+	g.uses.set("ATEM Mini Pro", camera.Use{On: true, App: "zoom"})
 	g.settle()
 	checkFading(t, g.face(0), "active", "camera", 0.5)
-	g.fadeTo(t, provider.FadeLive, "zoom")
+	g.fadeTo(t, atem.Live, "zoom")
 	if f := g.face(0); f.Hold != 0 || f.RingTone != "" || f.Tone != "active" {
 		t.Errorf("live %+v", f)
 	}
@@ -104,7 +103,7 @@ func TestFadeToLive(t *testing.T) {
 // With no rate, the ring laps from the start of the fade, and starts
 // again at the top after each lap.
 func TestFadeLapsWithNoRate(t *testing.T) {
-	g := newFadeRig(t, provider.FadeLive, "Ready")
+	g := newFadeRig(t, atem.Live, "Ready")
 	g.tap(0)
 	g.advance(ms(80))
 	g.frames(t, 10, 0)
@@ -120,12 +119,12 @@ func TestFadeLapsWithNoRate(t *testing.T) {
 // A fade from the ATEM's own button shows the same, with the direction
 // from the state before.
 func TestFadeFromTheATEMButton(t *testing.T) {
-	g := newFadeRig(t, provider.FadeLive, "Ready")
-	g.fade.send(provider.FadeStatus{State: provider.FadeTransition, Remaining: 15, Rate: 25})
+	g := newFadeRig(t, atem.Live, "Ready")
+	g.fade.send(atem.Status{State: atem.Transition, Remaining: 15, Rate: 25})
 	g.waitFor(t, "fading", func() bool { return g.face(0).Sub == "Fading" })
 	checkFading(t, g.face(0), "alert", "camera-off", 0.4)
-	g.fadeTo(t, provider.FadeBlack, "FTB")
-	g.fade.send(provider.FadeStatus{State: provider.FadeTransition, Remaining: 25, Rate: 25})
+	g.fadeTo(t, atem.Black, "FTB")
+	g.fade.send(atem.Status{State: atem.Transition, Remaining: 25, Rate: 25})
 	g.waitFor(t, "fading", func() bool { return g.face(0).Sub == "Fading" })
 	checkFading(t, g.face(0), "on", "camera", minRingTest)
 	// No FAILED: no tap waits for the fade.
@@ -133,7 +132,7 @@ func TestFadeFromTheATEMButton(t *testing.T) {
 	if f := g.face(0); f.Warn || f.Sub != "Fading" {
 		t.Errorf("%+v", f)
 	}
-	g.fadeTo(t, provider.FadeLive, "Ready")
+	g.fadeTo(t, atem.Live, "Ready")
 	if g.fade.toggles != 0 {
 		t.Errorf("%d toggles", g.fade.toggles)
 	}
@@ -142,7 +141,7 @@ func TestFadeFromTheATEMButton(t *testing.T) {
 // When no fade starts within 1 s of the tap, the key shows FAILED for
 // 1.5 s, then the real state.
 func TestFadeFails(t *testing.T) {
-	g := newFadeRig(t, provider.FadeLive, "Ready")
+	g := newFadeRig(t, atem.Live, "Ready")
 	g.tap(0)
 	g.advance(ms(960))
 	checkFading(t, g.face(0), "alert", "camera-off", 0.96)
@@ -165,7 +164,7 @@ func TestFadeFails(t *testing.T) {
 
 // A failed toggle stops the fade at once and warns.
 func TestFadeToggleFails(t *testing.T) {
-	g := newFadeRig(t, provider.FadeLive, "Ready")
+	g := newFadeRig(t, atem.Live, "Ready")
 	g.fade.mu.Lock()
 	g.fade.err = errors.New("atem h: connection lost")
 	g.fade.mu.Unlock()
@@ -178,15 +177,12 @@ func TestFadeToggleFails(t *testing.T) {
 
 // The frames of the ATEM draw the key at most once in frameEvery.
 func TestFadeRedrawCap(t *testing.T) {
-	g := newFadeRig(t, provider.FadeLive, "Ready")
+	g := newFadeRig(t, atem.Live, "Ready")
 	g.frames(t, 25, 25) // the start: one draw
 	before := g.s.keyDraws[0]
-	g.e.post(func() {
-		c := g.e.keys[0].(*cameraKey)
-		for r := 24; r > 4; r-- {
-			c.fadeStatus(provider.FadeStatus{State: provider.FadeTransition, Remaining: r, Rate: 25})
-		}
-	})
+	for r := 24; r > 4; r-- {
+		g.fade.send(atem.Status{State: atem.Transition, Remaining: r, Rate: 25})
+	}
 	g.settle()
 	if n := g.s.keyDraws[0] - before; n != 0 {
 		t.Errorf("20 frames drew %d times", n)
@@ -200,7 +196,7 @@ func TestFadeRedrawCap(t *testing.T) {
 
 // A tap while a fade runs does nothing.
 func TestFadeTapWhileFading(t *testing.T) {
-	g := newFadeRig(t, provider.FadeLive, "Ready")
+	g := newFadeRig(t, atem.Live, "Ready")
 	g.tap(0)
 	g.tap(0)
 	if g.fade.toggles != 1 {
@@ -209,16 +205,16 @@ func TestFadeTapWhileFading(t *testing.T) {
 }
 
 // The faces of a fade come from the state "fading" of the config, and
-// the ring from the target state's tone.
+// the ring from the target state's tone. A "fading" with its own icon
+// keeps it.
 func TestFadeFaceFromTheConfig(t *testing.T) {
-	g := newRig(t, `{"keys": [{"kind": "camera", "host": "h",
-		"power": {"on": ["studio", "on"], "off": ["studio", "off"], "status": ["studio", "status"]},
-		"states": {"fading": {"sub": "Wait", "icon": "camera", "tone": "dim"}, "ftb": {"tone": "pending"}}}]}`,
+	g := newRig(t, `{"keys": [{"id": "cam", "icon": "fade-to-black", "status": {"source": "camera", "args": ["cam"]},
+		"states": {"fading": {"sub": "Wait", "icon": "camera", "tone": "dim"}, "ftb": {"tone": "pending"}, "ready": {"sub": "Ready"}}}], `+cameraSections+`}`,
 		(&plug{on: true}).answers())
 	g.e.Start()
 	g.settle()
-	g.fadeTo(t, provider.FadeLive, "Ready")
-	g.fade.send(provider.FadeStatus{State: provider.FadeTransition, Remaining: 25, Rate: 25})
+	g.fadeTo(t, atem.Live, "Ready")
+	g.fade.send(atem.Status{State: atem.Transition, Remaining: 25, Rate: 25})
 	g.waitFor(t, "fading", func() bool { return g.face(0).Sub == "Wait" })
 	if f := g.face(0); f.Tone != "dim" || f.RingTone != "pending" || f.Icon != config.BuiltinIcon("camera") {
 		t.Errorf("%+v", f)

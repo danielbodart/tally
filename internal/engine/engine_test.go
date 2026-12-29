@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"runtime"
 	"slices"
 	"strconv"
@@ -11,9 +12,10 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -244,22 +246,26 @@ func TestNowPlayingTicker(t *testing.T) {
 	}
 }
 
+// atemKey is a fade-to-black key: a generic key on the atem source and
+// action.
+const atemKey = `{"keys": [{"label": "Fade to black", "icon": "fade-to-black", "status": {"source": "atem"},
+	"press": {"action": "atem.fade"}, "states": {"offline": {"sub": "Offline", "tone": "dim"}, "live": {"sub": "Live", "tone": "on"},
+	"black": {"sub": "Black", "tone": "alert", "blink": true}, "fading": {"sub": "Fading", "tone": "idle"}}}],
+	"atem": {"switchers": {"studio": {"host": "%s"}}}}`
+
 func TestAtemKey(t *testing.T) {
-	g := newRig(t, `{"keys": [{"kind": "atem-fade-to-black", "host": "10.0.0.227"}]}`, nil)
+	g := newRig(t, fmt.Sprintf(atemKey, "10.0.0.227"), nil)
 	g.e.Start()
 	g.settle()
 	if f := g.face(0); f.Sub != "Offline" || f.Tone != "dim" || f.Label != "Fade to black" {
 		t.Errorf("start: %+v", f)
 	}
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
-	g.settle()
-	if !g.face(0).Warn {
-		t.Errorf("no warn")
-	}
-	if l := g.logs.all(); len(l) != 1 || l[0] != "key 0: atem 10.0.0.227 is offline" {
+	g.waitFor(t, "warn", func() bool { return g.face(0).Warn })
+	if l := g.logs.all(); len(l) != 1 || l[0] != "key 0 press: atem.fade exited 1: atem 10.0.0.227 is offline" {
 		t.Errorf("logs %q", l)
 	}
-	g.fade.set(provider.FadeLive)
+	g.fade.set(atem.Live)
 	g.waitFor(t, "live", func() bool { return g.face(0).Sub == "Live" })
 	g.advance(1600 * time.Millisecond)
 	if f := g.face(0); f.Warn || f.Sub != "Live" {
@@ -267,7 +273,7 @@ func TestAtemKey(t *testing.T) {
 	}
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
 	g.waitFor(t, "black", func() bool { return g.face(0).Sub == "Black" })
-	if f := g.face(0); f.Tone != "alert" || f.Warn {
+	if f := g.face(0); f.Tone != "alert" || f.Warn || !f.Blink {
 		t.Errorf("black: %+v", f)
 	}
 	// No refresh after a press: no command runs.
@@ -280,15 +286,22 @@ func TestAtemKey(t *testing.T) {
 	}
 }
 
+// With no driver, the switcher is offline, and a tap fails.
 func TestAtemWithoutFade(t *testing.T) {
-	g := newRig(t, `{"keys": [{"kind": "atem-fade-to-black", "host": "h"}]}`, nil, func(d *rigSetup) { d.Fade = nil })
+	g := newRig(t, fmt.Sprintf(atemKey, "h"), nil, func(d *rigSetup) {
+		mods, err := module.NewRegistry(command.New(command.Options{}), atem.New(atem.Options{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Modules = mods
+	})
 	g.e.Start()
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
-	g.settle()
-	if f := g.face(0); f.Sub != "Offline" || !f.Warn {
+	g.waitFor(t, "warn", func() bool { return g.face(0).Warn })
+	if f := g.face(0); f.Sub != "Offline" {
 		t.Errorf("%+v", f)
 	}
-	if l := g.logs.all(); len(l) != 1 || l[0] != "key 0: atem h is offline" {
+	if l := g.logs.all(); len(l) != 1 || l[0] != "key 0 press: atem.fade exited 1: atem h is offline" {
 		t.Errorf("logs %q", l)
 	}
 }

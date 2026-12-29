@@ -3,8 +3,8 @@ package engine
 import (
 	"testing"
 
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -103,7 +103,7 @@ func TestStartingRing(t *testing.T) {
 	if f := g.face(0); !near(f.Hold, 0.32) {
 		t.Errorf("at 1.32 s %+v", f)
 	}
-	g.fadeTo(t, provider.FadeLive, "Ready")
+	g.fadeTo(t, atem.Live, "Ready")
 	if f := g.face(0); f.Hold != 0 {
 		t.Errorf("ready %+v", f)
 	}
@@ -113,7 +113,7 @@ func TestStartingRing(t *testing.T) {
 		t.Error("the ring ticks after the ATEM connected")
 	}
 	// Offline again with the power on: STARTING laps again.
-	g.fade.set(provider.FadeOffline)
+	g.fade.set(atem.Offline)
 	g.waitFor(t, "starting", func() bool { return g.face(0).Sub == "Starting" })
 	g.advance(ms(200))
 	if f := g.face(0); !near(f.Hold, 0.2) {

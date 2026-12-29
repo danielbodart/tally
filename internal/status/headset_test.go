@@ -193,17 +193,3 @@ func TestBlinkOfTheHeadsetFaces(t *testing.T) {
 		t.Errorf("press on headset blinks: %+v", f)
 	}
 }
-
-func TestAtemBlackBlinks(t *testing.T) {
-	cfg, err := config.Parse([]byte(`{"version": 2, "keys": [{"kind": "atem-fade-to-black", "host": "h", "states": {"black": {"blink": true}}}]}`), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	k := cfg.Keys[0].(*config.AtemKey)
-	if f := AtemFace(k, provider.FadeBlack); !f.Blink || f.Tone != "alert" || f.Sub != "Black" {
-		t.Errorf("black: %+v", f)
-	}
-	if f := AtemFace(k, provider.FadeLive); f.Blink {
-		t.Errorf("live blinks: %+v", f)
-	}
-}

@@ -111,15 +111,14 @@ func TestSection(t *testing.T) {
 		`{"version": 2, ` + keys + `, "audio": {"needs": ["raw"]}}`:            `config.audio.needs: must be an object from a key id to its needs`,
 		`{"version": 2, ` + keys + `, "audio": {"needs": {"x": {}}}}`:          `config.audio.needs.x: "x" is not the id of a key`,
 		// A dial and a key of a kind draw no overlays.
-		`{"version": 2, "dials": [{"id": "lvl", "status": ["s"]}], "audio": {"recording": ["lvl"]}}`:                             `config.audio.recording[0]: "lvl" is not the id of a key`,
-		`{"version": 2, "dials": [{"id": "lvl", "status": ["s"]}], "audio": {"needs": {"lvl": {"m": "r"}}}}`:                     `config.audio.needs.lvl: "lvl" is not the id of a key`,
-		`{"version": 2, "keys": [{"id": "cam", "kind": "camera", "host": "h", ` + power + `}], "audio": {"recording": ["cam"]}}`: `config.audio.recording[0]: "cam" is not the id of a key`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": ["raw"]}}}`:                                                     `config.audio.needs.mic: must be an object from the name of a default input`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": 1}}}}`:                                                    `config.audio.needs.mic.m: must be a string`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": ""}}}}`:                                                   `config.audio.needs.mic.m: must be the name of an input`,
-		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"": "r"}}}}`:                                                   `config.audio.needs.mic: has an empty input name`,
-		`{"version": 2, "keys": [{"status": ["s"], "recording": true}]}`:                                                         `config.keys[0].recording: moved; use "recording": [<the key's id>] in the "audio" section`,
-		`{"version": 2, "keys": [{"status": ["s"], "needs": {"vmic": "raw"}}]}`:                                                  `config.keys[0].needs: moved; use "needs": {<the key's id>: {...}} in the "audio" section`,
+		`{"version": 2, "dials": [{"id": "lvl", "status": ["s"]}], "audio": {"recording": ["lvl"]}}`:         `config.audio.recording[0]: "lvl" is not the id of a key`,
+		`{"version": 2, "dials": [{"id": "lvl", "status": ["s"]}], "audio": {"needs": {"lvl": {"m": "r"}}}}`: `config.audio.needs.lvl: "lvl" is not the id of a key`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": ["raw"]}}}`:                                 `config.audio.needs.mic: must be an object from the name of a default input`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": 1}}}}`:                                `config.audio.needs.mic.m: must be a string`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"m": ""}}}}`:                               `config.audio.needs.mic.m: must be the name of an input`,
+		`{"version": 2, ` + keys + `, "audio": {"needs": {"mic": {"": "r"}}}}`:                               `config.audio.needs.mic: has an empty input name`,
+		`{"version": 2, "keys": [{"status": ["s"], "recording": true}]}`:                                     `config.keys[0].recording: moved; use "recording": [<the key's id>] in the "audio" section`,
+		`{"version": 2, "keys": [{"status": ["s"], "needs": {"vmic": "raw"}}]}`:                              `config.keys[0].needs: moved; use "needs": {<the key's id>: {...}} in the "audio" section`,
 	} {
 		_, err := parse(t, text)
 		if err == nil || len(err.Error()) < len(want) || err.Error()[:len(want)] != want {

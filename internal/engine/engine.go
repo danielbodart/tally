@@ -21,7 +21,7 @@ import (
 )
 
 // WarnFor is how long the failure face shows, in milliseconds.
-const WarnFor = 1500
+const WarnFor = module.FailFor / time.Millisecond
 
 // tickEvery is the redraw period of a playing now-playing panel.
 const tickEvery = time.Second
@@ -53,19 +53,15 @@ type ArtCache interface {
 
 // Deps is everything the engine uses. Surface and Clock are needed.
 // Modules give the sources, actions and topics: the command module
-// gives the commands, the media module the "media" source. Without
-// Fade, an ATEM key stays offline. Without Art, no image shows.
+// gives the commands, the media module the "media" source. Without Art,
+// no image shows.
 type Deps struct {
 	Surface Surface
 	// Modules are the modules of the wiring. The engine mounts those
 	// that the config uses, at the start.
 	Modules *module.Registry
-	// Fade gives the fade to black of an ATEM host. It connects by itself.
-	//
-	// TODO(step 7): the atem module.
-	Fade  func(host string) provider.Fade
-	Art   ArtCache
-	Clock clock.Clock
+	Art     ArtCache
+	Clock   clock.Clock
 	// Log writes one line to the log.
 	Log func(string)
 	// Base is the look of the config before the saved overrides: the
@@ -153,8 +149,8 @@ type Engine struct {
 
 type control interface {
 	draw()
-	// start begins to follow the control's state: its status triggers,
-	// or the ATEM.
+	// start begins to follow the control's state: its status and its
+	// triggers.
 	start()
 	press()
 	stop()
@@ -184,10 +180,6 @@ func New(cfg *config.Config, d Deps) *Engine {
 			case config.HeadsetMic:
 				e.hs.mic = c
 			}
-		case *config.AtemKey:
-			e.keys[i] = newAtemKey(e, i, k)
-		case *config.CameraKey:
-			e.keys[i] = newCameraKey(e, i, k)
 		}
 	}
 	for i, dl := range cfg.Dials {
@@ -216,7 +208,7 @@ func (e *Engine) Start() {
 // any goroutine.
 func (e *Engine) Feed(ev input.Event) { e.post(func() { e.input(ev) }) }
 
-// Stop stops the timers and closes the ATEM connections. In the
+// Stop stops the timers, closes the sources and stops the modules. In the
 // configuration mode it saves the edited values first. It waits for the
 // loop to end. Commands that still run are not killed; their results are
 // dropped.

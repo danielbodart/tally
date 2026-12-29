@@ -8,7 +8,9 @@ import (
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -51,7 +53,6 @@ func (e *env) daemon(path string) error {
 	eng = engine.New(cfg, engine.Deps{
 		Surface: deck,
 		Modules: mods,
-		Fade:    set.Fade,
 		Art:     art.New(e.artDir(), e.log),
 		Clock:   e.clock,
 		Log:     e.log,
@@ -70,16 +71,6 @@ func (e *env) daemon(path string) error {
 				eng.Headset(s)
 			}
 		}()
-	}
-	// The camera keys follow the programs that use their camera.
-	if set.Cameras != nil {
-		for _, dev := range cfg.CameraDevices() {
-			go func() {
-				for u := range set.Cameras.Changes(ctx, dev) {
-					eng.Camera(dev, u)
-				}
-			}()
-		}
 	}
 	ran := make(chan struct{})
 	go func() {
@@ -104,6 +95,11 @@ func (e *env) daemon(path string) error {
 func modules(commands command.Options, set platform.Set) (*module.Registry, error) {
 	return module.NewRegistry(
 		command.New(commands),
+		// The camera overlay gives a whole face while a key is held, so
+		// it comes before the overlays of the audio module, which go on
+		// top of it.
+		atem.New(set.Atem),
+		camera.New(set.Camera),
 		audio.New(set.Audio),
 		media.New(set.Media),
 		display.New(set.Display),

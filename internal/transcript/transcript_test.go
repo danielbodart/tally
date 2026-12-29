@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
@@ -221,9 +223,9 @@ func step(g *rig, s string) error {
 	case "camera":
 		switch arg(2) {
 		case "off":
-			g.camera(arg(1), provider.CameraUse{})
+			g.camera(arg(1), camera.Use{})
 		case "on":
-			g.camera(arg(1), provider.CameraUse{On: true, App: arg(3)})
+			g.camera(arg(1), camera.Use{On: true, App: arg(3)})
 		default:
 			return fmt.Errorf("want on or off")
 		}
@@ -330,10 +332,10 @@ func fade(g *rig, host string, w []string) error {
 	}
 	switch w[0] {
 	case "offline", "live", "black":
-		g.setFade(host, provider.FadeStatus{State: provider.FadeState(w[0])})
+		g.setFade(host, atem.Status{State: atem.FadeState(w[0])})
 	case "transition":
-		var s provider.FadeStatus
-		s.State = provider.FadeTransition
+		var s atem.Status
+		s.State = atem.Transition
 		if len(w) > 1 {
 			r, rate, ok := strings.Cut(w[1], "/")
 			var err1, err2 error

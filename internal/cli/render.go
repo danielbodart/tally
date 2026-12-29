@@ -112,16 +112,6 @@ var SampleCover = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToStri
 // 70 % and full.
 var holdSamples = []float64{0.3, 0.7, 1}
 
-// fadeSamples are the progress of the fade samples: the start, 30 %,
-// 70 % and full.
-var fadeSamples = []float64{0, 0.3, 0.7, 1}
-
-// waitSamples are the points of the waiting ring's lap in the samples.
-var waitSamples = []float64{0.3, 0.7}
-
-// atemStates are the ATEM key's states, in the order of the files.
-var atemStates = []provider.FadeState{provider.FadeLive, provider.FadeBlack, provider.FadeTransition, provider.FadeOffline}
-
 // renderAll writes the PNG files of every face of cfg into out, and the
 // deck overview as deck.png, and gives the paths in the order written.
 // key-*.png is the 120 px image the deck gets; face-*.png the face alone.
@@ -251,7 +241,7 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 // for the overview: its first face, or its face now with --live. It gives
 // "" for no key.
 func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, error),
-	now func(config.Status) (state.State, bool), l *live, samples []module.Sample, overlays []sampleFace) (string, error) {
+	now func(config.Status) (state.State, bool), l *live, samples []module.Sample, faces keyFaces) (string, error) {
 	first := ""
 	draw := func(name string, f view.Face) error {
 		svg, err := drawKey(fmt.Sprintf("%d-%s", i, name), f)
@@ -263,52 +253,6 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 	switch k := key.(type) {
 	case nil:
 		return "", nil
-	case *config.AtemKey:
-		for _, state := range atemStates {
-			if err := draw(string(state), status.AtemFace(k, state)); err != nil {
-				return "", err
-			}
-		}
-		failed := face.Select(status.AtemBase(k), nil, state.State{})
-		failed.Warn = true
-		if err := draw("failed", failed); err != nil {
-			return "", err
-		}
-	case *config.CameraKey:
-		for _, state := range config.CameraStates() {
-			if state == "fading" {
-				continue // see the fading samples below
-			}
-			if err := draw(state, status.CameraFace(k, state, provider.CameraUse{}, 0)); err != nil {
-				return "", err
-			}
-		}
-		failed := face.Select(status.CameraBase(k), nil, state.State{})
-		failed.Warn = true
-		samples := []sampleFace{
-			{"live-app", status.CameraFace(k, "live", provider.CameraUse{On: true, App: "Zoom"}, 0)},
-			{"failed", failed},
-		}
-		for _, state := range []string{"ready", "ftb"} {
-			for _, p := range holdSamples {
-				samples = append(samples, sampleFace{fmt.Sprintf("%s-hold-%d", state, int(p*100)), status.CameraFace(k, state, provider.CameraUse{}, p)})
-			}
-		}
-		for _, p := range waitSamples {
-			f := status.CameraFace(k, "starting", provider.CameraUse{}, 0)
-			f.Hold = p
-			samples = append(samples, sampleFace{fmt.Sprintf("starting-wait-%d", int(p*100)), f})
-		}
-		for _, target := range []string{"ftb", "ready", "live"} {
-			for _, p := range fadeSamples {
-				samples = append(samples, sampleFace{fmt.Sprintf("fading-%s-%d", target, int(p*100)), status.CameraFading(k, target, p)})
-			}
-		}
-		for _, s := range samples {
-			if err := draw(s.name, s.face); err != nil {
-				return "", err
-			}
-		}
 	case *config.CommandKey:
 		// keyFace is the face of a state, with its image: a sample
 		// image, or the cover of --live.
@@ -330,7 +274,16 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		live, isLive := now(k.Status)
 		var failed view.Face
 		var names []string
-		if len(samples) > 0 {
+		switch {
+		case len(faces.own) > 0:
+			// The module of the key's status gives all its faces: the
+			// generic samples, failure and hold faces are not drawn.
+			for _, f := range faces.own {
+				if err := draw(f.name, f.face); err != nil {
+					return "", err
+				}
+			}
+		case len(samples) > 0:
 			// A source with samples: each sample, and the failure face
 			// over the first sample without its image.
 			for _, smp := range samples {
@@ -339,7 +292,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				}
 			}
 			failed = face.Select(k.Face, k.States, samples[0].State)
-		} else {
+		default:
 			names = make([]string, 0, len(k.States)+1)
 			for _, s := range k.States {
 				names = append(names, s.Name)
@@ -358,12 +311,15 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 			}
 			failed = face.Select(k.Face, k.States, state.State{})
 		}
-		failed.Warn = true
-		if err := draw("failed", failed); err != nil {
-			return "", err
+		hs := faces.other
+		if len(faces.own) == 0 {
+			failed.Warn = true
+			if err := draw("failed", failed); err != nil {
+				return "", err
+			}
+			hs = append(headsetSamples(k, names), hs...)
 		}
-		hs := append(headsetSamples(k, names), overlays...)
-		if k.LongPress != nil {
+		if k.LongPress != nil && len(faces.own) == 0 {
 			for _, p := range holdSamples {
 				f := face.Select(k.Face, k.States, state.State{})
 				f.Hold = p
@@ -456,16 +412,23 @@ func headsetFace(k *config.CommandKey, st state.State, hs provider.HeadsetState)
 	return status.HeadsetFace(k, face.Select(k.Face, k.States, st), st, hs)
 }
 
-// faceSamplesOf gives the sample faces that the modules' overlays give
-// key i, in the order of the wiring: for example the recording-* and
-// needs-missing faces of the audio module.
-func faceSamplesOf(mods *module.Registry, cfg *config.Config, i int) []sampleFace {
+// keyFaces are the sample faces that the modules give a key
+// (module.FaceSampler), in the order of the wiring. own are the faces of
+// the module that gives the key's status source: they are all the
+// samples of the key. other are the faces of the other modules, for
+// example the recording-* and needs-missing faces of the audio module:
+// they come after the generic samples.
+type keyFaces struct {
+	own, other []sampleFace
+}
+
+func faceSamplesOf(mods *module.Registry, cfg *config.Config, i int) keyFaces {
+	var out keyFaces
 	k, ok := cfg.Keys[i].(*config.CommandKey)
 	if !ok {
-		return nil
+		return out
 	}
 	base := func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
-	var out []sampleFace
 	for _, m := range mods.Modules() {
 		s, ok := m.(module.FaceSampler)
 		if !ok {
@@ -475,8 +438,13 @@ func faceSamplesOf(mods *module.Registry, cfg *config.Config, i int) []sampleFac
 		if !ok {
 			continue
 		}
+		own := k.Status.IsSet() && slices.Contains(m.Provides().Sources, k.Status.Name)
 		for _, f := range s.SampleFaces(parsed, cfg.KeySlot(i), base) {
-			out = append(out, sampleFace{f.Name, f.Face})
+			if own {
+				out.own = append(out.own, sampleFace{f.Name, f.Face})
+			} else {
+				out.other = append(out.other, sampleFace{f.Name, f.Face})
+			}
 		}
 	}
 	return out

@@ -10,21 +10,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielbodart/tally/internal/atem"
-	"github.com/danielbodart/tally/internal/provider"
+	wire "github.com/danielbodart/tally/internal/driver/atem"
 )
 
 // fakeClient is an ATEM client that the test drives.
 type fakeClient struct {
-	events chan atem.Event
+	events chan wire.Event
 	mu     sync.Mutex
-	sent   [][]atem.Command
+	sent   [][]wire.Command
 	err    error
 	closed bool
 }
 
-func (c *fakeClient) Events() <-chan atem.Event { return c.events }
-func (c *fakeClient) Send(ctx context.Context, cmds ...atem.Command) error {
+func (c *fakeClient) Events() <-chan wire.Event { return c.events }
+func (c *fakeClient) Send(ctx context.Context, cmds ...wire.Command) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sent = append(c.sent, cmds)
@@ -52,7 +51,7 @@ func (l *logs) get() []string {
 	return slices.Clone(l.lines)
 }
 
-func next(t *testing.T, ch <-chan provider.FadeStatus) provider.FadeState {
+func next(t *testing.T, ch <-chan Status) FadeState {
 	t.Helper()
 	select {
 	case s, ok := <-ch:
@@ -66,45 +65,45 @@ func next(t *testing.T, ch <-chan provider.FadeStatus) provider.FadeState {
 	return ""
 }
 
-func ftb(black, fading bool) atem.State {
-	var s atem.State
+func ftb(black, fading bool) wire.State {
+	var s wire.State
 	s.MixEffects = 1
-	s.FadeToBlack[0] = atem.FadeToBlack{Known: true, FadeState: atem.FadeState{FullyBlack: black, InTransition: fading}}
+	s.FadeToBlack[0] = wire.FadeToBlack{Known: true, FadeState: wire.FadeState{FullyBlack: black, InTransition: fading}}
 	return s
 }
 
 func TestStates(t *testing.T) {
-	c := &fakeClient{events: make(chan atem.Event, 16)}
+	c := &fakeClient{events: make(chan wire.Event, 16)}
 	l := &logs{}
 	var gotLog func(string)
 	f := newFade("atem.local", l.log, func(log func(string)) client { gotLog = log; return c })
 	ch := f.States()
-	if s := next(t, ch); s != provider.FadeOffline {
+	if s := next(t, ch); s != Offline {
 		t.Fatalf("first %q", s)
 	}
 	// State before the whole dump is offline: no new value.
-	c.events <- atem.Event{Kind: atem.Received, State: ftb(false, false)}
-	c.events <- atem.Event{Kind: atem.Connected, State: ftb(false, false)}
-	if s := next(t, ch); s != provider.FadeLive {
+	c.events <- wire.Event{Kind: wire.Received, State: ftb(false, false)}
+	c.events <- wire.Event{Kind: wire.Connected, State: ftb(false, false)}
+	if s := next(t, ch); s != Live {
 		t.Fatalf("got %q", s)
 	}
-	c.events <- atem.Event{Kind: atem.Received, State: ftb(false, false)} // no change
-	c.events <- atem.Event{Kind: atem.Received, State: ftb(false, true)}
-	if s := next(t, ch); s != provider.FadeTransition {
+	c.events <- wire.Event{Kind: wire.Received, State: ftb(false, false)} // no change
+	c.events <- wire.Event{Kind: wire.Received, State: ftb(false, true)}
+	if s := next(t, ch); s != Transition {
 		t.Fatalf("got %q", s)
 	}
-	c.events <- atem.Event{Kind: atem.Received, State: ftb(true, false)}
-	if s := next(t, ch); s != provider.FadeBlack {
+	c.events <- wire.Event{Kind: wire.Received, State: ftb(true, false)}
+	if s := next(t, ch); s != Black {
 		t.Fatalf("got %q", s)
 	}
-	c.events <- atem.Event{Kind: atem.Disconnected, State: ftb(true, false)}
-	if s := next(t, ch); s != provider.FadeOffline {
+	c.events <- wire.Event{Kind: wire.Disconnected, State: ftb(true, false)}
+	if s := next(t, ch); s != Offline {
 		t.Fatalf("got %q", s)
 	}
 	// Connected, but no FtbS for mix effect 1: offline.
-	c.events <- atem.Event{Kind: atem.Connected}
-	c.events <- atem.Event{Kind: atem.Received, State: ftb(false, false)}
-	if s := next(t, ch); s != provider.FadeLive {
+	c.events <- wire.Event{Kind: wire.Connected}
+	c.events <- wire.Event{Kind: wire.Received, State: ftb(false, false)}
+	if s := next(t, ch); s != Live {
 		t.Fatalf("got %q", s)
 	}
 	gotLog("bad command")
@@ -118,14 +117,14 @@ func TestStates(t *testing.T) {
 }
 
 func TestToggle(t *testing.T) {
-	c := &fakeClient{events: make(chan atem.Event, 16)}
+	c := &fakeClient{events: make(chan wire.Event, 16)}
 	f := newFade("10.0.0.9", nil, func(func(string)) client { return c })
 	ch := f.States()
 	next(t, ch)
 	if err := f.Toggle(context.Background()); err == nil || err.Error() != "atem 10.0.0.9 is offline" {
 		t.Fatalf("offline toggle: %v", err)
 	}
-	c.events <- atem.Event{Kind: atem.Connected, State: ftb(false, false)}
+	c.events <- wire.Event{Kind: wire.Connected, State: ftb(false, false)}
 	next(t, ch)
 	if err := f.Toggle(context.Background()); err != nil {
 		t.Fatal(err)
@@ -134,7 +133,7 @@ func TestToggle(t *testing.T) {
 	if err := f.Toggle(context.Background()); err != c.err {
 		t.Fatalf("got %v", err)
 	}
-	want := []atem.Command{atem.FadeAuto(0)}
+	want := []wire.Command{wire.FadeAuto(0)}
 	for _, s := range c.sent {
 		if len(s) != 1 || s[0].Name != want[0].Name || !slices.Equal(s[0].Data, want[0].Data) {
 			t.Errorf("sent %+v", s)
@@ -148,10 +147,10 @@ func TestToggle(t *testing.T) {
 }
 
 func TestCloseWhileNobodyReads(t *testing.T) {
-	c := &fakeClient{events: make(chan atem.Event, 16)}
+	c := &fakeClient{events: make(chan wire.Event, 16)}
 	f := newFade("x", nil, func(func(string)) client { return c })
-	c.events <- atem.Event{Kind: atem.Connected, State: ftb(false, false)}
-	c.events <- atem.Event{Kind: atem.Received, State: ftb(true, false)}
+	c.events <- wire.Event{Kind: wire.Connected, State: ftb(false, false)}
+	c.events <- wire.Event{Kind: wire.Received, State: ftb(true, false)}
 	f.Close() // the first state is not read, and follow may wait to send
 	for range f.States() {
 	}
@@ -168,7 +167,7 @@ func TestRealClient(t *testing.T) {
 	port := sw.LocalAddr().(*net.UDPAddr).Port
 	l := &logs{}
 	f := newFade("127.0.0.1", l.log, func(log func(string)) client {
-		return atem.Dial(context.Background(), "127.0.0.1", atem.WithPort(port), atem.WithLog(log))
+		return wire.Dial(context.Background(), "127.0.0.1", wire.WithPort(port), wire.WithLog(log))
 	})
 	defer f.Close()
 	ch := f.States()
@@ -217,7 +216,7 @@ func TestRealClient(t *testing.T) {
 	dump = append(dump, cmd("FtbS", 0, 0, 0, 0)...)
 	dump = append(dump, cmd("InCm", 1, 0, 0, 0)...)
 	send(client, ackRequest, 0, 1, dump)
-	if s := next(t, ch); s != provider.FadeLive {
+	if s := next(t, ch); s != Live {
 		t.Fatalf("got %q", s)
 	}
 
@@ -234,7 +233,7 @@ func TestRealClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	send(client, ackRequest, 0, 2, cmd("FtbS", 0, 1, 0, 0))
-	if s := next(t, ch); s != provider.FadeBlack {
+	if s := next(t, ch); s != Black {
 		t.Fatalf("got %q", s)
 	}
 	if got := l.get(); !slices.Equal(got, []string{"atem 127.0.0.1: connected"}) {
@@ -245,19 +244,19 @@ func TestRealClient(t *testing.T) {
 // A fade that runs sends its frames; the status that the reader did not
 // take merges into the newest.
 func TestFadeFrames(t *testing.T) {
-	c := &fakeClient{events: make(chan atem.Event, 16)}
+	c := &fakeClient{events: make(chan wire.Event, 16)}
 	f := newFade("x", nil, func(func(string)) client { return c })
 	defer f.Close()
 	ch := f.States()
 	next(t, ch)
-	fading := func(remaining uint8) atem.State {
+	fading := func(remaining uint8) wire.State {
 		s := ftb(false, true)
 		s.FadeToBlack[0].FramesRemaining = remaining
 		s.FadeToBlack[0].Rate = 25
 		return s
 	}
-	c.events <- atem.Event{Kind: atem.Connected, State: fading(20)}
-	waitFor := func(want provider.FadeStatus) {
+	c.events <- wire.Event{Kind: wire.Connected, State: fading(20)}
+	waitFor := func(want Status) {
 		t.Helper()
 		for {
 			select {
@@ -270,18 +269,18 @@ func TestFadeFrames(t *testing.T) {
 			}
 		}
 	}
-	waitFor(provider.FadeStatus{State: provider.FadeTransition, Remaining: 20, Rate: 25})
+	waitFor(Status{State: Transition, Remaining: 20, Rate: 25})
 	for r := uint8(19); r > 0; r-- {
-		c.events <- atem.Event{Kind: atem.Received, State: fading(r)}
+		c.events <- wire.Event{Kind: wire.Received, State: fading(r)}
 	}
-	waitFor(provider.FadeStatus{State: provider.FadeTransition, Remaining: 1, Rate: 25})
-	if p, ok := (provider.FadeStatus{State: provider.FadeTransition, Remaining: 5, Rate: 25}).Progress(); !ok || p != 0.8 {
+	waitFor(Status{State: Transition, Remaining: 1, Rate: 25})
+	if p, ok := (Status{State: Transition, Remaining: 5, Rate: 25}).Progress(); !ok || p != 0.8 {
 		t.Errorf("progress %v %v", p, ok)
 	}
-	if _, ok := (provider.FadeStatus{State: provider.FadeTransition, Remaining: 5}).Progress(); ok {
+	if _, ok := (Status{State: Transition, Remaining: 5}).Progress(); ok {
 		t.Error("progress with no rate")
 	}
-	if _, ok := (provider.FadeStatus{State: provider.FadeBlack}).Progress(); ok {
+	if _, ok := (Status{State: Black}).Progress(); ok {
 		t.Error("progress with no fade")
 	}
 }

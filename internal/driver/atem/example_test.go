@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/danielbodart/tally/internal/atem"
+	"github.com/danielbodart/tally/internal/driver/atem"
 )
 
 // This is how tally follows the fade to black of mix effect 1: offline

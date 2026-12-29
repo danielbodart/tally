@@ -9,15 +9,14 @@ import (
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/panel"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/status"
 	"github.com/danielbodart/tally/internal/view"
 )
 
-// warner shows the failure face for WarnFor after a failed press, turn
-// or ATEM toggle. Each failure starts the time again. Status failures do
-// not warn.
+// warner shows the failure face for WarnFor after a failed press or
+// turn. Each failure starts the time again. Status failures do not
+// warn.
 type warner struct {
 	e      *Engine
 	on     bool
@@ -90,6 +89,8 @@ type commandKey struct {
 	// BLUETOOTH MODE (as hint tells) on the output key, for WarnFor.
 	flash warner
 	hint  headsetHint
+	// endBusy ends the waiting ring of a busy state, or is nil.
+	endBusy func()
 }
 
 func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
@@ -104,6 +105,7 @@ func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 // shows until then.
 func (c *commandKey) took(s state.State) {
 	c.now = s
+	c.followBusy()
 	if c.k.Headset.Role == config.HeadsetOutput {
 		c.e.headsetStatus(s)
 	}
@@ -120,7 +122,7 @@ func (c *commandKey) took(s state.State) {
 //
 // TODO(step 8): the headset faces are the headset module's overlays.
 func (c *commandKey) draw() {
-	f := c.e.overlayKey(c.e.keyName(c.i), face.Select(c.k.Face, c.k.States, c.now), c.now,
+	f := c.e.overlayKey(c.i, c.k, face.Select(c.k.Face, c.k.States, c.now), c.now,
 		face.SelectState(c.k.States, c.now))
 	switch c.k.Headset.Role {
 	case config.HeadsetOutput:
@@ -161,9 +163,27 @@ func (c *commandKey) press() {
 func (c *commandKey) stop() {
 	c.w.stop()
 	c.flash.stop()
+	c.endBusy = nil // stopControls takes the rings away
 }
 
+// followBusy laps the waiting ring while the state is busy, such as a
+// camera that starts.
+func (c *commandKey) followBusy() {
+	switch {
+	case c.now.Busy && c.endBusy == nil:
+		c.endBusy = c.e.beginBusy(c.i, 0)
+	case !c.now.Busy && c.endBusy != nil:
+		c.endBusy()
+		c.endBusy = nil
+	}
+}
+
+// gestures: none in a quick state, such as a camera that is off: a tap
+// acts at once on key down.
 func (c *commandKey) gestures() (long, double bool) {
+	if c.now.Quick {
+		return false, false
+	}
 	return c.k.LongPress != nil, c.k.DoubleTap != nil
 }
 func (c *commandKey) longPress() { c.e.pressThenRefresh(c.i, c.k.LongPress, &c.w, c.src) }
@@ -194,71 +214,6 @@ func (e *Engine) loadImage(url string, loaded func(url string)) {
 			}
 		})
 	})
-}
-
-// atemKey follows the fade to black of an ATEM switcher and toggles it.
-type atemKey struct {
-	e     *Engine
-	i     int
-	k     *config.AtemKey
-	state provider.FadeState
-	fade  provider.Fade
-	w     warner
-}
-
-func newAtemKey(e *Engine, i int, k *config.AtemKey) *atemKey {
-	a := &atemKey{e: e, i: i, k: k, state: provider.FadeOffline}
-	a.w = warner{e: e, redraw: a.draw}
-	return a
-}
-
-func (a *atemKey) start() {
-	if a.e.d.Fade == nil {
-		return
-	}
-	a.fade = a.e.d.Fade(a.k.Host)
-	states := a.fade.States()
-	go func() {
-		for st := range states {
-			s := st.State
-			a.e.post(func() {
-				if s != a.state {
-					a.state = s
-					a.draw()
-				}
-			})
-		}
-	}()
-}
-
-func (a *atemKey) draw() { a.e.drawFace(a.i, status.AtemFace(a.k, a.state), a.w.on) }
-
-// press toggles the fade. There is no refresh: the state change comes
-// from the switcher.
-func (a *atemKey) press() {
-	failed := func(msg string) {
-		a.e.log(a.e.keyName(a.i) + ": " + msg)
-		a.w.warn()
-	}
-	if a.fade == nil {
-		failed("atem " + a.k.Host + " is offline")
-		return
-	}
-	f, ctx := a.fade, a.e.ctx
-	end := a.e.beginBusy(a.i, busyFrom)
-	a.e.spawn(func() func() {
-		if err := f.Toggle(ctx); err != nil {
-			return func() { end(); failed(err.Error()) }
-		}
-		return end
-	})
-}
-
-func (a *atemKey) stop() {
-	a.w.stop()
-	if a.fade != nil {
-		_ = a.fade.Close()
-	}
 }
 
 // dialControl runs a dial's commands and shows its panel.

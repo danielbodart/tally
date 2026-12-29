@@ -7,13 +7,26 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/modules/atem"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
 
-const cameraConfig = `{"keys": [{"kind": "camera", "host": "10.0.0.227", "device": "ATEM Mini Pro",
-	"power": {"on": ["studio", "on"], "off": ["studio", "off"], "status": ["studio", "status"]}}]}`
+// cameraKey is the camera key of Dan's desk: a generic key on the camera
+// and atem modules, with the faces of each state.
+const cameraKey = `{"id": "cam", "label": "Camera", "icon": "camera", "status": {"source": "camera", "args": ["cam"]},
+	"press": {"action": "camera.toggle", "args": ["cam"]}, "longPress": {"action": "camera.power", "args": ["cam", "off"]},
+	"states": {"off": {"sub": "Off", "tone": "dim"}, "unknown": {"sub": "Unknown", "tone": "dim"},
+		"starting": {"sub": "Starting", "tone": "idle"}, "ready": {"sub": "Ready", "tone": "on"}, "live": {"sub": "Live", "tone": "active"},
+		"ftb": {"icon": "camera-off", "sub": "FTB", "tone": "alert", "blink": true}, "fading": {"sub": "Fading", "tone": "idle"}}}`
+
+// cameraSections are the atem and camera sections of the camera key.
+const cameraSections = `"atem": {"switchers": {"studio": {"host": "10.0.0.227"}}},
+	"camera": {"cam": {"atem": "studio", "device": "ATEM Mini Pro",
+		"power": {"on": ["studio", "on"], "off": ["studio", "off"], "status": ["studio", "status"]}}}`
+
+const cameraConfig = `{"keys": [` + cameraKey + `], ` + cameraSections + `}`
 
 // plug is the fake smart plug.
 type plug struct {
@@ -61,7 +74,7 @@ func newCameraRig(t *testing.T, on bool) (*rig, *plug) {
 }
 
 // fadeTo moves the fake ATEM and waits for the key to show it.
-func (g *rig) fadeTo(t *testing.T, s provider.FadeState, sub string) {
+func (g *rig) fadeTo(t *testing.T, s atem.FadeState, sub string) {
 	t.Helper()
 	g.fade.set(s)
 	g.waitFor(t, "the key shows "+sub, func() bool { return g.face(0).Sub == sub })
@@ -87,28 +100,28 @@ func TestCameraKeyFaces(t *testing.T) {
 	if f := g.face(0); f.Sub != "Starting" || f.Tone != "idle" {
 		t.Errorf("starting %+v", f)
 	}
-	g.fadeTo(t, provider.FadeLive, "Ready")
+	g.fadeTo(t, atem.Live, "Ready")
 	if f := g.face(0); f.Tone != "on" {
 		t.Errorf("ready %+v", f)
 	}
-	g.e.Camera("ATEM Mini Pro", provider.CameraUse{On: true, App: "zoom"})
+	g.uses.set("ATEM Mini Pro", camera.Use{On: true, App: "zoom"})
 	g.settle()
 	if f := g.face(0); f.Sub != "zoom" || f.SubFallback != "Live" || f.Tone != "active" {
 		t.Errorf("live %+v", f)
 	}
 	// Another camera does not change the key.
-	g.e.Camera("Logitech", provider.CameraUse{})
+	g.uses.set("Logitech", camera.Use{})
 	g.settle()
 	if f := g.face(0); f.Sub != "zoom" {
 		t.Errorf("another camera changed the key: %+v", f)
 	}
-	g.fadeTo(t, provider.FadeBlack, "FTB")
+	g.fadeTo(t, atem.Black, "FTB")
 	if f := g.face(0); f.Tone != "alert" || !f.Blink || f.Icon != config.BuiltinIcon("camera-off") {
 		t.Errorf("ftb %+v", f)
 	}
-	g.fadeTo(t, provider.FadeTransition, "Fading")
-	g.e.Camera("ATEM Mini Pro", provider.CameraUse{On: true})
-	g.fadeTo(t, provider.FadeLive, "Live")
+	g.fadeTo(t, atem.Transition, "Fading")
+	g.uses.set("ATEM Mini Pro", camera.Use{On: true})
+	g.fadeTo(t, atem.Live, "Live")
 	if f := g.face(0); f.SubFallback != "" {
 		t.Errorf("live with no name %+v", f)
 	}
@@ -133,7 +146,7 @@ func TestCameraTapPowersOn(t *testing.T) {
 	if n := g.calls("studio status"); n != before+2 {
 		t.Errorf("the status ran %d more times, want 2", n-before)
 	}
-	g.fadeTo(t, provider.FadeLive, "Ready")
+	g.fadeTo(t, atem.Live, "Ready")
 	if got := g.commands(); !slices.Equal(got, []string{"studio on"}) {
 		t.Errorf("ran %q", got)
 	}
@@ -143,7 +156,7 @@ func TestCameraTapPowersOn(t *testing.T) {
 // 500 ms turns the power off, and its release does nothing.
 func TestCameraTapFadesAndHoldPowersOff(t *testing.T) {
 	g, p := newCameraRig(t, true)
-	g.fadeTo(t, provider.FadeLive, "Ready")
+	g.fadeTo(t, atem.Live, "Ready")
 	g.keyDown(0)
 	g.advance(ms(100))
 	if f := g.face(0); f.Sub != "Ready" {
@@ -170,7 +183,7 @@ func TestCameraTapFadesAndHoldPowersOff(t *testing.T) {
 	if got := g.commands(); !slices.Equal(got, []string{"studio off"}) {
 		t.Fatalf("ran %q", got)
 	}
-	if f := g.face(0); f.Sub != "Off" || f.Hold != 1 || f.Icon != config.BuiltinIcon("camera-off") || p.on {
+	if f := g.face(0); f.Sub != "Off" || f.Hold != 1 || f.Icon == nil || *f.Icon != *config.BuiltinIcon("camera-off") || p.on {
 		t.Errorf("at 500 ms %+v", f)
 	}
 	g.keyUp(0)
@@ -181,7 +194,7 @@ func TestCameraTapFadesAndHoldPowersOff(t *testing.T) {
 		t.Errorf("the release acted: %q", got)
 	}
 	// The power status wins over the ATEM, which goes some time later.
-	g.fade.set(provider.FadeOffline)
+	g.fade.set(atem.Offline)
 	g.waitFor(t, "status after offline", func() bool { return g.face(0).Sub == "Off" })
 }
 
@@ -243,30 +256,56 @@ func TestCameraFollowsTheATEM(t *testing.T) {
 	p.mu.Lock()
 	p.on = true
 	p.mu.Unlock()
-	g.fadeTo(t, provider.FadeLive, "Ready")
+	g.fadeTo(t, atem.Live, "Ready")
 	p.mu.Lock()
 	p.on = false
 	p.mu.Unlock()
 	before := g.calls("studio status")
-	g.fade.set(provider.FadeOffline)
+	g.fade.set(atem.Offline)
 	g.waitFor(t, "off", func() bool { return g.face(0).Sub == "Off" })
 	if g.calls("studio status") != before+1 {
 		t.Error("the disconnect did not run the status")
 	}
 }
 
-// The states of the config change the faces.
+// The states of the config are the faces: here OFF is DARK on idle, and
+// FTB does not blink.
 func TestCameraStatesFromTheConfig(t *testing.T) {
-	g := newRig(t, `{"keys": [{"kind": "camera", "host": "h", "label": "Cam", "icon": "fade-to-black",
-		"power": {"on": ["studio", "on"], "off": ["studio", "off"], "status": ["studio", "status"]},
-		"states": {"off": {"sub": "Dark", "tone": "idle"}, "ftb": {"blink": false, "sub": "Black"}}}]}`, (&plug{}).answers())
+	g := newRig(t, `{"keys": [{"id": "cam", "label": "Cam", "icon": "fade-to-black", "status": {"source": "camera", "args": ["cam"]},
+		"states": {"off": {"sub": "Dark", "tone": "idle"}, "ftb": {"sub": "Black", "tone": "alert"}}}], `+cameraSections+`}`, (&plug{}).answers())
 	g.e.Start()
 	g.settle()
 	if f := g.face(0); f.Sub != "Dark" || f.Tone != "idle" || f.Label != "Cam" || f.Icon != config.BuiltinIcon("fade-to-black") {
 		t.Errorf("off %+v", f)
 	}
-	g.fadeTo(t, provider.FadeBlack, "Black")
+	g.fadeTo(t, atem.Black, "Black")
 	if f := g.face(0); f.Blink {
 		t.Errorf("ftb blinks: %+v", f)
 	}
+}
+
+// The overlays of one key apply in the order of the wiring: the camera
+// first, then the audio module. So the NO MIC of a missing input goes on
+// top of the camera's hold face.
+func TestCameraAndAudioOverlaysCompose(t *testing.T) {
+	p := &plug{on: true}
+	a := &audio{}
+	g := newRig(t, `{"keys": [`+cameraKey+`], `+cameraSections+`, "audio": {"needs": {"cam": {"vmic": "raw"}}}}`,
+		p.answers(), func(d *rigSetup) { d.Audio = a })
+	g.e.Start()
+	g.settle()
+	g.fadeTo(t, atem.Live, "Ready")
+	g.inputs("vmic", "vmic")
+	if f := g.face(0); f.Sub != "No mic" || f.Tone != "dim" {
+		t.Fatalf("missing: %+v", f)
+	}
+	g.keyDown(0)
+	g.advance(ms(290))
+	if f := g.face(0); f.Sub != "No mic" || f.Badge != view.BadgePower || f.Hold <= 0 {
+		t.Errorf("hold: %+v", f)
+	}
+	// The release before 500 ms is a tap: it fades to black.
+	g.keyUp(0)
+	g.inputs("vmic", "vmic", "raw")
+	g.waitFor(t, "FTB", func() bool { return g.face(0).Sub == "FTB" })
 }

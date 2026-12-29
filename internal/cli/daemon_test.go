@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -103,8 +105,8 @@ func (h fakeHeadset) Changes(ctx context.Context, o provider.HeadsetOptions) <-c
 
 type fakeCameras struct{ s *seen }
 
-func (c fakeCameras) Changes(ctx context.Context, dev string) <-chan provider.CameraUse {
-	return stream[provider.CameraUse](c.s, ctx, "camera "+dev)
+func (c fakeCameras) Changes(ctx context.Context, dev string) <-chan camera.Use {
+	return stream[camera.Use](c.s, ctx, "camera "+dev)
 }
 
 // fakeAudio is the sound server of the audio module: each watch tells
@@ -193,14 +195,14 @@ func fullPlatform(s *seen) platform.Set {
 		Audio:  audio.Options{Server: fakeAudio{testkit.NewAudio(tape), s}},
 		Media:  media.Options{Media: fakeMedia{testkit.NewMedia(tape), s}, Player: player},
 		Player: player,
-		Fade: func(host string) provider.Fade {
+		Atem: atem.Options{Dial: func(host string, _ func(string)) atem.Conn {
 			s.add("fade open " + host)
 			return testkit.NewFade(host, tape)
-		},
+		}},
+		Camera:  camera.Options{Uses: fakeCameras{s}},
 		Decks:   drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
 		Display: display.Options{Watcher: fakeDisplay{s}},
 		Headset: fakeHeadset{s},
-		Cameras: fakeCameras{s},
 		Close:   func() { s.add("platform close") },
 	}
 }
@@ -276,5 +278,21 @@ func TestDaemonStartsOnlyWhatTheConfigUses(t *testing.T) {
 	}
 	if len(started) > 0 {
 		t.Errorf("started with a plain key: %s", strings.Join(started, ", "))
+	}
+}
+
+// The camera's overlay gives a whole face while its key is held, so it
+// comes before the audio module's overlays in the wiring: they go on top.
+func TestOverlayOrder(t *testing.T) {
+	mods, err := modules(command.Options{}, platform.Set{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := map[string]int{}
+	for i, m := range mods.Modules() {
+		at[m.Name()] = i
+	}
+	if at["camera"] > at["audio"] {
+		t.Errorf("the order of the wiring: %v", at)
 	}
 }

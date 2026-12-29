@@ -2,7 +2,13 @@ package config
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
+	"github.com/danielbodart/tally/internal/modules/camera"
 )
 
 // A key can have a long press and a double tap, in each action form.
@@ -27,55 +33,63 @@ func TestGestures(t *testing.T) {
 	}
 }
 
-func TestCameraKey(t *testing.T) {
-	cfg := mustParse(t, `{"keys": [{"kind": "camera", "host": "10.0.0.227", "device": "ATEM Mini Pro", "label": "Cam",
-		"power": {"on": ["studio", "video", "on"], "off": ["studio", "video", "off"], "status": ["studio", "video", "status"]},
-		"states": {"ftb": {"blink": false}, "live": {"sub": "On air"}}}]}`)
-	k := cfg.Keys[0].(*CameraKey)
-	if k.Host != "10.0.0.227" || k.Device != "ATEM Mini Pro" || *k.Face.Label != "Cam" {
-		t.Errorf("key %+v", k)
+// The camera key is a generic key with the "camera" and "atem"
+// sections. The sections name the key by its id.
+func TestCameraSection(t *testing.T) {
+	cfg := mustParse(t, `{"keys": [{"id": "cam", "label": "Cam", "status": {"source": "camera", "args": ["cam"]},
+		"press": {"action": "camera.toggle", "args": ["cam"]}, "longPress": {"action": "camera.power", "args": ["cam", "off"]},
+		"states": {"ftb": {"blink": false}, "live": {"sub": "On air"}}}],
+		"atem": {"switchers": {"studio": {"host": "10.0.0.227"}}},
+		"camera": {"cam": {"atem": "studio", "device": "ATEM Mini Pro",
+			"power": {"on": ["studio", "video", "on"], "off": ["studio", "video", "off"], "status": ["studio", "video", "status"]}}}}`)
+	c := cfg.Sections["camera"].(camera.Config)
+	e := c.Entries[0]
+	if e.Slot != "cam" || e.Atem != "studio" || e.Device != "ATEM Mini Pro" || e.Every != 30*time.Second ||
+		!slices.Equal(e.On, []string{"studio", "video", "on"}) || !slices.Equal(e.Off, []string{"studio", "video", "off"}) ||
+		!slices.Equal(e.Status, []string{"studio", "video", "status"}) {
+		t.Errorf("entry %+v", e)
 	}
-	p := k.Power
-	if !slices.Equal(p.On, Argv{"studio", "video", "on"}) || !slices.Equal(p.Off, Argv{"studio", "video", "off"}) ||
-		!slices.Equal(p.Status, Argv{"studio", "video", "status"}) {
-		t.Errorf("power %+v", p)
+	if a := cfg.Sections["atem"].(atem.Config); !slices.Equal(a.Switchers, []atem.Switcher{{Name: "studio", Host: "10.0.0.227"}}) {
+		t.Errorf("atem %+v", a)
 	}
-	// The power status runs every 30 s by default.
-	if len(p.Refresh) != 1 || p.Refresh[0].Topic != "" || p.Refresh[0].Seconds != 30 {
-		t.Errorf("refresh %+v", p.Refresh)
+	// The section uses the commands and the ATEM: their modules mount.
+	names := cfg.Names()
+	for _, n := range []string{"camera", "camera.toggle", "camera.power", "atem", "atem.fade", "exec"} {
+		if !names[n] {
+			t.Errorf("names %v lack %s", module.Names(names), n)
+		}
 	}
-	ftb, _ := k.States.Lookup("ftb")
-	if ftb.Blink || !ftb.BlinkSet {
-		t.Errorf("ftb %+v", ftb)
-	}
-	if got := cfg.CameraDevices(); !slices.Equal(got, []string{"ATEM Mini Pro"}) {
-		t.Errorf("devices %q", got)
-	}
-	// No device: no check of the use.
-	cfg = mustParse(t, `{"keys": [{"kind": "camera", "host": "h", "power": {"on": ["a"], "off": ["b"], "status": ["c"], "refresh": ["audio"]}}]}`)
-	if k := cfg.Keys[0].(*CameraKey); k.Device != "" || len(cfg.CameraDevices()) != 0 || k.Power.Refresh[0].Topic != "audio" {
-		t.Errorf("no device %+v", k)
+	cfg = mustParse(t, `{"keys": [{"id": "cam"}], "atem": {"switchers": {"s": {"host": "h"}}},
+		"camera": {"cam": {"atem": "s", "power": {"on": ["a"], "off": ["b"], "status": ["c"], "every": "1m"}}}}`)
+	if e := cfg.Sections["camera"].(camera.Config).Entries[0]; e.Device != "" || e.Every != time.Minute {
+		t.Errorf("no device %+v", e)
 	}
 }
 
 func TestCameraAndGestureRefusals(t *testing.T) {
 	const pw = `"power": {"on": ["a"], "off": ["b"], "status": ["c"]}`
+	const key = `"keys": [{"id": "cam"}]`
 	for _, c := range []struct{ text, want string }{
 		{`{"keys": [{"press": ["a"], "longPress": []}]}`, `config.keys[0].longPress: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
 		{`{"keys": [{"press": ["a"], "doubleTap": "x"}]}`, `config.keys[0].doubleTap: must be a command (a list of strings), {"action": name, "args": [...]}, {"all": [...]}, {"then": [...]} or {"wait": {...}}`},
-		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "longPress": ["a"]}]}`, `config.keys[0].longPress: unknown field; expected one of kind, id, host, states, icon, label, sub, tone, accent`},
-		{`{"keys": [{"kind": "camera", "host": "h"}]}`, `config.keys[0].power: is needed: {"on": [command...], "off": [command...], "status": [command...]}`},
-		{`{"keys": [{"kind": "camera", ` + pw + `}]}`, `config.keys[0].host: must be a string`},
-		{`{"keys": [{"kind": "camera", "host": "", ` + pw + `}]}`, `config.keys[0].host: must be the address of the ATEM`},
-		{`{"keys": [{"kind": "camera", "host": "h", "power": {"on": ["a"], "off": ["b"]}}]}`, `config.keys[0].power.status: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
-		{`{"keys": [{"kind": "camera", "host": "h", "power": {"on": ["a"], "status": ["c"]}}]}`, `config.keys[0].power.off: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
-		{`{"keys": [{"kind": "camera", "host": "h", "power": {"toggle": ["a"]}}]}`, `config.keys[0].power.toggle: unknown field; expected one of on, off, status, refresh`},
-		{`{"keys": [{"kind": "camera", "host": "h", "device": "", ` + pw + `}]}`, `config.keys[0].device: must be a part of the camera's V4L2 name, such as "ATEM Mini Pro"`},
-		{`{"keys": [{"kind": "camera", "host": "h", "press": ["x"], ` + pw + `}]}`, `config.keys[0].press: unknown field; expected one of kind, id, host, power, device, states, icon, label, sub, tone, accent`},
-		{`{"keys": [{"kind": "camera", "host": "h", "states": {"black": {}}, ` + pw + `}]}`, `config.keys[0].states.black: unknown state; known: off, unknown, starting, ready, live, ftb, fading`},
+		{`{"keys": [{"kind": "camera", "host": "h"}]}`, `config.keys[0].kind: moved; use a key with an "id" and the "camera" section`},
+		{`{"keys": [{"host": "h"}]}`, `config.keys[0].host: moved; use the "host" of a switcher in the "atem" section`},
+		{`{"keys": [{"power": {}}]}`, `config.keys[0].power: moved; use the "power" of the key's entry in the "camera" section`},
+		{`{"keys": [{"device": "d"}]}`, `config.keys[0].device: moved; use the "device" of the key's entry in the "camera" section`},
+		{`{"atem": {}}`, `config.atem.switchers: must be an object from a name to a switcher`},
+		{`{"atem": {"switchers": {"s": {"host": ""}}}}`, `config.atem.switchers.s.host: must be the address of the ATEM`},
+		{`{"atem": {"switchers": {"s t": {"host": "h"}}}}`, `config.atem.switchers.s t: must be letters, digits, _, . or -`},
+		{`{"atem": {"switchers": {"s": {"host": "h", "me": 2}}}}`, `config.atem.switchers.s.me: unknown field`},
+		{`{` + key + `, "camera": {"other": {"atem": "s", ` + pw + `}}}`, `config.camera.other: "other" is not the id of a key`},
+		{`{` + key + `, "camera": {"cam": {` + pw + `}}}`, `config.camera.cam.atem: must be a string`},
+		{`{` + key + `, "camera": {"cam": {"atem": "s"}}}`, `config.camera.cam.power: is needed: {"on": [command...], "off": [command...], "status": [command...]}`},
+		{`{` + key + `, "camera": {"cam": {"atem": "s", "power": {"on": ["a"], "off": ["b"]}}}}`, `config.camera.cam.power.status: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
+		{`{` + key + `, "camera": {"cam": {"atem": "s", "power": {"toggle": ["a"]}}}}`, `config.camera.cam.power.toggle: unknown field; expected one of on, off, status, every`},
+		{`{` + key + `, "camera": {"cam": {"atem": "s", "device": "", ` + pw + `}}}`, `config.camera.cam.device: must be a part of the camera's V4L2 name, such as "ATEM Mini Pro"`},
+		{`{` + key + `, "camera": {"cam": {"atem": "s", "power": {"on": ["a"], "off": ["b"], "status": ["c"], "every": "0s"}}}}`, `config.camera.cam.power.every: must be a time such as "30s"`},
 	} {
 		_, err := parseText((c.text))
-		if err == nil || err.Error() != c.want {
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
 			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
 		}
 	}

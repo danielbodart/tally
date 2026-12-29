@@ -16,7 +16,9 @@ import (
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -40,9 +42,8 @@ type rig struct {
 	player  *testkit.Player
 	screen  *fakeDisplay
 	audio   *testkit.Audio
-
-	mu    sync.Mutex
-	fades map[string]*testkit.Fade
+	dial    *testkit.Dial
+	cameras *testkit.Cameras
 }
 
 func newRig(t *testing.T, path string) *rig {
@@ -51,8 +52,11 @@ func newRig(t *testing.T, path string) *rig {
 	clk := clock.NewFake(t0)
 	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
 		topics: testkit.NewTopics(), clk: clk, media: testkit.NewMedia(tape),
-		player: testkit.NewPlayer(tape), audio: testkit.NewAudio(tape), screen: &fakeDisplay{}, fades: map[string]*testkit.Fade{}}
+		player: testkit.NewPlayer(tape), audio: testkit.NewAudio(tape), screen: &fakeDisplay{},
+		dial: testkit.NewDial(tape), cameras: testkit.NewCameras()}
+	// The order of cli's wiring.
 	mods, err := module.NewRegistry(command.New(command.Options{Run: g.runner.Output}),
+		atem.New(atem.Options{Dial: g.dial.Dial}), camera.New(camera.Options{Uses: g.cameras}),
 		g.topics.Wrap(audio.New(audio.Options{Server: g.audio})), media.New(media.Options{Media: g.media, Player: g.player}),
 		display.New(display.Options{Watcher: g.screen}))
 	if err != nil {
@@ -65,7 +69,6 @@ func newRig(t *testing.T, path string) *rig {
 	g.e = engine.New(cfg, engine.Deps{
 		Surface: g.surface,
 		Modules: mods,
-		Fade:    g.fade,
 		Art:     testkit.NewArt(tape),
 		Clock:   settledClock{Fake: clk, settle: func() { g.e.Settle() }},
 		Log:     testkit.Log(tape),
@@ -75,20 +78,8 @@ func newRig(t *testing.T, path string) *rig {
 	return g
 }
 
-// fade gives the fake ATEM of a host. The engine calls it.
-func (g *rig) fade(host string) provider.Fade {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.tape.Write("fade open " + host)
-	f := testkit.NewFade(host, g.tape)
-	g.fades[host] = f
-	return f
-}
-
 func (g *rig) fadeOf(host string) *testkit.Fade {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	f := g.fades[host]
+	f := g.dial.Of(host)
 	if f == nil {
 		g.t.Fatalf("no ATEM %s is open", host)
 	}
@@ -186,11 +177,9 @@ func (g *rig) display(off bool) {
 		g.screen.Set(display.On)
 	}
 }
-func (g *rig) camera(dev string, u provider.CameraUse) {
-	g.e.Camera(dev, u)
-}
-func (g *rig) setFade(host string, s provider.FadeStatus) { g.fadeOf(host).Set(s) }
-func (g *rig) failFade(host, msg string)                  { g.fadeOf(host).Fail(msg) }
+func (g *rig) camera(dev string, u camera.Use)    { g.cameras.Set(dev, u) }
+func (g *rig) setFade(host string, s atem.Status) { g.fadeOf(host).Set(s) }
+func (g *rig) failFade(host, msg string)          { g.fadeOf(host).Fail(msg) }
 
 func (g *rig) answer(cmd string, r command.Output) { g.runner.Answer(cmd, r) }
 func (g *rig) setMedia(t media.Track, ok bool)     { g.media.Set(t, ok) }

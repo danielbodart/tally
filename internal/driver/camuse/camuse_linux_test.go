@@ -1,4 +1,4 @@
-package camera
+package camuse
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 )
 
 // fakeSys makes a /sys/class/video4linux with the names given.
@@ -74,7 +73,7 @@ func TestScanProc(t *testing.T) {
 	}
 	process(t, proc, 40, "chrome", "/dev/null", "/dev/video1")
 	process(t, proc, 30, "zoom", "/dev/video0")
-	if u := ScanProc(proc, devs, os.Getuid()); u != (provider.CameraUse{On: true, App: "zoom"}) {
+	if u := ScanProc(proc, devs, os.Getuid()); u != (Use{On: true, App: "zoom"}) {
 		t.Errorf("got %+v", u)
 	}
 	// Processes of other users do not count.
@@ -92,12 +91,12 @@ func TestGraphUse(t *testing.T) {
 	}
 	defer f.Close()
 	g := Graph{}
-	var steps []provider.CameraUse
+	var steps []Use
 	err = g.Follow(f, func() { steps = append(steps, g.Use("ATEM Mini Pro")) })
 	if err == nil || !strings.Contains(err.Error(), "EOF") {
 		t.Errorf("end %v", err)
 	}
-	want := []provider.CameraUse{{}, {On: true, App: "Firefox"}, {}}
+	want := []Use{{}, {On: true, App: "Firefox"}, {}}
 	if !slices.Equal(steps, want) {
 		t.Errorf("steps %+v, want %+v", steps, want)
 	}
@@ -119,7 +118,7 @@ func TestGraphAppNames(t *testing.T) {
 		2: {Type: "PipeWire:Interface:Node", Props: map[string]any{"node.name": "obs-input"}},
 		3: {Type: "PipeWire:Interface:Link", State: "paused", Out: 1, In: 2},
 	}
-	if u := g.Use("ATEM"); u != (provider.CameraUse{On: true, App: "obs-input"}) {
+	if u := g.Use("ATEM"); u != (Use{On: true, App: "obs-input"}) {
 		t.Errorf("node name: %+v", u)
 	}
 	g[2].Props["node.description"] = "OBS"
@@ -137,22 +136,22 @@ func TestGraphAppNames(t *testing.T) {
 	}
 	// Suspended and the link paused: not in use, and no name.
 	g[1].State = "suspended"
-	if u := g.Use("ATEM"); u != (provider.CameraUse{}) {
+	if u := g.Use("ATEM"); u != (Use{}) {
 		t.Errorf("idle: %+v", u)
 	}
 }
 
 func TestCombine(t *testing.T) {
-	pw := provider.CameraUse{On: true, App: "Firefox"}
-	v := provider.CameraUse{On: true, App: "chrome"}
+	pw := Use{On: true, App: "Firefox"}
+	v := Use{On: true, App: "chrome"}
 	for _, c := range []struct {
-		pw, v, want provider.CameraUse
+		pw, v, want Use
 	}{
-		{provider.CameraUse{}, provider.CameraUse{}, provider.CameraUse{}},
-		{pw, provider.CameraUse{}, pw},
-		{provider.CameraUse{}, v, v},
+		{Use{}, Use{}, Use{}},
+		{pw, Use{}, pw},
+		{Use{}, v, v},
 		{pw, v, pw},
-		{provider.CameraUse{On: true}, v, provider.CameraUse{On: true, App: "chrome"}},
+		{Use{On: true}, v, Use{On: true, App: "chrome"}},
 	} {
 		if got := Combine(c.pw, c.v); got != c.want {
 			t.Errorf("%+v %+v: %+v", c.pw, c.v, got)
@@ -181,7 +180,7 @@ func TestChanges(t *testing.T) {
 	}
 	process(t, proc, 50, "zoom", "/dev/video0")
 	// The next scan sees zoom.
-	for u := (provider.CameraUse{}); u != (provider.CameraUse{On: true, App: "zoom"}); {
+	for u := (Use{}); u != (Use{On: true, App: "zoom"}); {
 		clk.Advance(PollEvery)
 		select {
 		case u = <-ch:
@@ -192,7 +191,7 @@ func TestChanges(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(sys, "video0")); err != nil {
 		t.Fatal(err)
 	}
-	for u := (provider.CameraUse{On: true}); u.On; {
+	for u := (Use{On: true}); u.On; {
 		clk.Advance(PollEvery)
 		select {
 		case u = <-ch:

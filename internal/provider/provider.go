@@ -1,6 +1,6 @@
 // Package provider holds the interfaces between tally and the system it
-// runs on that have no module yet: the media player of the headset, the
-// ATEM, the headset and the camera. The
+// runs on that have no module yet: the media player of the headset and
+// the headset. The
 // implementations are in the packages below this one, and only package
 // platform knows which ones a system gets. The commands are the command
 // module (internal/modules/command).
@@ -23,49 +23,6 @@ type Player interface {
 	Pause(ctx context.Context, bus string) error
 	// Play plays the player with this bus name.
 	Play(ctx context.Context, bus string) error
-}
-
-// FadeState is the state of an ATEM's fade to black.
-type FadeState string
-
-const (
-	FadeOffline    FadeState = "offline"
-	FadeLive       FadeState = "live"
-	FadeBlack      FadeState = "black"
-	FadeTransition FadeState = "transition"
-)
-
-// FadeStatus is the fade to black of an ATEM, with the progress of a
-// fade that runs.
-type FadeStatus struct {
-	State FadeState
-	// Remaining is the number of frames left of a fade that runs. Rate is
-	// the length of a fade in frames, or 0 when not known.
-	Remaining, Rate int
-}
-
-// Progress tells how far a fade that runs is, from 0 to 1. ok is false
-// when no fade runs, or the rate is not known.
-func (s FadeStatus) Progress() (p float64, ok bool) {
-	if s.State != FadeTransition || s.Rate <= 0 {
-		return 0, false
-	}
-	p = 1 - float64(s.Remaining)/float64(s.Rate)
-	return max(0, min(1, p)), true
-}
-
-// Fade is the fade to black of one ATEM switcher. It connects and
-// connects again by itself.
-type Fade interface {
-	// States sends each change of the status: of the state, and of the
-	// frames of a fade that runs. The first value is FadeOffline. Values
-	// that the reader did not take yet merge into the newest.
-	States() <-chan FadeStatus
-	// Toggle starts an auto fade on mix effect 1. Offline, it fails with
-	// "atem <host> is offline".
-	Toggle(ctx context.Context) error
-	// Close disconnects. States closes.
-	Close() error
 }
 
 // MicSwitch is the state of the mute switch of a headset's mic.
@@ -141,23 +98,4 @@ type Headset interface {
 	// reader did not take yet merge into the newest. The channel closes
 	// when ctx ends.
 	Changes(ctx context.Context, opts HeadsetOptions) <-chan HeadsetState
-}
-
-// CameraUse tells if a program uses a camera.
-type CameraUse struct {
-	// On tells that a program uses the camera: over PipeWire, or with
-	// the V4L2 device open.
-	On bool
-	// App is the name of the program, or "" when it has none.
-	App string
-}
-
-// Cameras follows the programs that use a camera.
-type Cameras interface {
-	// Changes sends the use of the camera whose V4L2 name holds device,
-	// at each change, and first the use at the start. While the camera
-	// is not there, the use is the zero CameraUse. Values that the
-	// reader did not take yet merge into the newest. The channel closes
-	// when ctx ends.
-	Changes(ctx context.Context, device string) <-chan CameraUse
 }

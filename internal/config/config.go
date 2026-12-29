@@ -16,6 +16,7 @@ import (
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/jsonx"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -62,10 +63,7 @@ func (s Status) IsSet() bool { return s.Name != "" }
 // none.
 type Action = *core.ActionRef
 
-// Key is one of *CommandKey, *AtemKey or *CameraKey.
-//
-// TODO(step 7): the atem and camera modules, and only the generic key
-// stays.
+// Key is a key of the config: always a *CommandKey, the generic key.
 type Key interface{ isKey() }
 
 // Gestures are the optional long press and double tap of a key. A key
@@ -151,48 +149,7 @@ const (
 	DefaultBatteryCritical = 12
 )
 
-// AtemKey toggles the fade to black of a Blackmagic ATEM switcher.
-type AtemKey struct {
-	ID     string
-	Host   string
-	Face   face.Spec
-	States face.States
-}
-
-// CameraKey is a camera behind a smart plug and the fade to black of
-// its ATEM switcher, on one key. While the power is off, a tap turns it
-// on. While it is on, a tap toggles the fade to black and a long press
-// turns the power off.
-type CameraKey struct {
-	ID string
-	// Host is the ATEM's address.
-	Host string
-	// Power holds the commands of the power.
-	Power Power
-	// Device is a part of the V4L2 name of the camera, as
-	// /sys/class/video4linux/*/name gives it, such as "ATEM Mini Pro".
-	// While a program uses that camera, the key shows its name. "" is
-	// no check.
-	Device string
-	Face   face.Spec
-	// States by name: "off", "unknown", "starting", "ready", "live",
-	// "ftb" and "fading". Each replaces the built-in face field by field.
-	States face.States
-}
-
-// Power is the "power" object of a camera key.
-type Power struct {
-	// On and Off turn the power on and off.
-	On, Off Argv
-	// Status prints "on" or "off". Other output is not known.
-	Status Argv
-	// Refresh runs the status again; the default is every 30 s.
-	Refresh []Trigger
-}
-
 func (*CommandKey) isKey() {}
-func (*AtemKey) isKey()    {}
-func (*CameraKey) isKey()  {}
 
 // Directions are the words that replace {direction} in a turn command.
 type Directions struct {
@@ -243,19 +200,8 @@ type Config struct {
 
 // KeySlot gives the slot of key i: its id, or "key i".
 func (c *Config) KeySlot(i int) string {
-	switch k := c.Keys[i].(type) {
-	case *CommandKey:
-		if k.ID != "" {
-			return k.ID
-		}
-	case *AtemKey:
-		if k.ID != "" {
-			return k.ID
-		}
-	case *CameraKey:
-		if k.ID != "" {
-			return k.ID
-		}
+	if k, ok := c.Keys[i].(*CommandKey); ok && k.ID != "" {
+		return k.ID
 	}
 	return "key " + itoa(i)
 }
@@ -272,7 +218,8 @@ func (c *Config) DialSlot(i int) string {
 // modules: the source of each status, the actions of each press,
 // gesture and turn (each leaf of a composite action), the topics of the
 // refresh lists, "follow" for a follow trigger, the source of the
-// sleep, and the keys of the sections. The legacy camera and headset commands use "exec".
+// sleep, and the keys of the sections, with the names that a section
+// uses (module.Uses). The legacy headset commands use "exec".
 func (c *Config) Names() map[string]bool {
 	names := map[string]bool{}
 	status := func(s Status) {
@@ -319,10 +266,6 @@ func (c *Config) Names() map[string]bool {
 			if k.Headset.AutoSwitch.On != nil || k.Headset.AutoSwitch.Off != nil {
 				names[core.ExecAction] = true
 			}
-		case *CameraKey:
-			names[core.ExecAction] = true
-			names[core.ExecSource] = true
-			triggers(k.Power.Refresh)
 		}
 	}
 	for _, d := range c.Dials {
@@ -336,8 +279,13 @@ func (c *Config) Names() map[string]bool {
 	if c.Sleep.IsSet() {
 		status(Status{c.Sleep.Source})
 	}
-	for k := range c.Sections {
+	for k, v := range c.Sections {
 		names[k] = true
+		if u, ok := v.(module.Uses); ok {
+			for _, n := range u.Uses() {
+				names[n] = true
+			}
+		}
 	}
 	return names
 }
@@ -357,18 +305,6 @@ func (c *Config) HeadsetKeys() (output, mic int) {
 		}
 	}
 	return output, mic
-}
-
-// CameraDevices gives the Device of each camera key, once each, in the
-// order of the keys.
-func (c *Config) CameraDevices() []string {
-	var out []string
-	for _, k := range c.Keys {
-		if k, ok := k.(*CameraKey); ok && k.Device != "" && !contains(out, k.Device) {
-			out = append(out, k.Device)
-		}
-	}
-	return out
 }
 
 func contains(l []string, s string) bool {

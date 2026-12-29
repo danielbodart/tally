@@ -548,42 +548,13 @@ func (c *checker) key(v any, path string) Key {
 	if !ok {
 		jsonx.Fail(path, "must be an object or null")
 	}
-	switch kind := o.Get("kind"); kind {
-	case "atem-fade-to-black":
-		// TODO(step 7): the atem module.
-		jsonx.Obj(o, path, withFace("kind", "id", "host", "states")...)
-		k := &AtemKey{ID: c.id(o.Get("id"), path+".id"), Host: jsonx.Str(o.Get("host"), path+".host")}
-		k.Face = faceSpec(o, path)
-		k.States = states(o.Get("states"), path+".states")
-		return k
-	case "camera":
-		// TODO(step 7): the camera module.
-		jsonx.Obj(o, path, withFace("kind", "id", "host", "power", "device", "states")...)
-		k := &CameraKey{ID: c.id(o.Get("id"), path+".id"), Host: jsonx.Str(o.Get("host"), path+".host")}
-		if k.Host == "" {
-			jsonx.Fail(path+".host", "must be the address of the ATEM")
-		}
-		k.Power = c.power(o.Get("power"), path+".power")
-		if d := jsonx.OptStr(o.Get("device"), path+".device"); d != nil {
-			if *d == "" {
-				jsonx.Fail(path+".device", "must be a part of the camera's V4L2 name, such as \"ATEM Mini Pro\"")
-			}
-			k.Device = *d
-		}
-		k.Face = faceSpec(o, path)
-		k.States = states(o.Get("states"), path+".states")
-		for _, st := range k.States {
-			if !contains(cameraStates, st.Name) {
-				jsonx.Fail(path+".states."+st.Name, "unknown state; known: "+strings.Join(cameraStates, ", "))
-			}
-		}
-		return k
-	case jsonx.Undefined{}:
-	default:
+	// The kinds of keys went in schema v2: an old kind tells where it
+	// moved, and any other kind is an unknown field.
+	if kind := o.Get("kind"); jsonx.Defined(kind) {
 		if name, ok := kind.(string); ok {
 			c.moved("kind."+name, path+".kind")
 		}
-		jsonx.Fail(path+".kind", `must be "atem-fade-to-black" or "camera", or left out for the generic key`)
+		jsonx.Fail(path+".kind", "unknown field; expected one of "+strings.Join(genericKeyFields, ", "))
 	}
 	o = c.obj(o, path, "key", genericKeyFields...)
 	k := &CommandKey{ID: c.id(o.Get("id"), path+".id"), Press: c.action(o.Get("press"), path+".press")}
@@ -618,40 +589,12 @@ func orEmpty(v any) any {
 	return v
 }
 
-// cameraStates are the states of a camera key, in the order of the
-// README.
-var cameraStates = []string{"off", "unknown", "starting", "ready", "live", "ftb", "fading"}
-
-// CameraStates gives the state names of a camera key.
-func CameraStates() []string { return append([]string(nil), cameraStates...) }
-
 // gestures reads the "longPress" and "doubleTap" actions of a key.
 func (c *checker) gestures(o *jsonx.Object, path string) Gestures {
 	return Gestures{
 		LongPress: c.action(o.Get("longPress"), path+".longPress"),
 		DoubleTap: c.action(o.Get("doubleTap"), path+".doubleTap"),
 	}
-}
-
-// power reads the "power" object of a camera key.
-//
-// TODO(step 7): the camera module's section, with the action forms.
-func (c *checker) power(v any, path string) Power {
-	if !jsonx.Defined(v) {
-		jsonx.Fail(path, `is needed: {"on": [command...], "off": [command...], "status": [command...]}`)
-	}
-	o := jsonx.Obj(v, path, "on", "off", "status", "refresh")
-	p := Power{
-		On:     jsonx.Argv(o.Get("on"), path+".on"),
-		Off:    jsonx.Argv(o.Get("off"), path+".off"),
-		Status: jsonx.Argv(o.Get("status"), path+".status"),
-	}
-	if r := o.Get("refresh"); !jsonx.Defined(r) {
-		p.Refresh = []Trigger{{Seconds: 30}}
-	} else {
-		p.Refresh = c.triggers(r, path+".refresh")
-	}
-	return p
 }
 
 func (c *checker) panelSpec(v any, path string) panel.Spec {

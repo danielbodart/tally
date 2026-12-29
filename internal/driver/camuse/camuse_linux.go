@@ -1,4 +1,4 @@
-// Package camera tells when a program uses a camera, on Linux. It looks
+// Package camuse tells when a program uses a camera, on Linux. It looks
 // in two places, because a program can reach a camera in two ways:
 //
 //   - Over PipeWire: the program links to the camera's Video/Source
@@ -11,7 +11,7 @@
 //     WirePlumber open the device for their node; they do not count. The
 //     name is the program's comm. The scan runs only while the camera is
 //     there: a camera that is off has no /dev/videoN.
-package camera
+package camuse
 
 import (
 	"bufio"
@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -41,7 +40,8 @@ const PollEvery = 2 * time.Second
 // Their use is the use of a PipeWire client, which the graph tells.
 var sessionDaemons = []string{"pipewire", "wireplumber", "pipewire-media-session"}
 
-// Cameras is the Cameras of this system. The zero Cameras is ready.
+// Cameras follows the programs that use a camera. The zero Cameras is
+// ready.
 type Cameras struct {
 	// Log writes one line to the log.
 	Log func(string)
@@ -55,13 +55,11 @@ type Cameras struct {
 	PwDump []string
 }
 
-var _ provider.Cameras = (*Cameras)(nil)
-
 // Changes follows the camera whose V4L2 name holds device (in any case).
 // pw-dump starts again when it ends, after 1 s, doubling to 30 s. If it
 // is not there, only the V4L2 scan runs.
-func (c *Cameras) Changes(ctx context.Context, device string) <-chan provider.CameraUse {
-	out := make(chan provider.CameraUse, 1)
+func (c *Cameras) Changes(ctx context.Context, device string) <-chan Use {
+	out := make(chan Use, 1)
 	log := c.Log
 	if log == nil {
 		log = func(string) {}
@@ -84,8 +82,8 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan provider.Ca
 
 	var (
 		mu       sync.Mutex
-		pw, v4l2 provider.CameraUse
-		last     provider.CameraUse
+		pw, v4l2 Use
+		last     Use
 		sent     bool
 		closing  sync.WaitGroup
 	)
@@ -103,7 +101,7 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan provider.Ca
 		out <- u
 		last, sent = u, true
 	}
-	set := func(dst *provider.CameraUse, u provider.CameraUse) {
+	set := func(dst *Use, u Use) {
 		mu.Lock()
 		defer mu.Unlock()
 		*dst = u
@@ -113,8 +111,8 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan provider.Ca
 	go func() {
 		defer closing.Done()
 		retry.Loop(ctx, clk, func() bool {
-			err := followGraph(ctx, pwdump, device, func(u provider.CameraUse) { set(&pw, u) })
-			set(&pw, provider.CameraUse{})
+			err := followGraph(ctx, pwdump, device, func(u Use) { set(&pw, u) })
+			set(&pw, Use{})
 			if ctx.Err() != nil {
 				return false
 			}
@@ -130,7 +128,7 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan provider.Ca
 		defer closing.Done()
 		uid := os.Getuid()
 		for {
-			u := provider.CameraUse{}
+			u := Use{}
 			if devs := Devices(sys, device); len(devs) > 0 {
 				u = ScanProc(proc, devs, uid)
 			}
@@ -149,8 +147,8 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan provider.Ca
 
 // Combine gives the use of the camera from both places: on if either is
 // on, with the name from PipeWire first.
-func Combine(pw, v4l2 provider.CameraUse) provider.CameraUse {
-	u := provider.CameraUse{On: pw.On || v4l2.On}
+func Combine(pw, v4l2 Use) Use {
+	u := Use{On: pw.On || v4l2.On}
 	if pw.On {
 		u.App = pw.App
 	}
@@ -185,10 +183,10 @@ func Devices(sys, device string) []string {
 // ScanProc finds a process of the user uid that has one of the device
 // nodes open: a link in proc/<pid>/fd. The session daemons do not count.
 // The name is the process's comm. Of more than one, the lowest pid wins.
-func ScanProc(proc string, devs []string, uid int) provider.CameraUse {
+func ScanProc(proc string, devs []string, uid int) Use {
 	entries, err := os.ReadDir(proc)
 	if err != nil {
-		return provider.CameraUse{}
+		return Use{}
 	}
 	var pids []int
 	for _, e := range entries {
@@ -210,9 +208,9 @@ func ScanProc(proc string, devs []string, uid int) provider.CameraUse {
 		if contains(sessionDaemons, name) {
 			continue
 		}
-		return provider.CameraUse{On: true, App: name}
+		return Use{On: true, App: name}
 	}
-	return provider.CameraUse{}
+	return Use{}
 }
 
 func ownedBy(fi os.FileInfo, uid int) bool {
@@ -245,7 +243,7 @@ func contains(l []string, s string) bool {
 
 // followGraph runs pw-dump and tells the use of the camera at the start
 // and at each change of it, until pw-dump ends (the error) or ctx ends.
-func followGraph(ctx context.Context, argv []string, device string, tell func(provider.CameraUse)) error {
+func followGraph(ctx context.Context, argv []string, device string, tell func(Use)) error {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -255,7 +253,7 @@ func followGraph(ctx context.Context, argv []string, device string, tell func(pr
 		return err
 	}
 	g := Graph{}
-	var last provider.CameraUse
+	var last Use
 	first := true
 	err = g.Follow(bufio.NewReader(stdout), func() {
 		if u := g.Use(device); first || u != last {
@@ -361,8 +359,8 @@ func (o *Object) prop(key string) string {
 // Video/Source node runs, or a link takes its video. The name is the
 // application.name of the node at the other end of a link, or of that
 // node's client, or else the node's description or name.
-func (g Graph) Use(device string) provider.CameraUse {
-	var u provider.CameraUse
+func (g Graph) Use(device string) Use {
+	var u Use
 	ids := make([]int, 0, len(g))
 	for id := range g {
 		ids = append(ids, id)

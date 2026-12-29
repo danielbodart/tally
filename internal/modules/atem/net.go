@@ -1,30 +1,30 @@
-// Package atem is the Fade of package provider over the ATEM client in
-// internal/atem: the fade to black state of mix effect 1, and its toggle.
-// It logs "atem <host>: connected" and "atem <host>: disconnected".
-// Port of src/atem.ts.
 package atem
+
+// The adapter of the module: a Conn over the ATEM client of
+// internal/driver/atem, on UDP. It is the only file of the module that
+// imports the driver. It logs "atem <host>: connected" and
+// "atem <host>: disconnected". Port of src/atem.ts.
 
 import (
 	"context"
 	"errors"
 	"sync"
 
-	"github.com/danielbodart/tally/internal/atem"
-	"github.com/danielbodart/tally/internal/provider"
+	wire "github.com/danielbodart/tally/internal/driver/atem"
 )
 
-// client is the part of *atem.Client that the fade uses.
+// client is the part of *wire.Client that the fade uses.
 type client interface {
-	Events() <-chan atem.Event
-	Send(ctx context.Context, cmds ...atem.Command) error
+	Events() <-chan wire.Event
+	Send(ctx context.Context, cmds ...wire.Command) error
 	Close() error
 }
 
-// New connects to the switcher at host. It returns at once; the client
-// connects, and connects again, by itself.
-func New(host string, log func(string)) provider.Fade {
+// Net connects to the switcher at host, over UDP. It returns at once;
+// the client connects, and connects again with backoff, by itself.
+func Net(host string, log func(string)) Conn {
 	return newFade(host, log, func(l func(string)) client {
-		return atem.Dial(context.Background(), host, atem.WithLog(l))
+		return wire.Dial(context.Background(), host, wire.WithLog(l))
 	})
 }
 
@@ -32,8 +32,8 @@ func newFade(host string, log func(string), dial func(log func(string)) client) 
 	if log == nil {
 		log = func(string) {}
 	}
-	first := provider.FadeStatus{State: provider.FadeOffline}
-	f := &fade{host: host, log: log, states: make(chan provider.FadeStatus, 1), done: make(chan struct{}),
+	first := Status{State: Offline}
+	f := &fade{host: host, log: log, states: make(chan Status, 1), done: make(chan struct{}),
 		state: first}
 	f.states <- first
 	f.c = dial(func(msg string) { log("atem " + host + ": " + msg) })
@@ -45,12 +45,12 @@ type fade struct {
 	host   string
 	log    func(string)
 	c      client
-	states chan provider.FadeStatus
+	states chan Status
 	done   chan struct{}
 	once   sync.Once
 
 	mu    sync.Mutex
-	state provider.FadeStatus
+	state Status
 }
 
 // follow turns the client's events into states, as src/atem.ts did:
@@ -61,39 +61,39 @@ func (f *fade) follow() {
 	connected := false
 	for e := range f.c.Events() {
 		switch e.Kind {
-		case atem.Connected:
+		case wire.Connected:
 			connected = true
 			f.log("atem " + f.host + ": connected")
-		case atem.Disconnected:
+		case wire.Disconnected:
 			connected = false
 			f.log("atem " + f.host + ": disconnected")
 		}
-		if !f.set(State(connected, e.State)) {
+		if !f.set(StatusOf(connected, e.State)) {
 			return
 		}
 	}
 }
 
-// State gives the fade status of mix effect 1. The frames are only set
+// StatusOf gives the fade status of mix effect 1. The frames are only set
 // while a fade runs.
-func State(connected bool, s atem.State) provider.FadeStatus {
+func StatusOf(connected bool, s wire.State) Status {
 	ftb := s.FadeToBlack[0]
 	switch {
 	case !connected || !ftb.Known:
-		return provider.FadeStatus{State: provider.FadeOffline}
+		return Status{State: Offline}
 	case ftb.InTransition:
-		return provider.FadeStatus{State: provider.FadeTransition, Remaining: int(ftb.FramesRemaining), Rate: int(ftb.Rate)}
+		return Status{State: Transition, Remaining: int(ftb.FramesRemaining), Rate: int(ftb.Rate)}
 	case ftb.FullyBlack:
-		return provider.FadeStatus{State: provider.FadeBlack}
+		return Status{State: Black}
 	}
-	return provider.FadeStatus{State: provider.FadeLive}
+	return Status{State: Live}
 }
 
 // set sends a new status. A status that the reader did not take yet
 // merges into the new one, so the frames of a fade never queue. Only
 // follow sends, so after the drain there is room. It is false after
 // Close.
-func (f *fade) set(s provider.FadeStatus) bool {
+func (f *fade) set(s Status) bool {
 	select {
 	case <-f.done:
 		return false
@@ -114,18 +114,18 @@ func (f *fade) set(s provider.FadeStatus) bool {
 	return true
 }
 
-func (f *fade) States() <-chan provider.FadeStatus { return f.states }
+func (f *fade) States() <-chan Status { return f.states }
 
 // Toggle starts an auto fade on mix effect 1, and waits until the
 // switcher has it.
 func (f *fade) Toggle(ctx context.Context) error {
 	f.mu.Lock()
-	offline := f.state.State == provider.FadeOffline
+	offline := f.state.State == Offline
 	f.mu.Unlock()
 	if offline {
 		return errors.New("atem " + f.host + " is offline")
 	}
-	return f.c.Send(ctx, atem.FadeAuto(0))
+	return f.c.Send(ctx, wire.FadeAuto(0))
 }
 
 // Close disconnects. States closes.

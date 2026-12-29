@@ -12,10 +12,11 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	audiomod "github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -189,11 +190,12 @@ func (f *fakeTopics) fire(name string) {
 	}
 }
 
-// fakeFade is a switcher that the test moves.
+// fakeFade is a switcher that the test moves: the Conn of the atem
+// module.
 type fakeFade struct {
 	mu     sync.Mutex
-	state  provider.FadeState
-	states chan provider.FadeStatus
+	state  atem.FadeState
+	states chan atem.Status
 	closed bool
 	// manual: a toggle only counts, and the test moves the state.
 	manual  bool
@@ -203,18 +205,22 @@ type fakeFade struct {
 }
 
 func newFade() *fakeFade {
-	return &fakeFade{state: provider.FadeOffline, states: make(chan provider.FadeStatus, 64)}
+	return &fakeFade{state: atem.Offline, states: make(chan atem.Status)}
 }
 
-func (f *fakeFade) States() <-chan provider.FadeStatus { return f.states }
+func (f *fakeFade) States() <-chan atem.Status { return f.states }
 
-func (f *fakeFade) set(s provider.FadeState) { f.send(provider.FadeStatus{State: s}) }
+func (f *fakeFade) set(s atem.FadeState) { f.send(atem.Status{State: s}) }
 
-// send sends a status with frames.
-func (f *fakeFade) send(s provider.FadeStatus) {
+// send sends a status with frames, and waits until the module took it:
+// the channel has no buffer, and send sends the status two times, so
+// the reader posted the first before it takes the second. The second
+// changes nothing, as a status that the switcher sends again.
+func (f *fakeFade) send(s atem.Status) {
 	f.mu.Lock()
 	f.state = s.State
 	f.mu.Unlock()
+	f.states <- s
 	f.states <- s
 }
 
@@ -230,13 +236,13 @@ func (f *fakeFade) Toggle(context.Context) error {
 	if manual {
 		return nil
 	}
-	if s == provider.FadeOffline {
+	if s == atem.Offline {
 		return errors.New("atem 10.0.0.227 is offline")
 	}
-	if s == provider.FadeLive {
-		f.set(provider.FadeBlack)
+	if s == atem.Live {
+		f.set(atem.Black)
 	} else {
-		f.set(provider.FadeLive)
+		f.set(atem.Live)
 	}
 	return nil
 }
@@ -249,6 +255,34 @@ func (f *fakeFade) Close() error {
 		close(f.states)
 	}
 	return nil
+}
+
+// fakeUses is the use of the cameras: the test sets it.
+type fakeUses struct {
+	mu   sync.Mutex
+	subs map[string]chan camera.Use
+}
+
+func (u *fakeUses) Changes(ctx context.Context, device string) <-chan camera.Use {
+	ch := make(chan camera.Use)
+	u.mu.Lock()
+	if u.subs == nil {
+		u.subs = map[string]chan camera.Use{}
+	}
+	u.subs[device] = ch
+	u.mu.Unlock()
+	return ch
+}
+
+// set sends a use, and waits until the module took it, as fakeFade.send.
+func (u *fakeUses) set(device string, use camera.Use) {
+	u.mu.Lock()
+	ch := u.subs[device]
+	u.mu.Unlock()
+	if ch != nil {
+		ch <- use
+		ch <- use
+	}
 }
 
 // fakeArt is a cover cache that the test answers.
@@ -315,6 +349,7 @@ type rig struct {
 	clk  *clock.Fake
 	logs *logs
 	fade *fakeFade
+	uses *fakeUses
 	art  *fakeArt
 	// media is the player that the media module reads.
 	media *fakeMedia
@@ -326,7 +361,7 @@ type rig struct {
 
 // rigSetup is what a test can change before the engine is made: the deps,
 // and the sound server of the audio module. Without Modules, the rig
-// gives the command, audio and media modules.
+// gives the command, audio, media, display, atem and camera modules.
 type rigSetup struct {
 	*Deps
 	// Audio is the sound server of the audio module. nil is none.
@@ -349,9 +384,8 @@ func v2(text string) string {
 func newRig(t *testing.T, cfgText string, answers map[string]func([]string) command.Output, opts ...func(*rigSetup)) *rig {
 	t.Helper()
 	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
-		logs: &logs{}, fade: newFade(), art: newArt(), media: &fakeMedia{}, screen: &fakeScreen{}}
-	d := Deps{Surface: g.s, Clock: g.clk, Log: g.logs.log, Art: g.art,
-		Fade: func(string) provider.Fade { return g.fade }}
+		logs: &logs{}, fade: newFade(), uses: &fakeUses{}, art: newArt(), media: &fakeMedia{}, screen: &fakeScreen{}}
+	d := Deps{Surface: g.s, Clock: g.clk, Log: g.logs.log, Art: g.art}
 	st := rigSetup{Deps: &d}
 	for _, o := range opts {
 		o(&st)
@@ -362,7 +396,9 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) comm
 		if st.Audio != nil {
 			srv = st.Audio
 		}
-		mods, err := module.NewRegistry(command.New(command.Options{Run: g.run}), audiomod.New(audiomod.Options{Server: srv}),
+		mods, err := module.NewRegistry(command.New(command.Options{Run: g.run}),
+			atem.New(atem.Options{Dial: func(string, func(string)) atem.Conn { return g.fade }}),
+			camera.New(camera.Options{Uses: g.uses}), audiomod.New(audiomod.Options{Server: srv}),
 			media.New(media.Options{Media: g.media}), screenModule{g.screen})
 		if err != nil {
 			t.Fatal(err)

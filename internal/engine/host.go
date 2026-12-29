@@ -8,6 +8,7 @@ import (
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/view"
@@ -219,14 +220,17 @@ func (e *Engine) overlayCtx(slot string, s state.State, selected string) module.
 	return module.Ctx{Slot: slot, State: s, Selected: selected, Get: host{e}.Get}
 }
 
-// overlayKey applies the overlays of a slot to the face of its state.
+// overlayKey applies the overlays of key i to the face of its state.
 // selected is the configured state that the face uses.
-func (e *Engine) overlayKey(slot string, f view.Face, s state.State, selected string) view.Face {
+func (e *Engine) overlayKey(i int, k *config.CommandKey, f view.Face, s state.State, selected string) view.Face {
+	slot := e.keyName(i)
 	os := e.overlays[slot]
 	if len(os) == 0 {
 		return f
 	}
 	c := e.overlayCtx(slot, s, selected)
+	c.Hold = e.holdOf(i)
+	c.Face = func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
 	for _, o := range os {
 		if o.Key != nil {
 			f = o.Key(f, c)

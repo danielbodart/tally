@@ -1,12 +1,12 @@
 // Package testkit holds fakes of the things that the engine uses: the
-// deck surface, the command runner, the topics, the ATEM fade, the
-// media player, the sound server, the cover cache and the log.
-// Each fake writes what it gets to a Tape as text lines, so that a test
-// can compare a whole run with a golden file.
+// deck surface, the command runner, the topics, the ATEM fade, the use
+// of a camera, the media player, the sound server, the cover cache and
+// the log. Each fake writes what it gets to a Tape as text lines, so
+// that a test can compare a whole run with a golden file.
 //
 // The fakes know only the interfaces of package provider, the contract
-// of package module, the drivers of the modules and the method sets of the engine's Surface and
-// ArtCache. They do not import the engine, so a test outside the engine
+// of package module, the drivers of the modules and the method sets of
+// the engine's Surface and ArtCache. They do not import the engine, so a test outside the engine
 // can use them.
 // Every fake is safe for use by many goroutines.
 package testkit
@@ -20,10 +20,11 @@ import (
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -250,7 +251,7 @@ func (m topicModule) Mount(h module.Host, _ any) func() {
 type Fade struct {
 	mu     sync.Mutex
 	host   string
-	states chan provider.FadeStatus
+	states chan atem.Status
 	closed bool
 	err    error
 	tape   *Tape
@@ -258,17 +259,17 @@ type Fade struct {
 
 // NewFade gives the Fade of one host.
 func NewFade(host string, tape *Tape) *Fade {
-	return &Fade{host: host, states: make(chan provider.FadeStatus), tape: tape}
+	return &Fade{host: host, states: make(chan atem.Status), tape: tape}
 }
 
-func (f *Fade) States() <-chan provider.FadeStatus { return f.states }
+func (f *Fade) States() <-chan atem.Status { return f.states }
 
 // Set sends a status to the reader of States, and waits until the
 // reader took it. The channel has no buffer, and Set sends the status
 // two times: the reader takes the second one only after it acted on the
 // first. A status that is the same as the one before must change
 // nothing, as the real ATEM can send it too.
-func (f *Fade) Set(s provider.FadeStatus) {
+func (f *Fade) Set(s atem.Status) {
 	f.states <- s
 	f.states <- s
 }
@@ -298,6 +299,79 @@ func (f *Fade) Close() error {
 		close(f.states)
 	}
 	return nil
+}
+
+// Dial gives the Dial of the atem module: it opens a Fade for each
+// host, writes "fade open <host>" and keeps the Fade for Of.
+type Dial struct {
+	mu    sync.Mutex
+	tape  *Tape
+	fades map[string]*Fade
+}
+
+// NewDial gives a Dial that writes to tape.
+func NewDial(tape *Tape) *Dial { return &Dial{tape: tape, fades: map[string]*Fade{}} }
+
+// Dial is the atem module's Options.Dial.
+func (d *Dial) Dial(host string, _ func(string)) atem.Conn {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.tape.Write("fade open " + host)
+	f := NewFade(host, d.tape)
+	d.fades[host] = f
+	return f
+}
+
+// Of gives the Fade of a host, or nil when it is not open.
+func (d *Dial) Of(host string) *Fade {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.fades[host]
+}
+
+// Cameras is a fake of the programs that use a camera: the test sets
+// the use of each device.
+type Cameras struct {
+	mu   sync.Mutex
+	subs map[string][]chan camera.Use
+}
+
+// NewCameras gives a Cameras with no use.
+func NewCameras() *Cameras { return &Cameras{subs: map[string][]chan camera.Use{}} }
+
+// Changes sends the zero use first, as the driver does for a camera
+// that is not there, and then each use that Set gives.
+func (c *Cameras) Changes(ctx context.Context, device string) <-chan camera.Use {
+	ch := make(chan camera.Use)
+	c.mu.Lock()
+	c.subs[device] = append(c.subs[device], ch)
+	c.mu.Unlock()
+	go func() {
+		<-ctx.Done()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for i, s := range c.subs[device] {
+			if s == ch {
+				c.subs[device] = append(c.subs[device][:i], c.subs[device][i+1:]...)
+				close(ch)
+				return
+			}
+		}
+	}()
+	return ch
+}
+
+// Set sends a use to each reader of the device, and waits until they
+// took it. The channel has no buffer, and Set sends the use two times:
+// a reader takes the second one only after it acted on the first.
+func (c *Cameras) Set(device string, u camera.Use) {
+	c.mu.Lock()
+	subs := append([]chan camera.Use(nil), c.subs[device]...)
+	c.mu.Unlock()
+	for _, ch := range subs {
+		ch <- u
+		ch <- u
+	}
 }
 
 // Media is a fake media provider: the track that the test sets.

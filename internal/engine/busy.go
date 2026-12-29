@@ -8,9 +8,10 @@ import (
 )
 
 // The waiting ring: a ring that laps round the edge of a key while
-// tally waits, for a slow command or for the camera's ATEM to start. It
-// is the drawing of the hold ring, with no power mark and no words. It
-// laps once in busyLap, and starts again at the top after each lap.
+// tally waits, for a slow command or for a state that is busy, such as
+// a camera that starts. It is the drawing of the hold ring, with no
+// power mark and no words. It laps once in busyLap, and starts again at
+// the top after each lap.
 //
 // A command shows the ring only when it still runs busyFrom after its
 // start, so a fast command does not flicker. A hold or a fade on the
@@ -32,21 +33,28 @@ type keyBusy struct {
 	from  time.Time
 	timer clock.Timer
 	gen   int
+	// ticks stops the frames of an earlier start of the ring.
+	ticks int
 }
 
 // beginBusy starts a wait on a key: after delay, the ring shows. It
-// does not draw: the ring comes with the next draw or tick. The end
-// function stops this wait; it does nothing after a second call, or
-// after stopBusy.
+// does not draw: the ring comes with the next draw or tick. With more
+// waits, the ring shows from the first of their times. The end function
+// stops this wait; it does nothing after a second call, or after
+// stopBusy.
 func (e *Engine) beginBusy(i int, delay time.Duration) (end func()) {
 	b := &e.waits[i]
 	b.n++
-	if b.n == 1 {
-		b.from = e.d.Clock.Now().Add(delay)
-		g := b.gen
+	if from := e.d.Clock.Now().Add(delay); b.n == 1 || from.Before(b.from) {
+		b.from = from
+		if b.timer != nil {
+			b.timer.Stop()
+		}
+		b.ticks++
+		g, t := b.gen, b.ticks
 		var tick func()
 		tick = func() {
-			if g != b.gen {
+			if g != b.gen || t != b.ticks {
 				return
 			}
 			b.timer = e.after(frameEvery, tick)

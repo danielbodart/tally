@@ -71,9 +71,8 @@ type Section struct {
 
 // CheckEnv is what a section check can ask of the rest of the config.
 type CheckEnv struct {
-	// HasKey tells if a key with a face of its own has this id: a key
-	// with a status. Dials, and the keys of a kind, are not: they draw
-	// no overlays.
+	// HasKey tells if a key has this id. Dials are not keys: they draw
+	// no key overlays.
 	HasKey func(id string) bool
 	// HasSource tells if a source with this name is there.
 	HasSource func(name string) bool
@@ -132,7 +131,10 @@ type Host interface {
 }
 
 // Overlay is a module's change of the face of one slot. The overlays of
-// a slot apply in the order of the modules in the wiring.
+// a slot apply in the order of the modules in the wiring: each one gets
+// the face that the one before it gave. An overlay that gives a new face
+// (such as the hold face of the camera key) drops the changes before
+// it, so the wiring puts such modules first.
 type Overlay struct {
 	// Key changes the face of a key. nil changes nothing.
 	Key func(f view.Face, c Ctx) view.Face
@@ -153,9 +155,30 @@ type Ctx struct {
 	// Selected is the name of the slot's configured state that its face
 	// uses for State: State.Name, else "default", else "".
 	Selected string
-	// Get gives the state of a source now.
+	// Get gives the state of a source now. It can be nil: `tally
+	// render` has no sources.
 	Get func(core.SourceRef) (state.State, bool)
+	// Hold is the progress of the ring of a long press on the key, 0 to
+	// 1. 0 is no hold.
+	Hold float64
+	// Face gives the face of the slot for another state, as the config
+	// gives it: the key's own face and the face of the state's name.
+	// An overlay reads the tone or the icon of a state with it, for
+	// example the tone of the state that a fade goes to.
+	Face func(state.State) view.Face
 }
+
+// Uses is a parsed section that runs the actions or opens the sources of
+// other modules, such as the command that the camera module runs for
+// the power. The config adds the names to the names that it uses, so
+// that those modules mount.
+type Uses interface {
+	Uses() []string
+}
+
+// FailFor is how long the failure face shows: after a failed press or
+// turn, and on a face that an overlay marks as failed.
+const FailFor = 1500 * time.Millisecond
 
 // Gestures of a press.
 const (
@@ -366,6 +389,10 @@ const SampleArt = "sample:art"
 
 // FaceSampler is a module that gives sample faces of the slots that its
 // section names, for `tally render`: the faces that its overlays give.
+// It is the one render interface of an overlay. The faces of the
+// module that gives the key's status source are all the samples of the
+// key, in place of the generic ones (the states, FAILED and the hold).
+// The faces of the other modules come after the generic samples.
 type FaceSampler interface {
 	// SampleFaces gives the samples of a key. parsed is what the
 	// module's Section.Check gave. face gives the face of a state of the

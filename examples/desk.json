@@ -1,4 +1,11 @@
 {
+  "atem": {
+    "switchers": {
+      "studio": {
+        "host": "10.0.0.227"
+      }
+    }
+  },
   "audio": {
     "needs": {
       "mic": {
@@ -10,6 +17,30 @@
     ]
   },
   "brightness": 50,
+  "camera": {
+    "camera": {
+      "atem": "studio",
+      "device": "ATEM Mini Pro",
+      "power": {
+        "every": "30s",
+        "off": [
+          "/run/current-system/sw/bin/studio",
+          "video",
+          "off"
+        ],
+        "on": [
+          "/run/current-system/sw/bin/studio",
+          "video",
+          "on"
+        ],
+        "status": [
+          "/run/current-system/sw/bin/studio",
+          "video",
+          "status"
+        ]
+      }
+    }
+  },
   "dials": [
     {
       "headset": {
@@ -250,38 +281,59 @@
       ]
     },
     {
-      "device": "ATEM Mini Pro",
-      "host": "10.0.0.227",
       "icon": "camera",
       "id": "camera",
-      "kind": "camera",
       "label": "Camera",
-      "power": {
-        "off": [
-          "/run/current-system/sw/bin/studio",
-          "video",
+      "longPress": {
+        "action": "camera.power",
+        "args": [
+          "camera",
           "off"
-        ],
-        "on": [
-          "/run/current-system/sw/bin/studio",
-          "video",
-          "on"
-        ],
-        "refresh": [
-          {
-            "interval": 30
-          }
-        ],
-        "status": [
-          "/run/current-system/sw/bin/studio",
-          "video",
-          "status"
+        ]
+      },
+      "press": {
+        "action": "camera.toggle",
+        "args": [
+          "camera"
         ]
       },
       "states": {
+        "fading": {
+          "sub": "Fading",
+          "tone": "idle"
+        },
         "ftb": {
-          "blink": true
+          "blink": true,
+          "icon": "camera-off",
+          "sub": "FTB",
+          "tone": "alert"
+        },
+        "live": {
+          "sub": "Live",
+          "tone": "active"
+        },
+        "off": {
+          "sub": "Off",
+          "tone": "dim"
+        },
+        "ready": {
+          "sub": "Ready",
+          "tone": "on"
+        },
+        "starting": {
+          "sub": "Starting",
+          "tone": "idle"
+        },
+        "unknown": {
+          "sub": "Unknown",
+          "tone": "dim"
         }
+      },
+      "status": {
+        "args": [
+          "camera"
+        ],
+        "source": "camera"
       }
     },
     {

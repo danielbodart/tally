@@ -4,22 +4,21 @@ package platform
 
 import (
 	"github.com/danielbodart/tally/internal/driver/mpris"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/provider/arctis"
-	provatem "github.com/danielbodart/tally/internal/provider/atem"
-	"github.com/danielbodart/tally/internal/provider/camera"
 	"github.com/danielbodart/tally/internal/surface"
 )
 
 // Set is the providers of one system.
 //
-// TODO(step 7 to step 8): each field moves into its module: Fade and
-// Cameras into atem and camera (step 7), Headset and Player into headset
-// (step 8). The commands are the command module, and the sound server,
-// the media and the display drivers the Options of their modules.
+// TODO(step 8): Headset and Player move into the headset module. The
+// commands are the command module, and the sound server, the media, the
+// display, the ATEM and the camera drivers the Options of their modules.
 type Set struct {
 	// Audio is the driver of the audio module.
 	Audio audio.Options
@@ -28,14 +27,14 @@ type Set struct {
 	// Player pauses and plays the active player, for the headset's
 	// pauseMedia. It can be nil.
 	Player provider.Player
-	Fade   func(host string) provider.Fade
+	// Atem and Camera are the drivers of the atem and camera modules.
+	Atem   atem.Options
+	Camera camera.Options
 	Decks  surface.Opener
 	// Display is the driver of the display module.
 	Display display.Options
 	// Headset follows the headset's dongle. It can be nil.
 	Headset provider.Headset
-	// Cameras tells when a program uses a camera. It can be nil.
-	Cameras provider.Cameras
 	// Close ends the connections that the providers keep. Call it once,
 	// at the end. It can be nil.
 	Close func()
@@ -52,11 +51,11 @@ func New(log func(string)) Set {
 		Audio:   audio.Linux(log),
 		Media:   media.Linux(player),
 		Player:  player,
-		Fade:    func(host string) provider.Fade { return provatem.New(host, log) },
+		Atem:    atem.Options{Dial: atem.Net},
+		Camera:  camera.Linux(log),
 		Decks:   surface.HID{},
 		Display: display.Linux(log),
 		Headset: &arctis.Headset{Log: log},
-		Cameras: &camera.Cameras{Log: log},
 		Close:   func() { _ = player.Close() },
 	}
 }

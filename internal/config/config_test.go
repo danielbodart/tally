@@ -21,7 +21,9 @@ import (
 	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/audio"
+	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -32,7 +34,8 @@ import (
 // testMods are the modules of the tests: the command, audio and media
 // modules, as the daemon wires them.
 func testMods() *module.Registry {
-	mods, err := module.NewRegistry(command.New(command.Options{}), audio.New(audio.Options{}), media.New(media.Options{}))
+	mods, err := module.NewRegistry(command.New(command.Options{}), audio.New(audio.Options{}), media.New(media.Options{}),
+		atem.New(atem.Options{}), camera.New(camera.Options{}))
 	if err != nil {
 		panic(err)
 	}
@@ -321,8 +324,15 @@ func TestDanLayout(t *testing.T) {
 	if cfg.Sleep.Source.Name != "display" || cfg.Sleep.State != "off" {
 		t.Errorf("sleep %+v", cfg.Sleep)
 	}
-	if c, ok := cfg.Keys[3].(*CameraKey); !ok || c.Host != "10.0.0.227" || c.Device != "ATEM Mini Pro" || len(c.Power.Status) == 0 {
+	if c, ok := cfg.Keys[3].(*CommandKey); !ok || c.ID != "camera" || c.Status.Name != "camera" || c.LongPress == nil {
 		t.Errorf("key 3 %#v", cfg.Keys[3])
+	}
+	cam, _ := cfg.Sections["camera"].(camera.Config)
+	if len(cam.Entries) != 1 || cam.Entries[0].Slot != "camera" || cam.Entries[0].Device != "ATEM Mini Pro" || len(cam.Entries[0].Status) == 0 {
+		t.Errorf("camera section %#v", cfg.Sections["camera"])
+	}
+	if a, _ := cfg.Sections["atem"].(atem.Config); len(a.Switchers) != 1 || a.Switchers[0].Host != "10.0.0.227" {
+		t.Errorf("atem section %#v", cfg.Sections["atem"])
 	}
 	if cfg.Keys[7] != nil {
 		t.Errorf("key 7 %#v", cfg.Keys[7])
@@ -391,7 +401,7 @@ func TestSleep(t *testing.T) {
 func TestStatesBlink(t *testing.T) {
 	cfg := mustParse(t, `{"keys": [
 		{"status": ["s"], "states": {"a": {"tone": "alert", "blink": true}, "b": {"blink": false}, "c": {}}},
-		{"kind": "atem-fade-to-black", "host": "h", "states": {"black": {"blink": true}}},
+		{"status": {"source": "atem"}, "states": {"black": {"blink": true}}},
 		{"status": {"source": "media"}, "states": {"paused": {"blink": true}}}]}`)
 	k := cfg.Keys[0].(*CommandKey)
 	for _, c := range []struct {
@@ -402,7 +412,7 @@ func TestStatesBlink(t *testing.T) {
 			t.Errorf("%s: blink %v", c.state, f.Blink)
 		}
 	}
-	if f, _ := cfg.Keys[1].(*AtemKey).States.Lookup("black"); !f.Blink {
+	if f, _ := cfg.Keys[1].(*CommandKey).States.Lookup("black"); !f.Blink {
 		t.Error("atem black does not blink")
 	}
 	if f, _ := cfg.Keys[2].(*CommandKey).States.Lookup("paused"); !f.Blink {
@@ -424,7 +434,7 @@ func TestRefusals(t *testing.T) {
 		{`{"brightness": 101}`, "config.brightness: must be from 0 to 100"},
 		{`{"dials": [{"panel": {"kind": "x"}}]}`, "config.dials[0].panel.kind"},
 		{`{"dials": [{"panel": {"kind": "level", "label": "a", "color": "red"}}]}`, "config.dials[0].panel.color"},
-		{`{"keys": [{"kind": "atem-fade-to-black"}]}`, "config.keys[0].host: must be a string"},
+		{`{"keys": [{"kind": "atem-fade-to-black"}]}`, `config.keys[0].kind: moved; use a key with "status": {"source": "atem"}`},
 		{`{"keyArea": {"inset": 3, "offset": {"x": -4}}}`, "config.keyArea.offset.x: -4 moves the face out of the key"},
 		{`{"keyArea": {"offset": {"y": 1}}}`, "config.keyArea.offset.y: 1 moves the face out of the key"},
 		{`{"keyArea": {"inset": 2.5}}`, "config.keyArea.inset: must be a whole number"},
@@ -664,11 +674,6 @@ func keyJS(k Key) any {
 		}
 		o.Set("states", statesJS(k.States))
 		o.Set("refresh", triggersJS(k.Refresh))
-	case *AtemKey:
-		o.Set("kind", "atem-fade-to-black")
-		o.Set("host", k.Host)
-		o.Set("face", faceJS(k.Face))
-		o.Set("states", statesJS(k.States))
 	}
 	return o
 }
@@ -810,7 +815,6 @@ func TestHeadset(t *testing.T) {
 		{`{"dials": [{"panel": {"kind": "balance", "left": "L", "right": "R"}, "headset": {"role": "mix"}}]}`, `config.dials[0].headset.role: "mix" needs a balance panel and a turn`},
 		{`{"dials": [{"turn": ["t"], "panel": {"kind": "balance", "left": "L", "right": "R"}, "headset": {"role": "mix", "chat": "up"}}]}`, `config.dials[0].headset.chat: must be "left" or "right"`},
 		{`{"dials": [{"headset": {"role": "mic", "chat": "left"}}]}`, `config.dials[0].headset.chat: is only for the role "mix"`},
-		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "headset": {"role": "mic"}}]}`, `config.keys[0].headset: unknown field`},
 	} {
 		_, err := parseText((c.text))
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
@@ -825,11 +829,8 @@ func TestRecordingAndNeedsMoved(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`{"keys": [{"status": ["s"], "recording": true}]}`, `config.keys[0].recording: moved; use "recording": [<the key's id>] in the "audio" section`},
 		{`{"keys": [{"needs": {"mic": "raw"}}]}`, `config.keys[0].needs: moved; use "needs": {<the key's id>: {...}} in the "audio" section`},
-		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "recording": true}]}`, `config.keys[0].recording: unknown field`},
-		// The section names keys with a status only: a dial or a key of a
-		// kind draws no overlays.
+		// The section names keys only: a dial draws no key overlays.
 		{`{"dials": [{"id": "lvl", "status": ["s"]}], "audio": {"recording": ["lvl"]}}`, `config.audio.recording[0]: "lvl" is not the id of a key`},
-		{`{"keys": [{"id": "ftb", "kind": "atem-fade-to-black", "host": "h"}], "audio": {"needs": {"ftb": {"m": "r"}}}}`, `config.audio.needs.ftb: "ftb" is not the id of a key`},
 	} {
 		_, err := parseText(c.text)
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
