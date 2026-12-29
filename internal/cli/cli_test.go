@@ -276,13 +276,20 @@ type renderRun struct {
 // --faces, and gives its files.
 func renderExample(t *testing.T, r render.Renderer, faces bool) renderRun {
 	t.Helper()
+	return renderFile(t, r, example, faces)
+}
+
+// renderFile runs `tally render` on a config file, with or without
+// --faces, and gives its files.
+func renderFile(t *testing.T, r render.Renderer, file string, faces bool) renderRun {
+	t.Helper()
 	f := newFixture(t)
 	run := renderRun{svgs: map[string]string{}, out: t.TempDir()}
-	if code := f.run(append([]string{"render", "--config", example, "--out", run.out}, flagIf(faces, "--faces")...)...); code != 0 {
+	if code := f.run(append([]string{"render", "--config", file, "--out", run.out}, flagIf(faces, "--faces")...)...); code != 0 {
 		t.Fatalf("code %d: %s", code, f.stderr.text())
 	}
 	// The SVG of each file, in order, with no pixels.
-	c, err := loadConfig(example)
+	c, err := loadConfig(file)
 	if err != nil {
 		t.Fatal(err)
 	}
