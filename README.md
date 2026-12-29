@@ -336,11 +336,13 @@ With Nix, in `services.tally.settings`:
 }
 ```
 
+Each name in the `camera` object is the `id` of a key. That key must have `"status": {"source": "camera", "args": [<id>]}`. `tally check` fails when it does not.
+
 The fields of a camera in the `camera` object:
 
 | Field | Default | What it does |
 |---|---|---|
-| `atem` | | The name of the switcher in the `atem` object. Needed. |
+| `atem` | | The name of the switcher in the `atem` object. Needed. `tally check` fails when the `atem` object does not have it. |
 | `power.on`, `power.off` | | The commands that turn the power on and off. Needed. They run with the `exec` action. |
 | `power.status` | | The command that tells the power. It prints `on` or `off` on its first line. Other output, or a failure, means not known. Needed. |
 | `power.every` | `"30s"` | The time between two runs of `power.status`. |
@@ -434,7 +436,7 @@ The `atem` source has the name of a switcher as its argument. Leave the argument
 - A fade from the ATEM's own FTB button is `fading` too. The direction comes from the state before the fade.
 - While `fading`, the state changes at most once in 40 ms.
 
-The action `atem.fade` toggles fade to black on mix effect 1. Its argument is the name of the switcher, as for the source. It ends when the fade starts. It fails when the switcher is offline, or when no fade starts within 1 s. While a fade runs, it does nothing.
+The action `atem.fade` toggles fade to black on mix effect 1. Its argument is the name of the switcher, as for the source. It ends when the fade starts. When the switcher is offline, it fails at once and shows no fade. It also fails when no fade starts within 1 s. The 1 s starts when no other command to the switcher runs. While a fade runs, it does nothing.
 
 A fade-to-black key:
 
