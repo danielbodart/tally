@@ -66,6 +66,9 @@ type fakeAtem struct {
 	args  []string
 	fades [][]string
 	fail  string
+	// during are the states that the fade action emits before its
+	// result, as the atem module does.
+	during []string
 }
 
 func (a *fakeAtem) Open(env core.Env, emit func(state.State)) core.Handle {
@@ -87,6 +90,9 @@ func (a *fakeAtem) Do(_ context.Context, _ core.Exec, args []string) core.Result
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.fades = append(a.fades, args)
+	for _, name := range a.during {
+		a.emit(state.New(name, "host", "10.0.0.227", "switcher", name))
+	}
 	if a.fail != "" {
 		return core.Result{Code: 1, Stderr: a.fail}
 	}
@@ -146,6 +152,7 @@ type rig struct {
 	ref  core.SourceRef
 	mu   sync.Mutex
 	now  state.State
+	seen []string
 }
 
 var entry = Entry{Slot: "cam", Atem: "studio", On: []string{"studio", "on"}, Off: []string{"studio", "off"},
@@ -166,9 +173,28 @@ func newRig(t *testing.T, power string) *rig {
 			g.mu.Lock()
 			defer g.mu.Unlock()
 			g.now = s
+			g.seen = append(g.seen, seen(s))
 		})
 	})
 	return g
+}
+
+// seen is a state in short: its name, and "!" when it shows a failure.
+func seen(s state.State) string {
+	if s.Bool("failed") {
+		return s.Name + "!"
+	}
+	return s.Name
+}
+
+// draws gives the states since the last call.
+func (g *rig) draws() []string {
+	g.h.Settle()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	d := g.seen
+	g.seen = nil
+	return d
 }
 
 func (g *rig) state() state.State {
@@ -389,5 +415,27 @@ func TestUnknownAtTheStart(t *testing.T) {
 	}
 	if got := g.r.took(); !slices.Equal(got, []string{"studio status"}) {
 		t.Errorf("ran %q", got)
+	}
+}
+
+// While the fade of a tap runs, a change away from "fading" waits for
+// the result of the action: the key draws once, the end state or the
+// failure, not the end state and then the failure.
+func TestTapDrawsOnceAtTheResult(t *testing.T) {
+	g := newRig(t, "on")
+	g.set("live")
+	g.draws()
+	g.atem.during = []string{"fading", "black"}
+	if r := g.toggle(); r.Failed() {
+		t.Fatalf("result %+v", r)
+	}
+	if d := g.draws(); !slices.Equal(d, []string{"fading", "ftb"}) {
+		t.Errorf("to black: draws %q", d)
+	}
+	g.atem.during = []string{"fading", "live"}
+	g.atem.fail = "the fade stopped"
+	g.toggle()
+	if d := g.draws(); !slices.Equal(d, []string{"fading", "ready!"}) {
+		t.Errorf("failed: draws %q", d)
 	}
 }
