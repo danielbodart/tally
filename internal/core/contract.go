@@ -27,10 +27,8 @@ type Env struct {
 	// each slot that the source feeds. Code 0 is a success: it clears
 	// the last failure. A failed status logs once per new message and
 	// never warns. Report is safe from any goroutine: it posts. Call it
-	// before the emit of the same observation.
-	//
-	// TODO(step 4): Report stays apart from the state (decided). A
-	// failed status still gives the default state.
+	// before the emit of the same observation. A failed observation
+	// still emits: the default state, or what the source knows.
 	Report func(Result)
 }
 

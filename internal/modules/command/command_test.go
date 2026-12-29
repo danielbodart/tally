@@ -3,6 +3,7 @@ package command_test
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -64,10 +65,10 @@ func mount(t *testing.T, answers map[string]command.Output) (*modtest.Host, *run
 // name, the code, stderr and the output as its state.
 func TestExecAction(t *testing.T) {
 	h, r := mount(t, map[string]command.Output{
-		"audio-switch 'Arctis Nova 3X'": {Code: 1, Stdout: "live 3\n", Stderr: "a\nno sink\n"},
+		"audio-switch 'Arctis Nova 3X'": {Code: 1, Stdout: "live\nlevel=3\n", Stderr: "a\nno sink\n"},
 	})
 	res := h.Run(core.ExecRef([]string{"audio-switch", "Arctis Nova 3X"}))
-	if res.Name != "audio-switch 'Arctis Nova 3X'" || res.Code != 1 || res.Stderr != "a\nno sink\n" || core.TextOf(res.State) != "live 3\n" {
+	if res.Name != "audio-switch 'Arctis Nova 3X'" || res.Code != 1 || res.Stderr != "a\nno sink\n" || res.State == nil || !res.State.Equal(state.New("live", "level", "3")) {
 		t.Errorf("result %+v", res)
 	}
 	if got := r.took(); !slices.Equal(got, []string{"audio-switch 'Arctis Nova 3X'"}) {
@@ -79,21 +80,21 @@ func TestExecAction(t *testing.T) {
 }
 
 // The exec source runs at the open and at each refresh. A failure
-// reports before the emit, and still emits the output.
+// reports before the emit, and emits the default state.
 func TestExecSource(t *testing.T) {
 	h, r := mount(t, map[string]command.Output{
-		"status": {Stdout: "live 16\n"},
+		"status": {Stdout: "live\nlevel=16\n"},
 		"broken": {Code: 2, Stdout: "half\n", Stderr: "bad\n"},
 	})
 	var got []string
 	ref := core.SourceRef{Name: command.ExecSource, Args: []string{"status"}}
 	bad := core.SourceRef{Name: command.ExecSource, Args: []string{"broken"}}
 	h.OnLoop(func() {
-		h.Watch(ref, func(s state.State) { got = append(got, core.TextOf(&s)) })
-		h.Watch(bad, func(s state.State) { got = append(got, "bad "+core.TextOf(&s)) })
+		h.Watch(ref, func(s state.State) { got = append(got, s.Name+" "+s.Values["level"]) })
+		h.Watch(bad, func(s state.State) { got = append(got, "bad "+s.Name+" "+strconv.Itoa(len(s.Values))) })
 	})
 	slices.Sort(got)
-	if !slices.Equal(got, []string{"bad half\n", "live 16\n"}) {
+	if !slices.Equal(got, []string{"bad  0", "live 16"}) {
 		t.Errorf("got %q", got)
 	}
 	var reports []core.Result
@@ -209,4 +210,28 @@ func yield() <-chan struct{} {
 	done := make(chan struct{})
 	go close(done)
 	return done
+}
+
+// Parse reads the one output rule: line 1 is the name, later key=value
+// lines are fields; a line 1 with "=" is a field, and "state" names.
+func TestParse(t *testing.T) {
+	for _, c := range []struct {
+		out  string
+		want state.State
+	}{
+		{"", state.State{}},
+		{"\n", state.State{}},
+		{"live\n", state.New("live")},
+		{"  Arctis Nova 3X live  \n", state.New("Arctis Nova 3X live")},
+		{"live\nlevel=88\n", state.New("live", "level", "88")},
+		{"live\r\nlevel = 88 \r\n", state.New("live", "level", "88")},
+		{"muted\nnoise\nlevel=4\n=x\nurl=a=b\n", state.New("muted", "level", "4", "url", "a=b")},
+		{"position=-20\n", state.New("", "position", "-20")},
+		{"level=3\nstate=on\n", state.New("on", "level", "3", "state", "on")},
+		{"live 88\n", state.New("live 88")},
+	} {
+		if got := command.Parse(c.out); !got.Equal(c.want) {
+			t.Errorf("Parse(%q) = %+v, want %+v", c.out, got, c.want)
+		}
+	}
 }

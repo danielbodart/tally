@@ -4,7 +4,7 @@
 //     the config is this action.
 //   - the source "exec": a status from the output of a command. It runs
 //     at the open and at each refresh; refreshes while it runs give one
-//     more run, not many.
+//     more run, not many. Parse reads the output.
 //   - the source "follow": a long-lived command. Each chunk of its
 //     output with a whole line emits, 50 ms after the last one of a
 //     burst. It emits once at each (re)start, too. A status with a
@@ -16,6 +16,7 @@ package command
 
 import (
 	"context"
+	"strings"
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
@@ -51,6 +52,48 @@ type mod struct{ o Options }
 func (mod) Name() string            { return Name }
 func (mod) Section() module.Section { return module.Section{} }
 
+func (mod) Provides() module.Provides {
+	return module.Provides{Sources: []string{ExecSource, FollowSource}, Actions: []string{core.ExecAction}}
+}
+
+// Parse reads the output of a command as a state, by the one rule of
+// tally:
+//
+//   - Line 1 is the name of the state, trimmed.
+//   - Each later line "key=value" is a field. It splits at the first
+//     "=", and both parts are trimmed. Other lines do nothing.
+//   - When line 1 has a "=", there is no name line: line 1 is a field
+//     too, and the field "state" gives the name.
+//
+// Empty output gives the default state. So does a failed command: see
+// the exec source.
+func Parse(stdout string) state.State {
+	lines := strings.Split(strings.ReplaceAll(stdout, "\r\n", "\n"), "\n")
+	first := strings.TrimSpace(lines[0])
+	var s state.State
+	fields := lines[1:]
+	named := !strings.Contains(first, "=")
+	if named {
+		s.Name = first
+	} else {
+		fields = lines
+	}
+	for _, l := range fields {
+		k, v, ok := strings.Cut(l, "=")
+		if k = strings.TrimSpace(k); !ok || k == "" {
+			continue
+		}
+		if s.Values == nil {
+			s.Values = map[string]string{}
+		}
+		s.Values[k] = strings.TrimSpace(v)
+	}
+	if !named {
+		s.Name = s.Values["state"]
+	}
+	return s
+}
+
 func (m mod) Mount(h module.Host, _ any) func() {
 	run := m.o.Run
 	if run == nil {
@@ -66,23 +109,21 @@ func (m mod) Mount(h module.Host, _ any) func() {
 	return nil
 }
 
-// execAction runs a command. Its result has the output as its state:
-// a dial takes it when its panel can read it, also after a failure.
+// execAction runs a command. Its result has the parsed output as its
+// state: a dial takes it when its panel can read it, also after a
+// failure.
 type execAction struct {
 	run func([]string) Output
 }
 
 func (a execAction) Do(_ context.Context, _ core.Exec, args []string) core.Result {
 	out := a.run(args)
-	s := core.TextState(out.Stdout)
+	s := Parse(out.Stdout)
 	return core.Result{Name: core.Show(args), Code: out.Code, Stderr: out.Stderr, State: &s}
 }
 
 // statusSource is a status from a command's output. A failed command
-// still emits its output: empty output shows the default face.
-//
-// TODO(step 4): a failed command gives the default state, and its
-// Report stays apart (decided).
+// gives the default state; its Report tells the failure apart.
 type statusSource struct {
 	h   module.Host
 	run func([]string) Output
@@ -99,7 +140,11 @@ func (s statusSource) Open(env core.Env, emit func(state.State)) core.Handle {
 				if env.Report != nil {
 					env.Report(core.Result{Name: core.Show(argv), Code: out.Code, Stderr: out.Stderr})
 				}
-				emit(core.TextState(out.Stdout))
+				s := state.State{}
+				if out.Code == 0 {
+					s = Parse(out.Stdout)
+				}
+				emit(s)
 				// The emit posts; done comes after it.
 				h.Post(done)
 			}

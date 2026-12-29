@@ -12,7 +12,6 @@ import (
 	"errors"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
@@ -30,6 +29,10 @@ type Module interface {
 	// Section is the config section of the module. It can be the zero
 	// Section.
 	Section() Section
+	// Provides gives the names that the module gives. The config checks
+	// its names with them, and the engine mounts the module only when
+	// the config uses one of them or has its section.
+	Provides() Provides
 	// Mount starts the module, on the loop. The engine mounts a module
 	// only if the config uses it. parsed is what Section.Check gave, or
 	// nil. stop runs on the loop at the stop of the engine; it may be
@@ -37,18 +40,32 @@ type Module interface {
 	Mount(h Host, parsed any) (stop func())
 }
 
+// Provides are the names that a module gives: full names, such as
+// "exec" or "media.pause-playing". The registry asks the modules for
+// them; it does not guess from a prefix.
+type Provides struct {
+	Sources []string
+	Actions []string
+	Topics  []string
+}
+
 // Section is the part of the config that a module checks.
-//
-// TODO(step 4): the config reads the sections through the registry.
-// Until then no module has a section.
 type Section struct {
 	// Key is the top-level field of the section, for example "headset".
 	// "" is no section.
 	Key string
-	// Check reads the section. Its errors are jsonx errors.
+	// Check reads the section. Its errors are jsonx errors. It runs
+	// after the keys and the dials, so env can tell their ids.
 	Check func(o *jsonx.Object, env CheckEnv) (any, error)
-	// Moved gives a "moved; use ..." text for each field that the
-	// module removed, by its path.
+	// Moved gives the text after "moved; use " for each form that the
+	// module removed. The key tells where the form is:
+	//
+	//	"key.<field>"     a field of a key, such as "key.art"
+	//	"dial.<field>"    a field of a dial
+	//	"panel.<field>"   a field of a dial's panel
+	//	"kind.<name>"     a key kind, such as "kind.media"
+	//	"status.<name>"   a status that is a string, such as "status.media"
+	//	"refresh.<name>"  a refresh trigger name, such as "refresh.player"
 	Moved map[string]string
 }
 
@@ -164,13 +181,11 @@ type Refusal struct {
 	FlashSlot string
 }
 
-// KeySlot gives the slot of a key by its place: "key 3".
-//
-// TODO(step 4): slots get ids from the config. "key N" and "dial N"
-// stay the names until then (decided).
+// KeySlot gives the slot of a key with no id, by its place: "key 3".
+// A key with an id has its id as its slot.
 func KeySlot(i int) string { return "key " + strconv.Itoa(i) }
 
-// DialSlot gives the slot of a dial by its place: "dial 0".
+// DialSlot gives the slot of a dial with no id, by its place: "dial 0".
 func DialSlot(i int) string { return "dial " + strconv.Itoa(i) }
 
 // Registry is the list of the modules of one program, in the order of
@@ -216,36 +231,105 @@ func (r *Registry) Lookup(name string) (Module, bool) {
 }
 
 // Used gives the modules that the config uses, in the order of the
-// wiring: a module is used when names has its name, or a name with its
-// prefix ("denon" for "denon.input").
+// wiring: a module is used when names has one of the names that it
+// provides, or the key of its section.
 func (r *Registry) Used(names map[string]bool) []Module {
 	if r == nil {
 		return nil
 	}
 	var out []Module
 	for _, m := range r.mods {
-		if Uses(names, m.Name()) {
+		if uses(names, m) {
 			out = append(out, m)
 		}
 	}
 	return out
 }
 
-// Uses tells if names has name, or a name with its prefix.
-//
-// TODO(step 4): each module declares the bare names it owns (the
-// command module owns "exec" and "follow"), and the registry asks it
-// (decided). No guess from a prefix for those.
-func Uses(names map[string]bool, name string) bool {
-	if names[name] {
+func uses(names map[string]bool, m Module) bool {
+	if k := m.Section().Key; k != "" && names[k] {
 		return true
 	}
-	for n := range names {
-		if strings.HasPrefix(n, name+".") {
-			return true
+	p := m.Provides()
+	for _, l := range [][]string{p.Sources, p.Actions, p.Topics} {
+		for _, n := range l {
+			if names[n] {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// HasSource tells if a module gives a source with this name.
+func (r *Registry) HasSource(name string) bool {
+	return r.has(name, func(p Provides) []string { return p.Sources })
+}
+
+// HasAction tells if a module gives an action with this name.
+func (r *Registry) HasAction(name string) bool {
+	return r.has(name, func(p Provides) []string { return p.Actions })
+}
+
+// HasTopic tells if a module gives a topic with this name.
+func (r *Registry) HasTopic(name string) bool {
+	return r.has(name, func(p Provides) []string { return p.Topics })
+}
+
+func (r *Registry) has(name string, of func(Provides) []string) bool {
+	if r == nil {
+		return false
+	}
+	for _, m := range r.mods {
+		for _, n := range of(m.Provides()) {
+			if n == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Topics gives the names of the topics of all modules, in the order of
+// the wiring, for an error message.
+func (r *Registry) Topics() []string {
+	var out []string
+	if r == nil {
+		return out
+	}
+	for _, m := range r.mods {
+		out = append(out, m.Provides().Topics...)
+	}
+	return out
+}
+
+// Sections gives the sections of the modules that have one, in the
+// order of the wiring.
+func (r *Registry) Sections() []Section {
+	var out []Section
+	if r == nil {
+		return out
+	}
+	for _, m := range r.mods {
+		if s := m.Section(); s.Key != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Moved gives the "moved; use ..." text of a removed form, from the
+// Moved tables of all modules. See Section.Moved for the keys.
+func (r *Registry) Moved(key string) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	for _, m := range r.mods {
+		if t, ok := m.Section().Moved[key]; ok {
+			return t, true
+		}
+	}
+	return "", false
 }
 
 // Names gives the names in order, for a log or a test.
@@ -257,3 +341,20 @@ func Names(names map[string]bool) []string {
 	sort.Strings(out)
 	return out
 }
+
+// Sampler is a module that gives sample states of its sources, for the
+// sample faces of `tally render`.
+type Sampler interface {
+	// Samples gives the samples of a source, or none.
+	Samples(source string) []Sample
+}
+
+// Sample is one sample state, with a name for its file.
+type Sample struct {
+	Name  string
+	State state.State
+}
+
+// SampleArt is the image URL of a sample: `tally render` shows a sample
+// image for it.
+const SampleArt = "sample:art"

@@ -14,8 +14,11 @@ var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 
 type named string
 
-func (n named) Name() string                         { return string(n) }
-func (n named) Section() module.Section              { return module.Section{} }
+func (n named) Name() string            { return string(n) }
+func (n named) Section() module.Section { return module.Section{} }
+func (n named) Provides() module.Provides {
+	return module.Provides{Sources: []string{string(n) + ".x"}}
+}
 func (n named) Mount(module.Host, any) (stop func()) { return nil }
 
 func TestRegistry(t *testing.T) {
@@ -24,11 +27,15 @@ func TestRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, m := range r.Used(map[string]bool{"denon.input": true, "command": true, "deno": true}) {
+	// Only a name that a module provides counts: no guess from a prefix.
+	for _, m := range r.Used(map[string]bool{"denon.x": true, "command.x": true, "deno": true, "audio.y": true}) {
 		got = append(got, m.Name())
 	}
 	if !slices.Equal(got, []string{"command", "denon"}) {
 		t.Errorf("used %v", got)
+	}
+	if !r.HasSource("audio.x") || r.HasSource("audio.y") || r.HasAction("audio.x") || r.HasTopic("audio.x") {
+		t.Error("HasSource, HasAction or HasTopic is wrong")
 	}
 	if _, ok := r.Lookup("audio"); !ok {
 		t.Error("no audio")
