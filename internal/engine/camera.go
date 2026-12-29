@@ -5,6 +5,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/status"
 )
@@ -65,7 +66,7 @@ type cameraKey struct {
 	// use tells if a program uses the camera.
 	use     provider.CameraUse
 	status  reporter
-	refresh *serial
+	refresh *core.Serial
 	w       warner
 	// polls are the runs of the power status after a power command.
 	polls   []clock.Timer
@@ -81,7 +82,7 @@ type cameraKey struct {
 func newCameraKey(e *Engine, i int, k *config.CameraKey) *cameraKey {
 	c := &cameraKey{e: e, i: i, k: k, fade: provider.FadeOffline}
 	c.w = warner{e: e, redraw: c.draw}
-	c.refresh = newSerial(func(done func()) {
+	c.refresh = core.NewSerial(func(done func()) {
 		e.run(k.Power.Status, func(r provider.Result) {
 			c.status.result(e.log, keyName(i)+" power status", k.Power.Status, r)
 			p := status.PowerUnknown
@@ -113,10 +114,10 @@ func (c *cameraKey) draw() {
 
 func (c *cameraKey) start() {
 	e := c.e
-	c.refresh.run(nil)
+	c.refresh.Run(nil)
 	if e.d.Triggers != nil {
 		for _, t := range c.k.Power.Refresh {
-			e.d.Triggers.On(t, func() { e.post(func() { c.refresh.run(nil) }) })
+			e.d.Triggers.On(t, func() { e.post(func() { c.refresh.Run(nil) }) })
 		}
 	}
 	if e.d.Fade == nil {
@@ -161,7 +162,7 @@ func (c *cameraKey) fadeStatus(st provider.FadeStatus) {
 	case was == provider.FadeOffline:
 		c.power = status.PowerOn
 	case s == provider.FadeOffline:
-		c.refresh.run(nil)
+		c.refresh.Run(nil)
 	}
 	c.draw()
 }
@@ -318,12 +319,12 @@ func (c *cameraKey) setPower(on bool) {
 // poll runs the power status now, and again after each of powerPolls.
 func (c *cameraKey) poll() {
 	c.stopPolls()
-	c.refresh.run(nil)
+	c.refresh.Run(nil)
 	g := c.pollGen
 	for _, d := range powerPolls {
 		c.polls = append(c.polls, c.e.after(d, func() {
 			if g == c.pollGen {
-				c.refresh.run(nil)
+				c.refresh.Run(nil)
 			}
 		}))
 	}

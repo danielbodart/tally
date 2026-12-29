@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
@@ -26,7 +27,7 @@ const (
 // ParsePower reads the power status: the first word of the first line,
 // "on" or "off", in any case.
 func ParsePower(stdout string) Power {
-	lines := OutputLines(stdout)
+	lines := face.OutputLines(stdout)
 	if len(lines) == 0 {
 		return PowerUnknown
 	}
@@ -68,7 +69,7 @@ func CameraState(p Power, f provider.FadeState, use provider.CameraUse) string {
 }
 
 // cameraFaces are the built-in faces of the camera key's states.
-var cameraFaces = map[string]config.Face{
+var cameraFaces = map[string]face.Spec{
 	"off":      {Sub: ptr("Off"), Tone: "dim"},
 	"unknown":  {Sub: ptr("Unknown"), Tone: "dim"},
 	"starting": {Sub: ptr("Starting"), Tone: "idle"},
@@ -81,8 +82,8 @@ var cameraFaces = map[string]config.Face{
 
 // CameraBase gives the camera key's base face: the camera icon and the
 // label CAMERA, with the key's own face over them.
-func CameraBase(key *config.CameraKey) config.Face {
-	return Merge(config.Face{Icon: config.BuiltinIcon("camera"), IconName: "camera", Label: ptr("Camera")}, key.Face)
+func CameraBase(key *config.CameraKey) face.Spec {
+	return face.Merge(face.Spec{Icon: config.BuiltinIcon("camera"), IconName: "camera", Label: ptr("Camera")}, key.Face)
 }
 
 // The words of a hold, by its progress: HOLD in the first half of the
@@ -99,10 +100,10 @@ const (
 // hold. At 1, the icon is the crossed-out camera.
 func CameraFace(key *config.CameraKey, state string, use provider.CameraUse, hold float64) view.Face {
 	s := cameraState(key, state)
-	f := SelectFace(CameraBase(key), config.States{{Name: state, Face: s}}, state)
+	f := face.Select(CameraBase(key), face.States{{Name: state, Face: s}}, state)
 	if state == "starting" {
 		// The waiting ring of STARTING has the colour of READY.
-		f.RingTone = firstTone(cameraState(key, "ready").Tone, CameraBase(key).Tone)
+		f.RingTone = face.FirstTone(cameraState(key, "ready").Tone, CameraBase(key).Tone)
 	}
 	if state == "live" {
 		if app := jsfmt.Trim(use.App); app != "" {
@@ -125,10 +126,10 @@ func CameraFace(key *config.CameraKey, state string, use provider.CameraUse, hol
 
 // cameraState gives the face of a state: the built-in face with the
 // key's own face of the state over it.
-func cameraState(key *config.CameraKey, state string) config.Face {
+func cameraState(key *config.CameraKey, state string) face.Spec {
 	s := cameraFaces[state]
 	if own, ok := key.States.Lookup(state); ok {
-		s = Merge(s, own)
+		s = face.Merge(s, own)
 	}
 	return s
 }
@@ -155,9 +156,9 @@ func CameraFading(key *config.CameraKey, target string, p float64) view.Face {
 	if s.Icon == nil {
 		s.Icon, s.IconName = t.Icon, t.IconName
 	}
-	f := SelectFace(CameraBase(key), config.States{{Name: "fading", Face: s}}, "fading")
+	f := face.Select(CameraBase(key), face.States{{Name: "fading", Face: s}}, "fading")
 	f.Hold = max(p, minRing)
-	f.RingTone = firstTone(t.Tone, CameraBase(key).Tone)
+	f.RingTone = face.FirstTone(t.Tone, CameraBase(key).Tone)
 	return f
 }
 

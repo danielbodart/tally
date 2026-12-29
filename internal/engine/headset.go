@@ -115,7 +115,7 @@ func (e *Engine) headset(s provider.HeadsetState) {
 	if s.Mix.Known && s.Mix != prev.Mix {
 		for _, d := range e.dials {
 			if d != nil && d.d.Headset.Role == config.HeadsetMix {
-				d.turns.to(MixPosition(s.Mix, d.d.Headset.ChatRight))
+				d.turns.To(MixPosition(s.Mix, d.d.Headset.ChatRight))
 			}
 		}
 	}
@@ -207,12 +207,12 @@ func (e *Engine) autoSwitch(argv config.Argv, why string) {
 		}
 		for _, k := range e.keys {
 			if c, ok := k.(*commandKey); ok && (c.k.Headset.Role != config.HeadsetNone || len(c.k.Needs) > 0 || hasAudio(c.k.Refresh)) {
-				c.refresh.run(nil)
+				c.refresh.Run(nil)
 			}
 		}
 		for _, d := range e.dials {
 			if d != nil && (d.d.Headset.Role == config.HeadsetMic || hasAudio(d.d.Refresh)) {
-				d.refresh.run(nil)
+				d.refresh.Run(nil)
 			}
 		}
 	})
@@ -324,11 +324,11 @@ func (e *Engine) setSourceMute(muted bool, why string) {
 				if err != nil {
 					mic.w.warn()
 				}
-				mic.refresh.run(nil)
+				mic.refresh.Run(nil)
 			}
 			for _, d := range e.dials {
 				if d != nil && d.d.Headset.Role == config.HeadsetMic {
-					d.refresh.run(nil)
+					d.refresh.Run(nil)
 				}
 			}
 		}

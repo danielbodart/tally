@@ -12,6 +12,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
@@ -460,16 +461,16 @@ func (e *Engine) drawPanel(i int, p view.Panel) {
 }
 
 // follow runs a status once now, and again on each of its triggers.
-func (e *Engine) follow(refresh *serial, s config.Status, ts []config.Trigger) {
+func (e *Engine) follow(refresh *core.Serial, s config.Status, ts []config.Trigger) {
 	if !s.IsSet() {
 		return
 	}
-	refresh.run(nil)
+	refresh.Run(nil)
 	if e.d.Triggers == nil {
 		return
 	}
 	for _, t := range ts {
-		e.d.Triggers.On(t, func() { e.post(func() { refresh.run(nil) }) })
+		e.d.Triggers.On(t, func() { e.post(func() { refresh.Run(nil) }) })
 	}
 }
 
@@ -532,7 +533,7 @@ func (e *Engine) input(ev input.Event) {
 			return
 		}
 		if e.dials[ev.Index] != nil {
-			e.dials[ev.Index].turns.add(ev.Ticks)
+			e.dials[ev.Index].turns.Add(ev.Ticks)
 		}
 	}
 }

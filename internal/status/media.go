@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/face"
+	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -134,7 +136,7 @@ func Show(s config.Status, m provider.Media) []string {
 func ptr(s string) *string { return &s }
 
 // mediaFaces are the faces of the media key's states.
-var mediaFaces = map[string]config.Face{
+var mediaFaces = map[string]face.Spec{
 	"playing": {Icon: config.BuiltinIcon("pause"), IconName: "pause", Sub: ptr("Playing")},
 	"paused":  {Icon: config.BuiltinIcon("play"), IconName: "play", Sub: ptr("Paused")},
 	"stopped": {Icon: config.BuiltinIcon("play"), IconName: "play", Sub: ptr("Stopped")},
@@ -142,33 +144,11 @@ var mediaFaces = map[string]config.Face{
 }
 
 // atemFaces are the faces of the ATEM key's states.
-var atemFaces = map[provider.FadeState]config.Face{
+var atemFaces = map[provider.FadeState]face.Spec{
 	provider.FadeLive:       {Sub: ptr("Live"), Tone: "idle"},
 	provider.FadeBlack:      {Sub: ptr("Black"), Tone: "alert"},
 	provider.FadeTransition: {Sub: ptr("Fading"), Tone: "pending"},
 	provider.FadeOffline:    {Sub: ptr("Offline"), Tone: "dim"},
-}
-
-// Merge gives a with each field that b has put over it.
-func Merge(a, b config.Face) config.Face {
-	if b.Icon != nil {
-		a.Icon, a.IconName = b.Icon, b.IconName
-	}
-	if b.Label != nil {
-		a.Label = b.Label
-	}
-	if b.Sub != nil {
-		a.Sub = b.Sub
-	}
-	if b.Tone != "" {
-		a.Tone = b.Tone
-	}
-	if b.BlinkSet {
-		a.Blink = b.Blink
-	} else if b.Blink {
-		a.Blink = true
-	}
-	return a
 }
 
 // MediaFace gives the media key's face for a track (nil: no player) and a
@@ -176,7 +156,7 @@ func Merge(a, b config.Face) config.Face {
 // now-playing panel shows), the state's icon and word, and the cover
 // behind it all when there is one. Later wins: the source, the key's own
 // face, the state's built-in face, the key's face for the state.
-func MediaFace(key *config.MediaKey, track *Track, cover string) view.Face {
+func MediaFace(key *config.MediaKey, track *panel.Track, cover string) view.Face {
 	state := "none"
 	source := "Media"
 	if track != nil {
@@ -185,31 +165,31 @@ func MediaFace(key *config.MediaKey, track *Track, cover string) view.Face {
 			source = track.Source
 		}
 	}
-	f := config.Face{Label: &source, Tone: "idle"}
-	f = Merge(f, key.Face)
-	f = Merge(f, mediaFaces[state])
+	f := face.Spec{Label: &source, Tone: "idle"}
+	f = face.Merge(f, key.Face)
+	f = face.Merge(f, mediaFaces[state])
 	if s, ok := key.States.Lookup(state); ok {
-		f = Merge(f, s)
+		f = face.Merge(f, s)
 	}
-	face := view.Face{Icon: f.Icon, Tone: firstTone(f.Tone), Blink: f.Blink}
+	out := view.Face{Icon: f.Icon, Tone: face.FirstTone(f.Tone), Blink: f.Blink}
 	if f.Label != nil {
-		face.Label = *f.Label
+		out.Label = *f.Label
 	}
 	if f.Sub != nil {
-		face.Sub = *f.Sub
+		out.Sub = *f.Sub
 	}
 	if key.Art && cover != "" && state != "none" {
-		face.HasBackground = true
-		face.Background = view.Background{Image: cover, Overlay: key.ArtOverlay}
+		out.HasBackground = true
+		out.Background = view.Background{Image: cover, Overlay: key.ArtOverlay}
 	}
-	return face
+	return out
 }
 
 // AtemBase gives the ATEM key's base face: the fade-to-black icon and
 // label, with the key's own face over them.
-func AtemBase(key *config.AtemKey) config.Face {
-	base := config.Face{Icon: config.BuiltinIcon("fade-to-black"), IconName: "fade-to-black", Label: ptr("Fade to black")}
-	return Merge(base, key.Face)
+func AtemBase(key *config.AtemKey) face.Spec {
+	base := face.Spec{Icon: config.BuiltinIcon("fade-to-black"), IconName: "fade-to-black", Label: ptr("Fade to black")}
+	return face.Merge(base, key.Face)
 }
 
 // AtemFace gives the ATEM key's face for a fade state. A "default" state
@@ -218,7 +198,7 @@ func AtemFace(key *config.AtemKey, state provider.FadeState) view.Face {
 	base := AtemBase(key)
 	s := atemFaces[state]
 	if own, ok := key.States.Lookup(string(state)); ok {
-		s = Merge(s, own)
+		s = face.Merge(s, own)
 	}
-	return SelectFace(base, config.States{{Name: string(state), Face: s}}, string(state))
+	return face.Select(base, face.States{{Name: string(state), Face: s}}, string(state))
 }

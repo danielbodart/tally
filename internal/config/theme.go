@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/theme"
 )
 
@@ -190,35 +191,35 @@ func field(fields []ThemeField, name string) ThemeField {
 
 // values reads the fields of one theme object into l. A short form is
 // read first; it cannot be set with one of its long forms.
-func values(o *object, path string, fields []ThemeField, short []shortForm, l *theme.Layout) {
+func values(o *jsonx.Object, path string, fields []ThemeField, short []shortForm, l *theme.Layout) {
 	for _, s := range short {
-		if !o.has(s.name) {
+		if !o.Has(s.name) {
 			continue
 		}
 		for _, long := range s.long {
-			if o.has(long) {
-				fail(path+"."+long, "cannot be set with "+s.name+": "+s.name+" sets "+s.long[0]+" and "+s.long[1]+"; use one or the other")
+			if o.Has(long) {
+				jsonx.Fail(path+"."+long, "cannot be set with "+s.name+": "+s.name+" sets "+s.long[0]+" and "+s.long[1]+"; use one or the other")
 			}
 		}
 	}
 	for _, s := range short {
-		if v := o.get(s.name); v != undefined {
-			n := num(v, path+"."+s.name, s.min, s.max)
+		if v := o.Get(s.name); jsonx.Defined(v) {
+			n := jsonx.Num(v, path+"."+s.name, s.min, s.max)
 			for _, long := range s.long {
 				field(fields, long).Set(l, n)
 			}
 		}
 	}
 	for _, f := range fields {
-		v := o.get(f.Name)
-		if v == undefined {
+		v := o.Get(f.Name)
+		if !jsonx.Defined(v) {
 			continue
 		}
 		if f.Weight {
 			weight(v, path+"."+f.Name, f.weight(l))
 			continue
 		}
-		f.Set(l, num(v, path+"."+f.Name, f.Min, f.Max))
+		f.Set(l, jsonx.Num(v, path+"."+f.Name, f.Min, f.Max))
 	}
 }
 
@@ -236,42 +237,42 @@ func weight(v any, path string, dst *int) {
 	for i, w := range theme.Weights {
 		all[i] = itoa(w)
 	}
-	fail(path, "must be "+strings.Join(all[:len(all)-1], ", ")+" or "+all[len(all)-1]+": the fonts have only these weights")
+	jsonx.Fail(path, "must be "+strings.Join(all[:len(all)-1], ", ")+" or "+all[len(all)-1]+": the fonts have only these weights")
 }
 
 // layout reads a theme object on top of base.
 func layout(v any, path string, base theme.Layout) theme.Layout {
 	l := base
-	if v == undefined {
+	if !jsonx.Defined(v) {
 		return l
 	}
-	o := obj(v, path, "key", "panel", "blink", "gestures", "colors")
-	if kv := o.get("key"); kv != undefined {
+	o := jsonx.Obj(v, path, "key", "panel", "blink", "gestures", "colors")
+	if kv := o.Get("key"); jsonx.Defined(kv) {
 		kp := path + ".key"
-		ko := obj(kv, kp, names(keyFields, keyShort)...)
+		ko := jsonx.Obj(kv, kp, names(keyFields, keyShort)...)
 		values(ko, kp, keyFields, keyShort, &l)
 		keyFits(l.Key, kp)
 	}
-	if pv := o.get("panel"); pv != undefined {
+	if pv := o.Get("panel"); jsonx.Defined(pv) {
 		pp := path + ".panel"
-		po := obj(pv, pp, names(panelFields, panelShort, "nowPlaying")...)
+		po := jsonx.Obj(pv, pp, names(panelFields, panelShort, "nowPlaying")...)
 		values(po, pp, panelFields, panelShort, &l)
-		if nv := po.get("nowPlaying"); nv != undefined {
+		if nv := po.Get("nowPlaying"); jsonx.Defined(nv) {
 			np := pp + ".nowPlaying"
-			values(obj(nv, np, names(nowFields, panelShort)...), np, nowFields, panelShort, &l)
+			values(jsonx.Obj(nv, np, names(nowFields, panelShort)...), np, nowFields, panelShort, &l)
 		}
 		panelFits(l.Panel, pp)
 	}
-	if bv := o.get("blink"); bv != undefined {
+	if bv := o.Get("blink"); jsonx.Defined(bv) {
 		bp := path + ".blink"
-		values(obj(bv, bp, names(blinkFields, nil)...), bp, blinkFields, nil, &l)
+		values(jsonx.Obj(bv, bp, names(blinkFields, nil)...), bp, blinkFields, nil, &l)
 	}
-	if gv := o.get("gestures"); gv != undefined {
+	if gv := o.Get("gestures"); jsonx.Defined(gv) {
 		gp := path + ".gestures"
-		values(obj(gv, gp, names(gestureFields, nil)...), gp, gestureFields, nil, &l)
+		values(jsonx.Obj(gv, gp, names(gestureFields, nil)...), gp, gestureFields, nil, &l)
 		gesturesFit(l.Gestures, gp)
 	}
-	if cv := o.get("colors"); cv != undefined {
+	if cv := o.Get("colors"); jsonx.Defined(cv) {
 		colors(cv, path+".colors", &l.Colors)
 	}
 	return l
@@ -281,7 +282,7 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 // press acts.
 func gesturesFit(g theme.GestureLayout, path string) {
 	if g.HoldFrom >= g.LongPress {
-		failShort(path+".holdFrom", jsfmt.String(g.HoldFrom)+" is not shorter than longPress ("+jsfmt.String(g.LongPress)+
+		jsonx.FailShort(path+".holdFrom", jsfmt.String(g.HoldFrom)+" is not shorter than longPress ("+jsfmt.String(g.LongPress)+
 			"): the ring must start before the long press acts", "ring starts too late")
 	}
 }
@@ -294,9 +295,9 @@ func colors(v any, path string, c *theme.Colors) {
 	for i, f := range fields {
 		all[i] = f.Name
 	}
-	o := obj(v, path, all...)
+	o := jsonx.Obj(v, path, all...)
 	for _, f := range fields {
-		if cv := o.get(f.Name); cv != undefined {
+		if cv := o.Get(f.Name); jsonx.Defined(cv) {
 			f.Set(c, colour(cv, path+"."+f.Name))
 		}
 	}
@@ -306,7 +307,7 @@ func colors(v any, path string, c *theme.Colors) {
 // the theme object. It does not check the bounds of each field. The
 // error is an *Error; its Short is a reason short enough for a panel.
 func CheckLayout(l theme.Layout) (err error) {
-	defer catch(&err)
+	defer jsonx.Catch(&err)
 	keyFits(l.Key, "theme.key")
 	panelFits(l.Panel, "theme.panel")
 	gesturesFit(l.Gestures, "theme.gestures")
@@ -324,23 +325,23 @@ func capOf(size float64) float64 { return theme.Key.CapHeightRatio * size }
 // size, and a state word.
 func keyFits(k theme.KeyLayout, path string) {
 	if k.MinLabel > k.Label {
-		failShort(path, "minLabelSize ("+jsfmt.String(k.MinLabel)+") must not be more than labelSize ("+jsfmt.String(k.Label)+")",
+		jsonx.FailShort(path, "minLabelSize ("+jsfmt.String(k.MinLabel)+") must not be more than labelSize ("+jsfmt.String(k.Label)+")",
 			"min label above label size")
 	}
 	size := float64(theme.Key.Size)
 	wide := size - 2*k.PadX
 	if k.Icon > wide {
-		failShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: the face is "+px(wide)+" wide inside padX ("+
+		jsonx.FailShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: the face is "+px(wide)+" wide inside padX ("+
 			itoa(theme.Key.Size)+" − 2 × "+jsfmt.String(k.PadX)+")", "icon wider than the face")
 	}
 	room := size - 2*k.PadY
 	inside := "the face is " + px(room) + " high inside padY (" + itoa(theme.Key.Size) + " − 2 × " + jsfmt.String(k.PadY) + ")"
 	if k.Icon > room {
-		failShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: "+inside, "icon taller than the face")
+		jsonx.FailShort(path, "iconSize "+jsfmt.String(k.Icon)+" does not fit: "+inside, "icon taller than the face")
 	}
 	need := math.Min(k.MinIcon, k.Icon) + k.IconToLabel + capOf(k.Label) + k.Label*k.LinePitch + k.LabelToSub + capOf(math.Min(k.Sub, k.Label))
 	if need > room {
-		failShort(path, "does not fit: an icon, two lines of label and a state word need "+px(need)+", but "+inside,
+		jsonx.FailShort(path, "does not fit: an icon, two lines of label and a state word need "+px(need)+", but "+inside,
 			"key content too tall")
 	}
 }
@@ -354,19 +355,19 @@ func panelFits(p theme.PanelLayout, path string) {
 	h := float64(theme.LCD.Height)
 	overlap := func(panel, top string, ends float64, bottom string, starts float64) {
 		if ends+gap > starts {
-			failShort(path, "the "+panel+" panel does not fit: its "+top+" ends at "+px(ends)+", but its "+bottom+" starts at "+px(starts)+
+			jsonx.FailShort(path, "the "+panel+" panel does not fit: its "+top+" ends at "+px(ends)+", but its "+bottom+" starts at "+px(starts)+
 				"; it needs "+px(gap)+" between them", panel+": "+top+" hits "+bottom)
 		}
 	}
 	below := func(panel, part string, ends float64) {
 		if ends > h {
-			failShort(path, "the "+panel+" panel does not fit: its "+part+" ends at "+px(ends)+", below the panel ("+px(h)+")",
+			jsonx.FailShort(path, "the "+panel+" panel does not fit: its "+part+" ends at "+px(ends)+", below the panel ("+px(h)+")",
 				panel+": "+part+" off the bottom")
 		}
 	}
 	above := func(panel, part string, starts float64) {
 		if starts < 0 {
-			failShort(path, "the "+panel+" panel does not fit: its "+part+" starts at "+px(starts)+", above the panel",
+			jsonx.FailShort(path, "the "+panel+" panel does not fit: its "+part+" starts at "+px(starts)+", above the panel",
 				panel+": "+part+" off the top")
 		}
 	}

@@ -13,6 +13,8 @@ import (
 
 	"github.com/danielbodart/tally/internal/art"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/face"
+	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/render"
 	"github.com/danielbodart/tally/internal/status"
@@ -230,7 +232,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				return "", err
 			}
 		}
-		failed := status.SelectFace(status.AtemBase(k), nil, "")
+		failed := face.Select(status.AtemBase(k), nil, "")
 		failed.Warn = true
 		if err := draw("failed", failed); err != nil {
 			return "", err
@@ -244,7 +246,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				return "", err
 			}
 		}
-		failed := status.SelectFace(status.CameraBase(k), nil, "")
+		failed := face.Select(status.CameraBase(k), nil, "")
 		failed.Warn = true
 		samples := []sampleFace{
 			{"live-app", status.CameraFace(k, "live", provider.CameraUse{On: true, App: "Zoom"}, 0)},
@@ -271,8 +273,8 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 			}
 		}
 	case *config.MediaKey:
-		sample := func(state string) *status.Track {
-			return &status.Track{Status: state, Source: "Spotify", Title: "Below zero", Artist: "Kimo Sounds"}
+		sample := func(state string) *panel.Track {
+			return &panel.Track{Status: state, Source: "Spotify", Title: "Below zero", Artist: "Kimo Sounds"}
 		}
 		failed := status.MediaFace(k, sample("playing"), "")
 		failed.Warn = true
@@ -291,7 +293,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 			}
 		}
 		if stdout, ok := now(k.Status); ok {
-			var track *status.Track
+			var track *panel.Track
 			cover := ""
 			if t, ok := status.ParseTrack(stdout, k.Hosts); ok {
 				track = &t
@@ -309,7 +311,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		stdout, isLive := now(k.Status)
 		var extra []string
 		if isLive {
-			if lines := status.OutputLines(stdout); len(lines) > 1 {
+			if lines := face.OutputLines(stdout); len(lines) > 1 {
 				extra = lines[1:]
 			}
 		}
@@ -326,11 +328,11 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				line = ""
 			}
 			out := strings.Join(append([]string{line}, extra...), "\n")
-			if err := draw(slug(name), status.SelectFace(k.Face, k.States, out)); err != nil {
+			if err := draw(slug(name), face.Select(k.Face, k.States, out)); err != nil {
 				return "", err
 			}
 		}
-		failed := status.SelectFace(k.Face, k.States, "")
+		failed := face.Select(k.Face, k.States, "")
 		failed.Warn = true
 		if err := draw("failed", failed); err != nil {
 			return "", err
@@ -338,7 +340,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		samples := append(append(headsetSamples(k, names), recordingSamples(k)...), needsSamples(k)...)
 		if k.LongPress != nil {
 			for _, p := range holdSamples {
-				f := status.SelectFace(k.Face, k.States, "")
+				f := face.Select(k.Face, k.States, "")
 				f.Hold = p
 				samples = append(samples, sampleFace{fmt.Sprintf("hold-%d", int(p*100)), f})
 			}
@@ -349,7 +351,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 			}
 		}
 		if isLive {
-			svg, err := drawKey(fmt.Sprintf("%d-now", i), status.SelectFace(k.Face, k.States, stdout))
+			svg, err := drawKey(fmt.Sprintf("%d-now", i), face.Select(k.Face, k.States, stdout))
 			if err != nil {
 				return "", err
 			}
@@ -470,22 +472,22 @@ type samplePanel struct {
 // samplePanels are the sample views of a dial's panel.
 func samplePanels(d *config.Dial) []samplePanel {
 	p := d.Panel
-	out := func(stdout string) view.Panel { return status.PanelView(p, stdout, nil, 0) }
-	track := func(t status.Track) view.Panel { return status.PanelView(p, "", &t, 0) }
+	out := func(stdout string) view.Panel { return panel.View(p, stdout, nil, 0) }
+	track := func(t panel.Track) view.Panel { return panel.View(p, "", &t, 0) }
 	switch p.Kind {
-	case config.PanelLevel:
+	case panel.Level:
 		return []samplePanel{{"live", out("live 40")}, {"muted", out("muted 40")}, {"unknown", out("")}}
-	case config.PanelBalance:
+	case panel.Balance:
 		return []samplePanel{{"centre", out("0")}, {"right-louder", out("-30")},
 			{"left-louder", out("60")}, {"unknown", out("")}}
-	case config.PanelNowPlaying:
+	case panel.NowPlaying:
 		return []samplePanel{
-			{"playing", track(status.Track{Status: "playing", Source: "Spotify",
+			{"playing", track(panel.Track{Status: "playing", Source: "Spotify",
 				Title: "Everything In Its Right Place (Remastered)", Artist: "Radiohead",
 				Position: 35, Length: 100, HasPosition: true, HasLength: true})},
-			{"paused", track(status.Track{Status: "paused", Source: "YouTube", Title: "Live at the BBC",
+			{"paused", track(panel.Track{Status: "paused", Source: "YouTube", Title: "Live at the BBC",
 				Artist: "Radiohead", Position: 70, Length: 100, HasPosition: true, HasLength: true})},
-			{"no-player", status.PanelView(p, "", nil, 0)},
+			{"no-player", panel.View(p, "", nil, 0)},
 		}
 	}
 	return []samplePanel{{"blank", view.Panel{Kind: view.PanelBlank}}}
@@ -493,11 +495,11 @@ func samplePanels(d *config.Dial) []samplePanel {
 
 // livePanel is a dial's panel for a status output.
 func livePanel(d *config.Dial, stdout string) view.Panel {
-	var track *status.Track
+	var track *panel.Track
 	if t, ok := status.ParseTrack(stdout, d.Panel.Hosts); ok {
 		track = &t
 	}
-	return status.PanelView(d.Panel, stdout, track, 0)
+	return panel.View(d.Panel, stdout, track, 0)
 }
 
 // slug gives a file name part of a state name, as the TS did: lower

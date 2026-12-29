@@ -35,10 +35,15 @@ Tests must not sleep for time. Use `clock.Fake`.
 |---|---|
 | `main.go` | Calls `cli.Main`. `-ldflags "-X main.version=..."` sets the version. |
 | `internal/cli` | Arguments, USAGE, the daemon, `check`, `render`, `calibrate`. |
-| `internal/config` | Ordered JSON reader, types, checks, `Error`. `Load`, `Parse`, `CheckKeyArea`. |
-| `internal/engine` | The loop, the controls, gestures, `Serial`, the tick coalescer, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. |
-| `internal/triggers` | `Hub`: audio, player, interval, follow; 50 ms debounce; shared sources. |
-| `internal/status` | Turns command output into faces, levels, balances and tracks. The faces of the media, ATEM, camera and headset keys. |
+| `internal/config` | Types and checks of the config, over `jsonx`. `Load`, `Parse`, `CheckKeyArea`. `Error` is `jsonx.Error`. |
+| `internal/jsonx` | The ordered JSON reader (`Parse`, `Object`, `Undefined`) and the check helpers (`Obj`, `Str`, `Num`, `Whole`, `Bool`, `Argv`, `Fail`, `Catch`, `Error`). A module checks its own config section with them. |
+| `internal/engine` | The loop, the controls, gestures, warn, the reporter, and the headset logic (`headset.go`). `Surface`, `ArtCache`, `Deps`. |
+| `internal/core` | Building blocks of the engine and the modules: `Serial` (one more run, not many), `Coalescer` (dial ticks and targets), `Debounce` (on `clock.Clock`). |
+| `internal/state` | `State`: the name that picks a face, named fields, `Busy`, `Quick`. Not used by the engine yet. |
+| `internal/triggers` | `Hub`: audio, player, interval, follow; 50 ms `core.Debounce`; shared sources. |
+| `internal/face` | A face as the config gives it (`Spec`, `State`, `States`), `Merge`, and the rules that pick and fill a face from a status output (`Select`, `SelectState`, `OutputLines`). |
+| `internal/panel` | A dial's panel as the config gives it (`Spec`, `Kind`), `Track`, and `View`: the panel view from a status output (`ParseLevel`, `ParseBalance`). |
+| `internal/status` | The faces of the media, ATEM, camera and headset keys. `ParseTrack` reads a now-playing line. The built-in "media" status. |
 | `internal/view` | Plain data from the engine to the renderer: `Key`, `Face`, `Panel`. Comparable with `==`, so optional values use `Has...` flags, not pointers. |
 | `internal/input` | Input events: `KeyDown`, `KeyUp`, `DialDown`, `DialUp`, `DialTurn`, `StripTap`, `Lost`, each with a time. |
 | `internal/theme` | Tones, icons, colours, the fixed tokens, and `Layout` with `Defaults()` and `Original()`. The name order is the order of the error messages. |
@@ -70,7 +75,10 @@ Tests must not sleep for time. Use `clock.Fake`.
 
 ### Dependency rules
 
-- `view`, `input`, `theme`, `jsfmt`, `clock`, `config`, `status`, `engine`, `triggers`, `render` and its children, and `jpeg444` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
+- `view`, `input`, `theme`, `jsfmt`, `clock`, `jsonx`, `state`, `core`, `face`, `panel`, `config`, `status`, `engine`, `triggers`, `render` and its children, and `jpeg444` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
+- The core building blocks import only these tally packages:
+  `state` none; `jsonx` only `jsfmt`; `core` only `clock`; `face` only `view`, `theme` and `jsfmt`; `panel` only `view`, `face` and `jsfmt`.
+  So they never import `config`, `engine`, `status`, `triggers` or a provider. `config` imports `jsonx`, `face` and `panel`, not the reverse.
 - `engine` does not import `render`. It sends views.
 - Only `surface` imports `streamdeck`. Only `provider/atem` imports `atem`.
 - Only `platform` and `cli` know the concrete providers.

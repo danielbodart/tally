@@ -1,4 +1,23 @@
-package config
+// Package jsonx is the JSON reader of the config, and the helpers that
+// check a part of it. It gives the values that JavaScript's JSON.parse
+// gives, with the key order of a JavaScript object:
+//
+//   - null is nil, true and false are bool, a number is float64 (1e400
+//     is +Inf, as in JavaScript), a string is string, a list is []any and
+//     an object is *Object.
+//   - An object keeps its keys in the order of a JavaScript object: the
+//     array index keys ("0", "1", ...) first, in number order, then the
+//     other keys in the order of the text. A key that is twice in the
+//     text keeps its first place and its last value.
+//   - A missing field is the value Undefined{}, not nil.
+//
+// One difference: JSON.parse keeps a "__proto__" key, but the TS then
+// lost it when it copied the states. This reader keeps it, and so does
+// the rest of the port.
+//
+// A check helper stops at the first mistake with Fail. Catch, in a
+// defer, turns that mistake into an *Error.
+package jsonx
 
 import (
 	"fmt"
@@ -9,56 +28,53 @@ import (
 	"unicode/utf8"
 )
 
-// The JSON reader. It gives the values that JavaScript's JSON.parse
-// gives, with the key order of a JavaScript object:
-//
-//   - null is nil, true and false are bool, a number is float64 (1e400
-//     is +Inf, as in JavaScript), a string is string, a list is []any and
-//     an object is *object.
-//   - An object keeps its keys in the order of a JavaScript object: the
-//     array index keys ("0", "1", ...) first, in number order, then the
-//     other keys in the order of the text. A key that is twice in the
-//     text keeps its first place and its last value.
-//   - A missing field is the value undefined, not nil.
-//
-// One difference: JSON.parse keeps a "__proto__" key, but the TS then
-// lost it when it copied the states. This reader keeps it, and so does
-// the rest of the port.
+// Undefined is the value of a field that is not there.
+type Undefined struct{}
 
-// undefinedT is the type of undefined: a field that is not there.
-type undefinedT struct{}
+// Defined tells if v is a value, not a missing field. A JSON null is a
+// value.
+func Defined(v any) bool { return v != any(Undefined{}) }
 
-var undefined any = undefinedT{}
-
-// object is a JSON object with its keys in JavaScript order.
-type object struct {
+// Object is a JSON object with its keys in JavaScript order.
+type Object struct {
 	keys   []string
 	values map[string]any
 }
 
-// get gives the value of a key, or undefined.
-func (o *object) get(k string) any {
+// NewObject gives an empty object.
+func NewObject() *Object { return &Object{values: map[string]any{}} }
+
+// Get gives the value of a key, or Undefined{}.
+func (o *Object) Get(k string) any {
 	if v, ok := o.values[k]; ok {
 		return v
 	}
-	return undefined
+	return Undefined{}
 }
 
-func (o *object) has(k string) bool {
+// Has tells if the object has the key.
+func (o *Object) Has(k string) bool {
 	_, ok := o.values[k]
 	return ok
 }
 
-func (o *object) set(k string, v any) {
+// Set gives a key a value. A new key goes at the end.
+func (o *Object) Set(k string, v any) {
 	if _, ok := o.values[k]; !ok {
 		o.keys = append(o.keys, k)
 	}
 	o.values[k] = v
 }
 
+// Keys gives a copy of the keys, in order.
+func (o *Object) Keys() []string { return append([]string(nil), o.keys...) }
+
+// Len gives the number of keys.
+func (o *Object) Len() int { return len(o.keys) }
+
 // order puts the array index keys first, in number order, as a
 // JavaScript object does.
-func (o *object) order() {
+func (o *Object) order() {
 	var index []string
 	var rest []string
 	for _, k := range o.keys {
@@ -99,8 +115,8 @@ func indexValue(k string) uint64 {
 	return v
 }
 
-// parseJSON reads one JSON value, with only white space round it.
-func parseJSON(text string) (any, error) {
+// Parse reads one JSON value, with only white space round it.
+func Parse(text string) (any, error) {
 	p := &parser{s: text}
 	p.space()
 	v, err := p.value(0)
@@ -186,7 +202,7 @@ func (p *parser) value(depth int) (any, error) {
 
 func (p *parser) object(depth int) (any, error) {
 	p.i++ // {
-	o := &object{values: map[string]any{}}
+	o := NewObject()
 	p.space()
 	if p.i < len(p.s) && p.s[p.i] == '}' {
 		p.i++
@@ -214,7 +230,7 @@ func (p *parser) object(depth int) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		o.set(k.(string), v)
+		o.Set(k.(string), v)
 		p.space()
 		if p.i < len(p.s) && p.s[p.i] == ',' {
 			p.i++

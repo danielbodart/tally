@@ -493,20 +493,10 @@ func TestStopBeforeStart(t *testing.T) {
 	}
 }
 
-// The vectors of scripts/golden.ts.
+// The vectors of scripts/golden.ts. The coalescer and Serial cases are
+// in package core.
 
 type behaviour struct {
-	TickCoalescer []struct {
-		Script []string
-		Sends  [][]int
-	}
-	Serial []struct {
-		Script []string
-		Steps  []struct {
-			Started  int
-			Resolved []int
-		}
-	}
 	TurnArgv []struct {
 		Template   []string
 		Directions config.Directions
@@ -519,64 +509,8 @@ type behaviour struct {
 func TestVectors(t *testing.T) {
 	var b behaviour
 	golden.JSON(t, "vectors/behaviour.json", &b)
-	if len(b.TickCoalescer) == 0 || len(b.Serial) == 0 || len(b.TurnArgv) == 0 {
+	if len(b.TurnArgv) == 0 {
 		t.Fatal("no vectors")
-	}
-	for _, c := range b.TickCoalescer {
-		var sent []int
-		var waiting []func()
-		co := newCoalescer(func(ticks int, done func()) {
-			sent = append(sent, ticks)
-			waiting = append(waiting, done)
-		})
-		for i, step := range c.Script {
-			switch step {
-			case "ok", "fail":
-				if len(waiting) > 0 {
-					w := waiting[0]
-					waiting = waiting[1:]
-					w()
-				}
-			default:
-				n := 0
-				for _, ch := range step[1:] {
-					n = n*10 + int(ch-'0')
-				}
-				if step[0] == '-' {
-					n = -n
-				}
-				co.add(n)
-			}
-			if !slices.Equal(sent, c.Sends[i]) && !(len(sent) == 0 && len(c.Sends[i]) == 0) {
-				t.Errorf("%v step %d: sent %v, want %v", c.Script, i, sent, c.Sends[i])
-			}
-		}
-	}
-	for _, c := range b.Serial {
-		started := 0
-		var waiting []func()
-		s := newSerial(func(done func()) {
-			started++
-			waiting = append(waiting, done)
-		})
-		var resolved []int
-		calls := 0
-		for i, step := range c.Script {
-			if step == "run" {
-				id := calls
-				calls++
-				s.run(func() { resolved = append(resolved, id) })
-			} else if len(waiting) > 0 {
-				w := waiting[0]
-				waiting = waiting[1:]
-				w()
-			}
-			slices.Sort(resolved)
-			want := c.Steps[i]
-			if started != want.Started || !(slices.Equal(resolved, want.Resolved) || len(resolved)+len(want.Resolved) == 0) {
-				t.Errorf("%v step %d: started %d resolved %v, want %+v", c.Script, i, started, resolved, want)
-			}
-		}
 	}
 	for _, c := range b.TurnArgv {
 		if got := TurnArgv(c.Template, c.Directions, c.Step, c.Ticks); !slices.Equal(got, c.Argv) {

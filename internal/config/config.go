@@ -10,6 +10,9 @@
 package config
 
 import (
+	"github.com/danielbodart/tally/internal/face"
+	"github.com/danielbodart/tally/internal/jsonx"
+	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -22,17 +25,9 @@ const (
 	MaxInset = 40
 )
 
-// Error is a mistake in the config: "<path>: <message>", where the path
-// starts at "config", as config.keys[0].states.a.tone. For a file that
-// cannot be read or parsed, Path is the file's path.
-type Error struct {
-	Path, Message string
-	// Short is the reason in a few words, for a 200 px panel of the
-	// configuration mode. It is "" for most errors.
-	Short string
-}
-
-func (e *Error) Error() string { return e.Path + ": " + e.Message }
+// Error is a mistake in the config: "<path>: <message>". It is the
+// error of jsonx, so that a module's check gives the same type.
+type Error = jsonx.Error
 
 // Argv is a command: a program and its arguments, with no shell.
 type Argv []string
@@ -66,48 +61,6 @@ type Status struct {
 // IsSet tells if there is a status.
 func (s Status) IsSet() bool { return s.Media || len(s.Argv) > 0 }
 
-// Face is a face as the config gives it: each field may be absent. A
-// state's face replaces the key's own face field by field.
-type Face struct {
-	// Icon is nil when absent. IconName is the built-in name, or "" for a
-	// custom icon ({"d": ..., "filled": ..., "solid": ...}).
-	Icon     *theme.Icon
-	IconName string
-	// Label and Sub are nil when absent. An empty string is present.
-	Label, Sub *string
-	// Tone is "" when absent, else a theme tone name.
-	Tone string
-	// Blink, only in a state, makes the key blink while it is in the
-	// state: it swaps between the state's tone and the idle tone, at the
-	// rate of the theme's blink object.
-	Blink bool
-	// BlinkSet tells that the state gives "blink", also as false: a
-	// state of the config can then turn off the blink of a built-in
-	// state.
-	BlinkSet bool
-}
-
-// State is one named state of a key.
-type State struct {
-	Name string
-	Face Face
-}
-
-// States are a key's states in the order of the file. A name that is
-// twice in the file keeps its first place and its last face, as
-// JavaScript's JSON.parse does.
-type States []State
-
-// Lookup gives the face of a state.
-func (s States) Lookup(name string) (Face, bool) {
-	for _, st := range s {
-		if st.Name == name {
-			return st.Face, true
-		}
-	}
-	return Face{}, false
-}
-
 // Key is one of *CommandKey, *MediaKey, *AtemKey or *CameraKey.
 type Key interface{ isKey() }
 
@@ -131,8 +84,8 @@ type CommandKey struct {
 	Press Argv
 	Gestures
 	Status  Status
-	Face    Face
-	States  States
+	Face    face.Spec
+	States  face.States
 	Refresh []Trigger
 	// Headset tells what the key shows of the headset. The zero value
 	// is nothing.
@@ -205,9 +158,9 @@ type MediaKey struct {
 	Gestures
 	// Status is "media" when not given.
 	Status Status
-	Face   Face
+	Face   face.Spec
 	// States by name: "playing", "paused", "stopped" and "none".
-	States States
+	States face.States
 	// Refresh is [player] when not given.
 	Refresh []Trigger
 	// Art shows the cover behind the face (default true).
@@ -222,8 +175,8 @@ type MediaKey struct {
 // AtemKey toggles the fade to black of a Blackmagic ATEM switcher.
 type AtemKey struct {
 	Host   string
-	Face   Face
-	States States
+	Face   face.Spec
+	States face.States
 }
 
 // CameraKey is a camera behind a smart plug and the fade to black of
@@ -240,10 +193,10 @@ type CameraKey struct {
 	// While a program uses that camera, the key shows its name. "" is
 	// no check.
 	Device string
-	Face   Face
+	Face   face.Spec
 	// States by name: "off", "unknown", "starting", "ready", "live",
 	// "ftb" and "fading". Each replaces the built-in face field by field.
-	States States
+	States face.States
 }
 
 // Power is the "power" object of a camera key.
@@ -261,29 +214,6 @@ func (*MediaKey) isKey()   {}
 func (*AtemKey) isKey()    {}
 func (*CameraKey) isKey()  {}
 
-// PanelKind tells what a dial's LCD panel shows.
-type PanelKind int
-
-const (
-	PanelBlank PanelKind = iota
-	PanelLevel
-	PanelBalance
-	PanelNowPlaying
-)
-
-// Panel is a dial's LCD panel. Only the fields of the Kind are set.
-type Panel struct {
-	Kind PanelKind
-	// Level: Label, Badge, Color ("" = the theme's).
-	Label string
-	Badge bool
-	Color string
-	// Balance: Left, Right, LeftColor, RightColor ("" = the theme's).
-	Left, Right, LeftColor, RightColor string
-	// NowPlaying: host name to site name, the defaults with the config's.
-	Hosts map[string]string
-}
-
 // Directions are the words that replace {direction} in a turn command.
 type Directions struct {
 	Left, Right string
@@ -300,7 +230,7 @@ type Dial struct {
 	Press   Argv
 	Status  Status
 	Refresh []Trigger
-	Panel   Panel
+	Panel   panel.Spec
 	// Headset is HeadsetMic for the dial of the mic, HeadsetMix for the
 	// dial that the ChatMix wheel sets, or HeadsetNone.
 	Headset Headset

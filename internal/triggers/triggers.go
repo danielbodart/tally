@@ -18,6 +18,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/provider"
 )
 
@@ -106,12 +107,12 @@ func (h *hub) source(id string, open func(context.Context) <-chan struct{}) *sou
 	s := h.sources[id]
 	if s == nil {
 		s = &source{h: h}
-		s.d = newDebouncer(h.clk, Debounce*time.Millisecond, s.fire)
+		s.d = core.NewDebounce(h.clk, Debounce*time.Millisecond, s.fire)
 		h.sources[id] = s
 		ch := open(h.ctx)
 		go func() {
 			for range ch {
-				s.d.call()
+				s.d.Call()
 			}
 		}()
 	}
@@ -127,7 +128,7 @@ func (h *hub) Stop() {
 	h.stopped = true
 	h.cancel()
 	for _, s := range h.sources {
-		s.d.stop()
+		s.d.Stop()
 	}
 	for _, r := range h.intervals {
 		r.Stop()
@@ -137,7 +138,7 @@ func (h *hub) Stop() {
 // source is one shared event source and its listeners.
 type source struct {
 	h         *hub
-	d         *debouncer
+	d         *core.Debounce
 	listeners []func() // guarded by h.mu
 }
 
@@ -153,56 +154,5 @@ func (s *source) fire() {
 	s.h.mu.Unlock()
 	for _, l := range ls {
 		s.h.post(l)
-	}
-}
-
-// debouncer calls fn once, a window after the last of a burst of calls.
-type debouncer struct {
-	clk    clock.Clock
-	window time.Duration
-	fn     func()
-
-	mu      sync.Mutex
-	timer   clock.Timer
-	gen     int
-	calls   int // for tests: the calls so far
-	stopped bool
-}
-
-func newDebouncer(clk clock.Clock, window time.Duration, fn func()) *debouncer {
-	return &debouncer{clk: clk, window: window, fn: fn}
-}
-
-// call starts the window again.
-func (d *debouncer) call() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.calls++
-	if d.stopped {
-		return
-	}
-	if d.timer != nil {
-		d.timer.Stop()
-	}
-	d.gen++
-	g := d.gen
-	d.timer = d.clk.AfterFunc(d.window, func() {
-		d.mu.Lock()
-		if g != d.gen || d.stopped {
-			d.mu.Unlock()
-			return
-		}
-		d.timer = nil
-		d.mu.Unlock()
-		d.fn()
-	})
-}
-
-func (d *debouncer) stop() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.stopped = true
-	if d.timer != nil {
-		d.timer.Stop()
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -56,7 +57,7 @@ func TestHeadsetFaces(t *testing.T) {
 		t.Errorf("Bluetooth, active: %+v", f)
 	}
 	// Without the dongle, the face of the status only.
-	if f := HeadsetFace(k, "Arctis live", provider.HeadsetState{}); f != SelectFace(k.Face, k.States, "Arctis live") {
+	if f := HeadsetFace(k, "Arctis live", provider.HeadsetState{}); f != face.Select(k.Face, k.States, "Arctis live") {
 		t.Errorf("no dongle: %+v", f)
 	}
 	unknown := hs
@@ -148,7 +149,7 @@ func TestCommandFaceWithoutTheHeadset(t *testing.T) {
 	if f := CommandFace(k, "live", provider.Recording{On: true, App: "Slack"}); f.Tone != "active" || f.Sub != "Slack" {
 		t.Errorf("Slack records: %+v", f)
 	}
-	if f := CommandFace(k, "muted", provider.Recording{On: true, App: "Slack"}); f != SelectFace(k.Face, k.States, "muted") {
+	if f := CommandFace(k, "muted", provider.Recording{On: true, App: "Slack"}); f != face.Select(k.Face, k.States, "muted") {
 		t.Errorf("muted: %+v", f)
 	}
 }

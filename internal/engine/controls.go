@@ -7,6 +7,8 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/status"
 	"github.com/danielbodart/tally/internal/view"
@@ -69,9 +71,9 @@ func (e *Engine) drawFace(i int, f view.Face, warn bool) {
 
 // pressThenRefresh runs a key's press command, if any, warns if it
 // fails, and then always runs the status again.
-func (e *Engine) pressThenRefresh(i int, press config.Argv, w *warner, refresh *serial) {
+func (e *Engine) pressThenRefresh(i int, press config.Argv, w *warner, refresh *core.Serial) {
 	if press == nil {
-		refresh.run(nil)
+		refresh.Run(nil)
 		return
 	}
 	end := e.beginBusy(i, busyFrom)
@@ -81,7 +83,7 @@ func (e *Engine) pressThenRefresh(i int, press config.Argv, w *warner, refresh *
 			e.log(failure("key "+strconv.Itoa(i)+" press", press, r))
 			w.warn()
 		}
-		refresh.run(nil)
+		refresh.Run(nil)
 	})
 }
 
@@ -92,7 +94,7 @@ type commandKey struct {
 	k       *config.CommandKey
 	stdout  string
 	status  reporter
-	refresh *serial
+	refresh *core.Serial
 	w       warner
 	// flash shows PRESS ON HEADSET on the mic key, and HEADSET OFF or
 	// BLUETOOTH MODE (as hint tells) on the output key, for WarnFor.
@@ -104,7 +106,7 @@ func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 	c := &commandKey{e: e, i: i, k: k}
 	c.w = warner{e: e, redraw: c.draw}
 	c.flash = warner{e: e, redraw: c.draw}
-	c.refresh = newSerial(func(done func()) {
+	c.refresh = core.NewSerial(func(done func()) {
 		if !k.Status.IsSet() {
 			done()
 			return
@@ -170,16 +172,16 @@ type mediaKey struct {
 	e       *Engine
 	i       int
 	k       *config.MediaKey
-	track   *status.Track
+	track   *panel.Track
 	status  reporter
-	refresh *serial
+	refresh *core.Serial
 	w       warner
 }
 
 func newMediaKey(e *Engine, i int, k *config.MediaKey) *mediaKey {
 	m := &mediaKey{e: e, i: i, k: k}
 	m.w = warner{e: e, redraw: m.draw}
-	m.refresh = newSerial(func(done func()) {
+	m.refresh = core.NewSerial(func(done func()) {
 		e.runStatus(k.Status, func(r provider.Result) {
 			m.status.result(e.log, "key "+strconv.Itoa(i)+" status", e.showStatus(k.Status), r)
 			m.track = nil
@@ -299,19 +301,19 @@ type dialControl struct {
 	i       int
 	d       *config.Dial
 	stdout  string
-	track   *status.Track
+	track   *panel.Track
 	trackAt time.Time
 	ticker  *clock.Ticker
 	status  reporter
-	refresh *serial
-	turns   *coalescer
+	refresh *core.Serial
+	turns   *core.Coalescer
 	w       warner
 }
 
 func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
 	c := &dialControl{e: e, i: i, d: d}
 	c.w = warner{e: e, redraw: c.draw}
-	c.refresh = newSerial(func(done func()) {
+	c.refresh = core.NewSerial(func(done func()) {
 		if !d.Status.IsSet() {
 			done()
 			return
@@ -322,16 +324,17 @@ func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
 			done()
 		})
 	})
-	c.turns = newCoalescer(func(ticks int, done func()) {
+	var aim func(target float64, done func())
+	if d.Headset.Role == config.HeadsetMix {
+		aim = c.aim
+	}
+	c.turns = core.NewCoalescer(func(ticks int, done func()) {
 		if d.Turn == nil {
 			done()
 			return
 		}
 		c.act(TurnArgv(d.Turn, d.Directions, d.Step, ticks), "turn", done)
-	})
-	if d.Headset.Role == config.HeadsetMix {
-		c.turns.aim = c.aim
-	}
+	}, aim)
 	return c
 }
 
@@ -341,10 +344,10 @@ func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
 // left), as the panel draws it. When the panel shows no position, the
 // status runs first.
 func (c *dialControl) aim(target float64, done func()) {
-	from, ok := status.ParseBalance(c.stdout)
+	from, ok := panel.ParseBalance(c.stdout)
 	if !ok {
-		c.refresh.run(func() {
-			if from, ok := status.ParseBalance(c.stdout); ok {
+		c.refresh.Run(func() {
+			if from, ok := panel.ParseBalance(c.stdout); ok {
 				c.turnTo(from, target, done)
 				return
 			}
@@ -372,13 +375,13 @@ func (c *dialControl) turnTo(from, target float64, done func()) {
 // readable tells if the panel can read an output.
 func (c *dialControl) readable(stdout string) bool {
 	switch c.d.Panel.Kind {
-	case config.PanelLevel:
-		_, _, ok := status.ParseLevel(stdout)
+	case panel.Level:
+		_, _, ok := panel.ParseLevel(stdout)
 		return ok
-	case config.PanelBalance:
-		_, ok := status.ParseBalance(stdout)
+	case panel.Balance:
+		_, ok := panel.ParseBalance(stdout)
 		return ok
-	case config.PanelNowPlaying:
+	case panel.NowPlaying:
 		_, ok := status.ParseTrack(stdout, c.d.Panel.Hosts)
 		return ok
 	}
@@ -392,7 +395,7 @@ func (c *dialControl) accept(stdout string, always bool) bool {
 		return false
 	}
 	c.stdout = stdout
-	if c.d.Panel.Kind == config.PanelNowPlaying {
+	if c.d.Panel.Kind == panel.NowPlaying {
 		c.track = nil
 		if t, ok := status.ParseTrack(stdout, c.d.Panel.Hosts); ok {
 			c.track = &t
@@ -434,7 +437,7 @@ func (c *dialControl) act(argv []string, what string, done func()) {
 			c.w.warn()
 		}
 		if !c.accept(r.Stdout, false) {
-			c.refresh.run(done)
+			c.refresh.Run(done)
 			return
 		}
 		if done != nil {
@@ -459,7 +462,7 @@ func (c *dialControl) view() view.Panel {
 		// Whole milliseconds, as Date.now() gave them.
 		elapsed = float64(c.e.d.Clock.Now().UnixMilli()-c.trackAt.UnixMilli()) / 1000
 	}
-	p := status.PanelView(c.d.Panel, c.stdout, c.track, elapsed)
+	p := panel.View(c.d.Panel, c.stdout, c.track, elapsed)
 	p.Last, p.Warn = c.i == config.DialCount-1, c.w.on
 	return p
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -36,20 +37,20 @@ func (c *Config) WithLook(l Look) *Config {
 // config apply. A keyArea replaces the base key area as a whole. Errors
 // have the path "overrides".
 func ParseOverrides(data []byte, base Look) (_ Look, err error) {
-	v, err := parseJSON(jsfmt.DecodeText(data))
+	v, err := jsonx.Parse(jsfmt.DecodeText(data))
 	if err != nil {
 		return Look{}, &Error{Path: "overrides", Message: "not JSON: " + err.Error()}
 	}
-	defer catch(&err)
-	o := obj(v, "overrides", "brightness", "keyArea", "theme")
+	defer jsonx.Catch(&err)
+	o := jsonx.Obj(v, "overrides", "brightness", "keyArea", "theme")
 	l := base
-	if b := o.get("brightness"); b != undefined {
-		l.Brightness = num(b, "overrides.brightness", 0, 100)
+	if b := o.Get("brightness"); jsonx.Defined(b) {
+		l.Brightness = jsonx.Num(b, "overrides.brightness", 0, 100)
 	}
-	if a := o.get("keyArea"); a != undefined {
+	if a := o.Get("keyArea"); jsonx.Defined(a) {
 		l.KeyArea = keyArea(a, "overrides.keyArea")
 	}
-	l.Theme = layout(o.get("theme"), "overrides.theme", base.Theme)
+	l.Theme = layout(o.Get("theme"), "overrides.theme", base.Theme)
 	// The overrides can be good alone and still not fit with a base that
 	// changed since they were saved.
 	if err := CheckLayout(l.Theme); err != nil {

@@ -9,33 +9,12 @@ import (
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/golden"
+	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
 
 type vectors struct {
-	OutputLines []struct {
-		Stdout *string
-		Lines  []string
-	}
-	SelectFace []struct {
-		Name   string
-		Base   map[string]any
-		States map[string]any
-		Stdout *string
-		Face   map[string]any
-	}
-	ParseLevel []struct {
-		Stdout string
-		Level  *struct {
-			Value float64
-			Muted bool
-		}
-	}
-	ParseBalance []struct {
-		Stdout  string
-		Balance *float64
-	}
 	ParseTrack []struct {
 		Stdout string
 		Hosts  string
@@ -72,15 +51,6 @@ func str(p *string) string {
 		return ""
 	}
 	return *p
-}
-
-func TestOutputLines(t *testing.T) {
-	for _, c := range load(t).OutputLines {
-		got := OutputLines(str(c.Stdout))
-		if strings.Join(got, "|") != strings.Join(c.Lines, "|") || len(got) != len(c.Lines) {
-			t.Errorf("%q: got %q, want %q", str(c.Stdout), got, c.Lines)
-		}
-	}
 }
 
 // keyOf makes a command key from a face and states, through the config
@@ -123,34 +93,6 @@ func same(a, b map[string]any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
-}
-
-func TestSelectFace(t *testing.T) {
-	for _, c := range load(t).SelectFace {
-		k := keyOf(t, c.Base, c.States)
-		got := faceJS(SelectFace(k.Face, k.States, str(c.Stdout)))
-		if !same(got, c.Face) {
-			t.Errorf("%s %q: got %v, want %v", c.Name, str(c.Stdout), got, c.Face)
-		}
-	}
-}
-
-func TestParseLevel(t *testing.T) {
-	for _, c := range load(t).ParseLevel {
-		v, muted, ok := ParseLevel(c.Stdout)
-		if ok != (c.Level != nil) || ok && (v != c.Level.Value || muted != c.Level.Muted) {
-			t.Errorf("%q: got %v %v %v, want %+v", c.Stdout, v, muted, ok, c.Level)
-		}
-	}
-}
-
-func TestParseBalance(t *testing.T) {
-	for _, c := range load(t).ParseBalance {
-		v, ok := ParseBalance(c.Stdout)
-		if ok != (c.Balance != nil) || ok && v != *c.Balance {
-			t.Errorf("%q: got %v %v, want %v", c.Stdout, v, ok, c.Balance)
-		}
-	}
 }
 
 func TestParseTrack(t *testing.T) {
@@ -317,35 +259,6 @@ func TestNativeMedia(t *testing.T) {
 	}
 }
 
-// The tests of test/state.test.ts and test/media.test.ts.
-
-func TestStateTests(t *testing.T) {
-	k := keyOf(t, map[string]any{"icon": "speaker", "label": "Speakers"}, map[string]any{
-		"Speakers": map[string]any{"sub": "Active", "tone": "active"},
-		"muted":    map[string]any{"icon": "speaker-off", "sub": "Muted", "tone": "alert"},
-		"live":     map[string]any{"sub": "{1}"},
-		"default":  map[string]any{"sub": "Ready"},
-	})
-	if f := SelectFace(k.Face, k.States, "Speakers\n"); f.Sub != "Active" || f.Tone != "active" || f.Label != "Speakers" {
-		t.Errorf("exact line: %+v", f)
-	}
-	if f := SelectFace(k.Face, k.States, "Headset\n"); f.Sub != "Ready" || f.Tone != "idle" {
-		t.Errorf("default: %+v", f)
-	}
-	if f := SelectFace(k.Face, k.States, ""); f.Sub != "Ready" {
-		t.Errorf("no output: %+v", f)
-	}
-	if f := SelectFace(k.Face, k.States, "muted 100"); f.Sub != "Muted" || f.Icon != config.BuiltinIcon("speaker-off") {
-		t.Errorf("first word: %+v", f)
-	}
-	if f := SelectFace(k.Face, k.States, "live\nspotify"); f.Sub != "spotify" {
-		t.Errorf("placeholder: %+v", f)
-	}
-	if f := SelectFace(k.Face, k.States, "live"); f.Sub != "" || f.Label != "Speakers" {
-		t.Errorf("empty placeholder: %+v", f)
-	}
-}
-
 func mediaKey(t *testing.T, extra string) *config.MediaKey {
 	t.Helper()
 	cfg, err := config.Parse([]byte(`{"keys": [{"kind": "media"` + extra + `}]}`))
@@ -357,11 +270,11 @@ func mediaKey(t *testing.T, extra string) *config.MediaKey {
 
 func TestMediaFace(t *testing.T) {
 	k := mediaKey(t, "")
-	playing := &Track{Status: "playing", Source: "Spotify"}
+	playing := &panel.Track{Status: "playing", Source: "Spotify"}
 	if f := MediaFace(k, playing, ""); f.Icon != config.BuiltinIcon("pause") || f.Label != "Spotify" || f.Sub != "Playing" || f.Tone != "idle" || f.HasBackground {
 		t.Errorf("playing: %+v", f)
 	}
-	if f := MediaFace(k, &Track{Status: "paused", Source: "YouTube"}, ""); f.Icon != config.BuiltinIcon("play") || f.Label != "YouTube" || f.Sub != "Paused" {
+	if f := MediaFace(k, &panel.Track{Status: "paused", Source: "YouTube"}, ""); f.Icon != config.BuiltinIcon("play") || f.Label != "YouTube" || f.Sub != "Paused" {
 		t.Errorf("paused: %+v", f)
 	}
 	if f := MediaFace(k, nil, "data:x"); f.Icon != config.BuiltinIcon("play") || f.Label != "Media" || f.Sub != "No player" || f.Tone != "dim" || f.HasBackground {
@@ -373,7 +286,7 @@ func TestMediaFace(t *testing.T) {
 	if f := MediaFace(mediaKey(t, `, "art": false`), playing, "data:x"); f.HasBackground {
 		t.Errorf("art false: %+v", f)
 	}
-	if f := MediaFace(mediaKey(t, `, "states": {"paused": {"tone": "on"}}`), &Track{Status: "paused", Source: "X"}, ""); f.Tone != "on" {
+	if f := MediaFace(mediaKey(t, `, "states": {"paused": {"tone": "on"}}`), &panel.Track{Status: "paused", Source: "X"}, ""); f.Tone != "on" {
 		t.Errorf("state tone: %+v", f)
 	}
 	// A key-level label replaces the source, but not in "none"; a key-level

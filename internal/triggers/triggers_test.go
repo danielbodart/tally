@@ -11,42 +11,10 @@ import (
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/provider"
 )
 
 var t0 = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
-
-func TestDebounceVectors(t *testing.T) {
-	var b struct {
-		Debounce []struct {
-			Window int
-			Calls  []int
-			Fires  []int
-		}
-	}
-	golden.JSON(t, "vectors/behaviour.json", &b)
-	if len(b.Debounce) == 0 {
-		t.Fatal("no vectors")
-	}
-	for _, c := range b.Debounce {
-		clk := clock.NewFake(t0)
-		var fires []int
-		d := newDebouncer(clk, time.Duration(c.Window)*time.Millisecond, func() {
-			fires = append(fires, int(clk.Now().Sub(t0)/time.Millisecond))
-		})
-		at := 0
-		for _, call := range c.Calls {
-			clk.Advance(time.Duration(call-at) * time.Millisecond)
-			at = call
-			d.call()
-		}
-		clk.Advance(10 * time.Second)
-		if !slices.Equal(fires, c.Fires) {
-			t.Errorf("calls %v: fires %v, want %v", c.Calls, fires, c.Fires)
-		}
-	}
-}
 
 // events is a fake source: a channel for each open, and the argv it was
 // opened with.
@@ -121,10 +89,7 @@ func waitCalls(h Hub, id string, n int) {
 		hb.mu.Lock()
 		d := hb.sources[id].d
 		hb.mu.Unlock()
-		d.mu.Lock()
-		c := d.calls
-		d.mu.Unlock()
-		if c >= n {
+		if d.Calls() >= n {
 			return
 		}
 		runtime.Gosched()

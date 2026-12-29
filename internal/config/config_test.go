@@ -10,8 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/jsonx"
+	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -19,7 +22,7 @@ import (
 // that the key order of "parsed" is kept.
 func readGolden(t *testing.T, name string) any {
 	t.Helper()
-	v, err := parseJSON(string(golden.Read(t, name)))
+	v, err := jsonx.Parse(string(golden.Read(t, name)))
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
@@ -33,11 +36,11 @@ func TestGoldenCases(t *testing.T) {
 	}
 	var bad int
 	for _, c := range cases {
-		o := c.(*object)
-		name := o.get("name").(string)
-		text := o.get("json").(string)
+		o := c.(*jsonx.Object)
+		name := o.Get("name").(string)
+		text := o.Get("json").(string)
 		cfg, err := Parse([]byte(text))
-		if want, ok := o.get("error").(string); ok {
+		if want, ok := o.Get("error").(string); ok {
 			want = withTheme(want)
 			if err == nil || err.Error() != want {
 				bad++
@@ -52,7 +55,7 @@ func TestGoldenCases(t *testing.T) {
 			t.Errorf("%s: %s\n got %v, want a config", name, text, err)
 			continue
 		}
-		want := o.get("parsed")
+		want := o.Get("parsed")
 		if name == "proto key" {
 			// The TS lost the state "__proto__". Go keeps it: the one
 			// planned difference.
@@ -106,12 +109,12 @@ func withTheme(msg string) string {
 
 // patchProto adds the state that the TS lost to the "proto key" case.
 func patchProto(v any) any {
-	key := v.(*object).get("keys").([]any)[0].(*object)
-	st := &object{values: map[string]any{}}
-	f := &object{values: map[string]any{}}
-	f.set("label", "P")
-	st.set("__proto__", f)
-	key.set("states", st)
+	key := v.(*jsonx.Object).Get("keys").([]any)[0].(*jsonx.Object)
+	st := jsonx.NewObject()
+	f := jsonx.NewObject()
+	f.Set("label", "P")
+	st.Set("__proto__", f)
+	key.Set("states", st)
 	return v
 }
 
@@ -119,11 +122,11 @@ func TestLoadErrors(t *testing.T) {
 	dir := t.TempDir()
 	cases := readGolden(t, "config/load-errors.json").([]any)
 	for _, c := range cases {
-		o := c.(*object)
-		name := o.get("name").(string)
-		want := o.get("error").(string)
+		o := c.(*jsonx.Object)
+		name := o.Get("name").(string)
+		want := o.Get("error").(string)
 		var path string
-		if text, ok := o.get("json").(string); ok {
+		if text, ok := o.Get("json").(string); ok {
 			path = filepath.Join(dir, "c.json")
 			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 				t.Fatal(err)
@@ -181,19 +184,19 @@ func TestCalibrate(t *testing.T) {
 	// The offsets of each case, as scripts/golden.ts gives them.
 	offsets := map[string][2]float64{"nan": {0, 0}, "fraction": {0, 0}, "ok": {-3, 0}, "out": {3, 0}}
 	for _, c := range cases {
-		o := c.(*object)
-		name := o.get("name").(string)
+		o := c.(*jsonx.Object)
+		name := o.Get("name").(string)
 		off := offsets[name]
-		a, err := CheckKeyArea(jsfmt.Number(o.get("value").(string)), off[0], off[1], "calibrate")
-		if want, ok := o.get("error").(string); ok {
+		a, err := CheckKeyArea(jsfmt.Number(o.Get("value").(string)), off[0], off[1], "calibrate")
+		if want, ok := o.Get("error").(string); ok {
 			want = withTheme(want)
 			if err == nil || err.Error() != want {
 				t.Errorf("%s: got %v, want %s", name, err, want)
 			}
 			continue
 		}
-		w := o.get("area").(*object)
-		if err != nil || a != (view.KeyArea{Inset: int(w.get("inset").(float64)), X: int(w.get("x").(float64)), Y: int(w.get("y").(float64))}) {
+		w := o.Get("area").(*jsonx.Object)
+		if err != nil || a != (view.KeyArea{Inset: int(w.Get("inset").(float64)), X: int(w.Get("x").(float64)), Y: int(w.Get("y").(float64))}) {
 			t.Errorf("%s: got %v %v", name, a, err)
 		}
 	}
@@ -238,7 +241,7 @@ func TestDanLayout(t *testing.T) {
 	if d := cfg.Dials[2].Directions; d != (Directions{"voices", "music"}) {
 		t.Errorf("dial 2 directions %v", d)
 	}
-	if d := cfg.Dials[3]; !d.Status.Media || d.Panel.Kind != PanelNowPlaying {
+	if d := cfg.Dials[3]; !d.Status.Media || d.Panel.Kind != panel.NowPlaying {
 		t.Errorf("dial 3 %#v", d)
 	}
 }
@@ -249,7 +252,7 @@ func TestDefaults(t *testing.T) {
 		t.Errorf("got %#v", cfg)
 	}
 	d := cfg.Dials[0]
-	if d.Directions != (Directions{"down", "up"}) || d.Step != 1 || d.Panel.Kind != PanelBlank || cfg.Dials[1] != nil {
+	if d.Directions != (Directions{"down", "up"}) || d.Step != 1 || d.Panel.Kind != panel.Blank || cfg.Dials[1] != nil {
 		t.Errorf("dial %#v", d)
 	}
 	if cfg.Sleep != (Sleep{Enabled: true, QuietMs: 250, QuietGapMs: 100, QuietMaxMs: 1000}) {
@@ -371,26 +374,26 @@ func FuzzParse(f *testing.F) {
 // toJS gives the config as the TS JSON.stringify wrote it.
 func toJS(c *Config) any {
 	o := newObj()
-	o.set("brightness", c.Brightness)
+	o.Set("brightness", c.Brightness)
 	a := newObj()
-	a.set("inset", float64(c.KeyArea.Inset))
-	a.set("x", float64(c.KeyArea.X))
-	a.set("y", float64(c.KeyArea.Y))
-	o.set("keyArea", a)
+	a.Set("inset", float64(c.KeyArea.Inset))
+	a.Set("x", float64(c.KeyArea.X))
+	a.Set("y", float64(c.KeyArea.Y))
+	o.Set("keyArea", a)
 	keys := []any{}
 	for _, k := range c.Keys {
 		keys = append(keys, keyJS(k))
 	}
-	o.set("keys", keys)
+	o.Set("keys", keys)
 	dials := []any{}
 	for _, d := range c.Dials {
 		dials = append(dials, dialJS(d))
 	}
-	o.set("dials", dials)
+	o.Set("dials", dials)
 	return o
 }
 
-func newObj() *object { return &object{values: map[string]any{}} }
+func newObj() *jsonx.Object { return jsonx.NewObject() }
 
 func argvJS(a Argv) any {
 	out := []any{}
@@ -400,51 +403,51 @@ func argvJS(a Argv) any {
 	return out
 }
 
-func setArgv(o *object, k string, a Argv) {
+func setArgv(o *jsonx.Object, k string, a Argv) {
 	if a != nil {
-		o.set(k, argvJS(a))
+		o.Set(k, argvJS(a))
 	}
 }
 
-func setStatus(o *object, s Status) {
+func setStatus(o *jsonx.Object, s Status) {
 	if s.Media {
-		o.set("status", "media")
+		o.Set("status", "media")
 	} else if s.Argv != nil {
-		o.set("status", argvJS(s.Argv))
+		o.Set("status", argvJS(s.Argv))
 	}
 }
 
-func faceJS(f Face) any {
+func faceJS(f face.Spec) any {
 	o := newObj()
 	if f.Icon != nil {
 		if f.IconName != "" {
-			o.set("icon", f.IconName)
+			o.Set("icon", f.IconName)
 		} else {
 			i := newObj()
-			i.set("d", f.Icon.D)
-			i.set("filled", f.Icon.Filled)
+			i.Set("d", f.Icon.D)
+			i.Set("filled", f.Icon.Filled)
 			if f.Icon.Solid != "" {
-				i.set("solid", f.Icon.Solid)
+				i.Set("solid", f.Icon.Solid)
 			}
-			o.set("icon", i)
+			o.Set("icon", i)
 		}
 	}
 	if f.Label != nil {
-		o.set("label", *f.Label)
+		o.Set("label", *f.Label)
 	}
 	if f.Sub != nil {
-		o.set("sub", *f.Sub)
+		o.Set("sub", *f.Sub)
 	}
 	if f.Tone != "" {
-		o.set("tone", f.Tone)
+		o.Set("tone", f.Tone)
 	}
 	return o
 }
 
-func statesJS(s States) any {
+func statesJS(s face.States) any {
 	o := newObj()
 	for _, st := range s {
-		o.set(st.Name, faceJS(st.Face))
+		o.Set(st.Name, faceJS(st.Face))
 	}
 	return o
 }
@@ -455,15 +458,15 @@ func triggersJS(ts []Trigger) any {
 		o := newObj()
 		switch t.Kind {
 		case TriggerAudio:
-			o.set("kind", "audio")
+			o.Set("kind", "audio")
 		case TriggerPlayer:
-			o.set("kind", "player")
+			o.Set("kind", "player")
 		case TriggerInterval:
-			o.set("kind", "interval")
-			o.set("seconds", t.Seconds)
+			o.Set("kind", "interval")
+			o.Set("seconds", t.Seconds)
 		case TriggerFollow:
-			o.set("kind", "follow")
-			o.set("argv", argvJS(t.Argv))
+			o.Set("kind", "follow")
+			o.Set("argv", argvJS(t.Argv))
 		}
 		out = append(out, o)
 	}
@@ -473,7 +476,7 @@ func triggersJS(ts []Trigger) any {
 func hostsJS(h map[string]string) any {
 	o := newObj()
 	for k, v := range h {
-		o.set(k, v)
+		o.Set(k, v)
 	}
 	return o
 }
@@ -484,27 +487,27 @@ func keyJS(k Key) any {
 	case nil:
 		return nil
 	case *CommandKey:
-		o.set("kind", "command")
+		o.Set("kind", "command")
 		setArgv(o, "press", k.Press)
 		setStatus(o, k.Status)
-		o.set("face", faceJS(k.Face))
-		o.set("states", statesJS(k.States))
-		o.set("refresh", triggersJS(k.Refresh))
+		o.Set("face", faceJS(k.Face))
+		o.Set("states", statesJS(k.States))
+		o.Set("refresh", triggersJS(k.Refresh))
 	case *MediaKey:
-		o.set("kind", "media")
+		o.Set("kind", "media")
 		setArgv(o, "press", k.Press)
 		setStatus(o, k.Status)
-		o.set("face", faceJS(k.Face))
-		o.set("states", statesJS(k.States))
-		o.set("refresh", triggersJS(k.Refresh))
-		o.set("art", k.Art)
-		o.set("artOverlay", k.ArtOverlay)
-		o.set("hosts", hostsJS(k.Hosts))
+		o.Set("face", faceJS(k.Face))
+		o.Set("states", statesJS(k.States))
+		o.Set("refresh", triggersJS(k.Refresh))
+		o.Set("art", k.Art)
+		o.Set("artOverlay", k.ArtOverlay)
+		o.Set("hosts", hostsJS(k.Hosts))
 	case *AtemKey:
-		o.set("kind", "atem-fade-to-black")
-		o.set("host", k.Host)
-		o.set("face", faceJS(k.Face))
-		o.set("states", statesJS(k.States))
+		o.Set("kind", "atem-fade-to-black")
+		o.Set("host", k.Host)
+		o.Set("face", faceJS(k.Face))
+		o.Set("states", statesJS(k.States))
 	}
 	return o
 }
@@ -516,39 +519,39 @@ func dialJS(d *Dial) any {
 	o := newObj()
 	setArgv(o, "turn", d.Turn)
 	dir := newObj()
-	dir.set("left", d.Directions.Left)
-	dir.set("right", d.Directions.Right)
-	o.set("directions", dir)
-	o.set("step", d.Step)
+	dir.Set("left", d.Directions.Left)
+	dir.Set("right", d.Directions.Right)
+	o.Set("directions", dir)
+	o.Set("step", d.Step)
 	setArgv(o, "press", d.Press)
 	setStatus(o, d.Status)
-	o.set("refresh", triggersJS(d.Refresh))
+	o.Set("refresh", triggersJS(d.Refresh))
 	p := newObj()
 	switch d.Panel.Kind {
-	case PanelBlank:
-		p.set("kind", "blank")
-	case PanelLevel:
-		p.set("kind", "level")
-		p.set("label", d.Panel.Label)
-		p.set("badge", d.Panel.Badge)
+	case panel.Blank:
+		p.Set("kind", "blank")
+	case panel.Level:
+		p.Set("kind", "level")
+		p.Set("label", d.Panel.Label)
+		p.Set("badge", d.Panel.Badge)
 		if d.Panel.Color != "" {
-			p.set("color", d.Panel.Color)
+			p.Set("color", d.Panel.Color)
 		}
-	case PanelBalance:
-		p.set("kind", "balance")
-		p.set("left", d.Panel.Left)
-		p.set("right", d.Panel.Right)
+	case panel.Balance:
+		p.Set("kind", "balance")
+		p.Set("left", d.Panel.Left)
+		p.Set("right", d.Panel.Right)
 		if d.Panel.LeftColor != "" {
-			p.set("leftColor", d.Panel.LeftColor)
+			p.Set("leftColor", d.Panel.LeftColor)
 		}
 		if d.Panel.RightColor != "" {
-			p.set("rightColor", d.Panel.RightColor)
+			p.Set("rightColor", d.Panel.RightColor)
 		}
-	case PanelNowPlaying:
-		p.set("kind", "now-playing")
-		p.set("hosts", hostsJS(d.Panel.Hosts))
+	case panel.NowPlaying:
+		p.Set("kind", "now-playing")
+		p.Set("hosts", hostsJS(d.Panel.Hosts))
 	}
-	o.set("panel", p)
+	o.Set("panel", p)
 	return o
 }
 
@@ -557,19 +560,19 @@ func dialJS(d *Dial) any {
 // both as 0.
 func diff(got, want any, path string) string {
 	switch w := want.(type) {
-	case *object:
-		g, ok := got.(*object)
+	case *jsonx.Object:
+		g, ok := got.(*jsonx.Object)
 		if !ok {
 			return fmt.Sprintf("%s: got %v, want an object", path, got)
 		}
-		if !strings.HasSuffix(path, ".hosts") && strings.Join(g.keys, ",") != strings.Join(w.keys, ",") {
-			return fmt.Sprintf("%s: keys %v, want %v", path, g.keys, w.keys)
+		if !strings.HasSuffix(path, ".hosts") && strings.Join(g.Keys(), ",") != strings.Join(w.Keys(), ",") {
+			return fmt.Sprintf("%s: keys %v, want %v", path, g.Keys(), w.Keys())
 		}
-		if len(g.keys) != len(w.keys) {
-			return fmt.Sprintf("%s: keys %v, want %v", path, g.keys, w.keys)
+		if len(g.Keys()) != len(w.Keys()) {
+			return fmt.Sprintf("%s: keys %v, want %v", path, g.Keys(), w.Keys())
 		}
-		for _, k := range w.keys {
-			if d := diff(g.get(k), w.values[k], path+"."+k); d != "" {
+		for _, k := range w.Keys() {
+			if d := diff(g.Get(k), w.Get(k), path+"."+k); d != "" {
 				return d
 			}
 		}
