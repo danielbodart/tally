@@ -41,7 +41,11 @@ func TestDaemonConfigModeSaves(t *testing.T) {
 	}
 	chord()
 	f.stderr.wait(t, "configuration mode: on")
-	// The mode starts at Keys, Zoom: 105 % makes the icon 56.5 px.
+	// The mode starts at Theme, Preset: one tick picks Night ink. A press
+	// of dial 1 goes to Keys, Zoom: 105 % makes the icon 56.5 px.
+	d.events <- streamdeck.Event{Kind: streamdeck.DialTurn, Index: 2, Ticks: 1}
+	d.events <- streamdeck.Event{Kind: streamdeck.DialDown, Index: 0}
+	d.events <- streamdeck.Event{Kind: streamdeck.DialUp, Index: 0}
 	d.events <- streamdeck.Event{Kind: streamdeck.DialTurn, Index: 2, Ticks: 1}
 	chord()
 	f.stderr.wait(t, "configuration mode: saved (chord)")
@@ -49,7 +53,7 @@ func TestDaemonConfigModeSaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"iconSize": 56.5`) {
+	if !strings.Contains(string(data), `"iconSize": 56.5`) || !strings.Contains(string(data), `"preset": "night"`) {
 		t.Errorf("state file:\n%s", data)
 	}
 	f.sigs <- syscall.SIGTERM
@@ -67,7 +71,7 @@ func TestDaemonConfigModeSaves(t *testing.T) {
 	if code := g.run("theme", "--config", example); code != 0 {
 		t.Fatal(g.stderr.text())
 	}
-	if out := g.stdout.text(); !strings.Contains(out, `"iconSize": 56.5`) || !strings.Contains(out, `"labelSize": 27.5`) {
+	if out := g.stdout.text(); !strings.Contains(out, `"iconSize": 56.5`) || !strings.Contains(out, `"labelSize": 27.5`) || !strings.Contains(out, `"preset": "night"`) {
 		t.Errorf("theme:\n%s", out)
 	}
 }

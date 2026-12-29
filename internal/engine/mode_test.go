@@ -198,7 +198,7 @@ func TestTurnsStopAndPressesWrap(t *testing.T) {
 	g := newModeRig(t)
 	g.chord()
 	g.turnDial(0, -3)
-	if w := g.s.panel(0).Wheel; w.Index != 0 || w.Cur != "Keys" || w.Count != 8 || w.Prev != "" || w.Next != "Panels" {
+	if w := g.s.panel(0).Wheel; w.Index != 0 || w.Cur != "Theme" || w.Count != 9 || w.Prev != "" || w.Next != "Keys" {
 		t.Errorf("first %+v", w)
 	}
 	g.turnDial(0, 10)
@@ -206,9 +206,10 @@ func TestTurnsStopAndPressesWrap(t *testing.T) {
 		t.Errorf("last %+v", w)
 	}
 	g.pressDial(0)
-	if w := g.s.panel(0).Wheel; w.Cur != "Keys" {
+	if w := g.s.panel(0).Wheel; w.Cur != "Theme" {
 		t.Errorf("press did not wrap: %+v", w)
 	}
+	g.pressDial(0)
 	g.turnDial(1, -1)
 	if w := g.s.panel(1).Wheel; w.Cur != "Zoom" || w.Caption != "Keys" {
 		t.Errorf("settings %+v", w)
@@ -724,5 +725,45 @@ func TestColourCompareAndReset(t *testing.T) {
 	g.pressDial(2)
 	if g.layout() != theme.Defaults() {
 		t.Errorf("reset %+v", g.layout().Colors)
+	}
+}
+
+// The Theme section is first. Dial 3 cycles the presets on the deck at
+// once, and the live style follows the preset until it is set.
+func TestThemeSectionCyclesThePresets(t *testing.T) {
+	g := newModeRig(t)
+	g.chord()
+	if w := g.s.panel(1).Wheel; w.Caption != "Theme" || w.Cur != "Preset" || w.Next != "Live style" {
+		t.Fatalf("settings %+v", w)
+	}
+	if v := g.value(); v.Value != "Native" || v.Range != "Native / Night ink / Colours" {
+		t.Errorf("value %+v", v)
+	}
+	g.turnDial(2, 1)
+	if l := g.layout(); l.Colors.Preset != "night" || l.LiveStyle() != theme.LiveOutline {
+		t.Errorf("night %+v", l.Colors)
+	}
+	if v := g.value(); v.Value != "Night ink" || v.Was != "was Native" || !g.s.panel(0).Wheel.CurDot {
+		t.Errorf("value %+v", v)
+	}
+	g.turnDial(2, 5)
+	if l := g.layout(); l.Colors.Preset != "colours" || l.LiveStyle() != theme.LiveFill {
+		t.Errorf("colours %+v", l.Colors)
+	}
+	g.pressDial(2)
+	if l := g.layout(); l.Colors.Preset != "" {
+		t.Errorf("press did not wrap: %+v", l.Colors)
+	}
+	// Outline on native, then night: the outline stays, as night's own.
+	g.pressDial(1)
+	g.pressDial(2)
+	if l := g.layout(); l.Key.LiveStyle != theme.LiveOutline || g.value().Value != "Outline" {
+		t.Errorf("outline %+v", l.Key)
+	}
+	g.pressDial(1)
+	g.turnDial(2, 1)
+	g.chord()
+	if len(g.saved) != 1 || g.saved[0].Theme.Colors.Preset != "night" || g.saved[0].Theme.LiveStyle() != theme.LiveOutline {
+		t.Errorf("saved %+v", g.saved)
 	}
 }
