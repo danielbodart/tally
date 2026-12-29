@@ -238,6 +238,14 @@ func (s *Surface) Run(ctx context.Context) {
 	}()
 	for ctx.Err() == nil {
 		s.poll()
+		// A loss in the poll asks for a look at once: look again before
+		// a timer starts. So a pending timer always means the poll ended,
+		// and a test that waits for the timer then sees the end state.
+		select {
+		case <-s.wake:
+			continue
+		default:
+		}
 		t := s.clk.AfterFunc(PollEvery, func() { signal(s.wake) })
 		select {
 		case <-ctx.Done():

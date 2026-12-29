@@ -240,7 +240,9 @@ func (h *harness) run() {
 	h.waitTimer()
 }
 
-// waitTimer waits until Run waits for its next poll.
+// waitTimer waits until Run waits for its next poll. Run starts the
+// timer only after a poll and the looks that a loss in it asks for, so
+// the work of the poll is done when the timer is pending.
 func (h *harness) waitTimer() {
 	h.t.Helper()
 	waitFor(h.t, func() bool { return h.clk.Pending() == 1 })
@@ -559,9 +561,6 @@ func TestUnplugByPollAndResend(t *testing.T) {
 	if e := next(t, h.in.ch); e.Kind != input.Lost {
 		t.Fatalf("got %+v", e)
 	}
-	// The loss wakes the loop at once: it looks, and waits.
-	waitFor(t, func() bool { return len(h.logs.get()) == 3 })
-	h.waitTimer()
 	// The views go on while the deck is away.
 	h.s.DrawKey(2, key("b"))
 
