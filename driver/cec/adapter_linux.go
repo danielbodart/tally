@@ -3,6 +3,7 @@ package cec
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"sync"
 	"syscall"
@@ -225,6 +226,9 @@ func cstr(b []byte) string {
 // recording type, Claim takes them: tally ran before and did not
 // release them. Addresses of another program give an InUseError, and
 // Claim changes nothing.
+//
+// Claim holds the lock of the adapter while the kernel claims, so the
+// other calls wait for it. A claim takes about one second at most.
 func (a *Adapter) Claim(osdName string) (LogAddr, error) {
 	if len(osdName) > 14 {
 		return 0, errors.New("cec: the name " + strconv.Quote(osdName) + " has more than 14 bytes")
@@ -285,7 +289,7 @@ func (a *Adapter) release() error {
 	if err := ioctl(a.fd, ioctlGLogAddrs, unsafe.Pointer(&now)); err != nil {
 		return a.fail("release", err)
 	}
-	if now.logAddrMask != c.mask || cstr(now.osdName[:]) != c.name {
+	if !c.holds(&now) {
 		return nil
 	}
 	var none cecLogAddrs
@@ -356,13 +360,7 @@ func (a *Adapter) Transmit(ctx context.Context, m Message) error {
 	c := cecMsg{len: uint32(len(f))}
 	copy(c.msg[:], f)
 	if err := ioctl(a.fd, ioctlTransmit, unsafe.Pointer(&c)); err != nil {
-		if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.EPERM) {
-			// Another program cleared or changed the addresses.
-			a.claim = nil
-			a.mu.Unlock()
-			return ErrNotClaimed
-		}
-		err = a.fail("transmit "+m.String(), err)
+		err = a.transmitFailed(m, err)
 		a.mu.Unlock()
 		return err
 	}
@@ -382,9 +380,54 @@ func (a *Adapter) Transmit(ctx context.Context, m Message) error {
 	}
 }
 
+// transmitFailed gives the error of a failed CEC_TRANSMIT. a.mu is
+// held. ENONET tells that the adapter claims its addresses again (after
+// a hotplug, or another program's claim). EINVAL and EPERM can tell that
+// another program cleared or changed the addresses: then the claim is
+// gone. Else EINVAL is a bad message, such as a bad cec.raw frame, and
+// the claim stays.
+func (a *Adapter) transmitFailed(m Message, err error) error {
+	switch {
+	case errors.Is(err, syscall.ENONET):
+		a.claim = nil
+		return ErrNotClaimed
+	case errors.Is(err, syscall.EINVAL), errors.Is(err, syscall.EPERM):
+		var now cecLogAddrs
+		if e := ioctl(a.fd, ioctlGLogAddrs, unsafe.Pointer(&now)); e == nil && !a.claim.holds(&now) {
+			a.claim = nil
+			return ErrNotClaimed
+		}
+	}
+	return a.fail("transmit "+m.String(), err)
+}
+
+// holds tells if the adapter's addresses now are still the ones of the
+// claim: the same mask and the same name.
+func (c *claim) holds(now *cecLogAddrs) bool {
+	return now.logAddrMask != 0 && now.logAddrMask == c.mask && cstr(now.osdName[:]) == c.name
+}
+
+// statusLost is the status that failPending gives: no real result has
+// a tx status of 0.
+const statusLost = 0
+
+// failPending fails every transmit that waits: the kernel dropped
+// received messages (CEC_EVENT_LOST_MSGS), so their results can be
+// lost too, and a Transmit would wait for ever.
+func (a *Adapter) failPending() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for seq, ch := range a.pending {
+		ch <- statusLost
+		delete(a.pending, seq)
+	}
+}
+
 // txError gives the error of a transmit status, or nil.
 func txError(m Message, st uint8) error {
 	switch {
+	case st == statusLost:
+		return fmt.Errorf("cec: transmit %s: %w", m, ErrStatusLost)
 	case st&txStatusOK != 0:
 		return nil
 	case st&txStatusNack != 0:
@@ -489,6 +532,7 @@ func (a *Adapter) dequeueEvents() {
 			out.Kind, out.PhysAddr, out.LogAddrMask = EventState, PhysAddr(sc.physAddr), sc.logAddrMask
 		case eventLostMsgs:
 			out.Kind, out.Lost = EventLost, ev.raw[0]
+			a.failPending()
 		default:
 			continue
 		}

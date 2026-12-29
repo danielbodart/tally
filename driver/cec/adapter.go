@@ -19,6 +19,10 @@ var (
 	// ErrNoAddress is the error of Claim when all recording addresses
 	// (1, 2 and 9) are in use on the bus.
 	ErrNoAddress = errors.New("cec: no free recording address on the bus")
+	// ErrStatusLost is the error of Transmit when the kernel dropped
+	// received messages: the result of the transmit can be lost. The
+	// message may have gone on the bus.
+	ErrStatusLost = errors.New("the status of the transmit was lost")
 	// ErrNoAck tells that no device took a message: the destination is
 	// not on the bus.
 	ErrNoAck = errors.New("cec: no device took the message")
@@ -67,7 +71,8 @@ const (
 	// addresses. The first event after Open is the state then.
 	EventState EventKind = 1
 	// EventLost tells that the kernel dropped received messages: the
-	// reader was too slow.
+	// reader was too slow. Each Transmit that waits then fails with
+	// ErrStatusLost.
 	EventLost EventKind = 2
 )
 

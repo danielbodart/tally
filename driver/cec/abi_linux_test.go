@@ -1,6 +1,7 @@
 package cec
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -83,5 +84,43 @@ func TestOpenNeedsAnAdapter(t *testing.T) {
 	}
 	if _, err := os.Stat("/dev/cec0"); err == nil {
 		t.Log("this host has /dev/cec0; the tests do not use it")
+	}
+}
+
+// A claim holds while the adapter has its mask and its name. Another
+// program's addresses, or none, end it.
+func TestAClaimHolds(t *testing.T) {
+	c := &claim{la: Record1, mask: 1 << Record1, name: "tally"}
+	las := func(mask uint16, name string) *cecLogAddrs {
+		l := &cecLogAddrs{logAddrMask: mask}
+		copy(l.osdName[:], name)
+		return l
+	}
+	if !c.holds(las(1<<Record1, "tally")) {
+		t.Error("its own addresses do not hold")
+	}
+	for _, l := range []*cecLogAddrs{las(0, ""), las(0, "tally"), las(1<<Record1, "CECTester"), las(1<<Record2, "tally")} {
+		if c.holds(l) {
+			t.Errorf("%#x %q holds", l.logAddrMask, cstr(l.osdName[:]))
+		}
+	}
+}
+
+// When the kernel drops received messages, each transmit that waits
+// fails with ErrStatusLost: its result can be lost, and it must not
+// wait for ever.
+func TestALostStatusFailsTheWaitingTransmits(t *testing.T) {
+	a := &Adapter{pending: map[uint32]chan uint8{}}
+	chs := []chan uint8{make(chan uint8, 1), make(chan uint8, 1)}
+	a.pending[7], a.pending[8] = chs[0], chs[1]
+	a.failPending()
+	if len(a.pending) != 0 {
+		t.Errorf("pending %v", a.pending)
+	}
+	for _, ch := range chs {
+		err := txError(GiveDevicePowerStatus(4), <-ch)
+		if !errors.Is(err, ErrStatusLost) || err.Error() != "cec: transmit 04:8f: the status of the transmit was lost" {
+			t.Errorf("error %v", err)
+		}
 	}
 }

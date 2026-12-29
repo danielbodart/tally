@@ -381,31 +381,60 @@ func (m Message) FeatureAborted() (Opcode, byte, bool) {
 	return Opcode(m.Data[1]), m.Data[2], true
 }
 
-// replies are the opcodes that are answers or news: a follower never
-// sends Feature Abort for them.
-var replies = [256]bool{
-	OpFeatureAbort: true, OpSetOSDName: true, OpReportPhysicalAddress: true, OpReportPowerStatus: true,
-	OpDeviceVendorID: true, OpCECVersion: true, OpActiveSource: true, OpInactiveSource: true,
-	OpRoutingChange: true, OpRoutingInformation: true, OpSetStreamPath: true, OpStandby: true,
-	OpRequestActiveSource: true, OpUserControlReleased: true,
+// requests are the opcodes of the requests that a follower must answer:
+// with its power for Give Device Power Status, else with Feature Abort.
+// The kernel answers Give Physical Address, Give OSD Name, Give Device
+// Vendor ID, Get CEC Version, Give Features and Abort itself. Replies
+// and notices (Report Power Status, Set OSD Name, Report Audio Status,
+// Deck Status, Vendor ID, ...) are not here: they never get Feature
+// Abort.
+var requests = [256]bool{
+	0x05: true, // Tuner Step Increment
+	0x06: true, // Tuner Step Decrement
+	0x08: true, // Give Tuner Device Status
+	0x09: true, // Record On
+	0x0b: true, // Record Off
+	0x0f: true, // Record TV Screen
+	0x1a: true, // Give Deck Status
+	0x33: true, // Clear Analogue Timer
+	0x34: true, // Set Analogue Timer
+	0x41: true, // Play
+	0x42: true, // Deck Control
+	0x44: true, // User Control Pressed
+	0x64: true, // Set OSD String
+	0x67: true, // Set Timer Program Title
+	0x70: true, // System Audio Mode Request
+	0x71: true, // Give Audio Status
+	0x7d: true, // Give System Audio Mode Status
+	0x89: true, // Vendor Command
+	0x8a: true, // Vendor Remote Button Down
+	0x8d: true, // Menu Request
+	0x8f: true, // Give Device Power Status
+	0x91: true, // Get Menu Language
+	0x92: true, // Select Analogue Service
+	0x93: true, // Select Digital Service
+	0x97: true, // Set Digital Timer
+	0x99: true, // Clear Digital Timer
+	0x9a: true, // Set Audio Rate
+	0xa0: true, // Vendor Command With ID
+	0xa1: true, // Clear External Timer
+	0xa2: true, // Set External Timer
+	0xa4: true, // Request Short Audio Descriptor
+	0xc3: true, // Request ARC Initiation
+	0xc4: true, // Request ARC Termination
 }
 
-// Answer gives the answer that a follower at self owes for m, if any.
-// The kernel answers Give Physical Address, Give OSD Name, Give Device
-// Vendor ID and Get CEC Version itself. A follower must answer the rest
-// of the messages to it: Give Device Power Status gets "on", and a
-// request that the follower does not do gets Feature Abort. A broadcast
-// and a reply get no answer.
+// Answer gives the answer that a follower at self owes for m, if any:
+// Give Device Power Status gets "on", and another request (see
+// requests) gets Feature Abort. A broadcast, a reply or a notice gets no
+// answer.
 func Answer(m Message, self LogAddr) (Message, bool) {
 	o, ok := m.Opcode()
-	if !ok || m.To != self || m.To == Broadcast || m.From == Broadcast {
+	if !ok || m.To != self || m.To == Broadcast || m.From == Broadcast || !requests[o] {
 		return Message{}, false
 	}
 	if o == OpGiveDevicePowerStatus {
 		return ReportPowerStatus(m.From, PowerOn), true
-	}
-	if replies[o] {
-		return Message{}, false
 	}
 	return FeatureAbort(m.From, o, AbortUnrecognized), true
 }
