@@ -63,7 +63,7 @@ func TestCameraAndGestureRefusals(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`{"keys": [{"press": ["a"], "longPress": []}]}`, `config.keys[0].longPress: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
 		{`{"keys": [{"press": ["a"], "doubleTap": "x"}]}`, `config.keys[0].doubleTap: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
-		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "longPress": ["a"]}]}`, `config.keys[0].longPress: unknown field; expected one of kind, host, states, icon, label, sub, tone`},
+		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "longPress": ["a"]}]}`, `config.keys[0].longPress: unknown field; expected one of kind, host, states, icon, label, sub, tone, accent`},
 		{`{"keys": [{"kind": "camera", "host": "h"}]}`, `config.keys[0].power: is needed: {"on": [command...], "off": [command...], "status": [command...]}`},
 		{`{"keys": [{"kind": "camera", ` + pw + `}]}`, `config.keys[0].host: must be a string`},
 		{`{"keys": [{"kind": "camera", "host": "", ` + pw + `}]}`, `config.keys[0].host: must be the address of the ATEM`},
@@ -71,7 +71,7 @@ func TestCameraAndGestureRefusals(t *testing.T) {
 		{`{"keys": [{"kind": "camera", "host": "h", "power": {"on": ["a"], "status": ["c"]}}]}`, `config.keys[0].power.off: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
 		{`{"keys": [{"kind": "camera", "host": "h", "power": {"toggle": ["a"]}}]}`, `config.keys[0].power.toggle: unknown field; expected one of on, off, status, refresh`},
 		{`{"keys": [{"kind": "camera", "host": "h", "device": "", ` + pw + `}]}`, `config.keys[0].device: must be a part of the camera's V4L2 name, such as "ATEM Mini Pro"`},
-		{`{"keys": [{"kind": "camera", "host": "h", "press": ["x"], ` + pw + `}]}`, `config.keys[0].press: unknown field; expected one of kind, host, power, device, states, icon, label, sub, tone`},
+		{`{"keys": [{"kind": "camera", "host": "h", "press": ["x"], ` + pw + `}]}`, `config.keys[0].press: unknown field; expected one of kind, host, power, device, states, icon, label, sub, tone, accent`},
 		{`{"keys": [{"kind": "camera", "host": "h", "states": {"black": {}}, ` + pw + `}]}`, `config.keys[0].states.black: unknown state; known: off, unknown, starting, ready, live, ftb, fading`},
 	} {
 		_, err := Parse([]byte(c.text))

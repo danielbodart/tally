@@ -63,7 +63,8 @@ func ParseOverrides(data []byte, base Look) (_ Look, err error) {
 
 // OverridesJSON gives the values of l that differ from base as JSON in
 // the shape of the config, indented, with a newline at the end. A theme
-// value is written in its long form; a colour as "#RRGGBB". The key area is written as a whole
+// value is written in its long form; a colour as "#RRGGBB"; the preset
+// by its name. The key area is written as a whole
 // when any part of it differs. With no difference it gives "{}\n".
 func OverridesJSON(base, l Look) []byte {
 	var b strings.Builder
@@ -83,37 +84,54 @@ func OverridesJSON(base, l Look) []byte {
 		a := l.KeyArea
 		field("keyArea", `{"inset":`+itoa(a.Inset)+`,"offset":{"x":`+itoa(a.X)+`,"y":`+itoa(a.Y)+`}}`)
 	}
-	object := func(fields []ThemeField, extra string) string {
+	// A reload reads the saved values on top of base, with the saved
+	// preset. So a colour or a live style is saved when it differs from
+	// that of base under the preset of l.
+	reload := base.Theme
+	reload.Colors.Preset = l.Theme.Colors.Preset
+	object := func(fields []ThemeField, extra ...string) string {
 		var parts []string
 		for _, f := range fields {
 			if v := f.Get(&l.Theme); v != f.Get(&base.Theme) {
 				parts = append(parts, `"`+f.Name+`":`+jsfmt.String(v))
 			}
 		}
-		if extra != "" {
-			parts = append(parts, `"nowPlaying":`+extra)
-		}
+		parts = append(parts, extra...)
 		if len(parts) == 0 {
 			return ""
 		}
 		return "{" + strings.Join(parts, ",") + "}"
 	}
 	var th []string
-	if k := object(keyFields, ""); k != "" {
+	if p := l.Theme.Colors.Preset; p != base.Theme.Colors.Preset {
+		if p == "" {
+			p = theme.PresetNames()[0]
+		}
+		th = append(th, `"preset":"`+p+`"`)
+	}
+	var style []string
+	if s := l.Theme.LiveStyle(); s != reload.LiveStyle() {
+		style = append(style, `"liveStyle":"`+s+`"`)
+	}
+	if k := object(keyFields, style...); k != "" {
 		th = append(th, `"key":`+k)
 	}
-	if p := object(panelFields, object(nowFields, "")); p != "" {
+	var now []string
+	if n := object(nowFields); n != "" {
+		now = append(now, `"nowPlaying":`+n)
+	}
+	if p := object(panelFields, now...); p != "" {
 		th = append(th, `"panel":`+p)
 	}
-	if bl := object(blinkFields, ""); bl != "" {
+	if bl := object(blinkFields); bl != "" {
 		th = append(th, `"blink":`+bl)
 	}
-	if g := object(gestureFields, ""); g != "" {
+	if g := object(gestureFields); g != "" {
 		th = append(th, `"gestures":`+g)
 	}
 	var cs []string
 	for _, f := range theme.ColorFields() {
-		if v := f.Of(l.Theme.Colors); v != f.Of(base.Theme.Colors) {
+		if v := f.Of(l.Theme.Colors); v != f.Of(reload.Colors) {
 			cs = append(cs, `"`+f.Name+`":"`+v+`"`)
 		}
 	}

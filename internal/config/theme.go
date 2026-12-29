@@ -246,11 +246,19 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 	if !jsonx.Defined(v) {
 		return l
 	}
-	o := jsonx.Obj(v, path, "key", "panel", "blink", "gestures", "colors")
+	o := jsonx.Obj(v, path, "preset", "key", "panel", "blink", "gestures", "colors")
+	// The preset first: the colours and the live style are stored as
+	// changes to it.
+	if pv := o.Get("preset"); jsonx.Defined(pv) {
+		l.Colors.Preset = preset(pv, path+".preset")
+	}
 	if kv := o.Get("key"); jsonx.Defined(kv) {
 		kp := path + ".key"
-		ko := jsonx.Obj(kv, kp, names(keyFields, keyShort)...)
+		ko := jsonx.Obj(kv, kp, names(keyFields, keyShort, "liveStyle")...)
 		values(ko, kp, keyFields, keyShort, &l)
+		if sv := ko.Get("liveStyle"); jsonx.Defined(sv) {
+			l.SetLiveStyle(liveStyle(sv, kp+".liveStyle"))
+		}
 		keyFits(l.Key, kp)
 	}
 	if pv := o.Get("panel"); jsonx.Defined(pv) {
@@ -276,6 +284,32 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 		colors(cv, path+".colors", &l.Colors)
 	}
 	return l
+}
+
+// preset reads the name of a preset. It gives "" for the default
+// preset, native.
+func preset(v any, path string) string {
+	name := jsonx.Str(v, path)
+	if _, ok := theme.PresetOf(name); !ok || name == "" {
+		jsonx.Fail(path, `unknown preset "`+name+`"; known: `+strings.Join(theme.PresetNames(), ", "))
+	}
+	if name == theme.PresetNames()[0] {
+		return ""
+	}
+	return name
+}
+
+// liveStyle reads a live style: "fill" or "outline".
+func liveStyle(v any, path string) string {
+	s := jsonx.Str(v, path)
+	all := theme.LiveStyles()
+	for _, w := range all {
+		if s == w {
+			return s
+		}
+	}
+	jsonx.Fail(path, `must be "`+strings.Join(all, `" or "`)+`"`)
+	return ""
 }
 
 // gesturesFit checks that the ring of a hold starts before the long

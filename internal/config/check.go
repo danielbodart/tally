@@ -184,10 +184,10 @@ func icon(v any, path string, f *face.Spec) {
 	f.Icon = i
 }
 
-var faceFields = []string{"icon", "label", "sub", "tone"}
+var faceFields = []string{"icon", "label", "sub", "tone", "accent"}
 
 // stateFields are the fields of a state: a face, and blink.
-var stateFields = []string{"icon", "label", "sub", "tone", "blink"}
+var stateFields = []string{"icon", "label", "sub", "tone", "accent", "blink"}
 
 func faceSpec(o *jsonx.Object, path string) face.Spec {
 	var f face.Spec
@@ -201,6 +201,7 @@ func faceSpec(o *jsonx.Object, path string) face.Spec {
 		}
 		f.Tone = s
 	}
+	f.Accent = strings.ToUpper(colour(o.Get("accent"), path+".accent"))
 	return f
 }
 

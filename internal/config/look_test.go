@@ -3,6 +3,7 @@ package config
 import (
 	"testing"
 
+	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
 
@@ -111,5 +112,45 @@ func TestOverridesJSONColourBackToTheDesign(t *testing.T) {
 	}
 	if _, err := ParseOverrides([]byte(`{"theme": {"colors": {"dim": "#12"}}}`), base); err == nil || err.Error() != "overrides.theme.colors.dim: must be a colour like #2BD46A" {
 		t.Errorf("got %v", err)
+	}
+}
+
+// The preset is saved by name, and a colour or a live style is saved
+// when the preset would not give it: a reload gives the same look.
+func TestOverridesJSONPreset(t *testing.T) {
+	base := mustParse(t, `{"theme": {"colors": {"active": "#14C8B4"}}}`).Look()
+	l := base
+	l.Theme.Colors.Preset = "night"
+	want := "{\n  \"theme\": {\n    \"preset\": \"night\"\n  }\n}\n"
+	if got := string(OverridesJSON(base, l)); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	back, err := ParseOverrides(OverridesJSON(base, l), base)
+	if err != nil || back != l {
+		t.Errorf("round trip %+v %v", back, err)
+	}
+	// Night with the fill style and the native idle colour: both differ
+	// from what night gives.
+	l.Theme.SetLiveStyle(theme.LiveFill)
+	theme.ColorFields()[0].Set(&l.Theme.Colors, "#26282C")
+	want = "{\n  \"theme\": {\n    \"preset\": \"night\",\n    \"key\": {\n      \"liveStyle\": \"fill\"\n    },\n    \"colors\": {\n      \"idle\": \"#26282C\"\n    }\n  }\n}\n"
+	if got := string(OverridesJSON(base, l)); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	back, err = ParseOverrides(OverridesJSON(base, l), base)
+	if err != nil || back != l {
+		t.Errorf("round trip %+v\n %+v %v", back, l, err)
+	}
+	// Back to native from a night config.
+	night := mustParse(t, `{"theme": {"preset": "night"}}`).Look()
+	n := night
+	n.Theme.Colors.Preset = ""
+	want = "{\n  \"theme\": {\n    \"preset\": \"native\"\n  }\n}\n"
+	if got := string(OverridesJSON(night, n)); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	back, err = ParseOverrides(OverridesJSON(night, n), night)
+	if err != nil || back != n {
+		t.Errorf("round trip %+v %v", back, err)
 	}
 }

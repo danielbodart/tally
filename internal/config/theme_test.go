@@ -107,7 +107,7 @@ func TestThemeRefusals(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{`{"theme": 1}`, "config.theme: must be an object"},
 		{`{"theme": null}`, "config.theme: must be an object"},
-		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of key, panel, blink, gestures, colors"},
+		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of preset, key, panel, blink, gestures, colors"},
 		{`{"theme": {"colors": []}}`, "config.theme.colors: must be an object"},
 		{`{"theme": {"colors": {"activ": "#2BD46A"}}}`, "config.theme.colors.activ: unknown field; expected one of idle, active, on, live, alert, dim, pending, bluetooth, bluetoothIdle, level, muted, left, right, progress, track, warn, batteryLow, batteryCritical"},
 		{`{"theme": {"colors": {"active": "#2BD46"}}}`, "config.theme.colors.active: must be a colour like #2BD46A"},
@@ -121,7 +121,7 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": {"gestures": {"doubleTap": 1500}}}`, "config.theme.gestures.doubleTap: must be from 100 to 1000"},
 		{`{"theme": {"gestures": {"longPress": 300, "holdFrom": 300}}}`, "config.theme.gestures.holdFrom: 300 is not shorter than longPress (300): the ring must start before the long press acts"},
 		{`{"theme": {"key": []}}`, "config.theme.key: must be an object"},
-		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, borderWidth, labelWeight, subWeight, padding"},
+		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, borderWidth, labelWeight, subWeight, padding, liveStyle"},
 		{`{"theme": {"panel": {"width": 200}}}`, "config.theme.panel.width: unknown field; expected one of padTop, padRight, padBottom, padLeft, captionSize, captionWeight, captionSpacing, bigSize, valueSize, figureWeight, captionToValue, badgeGap, barHeight, markerSize, tickWidth, tickOverhang, padX, padY, nowPlaying"},
 		{`{"theme": {"panel": {"nowPlaying": {"fill": "#FFFFFF"}}}}`, "config.theme.panel.nowPlaying.fill: unknown field; expected one of padTop, padRight, padBottom, padLeft, titleSize, titleWeight, artistSize, artistWeight, captionToTitle, titleToArtist, tagSize, tagWeight, tagPadX, tagPadY, tagRadius, tagGap, barHeight, padX, padY"},
 		{`{"theme": {"key": {"labelSize": "20"}}}`, "config.theme.key.labelSize: must be a number"},
@@ -188,5 +188,58 @@ func TestThemeColors(t *testing.T) {
 	}
 	if l := c.Theme; l.Key != theme.Defaults().Key || l.Panel != theme.Defaults().Panel {
 		t.Error("colors changed the sizes")
+	}
+}
+
+// A preset is stored by its name; native, the default, as "". The
+// colours and the live style of the theme go on top of it, as changes
+// to it: the preset's own colour is stored as "".
+func TestThemePreset(t *testing.T) {
+	c := mustParse(t, `{"theme": {"preset": "night", "key": {"liveStyle": "outline"}, "colors": {"active": "#F0962E", "on": "#14C8B4"}}}`)
+	want := theme.Defaults()
+	want.Colors = theme.Colors{Preset: "night", On: "#14C8B4"}
+	if c.Theme != want {
+		t.Errorf("theme %+v, want %+v", c.Theme, want)
+	}
+	if s := c.Theme.LiveStyle(); s != theme.LiveOutline {
+		t.Errorf("live style %q", s)
+	}
+	if c := mustParse(t, `{"theme": {"preset": "native"}}`); c.Theme != theme.Defaults() {
+		t.Errorf("native %+v", c.Theme)
+	}
+	f := mustParse(t, `{"theme": {"key": {"liveStyle": "outline"}}}`)
+	if f.Theme.Key.LiveStyle != theme.LiveOutline || f.Theme.LiveStyle() != theme.LiveOutline {
+		t.Errorf("outline %+v", f.Theme.Key)
+	}
+	for _, c := range []struct{ text, want string }{
+		{`{"theme": {"preset": "dark"}}`, `config.theme.preset: unknown preset "dark"; known: native, night, colours`},
+		{`{"theme": {"preset": ""}}`, `config.theme.preset: unknown preset ""; known: native, night, colours`},
+		{`{"theme": {"preset": 1}}`, "config.theme.preset: must be a string"},
+		{`{"theme": {"key": {"liveStyle": "line"}}}`, `config.theme.key.liveStyle: must be "fill" or "outline"`},
+	} {
+		_, err := Parse([]byte(c.text))
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
+		}
+	}
+}
+
+// A key and a state can have an accent colour. It is checked as the
+// theme's colours are, and kept in capitals.
+func TestKeyAccent(t *testing.T) {
+	c := mustParse(t, `{"keys": [{"label": "Sky", "accent": "#4da3ff", "status": ["s"], "states": {"on": {"accent": "#14C8B4"}}}]}`)
+	k := c.Keys[0].(*CommandKey)
+	if k.Face.Accent != "#4DA3FF" || k.States[0].Face.Accent != "#14C8B4" {
+		t.Errorf("accent %q %q", k.Face.Accent, k.States[0].Face.Accent)
+	}
+	for _, c := range []struct{ text, want string }{
+		{`{"keys": [{"accent": "blue"}]}`, "config.keys[0].accent: must be a colour like #2BD46A"},
+		{`{"keys": [{"kind": "media", "accent": 2}]}`, "config.keys[0].accent: must be a string"},
+		{`{"keys": [{"status": ["s"], "states": {"a": {"accent": "#12"}}}]}`, "config.keys[0].states.a.accent: must be a colour like #2BD46A"},
+	} {
+		_, err := Parse([]byte(c.text))
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%s:\n got  %v\n want %s", c.text, err, c.want)
+		}
 	}
 }

@@ -77,20 +77,28 @@ func TestGoldenCases(t *testing.T) {
 // known fields in a TS message: "theme" and "sleep" at the top level,
 // "headset" (and "recording" of a command key) in a command key and a
 // dial, "longPress" and "doubleTap" in a command and a media key, the
-// kind "camera", and "blink" in a state. They are the one planned
-// change of a message.
+// kind "camera", "accent" in a face, and "blink" in a state. They are
+// the one planned change of a message.
 func withTheme(msg string) string {
+	const face = "icon, label, sub, tone"
+	if strings.HasSuffix(msg, face) && strings.Contains(msg, "expected one of kind, ") {
+		msg += ", accent"
+	}
+	return withFields(msg)
+}
+
+func withFields(msg string) string {
 	const fields = "expected one of $schema, brightness, keyArea, keys, dials"
 	if strings.HasPrefix(msg, "config.") && strings.HasSuffix(msg, fields) && strings.Count(msg, ".") == 1 {
 		return msg + ", theme, sleep"
 	}
-	const command = "expected one of kind, press, status, states, refresh, icon, label, sub, tone"
+	const command = "expected one of kind, press, status, states, refresh, icon, label, sub, tone, accent"
 	if strings.HasSuffix(msg, command) {
-		return strings.TrimSuffix(msg, command) + "expected one of kind, press, longPress, doubleTap, status, states, refresh, headset, recording, needs, icon, label, sub, tone"
+		return strings.TrimSuffix(msg, command) + "expected one of kind, press, longPress, doubleTap, status, states, refresh, headset, recording, needs, icon, label, sub, tone, accent"
 	}
-	const media = "expected one of kind, press, status, states, refresh, art, artOverlay, hosts, icon, label, sub, tone"
+	const media = "expected one of kind, press, status, states, refresh, art, artOverlay, hosts, icon, label, sub, tone, accent"
 	if strings.HasSuffix(msg, media) {
-		return strings.TrimSuffix(msg, media) + "expected one of kind, press, longPress, doubleTap, status, states, refresh, art, artOverlay, hosts, icon, label, sub, tone"
+		return strings.TrimSuffix(msg, media) + "expected one of kind, press, longPress, doubleTap, status, states, refresh, art, artOverlay, hosts, icon, label, sub, tone, accent"
 	}
 	const kinds = `must be "command", "media" or "atem-fade-to-black"`
 	if strings.HasSuffix(msg, kinds) {
@@ -102,7 +110,7 @@ func withTheme(msg string) string {
 	}
 	const state = "expected one of icon, label, sub, tone"
 	if strings.HasSuffix(msg, state) {
-		return msg + ", blink"
+		return msg + ", accent, blink"
 	}
 	return msg
 }
