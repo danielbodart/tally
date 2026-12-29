@@ -166,7 +166,8 @@ type Refusal struct {
 
 // KeySlot gives the slot of a key by its place: "key 3".
 //
-// TODO(step 4): slots get ids from the config.
+// TODO(step 4): slots get ids from the config. "key N" and "dial N"
+// stay the names until then (decided).
 func KeySlot(i int) string { return "key " + strconv.Itoa(i) }
 
 // DialSlot gives the slot of a dial by its place: "dial 0".
@@ -231,6 +232,10 @@ func (r *Registry) Used(names map[string]bool) []Module {
 }
 
 // Uses tells if names has name, or a name with its prefix.
+//
+// TODO(step 4): each module declares the bare names it owns (the
+// command module owns "exec" and "follow"), and the registry asks it
+// (decided). No guess from a prefix for those.
 func Uses(names map[string]bool, name string) bool {
 	if names[name] {
 		return true

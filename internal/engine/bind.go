@@ -86,6 +86,9 @@ func (e *Engine) open(key string, ref core.SourceRef) *binding {
 		e.log(ref.String() + ": no source " + ref.Name)
 		return b
 	}
+	// TODO(step 4): a shared source logs its failure once, with the
+	// source's name, not once for each slot (decided). The log text
+	// changes then; until then each slot logs as before.
 	env := core.Env{Ctx: e.ctx, Clock: e.d.Clock, Log: e.d.Log, Args: ref.Args,
 		Report: func(r core.Result) {
 			e.post(func() {

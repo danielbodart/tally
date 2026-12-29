@@ -80,6 +80,9 @@ func (a execAction) Do(_ context.Context, _ core.Exec, args []string) core.Resul
 
 // statusSource is a status from a command's output. A failed command
 // still emits its output: empty output shows the default face.
+//
+// TODO(step 4): a failed command gives the default state, and its
+// Report stays apart (decided).
 type statusSource struct {
 	h   module.Host
 	run func([]string) Output
