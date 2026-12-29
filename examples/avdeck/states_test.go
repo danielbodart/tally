@@ -18,9 +18,11 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/cec"
+	"github.com/danielbodart/tally/internal/modules/cec/cectest"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/denon"
 	"github.com/danielbodart/tally/internal/modules/ir"
+	"github.com/danielbodart/tally/internal/modules/ir/lirctest"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
 	"github.com/danielbodart/tally/look/render/textwidth"
@@ -29,7 +31,7 @@ import (
 )
 
 // The states of the AV deck as the engine draws them, with a fake
-// receiver: the layout of layout.json on the base page and on the sky
+// receiver, a fake CEC bus and a fake IR unit: the layout of layout.json on the base page and on the sky
 // page, the input list, an error and the progress of a press on the
 // strip. The golden files are testdata/<state>.svg, with a PNG of each to
 // look at. To record them again after a planned change, run the test
@@ -112,15 +114,50 @@ type deck struct {
 	e   *engine.Engine
 	rec *recorder
 	rcv *receiver
+	bus *cectest.Bus
+	ir  *lirctest.Device
+	clk *clock.Fake
 	cfg *config.Config
 }
 
-func newDeck(t *testing.T, progress bool) *deck {
+// The devices of the play room on the CEC bus, by logical address, as
+// layout.json names their paths.
+var devices = []struct {
+	id string
+	la int
+	d  cectest.Device
+}{
+	{"projector", 0, cectest.Device{Path: "0.0.0.0", Type: "tv"}},
+	{"denon", 5, cectest.Device{Path: "1.0.0.0", Name: "AVR-X2300W", Type: "audio"}},
+	{"sky", 4, cectest.Device{Path: "1.1.0.0", Name: "Sky", Type: "playback"}},
+	{"bluray", 8, cectest.Device{Path: "1.3.0.0", Name: "BD", Type: "playback"}},
+	{"switch", 11, cectest.Device{Path: "1.4.0.0", Name: "NintendoSwitch", Type: "playback"}},
+	{"googletv", 3, cectest.Device{Path: "1.5.0.0", Name: "Google TV", Type: "tuner"}},
+}
+
+// evening is the power of each device while the room is in use: Google
+// TV plays on the projector, the Sky puck and the Switch are in deep
+// standby (off the bus).
+var evening = map[string]string{"projector": "on", "denon": "on", "googletv": "on", "bluray": "standby"}
+
+// asleep is the power of each device at night.
+var asleep = map[string]string{"projector": "standby", "denon": "standby", "googletv": "standby", "bluray": "standby"}
+
+func newDeck(t *testing.T, progress bool, power map[string]string) *deck {
 	t.Helper()
 	rcv := &receiver{states: make(chan denon.Status, 8), release: make(chan struct{}), blocked: make(chan struct{}, 1)}
+	bus := cectest.New()
+	for _, dv := range devices {
+		if p := power[dv.id]; p != "" {
+			c := dv.d
+			c.Power = p
+			bus.Place(dv.la, c)
+		}
+	}
+	emitter := lirctest.New("/dev/lirc0", lirctest.MCE())
 	mods, err := module.NewRegistry(command.New(command.Options{}),
 		denon.New(denon.Options{Dial: func(string, int, func(string)) denon.Conn { return rcv }}),
-		cec.New(cec.Options{}), ir.New(ir.Options{}))
+		cec.New(cec.Options{Open: bus.Open}), ir.New(ir.Options{Open: func(string) (ir.Device, error) { return emitter.Open() }}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,10 +170,13 @@ func newDeck(t *testing.T, progress bool) *deck {
 		l.Theme.Strip.Progress = true
 		cfg = cfg.WithLook(l)
 	}
-	d := &deck{t: t, rec: &recorder{changed: make(chan struct{}, 1)}, rcv: rcv, cfg: cfg}
-	d.e = engine.New(cfg, engine.Deps{Surface: d.rec, Modules: mods, Clock: clock.NewFake(time.Date(2026, 12, 29, 20, 0, 0, 0, time.UTC))})
+	d := &deck{t: t, rec: &recorder{changed: make(chan struct{}, 1)}, rcv: rcv, bus: bus, ir: emitter, cfg: cfg,
+		clk: clock.NewFake(time.Date(2026, 12, 29, 20, 0, 0, 0, time.UTC))}
+	d.e = engine.New(cfg, engine.Deps{Surface: d.rec, Modules: mods, Clock: d.clk})
 	t.Cleanup(d.e.Stop)
 	d.e.Start()
+	d.e.Settle()
+	bus.Up(1)
 	d.e.Settle()
 	return d
 }
@@ -145,18 +185,52 @@ func newDeck(t *testing.T, progress bool) *deck {
 // the input list shows its input as the input now. The module emits all
 // its sources in one post, so the other slots drew too.
 func (d *deck) set(s denon.Status) {
-	d.rcv.states <- s
 	want := s.Label(s.Input)
+	d.setUntil(s, func(r *recorder) bool { return r.panels[1].List.Cur == want && r.panels[1].List.CurNow })
+}
+
+// setUntil gives the receiver a status and waits until done holds for
+// what the deck drew.
+func (d *deck) setUntil(s denon.Status, done func(*recorder) bool) {
+	d.rcv.states <- s
 	for {
 		d.e.Settle()
 		d.rec.mu.Lock()
-		l := d.rec.panels[1].List
+		ok := done(d.rec)
 		d.rec.mu.Unlock()
-		if l.Cur == want && l.CurNow {
+		if ok {
 			return
 		}
 		<-d.rec.changed
 	}
+}
+
+// auto moves the clock by a second each time a timer waits, until the
+// end of the test: the IR unit waits between the frames of a code.
+func (d *deck) auto() {
+	yield := func() <-chan struct{} {
+		done := make(chan struct{})
+		go close(done)
+		return done
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-yield():
+			}
+			if d.clk.Pending() > 0 {
+				d.clk.Advance(time.Second)
+			}
+		}
+	}()
+	d.t.Cleanup(func() {
+		close(stop)
+		<-done
+	})
 }
 
 func (d *deck) feed(evs ...input.Event) {
@@ -223,21 +297,21 @@ func (d *deck) check(name string) {
 }
 
 func TestStateIdle(t *testing.T) {
-	d := newDeck(t, false)
+	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
 	d.check("idle")
 }
 
 // Sky live shows the sky page: the IR keys of the Sky puck.
 func TestStateSkyPage(t *testing.T) {
-	d := newDeck(t, false)
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
 	d.set(room("SAT/CBL"))
 	d.check("sky-page")
 }
 
 // A turn of the input dial moves its cursor two inputs on.
 func TestStateInputListScrolled(t *testing.T) {
-	d := newDeck(t, false)
+	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
 	d.feed(input.Event{Kind: input.DialTurn, Index: 1, Ticks: 2})
 	d.check("input-list")
@@ -245,7 +319,7 @@ func TestStateInputListScrolled(t *testing.T) {
 
 // A press of Blu-ray fails at the input: the strip shows the steps.
 func TestStateErrorOnTheStrip(t *testing.T) {
-	d := newDeck(t, false)
+	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
 	d.rcv.mu.Lock()
 	d.rcv.fail = "SIBD"
@@ -254,15 +328,15 @@ func TestStateErrorOnTheStrip(t *testing.T) {
 	d.check("strip-error")
 }
 
-// With theme.strip.progress, a press of PC shows its steps while the
-// input command waits.
+// With theme.strip.progress, a press of Sky shows its steps while the
+// input command waits: with the tests of its two ifs.
 func TestStateProgressOnTheStrip(t *testing.T) {
-	d := newDeck(t, true)
+	d := newDeck(t, true, evening)
 	d.set(room("MPLAY"))
 	d.rcv.mu.Lock()
-	d.rcv.block = "SIAUX2"
+	d.rcv.block = "SISAT/CBL"
 	d.rcv.mu.Unlock()
-	for _, ev := range press(5) {
+	for _, ev := range press(0) {
 		d.e.Feed(ev)
 	}
 	<-d.rcv.blocked
@@ -276,6 +350,44 @@ func TestStateProgressOnTheStrip(t *testing.T) {
 		<-d.rec.changed
 	}
 	d.check("strip-progress")
+	d.auto()
 	d.rcv.release <- struct{}{}
 	d.e.Settle()
+}
+
+// The Sky puck wakes: the receiver still shows Google TV, and the Sky
+// key shows the power of the puck.
+func TestStateSkyWaking(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "warming", "googletv": "on", "bluray": "standby"})
+	d.set(room("MPLAY"))
+	d.check("sky-waking")
+}
+
+// At night each device is asleep, and the receiver is in standby.
+func TestStateAllAsleep(t *testing.T) {
+	d := newDeck(t, false, asleep)
+	s := room("MPLAY")
+	s.Power = denon.Standby
+	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == "OFF" })
+	d.check("all-asleep")
+}
+
+// The Sky key sends the IR power code only when the puck is not on: the
+// code is a toggle.
+func TestSkyKeyWakesThePuckOnce(t *testing.T) {
+	for power, frames := range map[string]bool{"": true, "standby": true, "on": false, "warming": false} {
+		d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": power})
+		d.set(room("MPLAY"))
+		d.auto()
+		d.feed(press(0)...)
+		if got := len(d.ir.Sent()) > 0; got != frames {
+			t.Errorf("sky %q: sent %d frames", power, len(d.ir.Sent()))
+		}
+		d.rec.mu.Lock()
+		p := d.rec.panels[0]
+		d.rec.mu.Unlock()
+		if p.Kind == view.PanelStrip {
+			t.Errorf("sky %q: the press failed: %+v", power, p.Strip)
+		}
+	}
 }

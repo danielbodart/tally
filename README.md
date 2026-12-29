@@ -282,7 +282,7 @@ The test reads the state of the source now. If the source has no state yet, the 
 | `doubleTap` | The action to run when you tap the key two times. See [Gestures](#gestures). |
 | `status` | The [status](#states) that gives the state. |
 | `icon`, `label`, `sub`, `tone`, `accent` | The face of the key itself. A state replaces these fields one by one. |
-| `image` | An image behind the face: a URL, usually `"{art}"`. See [The media key](#the-media-key). |
+| `image` | An image behind the face: a URL, usually `"{art}"`. See [The media key](#the-media-key). A file is a `file://` URL, such as `"file:///home/dan/.config/tally/logos/sky.png"`: use it for a logo. |
 | `imageOverlay` | The opacity of the black layer on the image, from 0 to 1. The default is `0.55`. |
 | `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See [Triggers](#triggers). |

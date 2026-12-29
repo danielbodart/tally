@@ -29,10 +29,13 @@ What is built:
 - **IR** (`ir` module, `driver/ir`, `driver/lirc`): the one IR queue, the emitters, the code library of the Sky puck in `examples/avdeck/layout.json`, `ir.send`, `ir.raw`, the `ir` source and `tally ir learn`. See [`modules/ir.md`](modules/ir.md).
   The decoders read the captures of 29 December 2026 as the codes in "IR (tested on dan-desktop)". The tests use these captures.
   The pulses of Sky Power are the same as the pulses of the tested script.
-- **Core features**: list dials, pages, the deck brightness and the view over the strip. See the README: "List dials", "Pages", "Deck brightness" and "The strip".
+- **Core features**: list dials, pages, the deck brightness, the view over the strip, the `if` action, the `first` status and the text panel. See the README: "List dials", "Pages", "Deck brightness", "The strip", "Conditions", "A status from more sources" and "Dials".
   `examples/avdeck/layout.json` has the volume dial, an input list over `denon.inputs`, a brightness dial and the page `sky`.
-  The page `sky` shows the IR keys of the Sky puck while Sky is live.
-  `examples/avdeck/testdata` has the deck in five states: idle, the page `sky`, the input list, an error and a progress on the strip.
+  The page `sky` shows the IR keys of the Sky puck while Sky is live. Its dial 4 shows "Back": a push shows the input keys again.
+  An input key with CEC shows LIVE when the Denon has its input, else the CEC power of its device: ON, WARMING (it pulses) or ASLEEP. OFFLINE shows when tally has no CEC adapter. An input key with no CEC (PC, PlayStation) shows LIVE, nothing, OFF (the Denon is in standby) or OFFLINE.
+  The Sky key sends the IR power code only when the puck is not on and not warming, because the code is a toggle. When Sky is already live, the key shows the page `sky`.
+  The projector has no key of its own. Its power is not part of the input keys.
+  `examples/avdeck/testdata` has the deck in seven states: idle, the page `sky`, the input list, an error and a progress on the strip, the Sky puck that wakes, and all asleep.
 
 ## Terms
 
@@ -458,6 +461,8 @@ All off is at the end of the top row, away from the input keys.
   3. Put All off on `longPress`, so that a tap does nothing.
 - **Icons:** each key has a logo. tally reads the icon files from paths in the config.
   The logos are trademarks. So they stay in Dan's config, not in the public tally repository.
+  Today a key shows a file as the image behind its face: `"image": "file:///home/dan/.config/tally/logos/sky.png", "imageOverlay": 0.3`.
+  An icon from a file, at the size of the built-in icons, does not exist yet.
   Mock up the keys in 3 or 4 styles first.
 - **Dial 1:** Denon volume. The panel shows the level and the mute state. A press mutes.
 - **Dial 2:** play and pause to the live device. A turn skips.
