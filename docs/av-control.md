@@ -21,7 +21,7 @@ This is a plan. No code exists yet.
 |---|---|---|---|
 | Denon AVR-X2300W | Ethernet, `playroom-avr.lan` (`10.0.0.164`) | Telnet protocol on TCP 23, HTTP on port 80 | Input, power, volume, mute, sound mode, with push events |
 | Epson EH-TW7100 projector | HDMI from the AVR | CEC now. Later Wi-Fi with the ELPAP10 unit. RS-232C is possible. | On or standby over CEC |
-| Sky Stream puck | AVR HDMI 1, network `playroom-sky.lan` (`10.0.0.239`) | Wake-on-LAN, CEC Standby, IR (RC6) for power and keys | CEC power status, only when awake |
+| Sky Stream puck | AVR HDMI 1, network `playroom-sky.lan` (`10.0.0.239`) | IR (RC6) for power and keys, CEC Standby | CEC power status, only when awake |
 | Sony Blu-ray player | AVR HDMI 3 | CEC | On or standby |
 | Nintendo Switch | AVR HDMI 4, network `Playroom-Switch` (`10.0.0.178`) | CEC when awake | On or standby, only when awake |
 | Google TV ("Play Room TV") | AVR HDMI 5, probably `Chromecast` (`10.0.0.125`) on the network | CEC | On or standby |
@@ -187,10 +187,12 @@ The puck has three states. Each method works in some states only.
 | CEC Standby (`14:36`) to the puck | On → light standby. Works. |
 | CEC "Power On Function" (`0x6D`) and "Power" (`0x40`) keys | No change |
 | CEC Set Stream Path to `1.1.0.0` (`1F:86:11:00`) | No change |
+| **IR Power `0x0081A0C`, 5 frames** | **Light or deep standby → on.** The puck answers ping in about 10 s, and CEC reports "on". |
 
-- After a CEC Standby, the puck stayed in light standby for at least 70 s. In a later test it went to deep standby within a few minutes.
+- After a CEC Standby, the puck goes to deep standby in about 5.5 minutes (331 s in one test).
 - So ping is not an "off" signal. Use the CEC power status for the key state.
-- **No tested method goes from standby to on.** The IR power code `0x0081A0C` is the next test.
+- **IR Power is the only method that turns the puck on.** Wake-on-LAN is not necessary.
+- When the puck turns on, it also turns on the projector and the Denon. This comes from the "power on with other devices" settings, which Dan plans to turn off when tally controls the room.
 
 ### IR (tested on dan-desktop)
 
@@ -221,7 +223,7 @@ Each code was confirmed by two presses, or by the HACF forum table.
 - **Mute and Volume send Sony TV codes**, not Sky codes: Sony SIRC, 12 bits, device 1, command `0x14` (Mute), `0x12` (Vol up), `0x13` (Vol down). A hold of Power sends Sony power, command `0x15`.
   Both remotes in the house do this, so they are set for a Sony TV. tally does not need these codes, because it controls the Denon over telnet.
 
-### IR sender (tested on dan-desktop)
+### IR sender (tested)
 
 The MCE USB IR transceiver ("Philips eHome Infrared Transceiver") is the sender.
 
@@ -230,6 +232,8 @@ The MCE USB IR transceiver ("Philips eHome Infrared Transceiver") is the sender.
 - A Harmony Hub emitter on a 2.5 mm to 3.5 mm adapter works. The driver reports "0x0 cabled", because it does not detect this emitter, but sending still works.
 - Tested with a loopback: `ir-ctl -c 36000 -e 1,2 --send=<capture>` sent Play/Pause, and the unit's receiver decoded `0x008163E`. With the emitter unplugged, nothing arrived.
 - Put the emitter on the puck's IR sensor, or a few centimetres from it.
+- On the moonlight Pi, `/dev/lirc0` is `root:video`, mode `0660`, so a user in the `video` group can send. A loopback with the receiver on top of the puck decoded the sent code correctly.
+- Send each press as several frames, as the remote does: 3 frames for a key, 5 for Power, about 100 ms apart. Play/Pause works this way (tested).
 - tally writes pulses to `/dev/lirc0` with file writes and one ioctl for the carrier. This needs no new dependency.
 - The unit is also an input device. moonlight-qt opens all input devices, so it can see the received keys.
 
@@ -292,7 +296,7 @@ All off is at the end of the top row, away from the input keys.
 - **An input key does everything.** For Sky:
   1. Turn on the Denon (`PWON`), and select the input (`SISAT/CBL`).
   2. Turn on the projector over CEC. Its 12 V trigger lowers the screen.
-  3. Wake the device. For Sky: Wake-on-LAN, then the IR power code.
+  3. Wake the device. For Sky: the IR power code. Show "Waking" until CEC says on.
 - **All off:** a CEC Standby to each device, or one broadcast, then `PWSTANDBY` to the Denon. Put it on `longPress`, so that a tap does nothing.
 - **Icons:** each key has a logo. tally reads the icon files from paths in the config. The logos stay in Dan's config, not in the public tally repository, because they are trademarks. Mock up the keys in 3 or 4 styles first.
 - **Dial 1:** AVR volume. The panel shows the level and the mute. A press mutes.
@@ -307,15 +311,12 @@ All off is at the end of the top row, away from the input keys.
 1. Build the building blocks in `building-blocks.md` that this deck needs: the source and action contracts, and a platform with no desktop.
 2. Add the `denon` driver: one telnet connection, push events, reconnect with backoff, and a fake for tests.
 3. Add the `cec` driver: kernel ioctls, a recording device address, devices by HDMI path, and recorded messages for tests.
-4. Add the `wol` action and the `ir` driver: RC6 pulses to `/dev/lirc0`.
+4. Add the `ir` driver: RC6 pulses to `/dev/lirc0`, with the carrier ioctl.
 5. Add the Pi to the moonlight image: the binary, the system unit, the udev rule and the groups.
 6. Mock up the keys. Make the layout. Test it with Dan.
 7. When the ELPAP10 arrives, test PJLink and ESC/VP.net. Add a projector source if one works.
 
 ## Next tests
 
-1. Send the IR power code to the puck in light and deep standby. Dan watches the screen.
-2. Send IR Play/Pause to the puck while a program plays.
-3. Plug the MCE USB IR unit into the Pi. Check that `mceusb` loads and that `/dev/lirc0` appears.
-4. Test CEC play and pause on the Google TV and the Blu-ray player.
-5. Test PJLink and ESC/VP.net on the projector when the ELPAP10 arrives.
+1. Test CEC play and pause on the Google TV and the Blu-ray player.
+2. Test PJLink and ESC/VP.net on the projector when the ELPAP10 arrives.
