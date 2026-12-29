@@ -92,11 +92,11 @@ tally theme --reset                          # remove the values that the config
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key with `recording` also gets `key-<n>-recording-*.png`. A key with `needs` also gets `key-<n>-needs-missing.png`. A key with `longPress` also gets the ring of a hold, as `key-<n>-hold-30.png`, `-70` and `-100`. A camera key gets each state, `live-app`, the hold on READY and FTB, as `key-<n>-ready-hold-30.png` and so on, and the fade to each target at 0, 30, 70 and 100 %, as `key-<n>-fading-ftb-30.png` and so on.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key in the `recording` list of the [`audio` section](#the-audio-section) also gets `key-<n>-recording-*.png`. A key in its `needs` also gets `key-<n>-needs-missing.png`. A key with `longPress` also gets the ring of a hold, as `key-<n>-hold-30.png`, `-70` and `-100`. A camera key gets each state, `live-app`, the hold on READY and FTB, as `key-<n>-ready-hold-30.png` and so on, and the fade to each target at 0, 30, 70 and 100 %, as `key-<n>-fading-ftb-30.png` and so on.
 
 ## The layout
 
-The file has a version and seven optional fields.
+The file has a version and eight optional fields.
 
 ```json
 {
@@ -107,6 +107,7 @@ The file has a version and seven optional fields.
   "dials": [ ... ],
   "theme": { ... },
   "sleep": { ... },
+  "audio": { ... },
   "media": { ... }
 }
 ```
@@ -118,6 +119,7 @@ The file has a version and seven optional fields.
 - `dials`: up to 4, left to right. Use `null` for a dial that does nothing and a blank panel.
 - `theme`: the sizes, spaces and font weights of all keys and panels. See [Theme](#theme).
 - `sleep`: the deck turns off while a source has a state, for example while the monitors are off. See [Sleep](#sleep).
+- `audio`: the keys that show the programs that record, and the inputs that they need. See [The `audio` section](#the-audio-section).
 - `media`: the settings of the media source. See [The `media` source](#the-media-source).
 
 A command is always a list of strings, for example `["playerctl", "next"]`. tally does not use a shell. To use one, write `["sh", "-c", "..."]`.
@@ -172,6 +174,8 @@ The actions of tally:
 |---|---|
 | `media.pause-playing` | Pauses the active player, if it plays. |
 | `media.resume` | Plays the player again that `media.pause-playing` paused. |
+| `audio.mute-input` | Mutes the default input of the sound server. |
+| `audio.unmute-input` | Unmutes the default input of the sound server. |
 
 A wait runs its source again when it starts, so it sees what the steps before it did. While it waits, it also runs the source again on the source's own trigger: the media source on `media`. A status command has no trigger of its own: give it `every`. A wait has no timeout unless you give one.
 
@@ -194,8 +198,8 @@ When a step of `all` or `then` fails, tally writes one line for each step that f
 | `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See below. |
 | `headset` | The key uses the headset: `{"role": "output"}` or `{"role": "mic"}`. See [Headset](#headset). |
-| `recording` | `true`: while the mic is live, the key tells which program records. See [The programs that record](#the-programs-that-record). |
-| `needs` | A map from a default input to the input that must be there. See [A mic that is not there](#a-mic-that-is-not-there). |
+
+The [`audio` section](#the-audio-section) names a key by its `id`: to show the program that records, and NO MIC.
 
 The name of the state selects the face, and its fields fill `{field}`. See [States](#states).
 
@@ -436,27 +440,54 @@ The state has no fields. `none` is not a failure: tally writes one line to the j
 
 tally reads the `PowerSaveMode` of `org.gnome.Mutter.DisplayConfig` on the session bus. It does not poll. tally connects to the bus only if the config uses the source or the trigger.
 
+### The `audio` section
+
+The audio part of tally speaks to the sound server over the PulseAudio protocol (PipeWire's pulse server too). It keeps one connection for each thing that it follows. It gets an event at each change, and does not poll. It gives:
+
+| Name | What it is |
+|---|---|
+| the trigger `"audio"` | A sink, source, card or default changes. See [Triggers](#triggers). |
+| `{"source": "audio.recording"}` | The state `on` while a program records, else `off`. The field `app` is the name of the program, if it has one. |
+| `{"source": "audio.needs", "args": ["vocaster_hostmic", "alsa_input..."]}` | The args are pairs: a default input, and the input that must be there while it is the default. The state is `missing`, with the field `input`, while that input is not there. Else it is `ok`. Without a connection to the sound server, it is the default state. |
+| the actions `audio.mute-input` and `audio.unmute-input` | See [Actions](#actions). |
+
+The `audio` object at the top of the file names keys by their `id`:
+
+```json
+"audio": {
+  "recording": ["mic"],
+  "needs": {
+    "mic": { "vocaster_hostmic": "alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0" }
+  }
+}
+```
+
+- `recording`: a list of keys. Each key tells which program records. See [The programs that record](#the-programs-that-record).
+- `needs`: a map from a key to its inputs. See [A mic that is not there](#a-mic-that-is-not-there).
+
+`tally check` fails when an id is not the id of a key.
+
 ### The programs that record
 
-Give the mic key `"recording": true`. Its status still gives the state `live` or `muted`. The key needs a state `live`. While the status selects `live`, tally adds what records:
+Put the id of the mic key in `recording`. The status of the key still gives the state `live` or `muted`. While the state is `live`, tally adds what records:
 
 - A program records: green (tone `active`), with the name of the program as the state word, for example FIREFOX or SLACK. The name is the `application.name` of the recording stream, as the sound server gives it. When the stream has no name, or the name is too wide for the key, the word is LIVE.
 - Nothing records: grey (tone `idle`), with the word READY.
 
-The other states, such as `muted`, show as the config gives them. A key without `recording` works as before.
+The other states, such as `muted`, show as the config gives them. A key that is not in the list works as before.
 
-tally uses the rule of the mic indicator of GNOME Shell, so the deck and the top bar agree. A program records when a source that is not a monitor runs, and a recording stream is there that is not `org.gnome.VolumeControl` or `org.PulseAudio.pavucontrol`. The name comes from a stream of the default source, if there is one, and from an uncorked stream before a corked one. tally follows the sources and the recording streams over the PulseAudio protocol (PipeWire's pulse server too). It gets an event at each change, and does not poll.
+tally uses the rule of the mic indicator of GNOME Shell, so the deck and the top bar agree. A program records when a source that is not a monitor runs, and a recording stream is there that is not `org.gnome.VolumeControl` or `org.PulseAudio.pavucontrol`. The name comes from a stream of the default source, if there is one, and from an uncorked stream before a corked one.
 
 ### A mic that is not there
 
 A virtual input can stay when its device goes. For example, a loopback source reads the channel of a USB interface. When the interface is off or unplugged, the loopback source is still there. The mic key then shows a mic that sends no sound.
 
-Give the mic key a `needs` object. Each entry maps the name of a default input to the name of the input that must be there:
+Give the mic key an entry in `needs`. Each entry of the key maps the name of a default input to the name of the input that must be there:
 
 ```json
-{
+"audio": {
   "needs": {
-    "vocaster_hostmic": "alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0"
+    "mic": { "vocaster_hostmic": "alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0" }
   }
 }
 ```
@@ -465,7 +496,7 @@ The names are the node names, as `pactl list short sources` prints them. While t
 
 - An entry applies only while its input is the default. With another default input, the key works as usual.
 - The headset faces of the mic key come first. See [Headset](#headset).
-- tally follows the inputs over the PulseAudio protocol. It gets an event when an input comes or goes, or when the default changes. It does not poll. Without a connection to the sound server, the key shows its status.
+- tally gets an event when an input comes or goes, or when the default changes. Without a connection to the sound server, the key shows its status.
 - tally writes one line to the journal when the input goes, and one when it comes back.
 
 ### Triggers
@@ -780,7 +811,7 @@ tally writes one line to the journal at each pause and each return.
 - When the headset turns off or goes out of range, tally runs `off`, in any mode. It does this also when the device of the other setup is not there.
 - tally runs `on` also when the headset is already the active setup. The command then does nothing.
 - A plug or an unplug of the dongle does not switch. The state at the start of tally does not switch.
-- After the command, the keys and dials that refresh on `audio`, or that use the headset or `needs`, run their status again.
+- After the command, the keys and dials that refresh on `audio`, or that use the headset, run their status again.
 - tally writes one line to the journal for each switch, with the reason. A command that fails shows FAILED on the output key.
 
 **The mic key and the mic dial.** While the headset is the active setup, the switch on the headset wins:
@@ -800,7 +831,7 @@ tally writes one line to the journal at each pause and each return.
 
 tally acts only on a change of the switch that it sees. A headset that comes on with the switch open does not unmute the input. When the headset becomes the active setup while its switch mutes the mic, tally mutes the input. With another setup active, the mic key works as usual.
 
-tally sets the mute of `@DEFAULT_SOURCE@` over the PulseAudio protocol (PipeWire's pulse server too).
+tally sets the mute of `@DEFAULT_SOURCE@` with the action `audio.mute-input` or `audio.unmute-input`.
 
 **The mix dial and the ChatMix wheel.** Give a balance dial `"headset": {"role": "mix"}`. The dial needs a `turn` command and a balance panel. Hold the wheel of the headset for 2 s to put it in ChatMix mode. The wheel then has one axis: at one end the chat is off, in the middle both are at 100 %, and at the other end the game is off. tally sets the dial to the position of the wheel:
 
@@ -842,6 +873,8 @@ Version 2 changed these fields. `tally check` tells the new form of each one, as
 | `"sleep": {"enabled": true}` | `"sleep": {"source": "display", "state": "off"}` |
 | no `sleep`: the deck slept with the display | `"sleep": {"source": "display", "state": "off"}`. `tally check` cannot tell this one: a file with no `sleep` is correct, and its deck never sleeps. |
 | `"sleep": {"enabled": false}` | no `sleep` |
+| `"recording": true` on a key | `"audio": {"recording": [<the key's id>]}`. See [The `audio` section](#the-audio-section). |
+| `"needs": {...}` on a key | `"audio": {"needs": {<the key's id>: {...}}}` |
 
 ## Configuration mode
 
@@ -1063,15 +1096,16 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/engine` | The loop of the daemon. One goroutine owns all the state of the keys and dials, of the configuration mode and of the sleep. Commands and timers post their results to it. |
 | `internal/core`, `internal/module` | The contracts between the engine and the modules: sources, actions, topics, the composite actions and the lanes. |
 | `internal/modules/command` | The command module: the `exec` action, a status from a command, and the `follow` trigger. |
+| `internal/modules/audio` | The audio module: the `audio` trigger, the `audio.recording` and `audio.needs` sources, the mute of the input, and the `audio` section. |
 | `internal/modules/media`, `internal/modules/display` | The media and display modules: their sources, triggers and actions. |
-| `internal/driver/...` | The drivers of the modules: MPRIS and GNOME's Mutter, on D-Bus. |
+| `internal/driver/...` | The drivers of the modules: PulseAudio (`pulse`), and MPRIS and GNOME's Mutter on D-Bus. |
 | `internal/status` | Makes faces and panels from status output. |
 | `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
 | `internal/jpeg444` | The JPEG encoder for the deck. |
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
 | `internal/atem` | The ATEM protocol, for fade to black. |
-| `internal/provider/...` | PulseAudio events, mute and recording streams, the ATEM, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
+| `internal/provider/...` | The ATEM, the Arctis headset and the use of a camera (PipeWire and `/proc`), behind interfaces. |
 | `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |

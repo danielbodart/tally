@@ -94,7 +94,7 @@ A module is one feature. It joins a driver to the contracts. Examples:
 | `media` | MPRIS (Linux) | The media status, play and pause |
 | `atem` | `atem` | The fade-to-black status and action |
 | `headset` | `arctis` | The battery and the mode, the mute switch, the auto switch and the pause rules |
-| `recording` | PulseAudio | Which program records |
+| `audio` | PulseAudio | The audio events, which program records, NO MIC, and the mute of the input |
 | `camera` | PipeWire, `/dev/video*` | Which program uses a camera, and the Camera + FTB key |
 | `denon` | `denon` | The input, power, volume, mute and sound mode, and their actions |
 | `cec` | `cec` | Device power, the active source, and remote keys |
@@ -293,7 +293,7 @@ The refactor follows the build sequence of the v2 design. Its steps are not the 
 |---|---|---|
 | 0 to 3 | Safety net, example swap, pure extractions, contracts and the command module | Done |
 | 4 | The state model, config schema version 2, the media module, `{field}` fills. Dan's scripts and config moved. | Done |
-| 5 | The audio module: recording, needs, the mute of the input, the `audio` topic | Next |
+| 5 | The audio module: recording, needs, the mute of the input, the `audio` topic. The engine applies the overlays of the modules. Dan's config moved. | Done |
 | 6 | The display module: the `display` source and topic. The core's `sleep` follows any source by name: `"sleep": {"source": "display", "state": "off"}`. | Done |
 | 7 | The ATEM and camera modules | |
 | 8 | The headset module | |
@@ -302,7 +302,6 @@ The refactor follows the build sequence of the v2 design. Its steps are not the 
 
 What stays from version 1 until a later step:
 
-- Step 5: `recording` and `needs` on a key; the `audio` topic of `module.Events`.
 - Step 7: the keys with `"kind": "atem-fade-to-black"` and `"kind": "camera"`, and the commands of `power`.
-- Step 8: `headset` on keys and dials, with the commands of `autoSwitch`; `provider.Player` for `pauseMedia`.
+- Step 8: `headset` on keys and dials, with the commands of `autoSwitch`; `provider.Player` for `pauseMedia`. The engine's headset logic calls the audio module's `audio.mute-input` and `audio.unmute-input` by name. The headset faces of a key come over the overlays of the modules, in `internal/status`. The guards of the Host are not used yet.
 - Step 9: `platform.Set`, and `internal/status`.
