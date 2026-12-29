@@ -92,7 +92,7 @@ tally theme --reset                          # remove the values that the config
 tally --version
 ```
 
-Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. A key with a `headset` object also gets its headset faces, as `key-<n>-headset-*.png`. A key in the `recording` list of the [`audio` section](#the-audio-section) also gets `key-<n>-recording-*.png`. A key in its `needs` also gets `key-<n>-needs-missing.png`. A key with `longPress` also gets the ring of a hold, as `key-<n>-hold-30.png`, `-70` and `-100`. A camera key gets each state, `live-app`, the hold on READY and FTB, as `key-<n>-ready-hold-30.png` and so on, and the fade to each target at 0, 30, 70 and 100 %, as `key-<n>-fading-ftb-30.png` and so on.
+Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the whole deck. Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied. With `--faces`, each `face-*.png` is the face alone. The output key and the mic key of the [`headset` section](#headset) also get their headset faces, as `key-<n>-headset-*.png`. A key in the `recording` list of the [`audio` section](#the-audio-section) also gets `key-<n>-recording-*.png`. A key in its `needs` also gets `key-<n>-needs-missing.png`. A key with `longPress` also gets the ring of a hold, as `key-<n>-hold-30.png`, `-70` and `-100`. A camera key gets each state, `live-app`, the hold on READY and FTB, as `key-<n>-ready-hold-30.png` and so on, and the fade to each target at 0, 30, 70 and 100 %, as `key-<n>-fading-ftb-30.png` and so on.
 
 ## The layout
 
@@ -200,7 +200,6 @@ When a step of `all` or `then` fails, tally writes one line for each step that f
 | `imageOverlay` | The opacity of the black over the image, from 0 to 1. The default is `0.55`. |
 | `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See below. |
-| `headset` | The key uses the headset: `{"role": "output"}` or `{"role": "mic"}`. See [Headset](#headset). |
 
 The [`audio` section](#the-audio-section) names a key by its `id`: to show the program that records, and NO MIC.
 
@@ -607,7 +606,6 @@ The names are the node names, as `pactl list short sources` prints them. While t
 | `status` | The [status](#states) that gives the state. Its fields feed the panel. |
 | `refresh` | Triggers, as for keys. |
 | `panel` | What the LCD segment shows. |
-| `headset` | `{"role": "mic"}` for the dial of the mic, or `{"role": "mix"}` for a balance dial that the ChatMix wheel sets. See [Headset](#headset). |
 
 The panels:
 
@@ -844,22 +842,32 @@ If the configuration mode is on when the deck sleeps, it saves and ends.
 
 tally reads a SteelSeries Arctis Nova 3X (USB `1038:226d`) through its USB dongle. It reads the battery, the charge, the mute switch of the mic, the audio mode (2.4 GHz or Bluetooth) and the ChatMix wheel. It sends status queries to the dongle. With a mix dial, it also sends `49 01`, which turns the software ChatMix on. The dongle does not save it, so tally sends it again at each open of the dongle and each connect of the headset. tally changes no other setting of the headset.
 
-Two keys and a dial can use the headset. Give each one a `headset` object with a `role`:
+The `headset` section at the top of the file names the keys and dials that use the headset, by their `id`:
 
 ```json
-{ "headset": { "role": "output", "batteryLow": 25, "batteryCritical": 12 } }
+"headset": {
+  "output": "headset",
+  "mic": ["mic", "mic-level"],
+  "mix": "mix",
+  "pauseMedia": true,
+  "autoSwitch": {"on": ["audio-switch", "Arctis Nova 3X"], "off": ["audio-switch", "Speakers"]}
+}
 ```
 
 | Field | Default | What it does |
 |---|---|---|
-| `role` | | `"output"` for the key of the headset's audio setup. `"mic"` for the mic key or the mic dial. `"mix"` for a balance dial that the ChatMix wheel sets. A dial can only have `"mic"` or `"mix"`. |
-| `batteryLow` | `25` | At or below this percent, the battery is amber. Only for `"output"`. |
-| `batteryCritical` | `12` | At or below this percent, the battery is red. Only for `"output"`. It must not be more than `batteryLow`. |
-| `chat` | `"left"` | The side of the balance panel that is the chat. The other side is the game. Only for `"mix"`. |
-| `pauseMedia` | `false` | `true`: pause the media when the headset goes to Bluetooth mode, and play it again when it comes out of it. Only for `"output"`. See below. |
-| `autoSwitch` | | `{"on": [command...], "off": [command...]}`: the commands to run when the headset becomes usable and when it turns off. Give one or both. Only for `"output"`. See below. |
+| `output` | | The id of the key of the headset's audio setup. The key needs a `status`. |
+| `mic` | | The ids of the mic key and the mic dials. The list has at most one key. A mic dial needs the mic key. It needs `output`. |
+| `mix` | | The id of a balance dial that the ChatMix wheel sets. The dial needs a `turn` and a balance panel. |
+| `batteryLow` | `25` | At or below this percent, the battery is amber. It needs `output`. |
+| `batteryCritical` | `12` | At or below this percent, the battery is red. It must not be more than `batteryLow`. It needs `output`. |
+| `chat` | `"left"` | The side of the balance panel that is the chat. The other side is the game. It needs `mix`. |
+| `pauseMedia` | `false` | `true`: pause the media when the headset goes to Bluetooth mode, and play it again when it comes out of it. It needs `output` and the media module. See below. |
+| `autoSwitch` | | `{"on": <action>, "off": <action>}`: the actions to run when the headset becomes usable and when it turns off. An action has a form of a key's `press`. Give one or both. See below. |
 
-Only one key can have each role. The role `"mic"` needs a key with the role `"output"`. A mic dial needs a mic key.
+The headset gives the `headset` source too. Its state is `none` (no dongle), `off`, `on` or `bluetooth`. Its fields are `battery` (percent), `charge` (`charging`, `plugged` or `battery`), `mic` (`live` or `muted`), and `game` and `chat` (the ChatMix wheel), when the headset told them.
+
+tally follows the dongle only when the file has a `headset` section or uses the `headset` source. Without the dongle, the state is `none`, and tally writes nothing to the journal.
 
 **The output key.** Its status tells if the headset is the active setup: any state but `default` means active. The key shows:
 
@@ -868,37 +876,25 @@ Only one key can have each role. The role `"mic"` needs a key with the role `"ou
 - The headset off or out of range: dim, with the word OFF.
 - No dongle, or no access to it: the face of the state only.
 
-**Pause the media.** With `"pauseMedia": true` on the output key, while the headset is the active setup:
+**Pause the media.** With `"pauseMedia": true`, while the headset is the active setup:
 
-- When the headset goes to Bluetooth mode, tally pauses the active player if it plays. This is the player of playerctld, as for the media key. tally does not change the audio setup.
-- When the headset comes out of Bluetooth mode and is still the active setup, tally plays that player again. It does this only if its pause still holds: the same player is the active one, and it stayed paused.
+- When the headset goes to Bluetooth mode, tally pauses the active player if it plays, with the action `media.pause-playing`. This is the player of playerctld, as for the media key. tally does not change the audio setup.
+- When the headset comes out of Bluetooth mode and is still the active setup, tally plays that player again, with the action `media.resume`. It does this only if its pause still holds: the same player is the active one, and it stayed paused.
 - If you play the player in the meantime, if another player becomes the active one, if another setup becomes active, or if the headset goes off, tally forgets its pause. It never plays a player that it did not pause.
 - The power of the headset does not pause or play. A headset that goes off or out of range, or comes on again, does not change the player.
 
 tally writes one line to the journal at each pause and each return.
 
-**Switch the setup.** With `autoSwitch` on the output key, tally runs a command when the headset turns on or off:
-
-```json
-{
-  "headset": {
-    "role": "output",
-    "autoSwitch": {
-      "on": ["audio-switch", "Arctis Nova 3X"],
-      "off": ["audio-switch", "Speakers"]
-    }
-  }
-}
-```
+**Switch the setup.** With `autoSwitch`, tally runs an action when the headset turns on or off:
 
 - When the headset becomes usable, tally runs `on`. Usable means on, linked to the dongle, and not in Bluetooth mode. It does this also when you chose another setup by hand.
 - After a connect, tally waits until the headset tells its mode. A headset that comes on in Bluetooth mode does not switch. When it leaves Bluetooth mode, tally runs `on`.
 - When the headset goes to Bluetooth mode, tally does not switch.
 - When the headset turns off or goes out of range, tally runs `off`, in any mode. It does this also when the device of the other setup is not there.
-- tally runs `on` also when the headset is already the active setup. The command then does nothing.
+- tally runs `on` also when the headset is already the active setup. The action then does nothing.
 - A plug or an unplug of the dongle does not switch. The state at the start of tally does not switch.
-- After the command, the keys and dials that refresh on `audio`, or that use the headset, run their status again.
-- tally writes one line to the journal for each switch, with the reason. A command that fails shows FAILED on the output key.
+- After the action, the keys and dials that refresh on `audio`, and the output key and the `mic` slots, run their status again.
+- tally writes one line to the journal for each switch, with the reason. An action that fails shows FAILED on the output key.
 
 **The mic key and the mic dial.** While the headset is the active setup, the switch on the headset wins:
 
@@ -919,7 +915,7 @@ tally acts only on a change of the switch that it sees. A headset that comes on 
 
 tally sets the mute of `@DEFAULT_SOURCE@` with the action `audio.mute-input` or `audio.unmute-input`.
 
-**The mix dial and the ChatMix wheel.** Give a balance dial `"headset": {"role": "mix"}`. The dial needs a `turn` command and a balance panel. Hold the wheel of the headset for 2 s to put it in ChatMix mode. The wheel then has one axis: at one end the chat is off, in the middle both are at 100 %, and at the other end the game is off. tally sets the dial to the position of the wheel:
+**The mix dial and the ChatMix wheel.** Put the id of a balance dial in `mix`. The dial needs a `turn` and a balance panel. Hold the wheel of the headset for 2 s to put it in ChatMix mode. The wheel then has one axis: at one end the chat is off, in the middle both are at 100 %, and at the other end the game is off. tally sets the dial to the position of the wheel:
 
 - The chat is the `chat` side of the panel (left by default), and the game is the other side. So the middle is the centre, 0. The chat at 30 % is the left side at 30 %, a position of -70.
 - At each move of the wheel, tally runs the turn command once, with a step of the distance from the position on the panel to the new position. A left turn must raise the position (move the marker to the left), and a right turn lower it. The panel shows the new position at once. Moves in a burst merge, as dial turns do.
@@ -966,6 +962,9 @@ Version 2 changed these fields. `tally check` tells the new form of each one, as
 | `"host"` on a key | `"atem": {"switchers": {"<name>": {"host": ...}}}` at the top of the file |
 | `"power"` and `"device"` on a key | the key's entry in the `camera` object |
 | `"power": {"refresh": [{"interval": 30}]}` | `"power": {"every": "30s"}` |
+| `"headset": {"role": "output", ...}` on a key | `"headset": {"output": <the key's id>, ...}` at the top of the file, with `pauseMedia`, `autoSwitch`, `batteryLow` and `batteryCritical`. See [Headset](#headset). |
+| `"headset": {"role": "mic"}` on a key or a dial | `"headset": {"mic": [<the ids>]}` |
+| `"headset": {"role": "mix", "chat": ...}` on a dial | `"headset": {"mix": <the dial's id>, "chat": ...}` |
 | any other `kind` | not there: a key has no `kind` |
 
 ## Configuration mode
@@ -1192,18 +1191,17 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck over hidraw, and speak
 | `internal/modules/media`, `internal/modules/display` | The media and display modules: their sources, triggers and actions. |
 | `internal/modules/atem` | The ATEM module: the `atem` source and the `atem.fade` action, the fade state machine, and the lanes of the switchers. |
 | `internal/modules/camera` | The camera module: the `camera` source, its actions and the overlay of the camera key. |
-| `internal/driver/...` | The drivers of the modules: PulseAudio (`pulse`), MPRIS and GNOME's Mutter on D-Bus, the ATEM protocol for fade to black (`atem`), and which program uses a camera (`camuse`, PipeWire and `/proc`). |
-| `internal/status` | Makes faces and panels from status output. |
+| `internal/modules/headset` | The headset module: the `headset` source and section, its rules (the auto switch, the mute switch, the ChatMix wheel, the pause of the media), and the overlays and guards of the output and mic keys. |
+| `internal/driver/...` | The drivers of the modules: PulseAudio (`pulse`), MPRIS and GNOME's Mutter on D-Bus, the ATEM protocol for fade to black (`atem`), which program uses a camera (`camuse`, PipeWire and `/proc`), and the Arctis Nova 3X dongle over hidraw (`arctis`). |
 | `internal/render` | Makes the SVG of each face and panel. `render/sfnt` reads the fonts, `render/textwidth` measures text, and `render/raster` makes the pixels. |
 | `internal/jpeg444` | The JPEG encoder for the deck. |
 | `internal/surface` | The deck adapter: finds the deck, draws the images and reads the keys, dials and strip. |
 | `internal/streamdeck` | The Stream Deck + protocol over hidraw. |
-| `internal/provider/...` | The Arctis headset, behind interfaces. |
-| `internal/platform` | Connects the Linux providers. Only this package and `cli` know them. |
+| `internal/platform` | Connects the Linux drivers. Only this package and `cli` know them. |
 | `internal/art` | The cover cache. |
 | `internal/theme`, `internal/fonts` | The design tokens, the icons and the fonts. |
 
-The engine, the config, the status and the render packages do not run commands, and use no D-Bus, HID or network. All packages except `cli` and `platform` build for Windows. `./run check` checks this.
+The engine, the config and the render packages do not run commands, and use no D-Bus, HID or network. All packages except `cli` and `platform` build for Windows. `./run check` checks this.
 
 Only two modules outside the standard library link: `github.com/godbus/dbus/v5` (pinned at v5.1.0, because v5.2 needs `golang.org/x/sys`) and `github.com/jfreymuth/pulse`. `./run check` fails if another module links. The renderer uses the standard library only.
 
