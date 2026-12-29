@@ -5,17 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/danielbodart/tally/internal/provider"
+	audiomod "github.com/danielbodart/tally/internal/modules/audio"
 )
 
 // needsConfig is headsetConfig with a mic key that shows the programs
 // that record, and needs the raw Vocaster node while the virtual host
 // mic is the default input.
-var needsConfig = strings.Replace(headsetConfig, `"headset": {"role": "mic"}},`,
-	`"headset": {"role": "mic"}, "recording": true, "needs": {"vmic": "raw"}},`, 1)
+var needsConfig = `{"audio": {"recording": ["mic"], "needs": {"mic": {"vmic": "raw"}}}, ` + strings.TrimPrefix(
+	strings.Replace(headsetConfig, `"headset": {"role": "mic"}},`, `"headset": {"role": "mic"}, "id": "mic"},`, 1), "{")
 
 func (g *rig) inputs(def string, names ...string) {
-	g.e.Inputs(provider.Inputs{Known: true, Default: def, Names: names})
+	g.sound.tellInputs(audiomod.Inputs{Known: true, Default: def, Names: names})
 	g.settle()
 }
 
@@ -24,8 +24,7 @@ func TestAMissingInputShowsNoMic(t *testing.T) {
 		t.Fatal("the config has no needs")
 	}
 	g, _ := newNeedsRig(t, needsConfig, "Speakers")
-	g.e.Recording(provider.Recording{On: true, App: "Firefox"})
-	g.settle()
+	g.recording(audiomod.Recording{On: true, App: "Firefox"})
 	// Not known yet: the status shows.
 	if f := g.face(0); f.Sub != "Firefox" {
 		t.Errorf("not known: %+v", f)
@@ -51,16 +50,16 @@ func TestAMissingInputShowsNoMic(t *testing.T) {
 	}
 	// The server goes: not known, so the status shows.
 	g.inputs("vmic", "vmic")
-	g.e.Inputs(provider.Inputs{})
+	g.sound.tellInputs(audiomod.Inputs{})
 	g.settle()
 	if f := g.face(0); f.Sub != "Firefox" {
 		t.Errorf("no server: %+v", f)
 	}
 	want := []string{
-		"key 0: the input raw is not there; the key shows NO MIC",
-		"key 0: no input is missing; the key shows its status",
-		"key 0: the input raw is not there; the key shows NO MIC",
-		"key 0: no input is missing; the key shows its status",
+		"mic: the input raw is not there; the key shows NO MIC",
+		"mic: no input is missing; the key shows its status",
+		"mic: the input raw is not there; the key shows NO MIC",
+		"mic: no input is missing; the key shows its status",
 	}
 	if got := g.logs.all(); !slices.Equal(got, want) {
 		t.Errorf("logs %q, want %q", got, want)
@@ -80,7 +79,7 @@ func TestNeedsLeavesTheOtherKeys(t *testing.T) {
 func newNeedsRig(t *testing.T, cfg, setup string) (*rig, *audio) {
 	t.Helper()
 	a := &audio{setup: setup}
-	g := newRig(t, cfg, a.answers(), func(d *Deps) { d.Mute = a })
+	g := newRig(t, cfg, a.answers(), func(d *rigSetup) { d.Audio = a })
 	g.e.Start()
 	g.settle()
 	return g, a

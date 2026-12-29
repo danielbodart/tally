@@ -98,16 +98,6 @@ type CommandKey struct {
 	//
 	// TODO(step 8): the headset module's section.
 	Headset Headset
-	// Recording: while the status picks the state "live", the key tells
-	// if a program records, and which one.
-	//
-	// TODO(step 5): the audio module's section.
-	Recording bool
-	// Needs maps the name of a default input of the sound server to the
-	// name of an input that must be there while it is the default: the
-	// real device behind a virtual input. While it is not there, the
-	// key shows NO MIC. nil is no check.
-	Needs map[string]string
 }
 
 // HeadsetRole tells what a key or dial does with the headset.
@@ -384,26 +374,6 @@ func (c *Config) CameraDevices() []string {
 func contains(l []string, s string) bool {
 	for _, v := range l {
 		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
-// UsesRecording tells if a key shows the programs that record.
-func (c *Config) UsesRecording() bool {
-	for _, k := range c.Keys {
-		if k, ok := k.(*CommandKey); ok && k.Recording {
-			return true
-		}
-	}
-	return false
-}
-
-// UsesNeeds tells if a key checks that an input is there.
-func (c *Config) UsesNeeds() bool {
-	for _, k := range c.Keys {
-		if k, ok := k.(*CommandKey); ok && len(k.Needs) > 0 {
 			return true
 		}
 	}

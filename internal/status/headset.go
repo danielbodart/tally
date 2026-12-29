@@ -18,14 +18,14 @@ func HeadsetActive(k *config.CommandKey, st state.State) bool {
 	return s != "" && s != "default"
 }
 
-// HeadsetFace is the face of the output key. Without the dongle, it is
-// the face of the status. With the headset off, it is dim with the word
-// OFF. In Bluetooth mode, it is blue with the word BLUETOOTH and the
-// Bluetooth rune: blue and dark text when the setup is active, dark blue
-// when not. Else it is the face of the status with the battery: a badge
-// in the corner, and the percent after the state word.
-func HeadsetFace(k *config.CommandKey, st state.State, hs provider.HeadsetState) view.Face {
-	f := face.Select(k.Face, k.States, st)
+// HeadsetFace is the face of the output key, over f: the face of the
+// state st with the overlays of the modules. Without the dongle, it is
+// f. With the headset off, it is dim with the word OFF. In Bluetooth
+// mode, it is blue with the word BLUETOOTH and the Bluetooth rune: blue
+// and dark text when the setup is active, dark blue when not. Else it is
+// f with the battery: a badge in the corner, and the percent after the
+// state word.
+func HeadsetFace(k *config.CommandKey, f view.Face, st state.State, hs provider.HeadsetState) view.Face {
 	switch {
 	case !hs.Present:
 	case !hs.Connected:
@@ -65,11 +65,11 @@ func BatteryOf(hs provider.HeadsetState, h config.Headset) view.Battery {
 // with the word NO MIC; in Bluetooth mode, it is blue with the word
 // BLUETOOTH and the Bluetooth rune, as the mic of the dongle then sends
 // no sound; with the switch on the headset muted, it is red with the word
-// HEADSET and a headset badge. Else, while the input that "needs" names
-// is not there (missing), it is NoMic. Else, and with flash off, it is
-// the CommandFace. With flash on, it is PRESS ON HEADSET: a press on the
-// deck cannot unmute the switch.
-func MicFace(k *config.CommandKey, st state.State, hs provider.HeadsetState, active, flash, missing bool, rec provider.Recording) view.Face {
+// HEADSET and a headset badge. Else, and with flash off, it is over: the
+// face of the state with the overlays of the modules, such as NO MIC of
+// the audio module. With flash on, it is PRESS ON HEADSET: a press on
+// the deck cannot unmute the switch.
+func MicFace(k *config.CommandKey, st state.State, hs provider.HeadsetState, active, flash bool, over view.Face) view.Face {
 	if flash {
 		return PressOnHeadset(face.Select(k.Face, k.States, st))
 	}
@@ -87,45 +87,14 @@ func MicFace(k *config.CommandKey, st state.State, hs provider.HeadsetState, act
 			return f
 		}
 	}
-	return KeyFace(k, st, missing, rec)
+	return over
 }
 
-// KeyFace is the face of a command key that is not a headset key: NoMic
-// while the input that "needs" names is not there (missing), else the
-// CommandFace.
-func KeyFace(k *config.CommandKey, st state.State, missing bool, rec provider.Recording) view.Face {
-	if missing {
-		return NoMic(k, st)
-	}
-	return CommandFace(k, st, rec)
-}
-
-// NoMic is the face of a mic key with no mic: dim, with the crossed-out
-// mic and the word NO MIC. A program that records does not change it.
+// NoMic is the face of a mic key when the headset is off: dim, with the
+// crossed-out mic and the word NO MIC.
 func NoMic(k *config.CommandKey, st state.State) view.Face {
 	f := face.Select(k.Face, k.States, st)
 	f.Tone, f.Icon, f.Sub, f.Blink = "dim", config.BuiltinIcon("mic-off"), "No mic", false
-	return f
-}
-
-// CommandFace is the face of a command key: the face of the state that
-// the status picks. With "recording", while the status picks the state
-// "live", the face tells if a program records: green with the name of
-// the program (LIVE when there is no name, or when the name is too
-// wide), or grey with the word READY when nothing records.
-func CommandFace(k *config.CommandKey, st state.State, rec provider.Recording) view.Face {
-	f := face.Select(k.Face, k.States, st)
-	if !k.Recording || face.SelectState(k.States, st) != "live" {
-		return f
-	}
-	switch {
-	case !rec.On:
-		f.Tone, f.Sub = "idle", "Ready"
-	case rec.App == "":
-		f.Tone, f.Sub = "active", "Live"
-	default:
-		f.Tone, f.Sub, f.SubFallback = "active", rec.App, "Live"
-	}
 	return f
 }
 

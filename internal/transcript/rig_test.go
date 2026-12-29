@@ -16,6 +16,7 @@ import (
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -38,6 +39,7 @@ type rig struct {
 	media   *testkit.Media
 	player  *testkit.Player
 	screen  *fakeDisplay
+	audio   *testkit.Audio
 
 	mu    sync.Mutex
 	fades map[string]*testkit.Fade
@@ -48,11 +50,11 @@ func newRig(t *testing.T, path string) *rig {
 	tape := &testkit.Tape{}
 	clk := clock.NewFake(t0)
 	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
-		topics: testkit.NewTopics("audio"), clk: clk, media: testkit.NewMedia(tape),
-		player: testkit.NewPlayer(tape), screen: &fakeDisplay{}, fades: map[string]*testkit.Fade{}}
-	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.runner.Output}),
-		media.New(media.Options{Media: g.media, Player: g.player}), display.New(display.Options{Watcher: g.screen})},
-		g.topics.Modules()...)...)
+		topics: testkit.NewTopics(), clk: clk, media: testkit.NewMedia(tape),
+		player: testkit.NewPlayer(tape), audio: testkit.NewAudio(tape), screen: &fakeDisplay{}, fades: map[string]*testkit.Fade{}}
+	mods, err := module.NewRegistry(command.New(command.Options{Run: g.runner.Output}),
+		g.topics.Wrap(audio.New(audio.Options{Server: g.audio})), media.New(media.Options{Media: g.media, Player: g.player}),
+		display.New(display.Options{Watcher: g.screen}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +69,6 @@ func newRig(t *testing.T, path string) *rig {
 		Art:     testkit.NewArt(tape),
 		Clock:   settledClock{Fake: clk, settle: func() { g.e.Settle() }},
 		Log:     testkit.Log(tape),
-		Mute:    testkit.NewMute(tape),
 		Player:  g.player,
 	})
 	t.Cleanup(g.e.Stop)
@@ -114,7 +115,7 @@ func (g *rig) dialDown(i int)    { g.feed(input.DialDown, i, 0) }
 func (g *rig) dialUp(i int)      { g.feed(input.DialUp, i, 0) }
 func (g *rig) dialTurn(i, n int) { g.feed(input.DialTurn, i, n) }
 func (g *rig) stripTap(i int)    { g.feed(input.StripTap, i, 0) }
-func (g *rig) fireAudio()        { g.topics.Fire("audio") }
+func (g *rig) fireAudio()        { g.topics.Fire(audio.Topic) }
 func (g *rig) firePlayer()       { g.topics.Fire(media.Topic) }
 
 // settledClock is the fake clock that the engine sees. After each timer
@@ -151,8 +152,8 @@ func (g *rig) advance(d time.Duration) {
 }
 
 func (g *rig) headset(s provider.HeadsetState) { g.e.Headset(s) }
-func (g *rig) recording(r provider.Recording)  { g.e.Recording(r) }
-func (g *rig) inputs(in provider.Inputs)       { g.e.Inputs(in) }
+func (g *rig) recording(r audio.Recording)     { g.audio.SetRecording(r) }
+func (g *rig) inputs(in audio.Inputs)          { g.audio.SetInputs(in) }
 
 // fakeDisplay is the driver of the display module: the script sets the
 // power. It writes nothing to the tape.

@@ -60,7 +60,7 @@ func newPauseRig(t *testing.T, cfg, setup string) (*rig, *audio, *fakePlayer) {
 	t.Helper()
 	a := &audio{setup: setup}
 	p := &fakePlayer{bus: spotify, status: "Playing"}
-	g := newRig(t, cfg, a.answers(), func(d *Deps) { d.Mute = a; d.Player = p })
+	g := newRig(t, cfg, a.answers(), func(d *rigSetup) { d.Audio = a; d.Player = p })
 	g.e.Start()
 	g.settle()
 	g.headset(on(provider.MicLive))
@@ -220,7 +220,7 @@ func TestNoPauseWithoutPauseMedia(t *testing.T) {
 func TestTheDongleAtTheStartPlaysNothing(t *testing.T) {
 	a := &audio{setup: "Arctis"}
 	p := &fakePlayer{bus: spotify, status: "Paused"}
-	g := newRig(t, pauseConfig, a.answers(), func(d *Deps) { d.Mute = a; d.Player = p })
+	g := newRig(t, pauseConfig, a.answers(), func(d *rigSetup) { d.Audio = a; d.Player = p })
 	g.e.Start()
 	g.settle()
 	g.headset(headsetOff)
@@ -236,7 +236,7 @@ func TestASkippedPauseLogsWhy(t *testing.T) {
 		t.Errorf("another setup: logs %q", got)
 	}
 	a := &audio{setup: "Arctis"}
-	g = newRig(t, pauseConfig, a.answers(), func(d *Deps) { d.Mute = a })
+	g = newRig(t, pauseConfig, a.answers(), func(d *rigSetup) { d.Audio = a })
 	g.e.Start()
 	g.settle()
 	g.headset(on(provider.MicLive))

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
@@ -184,13 +185,13 @@ func step(g *rig, s string) error {
 		g.setMedia(media.Track{}, false)
 		return nil
 	case "recording off":
-		g.recording(provider.Recording{})
+		g.recording(audio.Recording{})
 		return nil
 	case "recording on":
-		g.recording(provider.Recording{On: true, App: arg(2)})
+		g.recording(audio.Recording{On: true, App: arg(2)})
 		return nil
 	case "inputs unknown":
-		g.inputs(provider.Inputs{})
+		g.inputs(audio.Inputs{})
 		return nil
 	case "headset absent":
 		g.headset(provider.HeadsetState{})
@@ -216,7 +217,7 @@ func step(g *rig, s string) error {
 		if !ok {
 			return fmt.Errorf("want default=<name>")
 		}
-		g.inputs(provider.Inputs{Known: true, Default: def, Names: w[2:]})
+		g.inputs(audio.Inputs{Known: true, Default: def, Names: w[2:]})
 	case "camera":
 		switch arg(2) {
 		case "off":

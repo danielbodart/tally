@@ -536,10 +536,9 @@ func withFace(extra ...string) []string {
 
 // genericKeyFields are the fields of the generic key.
 //
-// TODO(step 5, step 8): headset, recording and needs move to the
-// sections of the headset and audio modules.
+// TODO(step 8): headset moves to the section of the headset module.
 var genericKeyFields = withFace("id", "press", "longPress", "doubleTap", "status", "states", "refresh", "image", "imageOverlay",
-	"headset", "recording", "needs")
+	"headset")
 
 func (c *checker) key(v any, path string) Key {
 	if v == nil {
@@ -602,11 +601,6 @@ func (c *checker) key(v any, path string) Key {
 	if k.Headset.Role == HeadsetOutput && !k.Status.IsSet() {
 		jsonx.Fail(path+".headset", "needs a status: its state tells if the headset is the active setup")
 	}
-	k.Recording = jsonx.Bool(o.Get("recording"), path+".recording")
-	if _, live := k.States.Lookup("live"); k.Recording && (!k.Status.IsSet() || !live) {
-		jsonx.Fail(path+".recording", `needs a status and a state "live": the key shows the programs that record while the mic is live`)
-	}
-	k.Needs = needs(o.Get("needs"), path+".needs")
 	if len(k.States) > 0 && !k.Status.IsSet() {
 		jsonx.Fail(path+".states", "needs a status to choose between them")
 	}
@@ -658,30 +652,6 @@ func (c *checker) power(v any, path string) Power {
 		p.Refresh = c.triggers(r, path+".refresh")
 	}
 	return p
-}
-
-// needs reads a "needs" object: from the name of a default input to the
-// name of the input that must be there.
-func needs(v any, path string) map[string]string {
-	if !jsonx.Defined(v) {
-		return nil
-	}
-	o, ok := v.(*jsonx.Object)
-	if !ok {
-		jsonx.Fail(path, "must be an object from the name of a default input to the name of the input that must be there")
-	}
-	out := make(map[string]string, o.Len())
-	for _, k := range o.Keys() {
-		if k == "" {
-			jsonx.Fail(path, "has an empty input name")
-		}
-		n := jsonx.Str(o.Get(k), path+"."+k)
-		if n == "" {
-			jsonx.Fail(path+"."+k, "must be the name of an input")
-		}
-		out[k] = n
-	}
-	return out
 }
 
 func (c *checker) panelSpec(v any, path string) panel.Spec {

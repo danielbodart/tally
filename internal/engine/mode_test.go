@@ -36,7 +36,7 @@ type modeRig struct {
 func newModeRig(t *testing.T) *modeRig {
 	t.Helper()
 	m := &modeRig{}
-	m.rig = newRig(t, modeConfig, modeAnswers(), func(d *Deps) {
+	m.rig = newRig(t, modeConfig, modeAnswers(), func(d *rigSetup) {
 		d.Save = func(l config.Look) error { m.saved = append(m.saved, l); return nil }
 	})
 	m.e.Start()

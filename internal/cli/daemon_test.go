@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -100,29 +101,22 @@ func (h fakeHeadset) Changes(ctx context.Context, o provider.HeadsetOptions) <-c
 	return stream[provider.HeadsetState](h.s, ctx, "headset chatmix="+strconv.FormatBool(o.ChatMix))
 }
 
-type fakeRecorders struct{ s *seen }
-
-func (r fakeRecorders) Changes(ctx context.Context) <-chan provider.Recording {
-	return stream[provider.Recording](r.s, ctx, "recorders")
-}
-
-type fakeSources struct{ s *seen }
-
-func (r fakeSources) Changes(ctx context.Context) <-chan provider.Inputs {
-	return stream[provider.Inputs](r.s, ctx, "sources")
-}
-
 type fakeCameras struct{ s *seen }
 
 func (c fakeCameras) Changes(ctx context.Context, dev string) <-chan provider.CameraUse {
 	return stream[provider.CameraUse](c.s, ctx, "camera "+dev)
 }
 
-type fakeAudio struct{ s *seen }
-
-func (a fakeAudio) Changes(ctx context.Context) <-chan struct{} {
-	return stream[struct{}](a.s, ctx, "audio")
+// fakeAudio is the sound server of the audio module: each watch tells
+// that it started.
+type fakeAudio struct {
+	*testkit.Audio
+	s *seen
 }
+
+func (a fakeAudio) Changes(context.Context, func())                  { a.s.add("pump audio") }
+func (a fakeAudio) Recording(context.Context, func(audio.Recording)) { a.s.add("pump recorders") }
+func (a fakeAudio) Inputs(context.Context, func(audio.Inputs))       { a.s.add("pump sources") }
 
 type fakeFollower struct{ s *seen }
 
@@ -196,21 +190,18 @@ func fullPlatform(s *seen) platform.Set {
 	tape := &testkit.Tape{}
 	player := testkit.NewPlayer(tape)
 	return platform.Set{
-		Audio:  fakeAudio{s},
+		Audio:  audio.Options{Server: fakeAudio{testkit.NewAudio(tape), s}},
 		Media:  media.Options{Media: fakeMedia{testkit.NewMedia(tape), s}, Player: player},
 		Player: player,
 		Fade: func(host string) provider.Fade {
 			s.add("fade open " + host)
 			return testkit.NewFade(host, tape)
 		},
-		Decks:     drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
-		Display:   display.Options{Watcher: fakeDisplay{s}},
-		Headset:   fakeHeadset{s},
-		Mute:      testkit.NewMute(tape),
-		Recorders: fakeRecorders{s},
-		Sources:   fakeSources{s},
-		Cameras:   fakeCameras{s},
-		Close:     func() { s.add("platform close") },
+		Decks:   drawOpener{&drawDeck{s: s, events: make(chan streamdeck.Event)}},
+		Display: display.Options{Watcher: fakeDisplay{s}},
+		Headset: fakeHeadset{s},
+		Cameras: fakeCameras{s},
+		Close:   func() { s.add("platform close") },
 	}
 }
 

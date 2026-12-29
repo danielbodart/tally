@@ -195,8 +195,8 @@ func (e *Engine) autoSwitchAt(prev, s provider.HeadsetState) {
 }
 
 // autoSwitch runs a command of autoSwitch, and then the status of each
-// key and dial that follows the audio, or uses the headset or "needs".
-// A failure shows on the output key.
+// key and dial that follows the audio, or uses the headset. A failure
+// shows on the output key.
 func (e *Engine) autoSwitch(argv config.Argv, why string) {
 	e.log("headset: " + why + "; switch the setup: " + core.Show(argv))
 	e.run(argv, func(r core.Result) {
@@ -208,7 +208,7 @@ func (e *Engine) autoSwitch(argv config.Argv, why string) {
 		}
 		var bs []*binding
 		for _, k := range e.keys {
-			if c, ok := k.(*commandKey); ok && (c.k.Headset.Role != config.HeadsetNone || len(c.k.Needs) > 0 || hasAudio(c.k.Refresh)) {
+			if c, ok := k.(*commandKey); ok && (c.k.Headset.Role != config.HeadsetNone || hasAudio(c.k.Refresh)) {
 				bs = append(bs, c.src)
 			}
 		}
@@ -303,40 +303,39 @@ func (e *Engine) refuseOutputPress(c *commandKey) bool {
 	return true
 }
 
-// setSourceMute mutes or unmutes the default input, and then runs the
-// status of the mic key and of the mic dials again. A failure shows on
-// the mic key.
+// setSourceMute mutes or unmutes the default input with the audio
+// module's action, and then runs the status of the mic key and of the
+// mic dials again. A failure shows on the mic key.
 func (e *Engine) setSourceMute(muted bool, why string) {
-	word := "unmute"
+	word, action := "unmute", unmuteInput
 	if muted {
-		word = "mute"
+		word, action = "mute", muteInput
 	}
-	if e.d.Mute == nil {
+	e.amu.Lock()
+	_, ok := e.actions[action]
+	e.amu.Unlock()
+	if !ok {
 		e.log("headset: " + why + "; cannot " + word + " the default input on this system")
 		return
 	}
 	e.log("headset: " + why + "; " + word + " the default input")
-	m, ctx := e.d.Mute, e.ctx
-	e.spawn(func() func() {
-		err := m.SetSourceMute(ctx, muted)
-		return func() {
-			if err != nil {
-				e.log("headset: cannot " + word + " the default input: " + err.Error())
-			}
-			var bs []*binding
-			if mic := e.hs.mic; mic != nil {
-				if err != nil {
-					mic.w.warn()
-				}
-				bs = append(bs, mic.src)
-			}
-			for _, d := range e.dials {
-				if d != nil && d.d.Headset.Role == config.HeadsetMic {
-					bs = append(bs, d.src)
-				}
-			}
-			refreshAll(bs...)
+	e.do(core.ActionRef{Name: action}, func(r core.Result) {
+		if r.Failed() {
+			e.log("headset: cannot " + word + " the default input: " + r.Stderr)
 		}
+		var bs []*binding
+		if mic := e.hs.mic; mic != nil {
+			if r.Failed() {
+				mic.w.warn()
+			}
+			bs = append(bs, mic.src)
+		}
+		for _, d := range e.dials {
+			if d != nil && d.d.Headset.Role == config.HeadsetMic {
+				bs = append(bs, d.src)
+			}
+		}
+		refreshAll(bs...)
 	})
 }
 
@@ -466,11 +465,13 @@ func MixPosition(m provider.ChatMix, chatRight bool) float64 {
 	return float64(max(-100, min(100, left-right)))
 }
 
-// The topics that the headset logic uses: the media module's, and the
-// audio topic.
+// The names that the headset logic uses: the media module's topic, and
+// the audio module's topic and actions.
 //
-// TODO(step 5, step 8): the headset module names them in its own code.
+// TODO(step 8): the headset module names them in its own code.
 const (
-	mediaTopic = "media"
-	audioTopic = "audio"
+	mediaTopic  = "media"
+	audioTopic  = "audio"
+	muteInput   = "audio.mute-input"
+	unmuteInput = "audio.unmute-input"
 )

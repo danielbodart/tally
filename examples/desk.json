@@ -1,4 +1,14 @@
 {
+  "audio": {
+    "needs": {
+      "mic": {
+        "vocaster_hostmic": "alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0"
+      }
+    },
+    "recording": [
+      "mic"
+    ]
+  },
   "brightness": 50,
   "dials": [
     {
@@ -139,15 +149,11 @@
       "icon": "mic",
       "id": "mic",
       "label": "Mic",
-      "needs": {
-        "vocaster_hostmic": "alsa_input.usb-Focusrite_Vocaster_Two_USB_VBM3HRF2A0296E-00.pro-input-0"
-      },
       "press": [
         "/run/current-system/sw/bin/deck-audio",
         "source",
         "toggle"
       ],
-      "recording": true,
       "refresh": [
         "audio"
       ],

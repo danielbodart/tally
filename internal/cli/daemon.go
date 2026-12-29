@@ -8,6 +8,7 @@ import (
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -56,7 +57,6 @@ func (e *env) daemon(path string) error {
 		Log:     e.log,
 		Base:    &base,
 		Save:    func(l config.Look) error { return saveOverrides(file, base, l) },
-		Mute:    set.Mute,
 		Player:  set.Player,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -68,22 +68,6 @@ func (e *env) daemon(path string) error {
 		go func() {
 			for s := range set.Headset.Changes(ctx, provider.HeadsetOptions{ChatMix: cfg.UsesChatMix()}) {
 				eng.Headset(s)
-			}
-		}()
-	}
-	// The keys with "recording" follow the programs that record.
-	if cfg.UsesRecording() && set.Recorders != nil {
-		go func() {
-			for r := range set.Recorders.Changes(ctx) {
-				eng.Recording(r)
-			}
-		}()
-	}
-	// The keys with "needs" follow the inputs of the sound server.
-	if cfg.UsesNeeds() && set.Sources != nil {
-		go func() {
-			for in := range set.Sources.Changes(ctx) {
-				eng.Inputs(in)
 			}
 		}()
 	}
@@ -117,23 +101,10 @@ func (e *env) daemon(path string) error {
 // The engine mounts those that the config uses. The drivers of set can
 // be nil: `tally check` gives an empty set, as only the names and the
 // sections of the modules count there.
-//
-// TODO(step 5): the audio module gives the "audio" topic.
 func modules(commands command.Options, set platform.Set) (*module.Registry, error) {
-	audio := func(ctx context.Context) <-chan struct{} {
-		ch := make(chan struct{})
-		go func() {
-			<-ctx.Done()
-			close(ch)
-		}()
-		return ch
-	}
-	if set.Audio != nil {
-		audio = set.Audio.Changes
-	}
 	return module.NewRegistry(
 		command.New(commands),
-		module.Events("audio", audio),
+		audio.New(set.Audio),
 		media.New(set.Media),
 		display.New(set.Display),
 	)

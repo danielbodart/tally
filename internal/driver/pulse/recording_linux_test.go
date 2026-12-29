@@ -15,7 +15,6 @@ import (
 	"github.com/jfreymuth/pulse/proto"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -50,13 +49,13 @@ const (
 func TestRecordingOf(t *testing.T) {
 	mic := source(1, "mic", running, false)
 	other := source(2, "usb", running, false)
-	off := provider.Recording{}
-	on := func(app string) provider.Recording { return provider.Recording{On: true, App: app} }
+	off := Recording{}
+	on := func(app string) Recording { return Recording{On: true, App: app} }
 	tests := []struct {
 		name    string
 		sources []*proto.GetSourceInfoReply
 		outputs []*proto.GetSourceOutputInfoReply
-		want    provider.Recording
+		want    Recording
 	}{
 		{"nothing", nil, nil, off},
 		{"a stream and a running source", []*proto.GetSourceInfoReply{mic},
@@ -328,7 +327,7 @@ func (f *fakePulse) count() (queries, accepts int) {
 	return f.queries, f.accepts
 }
 
-func nextRec(t *testing.T, ch <-chan provider.Recording) provider.Recording {
+func nextRec(t *testing.T, ch <-chan Recording) Recording {
 	t.Helper()
 	select {
 	case s, ok := <-ch:
@@ -339,7 +338,7 @@ func nextRec(t *testing.T, ch <-chan provider.Recording) provider.Recording {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no value")
 	}
-	return provider.Recording{}
+	return Recording{}
 }
 
 func TestRecordersFollowTheServer(t *testing.T) {
@@ -349,7 +348,7 @@ func TestRecordersFollowTheServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch := Recorders{Log: l.log, Clock: clk}.Changes(ctx)
-	if got := nextRec(t, ch); got != (provider.Recording{}) {
+	if got := nextRec(t, ch); got != (Recording{}) {
 		t.Fatalf("at the start: %+v", got)
 	}
 	waitFor(t, func() bool { q, _ := f.count(); return q == 1 })
@@ -359,12 +358,12 @@ func TestRecordersFollowTheServer(t *testing.T) {
 		f.src = []*proto.GetSourceInfoReply{source(1, "mic", running, false)}
 		f.out = []*proto.GetSourceOutputInfoReply{output(5, 1, "", "Firefox", false)}
 	})
-	if got := nextRec(t, ch); got != (provider.Recording{On: true, App: "Firefox"}) {
+	if got := nextRec(t, ch); got != (Recording{On: true, App: "Firefox"}) {
 		t.Fatalf("Firefox records: %+v", got)
 	}
 	// The source goes idle: GNOME hides the indicator.
 	f.set(proto.EventSource|proto.EventChange, func() { f.src[0].State = idle })
-	if got := nextRec(t, ch); got != (provider.Recording{}) {
+	if got := nextRec(t, ch); got != (Recording{}) {
 		t.Fatalf("the source is idle: %+v", got)
 	}
 	// An event that does not count reads nothing: the state changes,
@@ -381,12 +380,12 @@ func TestRecordersFollowTheServer(t *testing.T) {
 
 	// The server goes: not recording, and a connect again after 1 s.
 	f.drop()
-	if got := nextRec(t, ch); got != (provider.Recording{}) {
+	if got := nextRec(t, ch); got != (Recording{}) {
 		t.Fatalf("the server went: %+v", got)
 	}
 	waitFor(t, func() bool { return clk.Pending() == 1 })
 	clk.Advance(retry.First)
-	if got := nextRec(t, ch); got != (provider.Recording{On: true, App: "Firefox"}) {
+	if got := nextRec(t, ch); got != (Recording{On: true, App: "Firefox"}) {
 		t.Fatalf("after the connect: %+v", got)
 	}
 	if _, a := f.count(); a != 2 {
@@ -407,7 +406,7 @@ func TestRecordersWithNoServer(t *testing.T) {
 	l := &logs{}
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := Recorders{Log: l.log, Clock: clk}.Changes(ctx)
-	if got := nextRec(t, ch); got != (provider.Recording{}) {
+	if got := nextRec(t, ch); got != (Recording{}) {
 		t.Fatalf("%+v", got)
 	}
 	waitFor(t, func() bool { return len(l.get()) == 1 })

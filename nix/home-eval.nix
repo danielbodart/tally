@@ -2,7 +2,7 @@
 # check needs no home-manager input: the service runs this flake's binary
 # on the settings, checked, with the tools of the commands on PATH; playerctld is
 # on unless turned off, tally starts after it, and its D-Bus activation
-# starts the unit; the headset, recording and needs fields of the example, and a
+# starts the unit; the headset fields and the audio section of the example, and a
 # theme block, theme colours and a sleep block added to it, pass through to the
 # checked config; and nothing is set when it is off.
 {
@@ -49,8 +49,9 @@ let
       ];
     }).config;
 
-  # Dan's desk: it has a mic key with recording and needs, a headset output key
-  # with pauseMedia and autoSwitch, and the mic and mix dials of the headset.
+  # Dan's desk: it has an audio section with recording and needs for the mic
+  # key, a headset output key with pauseMedia and autoSwitch, and the mic and
+  # mix dials of the headset.
   settings = lib.importJSON ../examples/desk.json;
   on = eval {
     enable = true;
@@ -132,9 +133,9 @@ pkgs.runCommand "tally-home-eval" { } ''
   # The checked config of the slept settings still has the sleep.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${sleptStart})
   grep -q '"quietMs": *300' "$config" || { echo "no sleep in $config"; cat "$config"; exit 1; }
-  # The checked config of the example still has the headset, recording and needs fields.
+  # The checked config of the example still has the headset fields and the audio section.
   config=$(grep -o '/nix/store/[^ ]*-tally-config.json' ${start})
-  for want in '"recording": *true' '"pauseMedia": *true' '"role": *"output"' '"role": *"mix"' '"vocaster_hostmic": *"alsa_input' '"autoSwitch"'; do
+  for want in '"recording": *\[' '"pauseMedia": *true' '"role": *"output"' '"role": *"mix"' '"vocaster_hostmic": *"alsa_input' '"autoSwitch"'; do
     grep -q "$want" "$config" || { echo "no $want in $config"; cat "$config"; exit 1; }
   done
   touch $out

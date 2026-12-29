@@ -15,7 +15,7 @@ import (
 )
 
 // The topics, the intervals and the follow commands through the real
-// path: module.Events gives the topics over event streams, the command
+// path: a test events module gives the topics over event streams, the command
 // module gives the follow source, and the engine debounces, shares and
 // stops them. Ported from the tests of the old triggers package.
 
@@ -78,11 +78,11 @@ func streamRig(t *testing.T, cfg string, st *streams) *rig {
 	t.Helper()
 	answers := map[string]func([]string) command.Output{"*": out("")}
 	var g *rig
-	g = newRig(t, cfg, answers, func(d *Deps) {
+	g = newRig(t, cfg, answers, func(d *rigSetup) {
 		mods, err := module.NewRegistry(
 			command.New(command.Options{Run: func(argv []string) command.Output { return g.run(argv) }, Lines: st.lines}),
-			module.Events("audio", st.changes("audio")),
-			module.Events("media", st.changes("media")))
+			events("audio", st.changes("audio")),
+			events("media", st.changes("media")))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -281,4 +281,32 @@ func TestPressOnlyBindsNoTrigger(t *testing.T) {
 	if got := g.since(&from); !slices.Equal(got, []string{"a", "p"}) {
 		t.Errorf("press: %v", got)
 	}
+}
+
+// events is a module that gives one topic from a stream of events: each
+// value fires the topic, with the debounce of the host. The stream
+// starts at the mount and ends at the stop.
+func events(topic string, open func(ctx context.Context) <-chan struct{}) module.Module {
+	return eventsModule{topic: topic, open: open}
+}
+
+type eventsModule struct {
+	topic string
+	open  func(ctx context.Context) <-chan struct{}
+}
+
+func (m eventsModule) Name() string              { return m.topic }
+func (m eventsModule) Section() module.Section   { return module.Section{} }
+func (m eventsModule) Provides() module.Provides { return module.Provides{Topics: []string{m.topic}} }
+
+func (m eventsModule) Mount(h module.Host, _ any) func() {
+	fire := h.Topic(m.topic)
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := m.open(ctx)
+	go func() {
+		for range ch {
+			fire()
+		}
+	}()
+	return cancel
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
+	audiomod "github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
@@ -30,20 +31,58 @@ const headsetConfig = `{"keys": [
 	           "panel": {"kind": "level", "label": "Mic"}}]}`
 
 // audio is the fake sound server: the setup, and the software mute of
-// the default input, which the mic commands and the fake Mute share.
+// the default input, which the mic commands and the audio module's mute
+// share. The test tells the recording and the inputs; the module gets
+// them at once, on the test's goroutine, so a settle after sees them.
 type audio struct {
-	mu    sync.Mutex
-	setup string
-	muted bool
-	sets  []bool
+	mu     sync.Mutex
+	setup  string
+	muted  bool
+	sets   []bool
+	rec    func(audiomod.Recording)
+	inputs func(audiomod.Inputs)
 }
 
-func (a *audio) SetSourceMute(_ context.Context, muted bool) error {
+func (a *audio) Changes(context.Context, func()) {}
+
+func (a *audio) Recording(_ context.Context, tell func(audiomod.Recording)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.rec = tell
+}
+
+func (a *audio) Inputs(_ context.Context, tell func(audiomod.Inputs)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.inputs = tell
+}
+
+func (a *audio) SetInputMute(_ context.Context, muted bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.muted = muted
 	a.sets = append(a.sets, muted)
 	return nil
+}
+
+// tellRecording tells the module a recording state, if it follows it.
+func (a *audio) tellRecording(r audiomod.Recording) {
+	a.mu.Lock()
+	tell := a.rec
+	a.mu.Unlock()
+	if tell != nil {
+		tell(r)
+	}
+}
+
+// tellInputs tells the module the inputs, if it follows them.
+func (a *audio) tellInputs(in audiomod.Inputs) {
+	a.mu.Lock()
+	tell := a.inputs
+	a.mu.Unlock()
+	if tell != nil {
+		tell(in)
+	}
 }
 
 func (a *audio) mutes() []bool {
@@ -82,7 +121,7 @@ func (a *audio) answers() map[string]func([]string) command.Output {
 func newHeadsetRig(t *testing.T, setup string) (*rig, *audio) {
 	t.Helper()
 	a := &audio{setup: setup}
-	g := newRig(t, headsetConfig, a.answers(), func(d *Deps) { d.Mute = a })
+	g := newRig(t, headsetConfig, a.answers(), func(d *rigSetup) { d.Audio = a })
 	g.e.Start()
 	g.settle()
 	return g, a

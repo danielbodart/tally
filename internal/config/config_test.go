@@ -3,7 +3,6 @@ package config
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -22,6 +21,7 @@ import (
 	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -29,11 +29,10 @@ import (
 	"github.com/danielbodart/tally/internal/view"
 )
 
-// testMods are the modules of the tests: the command module, an
-// "audio" topic, and the media module.
+// testMods are the modules of the tests: the command, audio and media
+// modules, as the daemon wires them.
 func testMods() *module.Registry {
-	mods, err := module.NewRegistry(command.New(command.Options{}),
-		module.Events("audio", func(context.Context) <-chan struct{} { return nil }), media.New(media.Options{}))
+	mods, err := module.NewRegistry(command.New(command.Options{}), audio.New(audio.Options{}), media.New(media.Options{}))
 	if err != nil {
 		panic(err)
 	}
@@ -328,8 +327,8 @@ func TestDanLayout(t *testing.T) {
 	if cfg.Keys[7] != nil {
 		t.Errorf("key 7 %#v", cfg.Keys[7])
 	}
-	if k, ok := cfg.Keys[0].(*CommandKey); !ok || !k.Recording || len(k.Needs) != 1 {
-		t.Errorf("key 0 %#v", cfg.Keys[0])
+	if a, ok := cfg.Sections["audio"].(audio.Section); !ok || len(a.Slots) != 1 || a.Slots[0].ID != "mic" || !a.Slots[0].Recording || len(a.Slots[0].Needs) != 1 {
+		t.Errorf("audio %#v", cfg.Sections["audio"])
 	}
 	m, ok := cfg.Keys[5].(*CommandKey)
 	if !ok || m.Face.Image != "{art}" || m.Face.ImageOverlay != 0.55 || m.Status.Name != "media" || len(m.Refresh) != 1 || m.Refresh[0].Topic != "media" {
@@ -820,57 +819,15 @@ func TestHeadset(t *testing.T) {
 	}
 }
 
-func TestRecording(t *testing.T) {
-	const mic = `{"status": ["s"], "states": {"live": {"sub": "Live"}, "muted": {"sub": "Muted"}}`
-	cfg := mustParse(t, `{"keys": [`+mic+`, "recording": true}, `+mic+`}]}`)
-	if k := cfg.Keys[0].(*CommandKey); !k.Recording {
-		t.Error("key 0 has no recording")
-	}
-	if k := cfg.Keys[1].(*CommandKey); k.Recording {
-		t.Error("key 1 has recording")
-	}
-	if !cfg.UsesRecording() {
-		t.Error("the config does not use recording")
-	}
-	if mustParse(t, `{"keys": [`+mic+`}]}`).UsesRecording() {
-		t.Error("a plain config uses recording")
-	}
+// The old "recording" and "needs" fields of a key moved to the "audio"
+// section.
+func TestRecordingAndNeedsMoved(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
-		{`{"keys": [{"recording": true}]}`, `config.keys[0].recording: needs a status and a state "live"`},
-		{`{"keys": [{"status": ["s"], "states": {"on": {}}, "recording": true}]}`, `config.keys[0].recording: needs a status and a state "live"`},
-		{`{"keys": [` + mic + `, "recording": "yes"}]}`, `config.keys[0].recording: must be true or false`},
+		{`{"keys": [{"status": ["s"], "recording": true}]}`, `config.keys[0].recording: moved; use "recording": [<the key's id>] in the "audio" section`},
+		{`{"keys": [{"needs": {"mic": "raw"}}]}`, `config.keys[0].needs: moved; use "needs": {<the key's id>: {...}} in the "audio" section`},
 		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "recording": true}]}`, `config.keys[0].recording: unknown field`},
 	} {
-		_, err := parseText((c.text))
-		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
-			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
-		}
-	}
-}
-
-func TestNeeds(t *testing.T) {
-	const raw = "alsa_input.usb-Focusrite_Vocaster-00.pro-input-0"
-	cfg := mustParse(t, `{"keys": [{"status": ["s"], "needs": {"vocaster_hostmic": "`+raw+`"}}, {"press": ["p"]}]}`)
-	if k := cfg.Keys[0].(*CommandKey); !reflect.DeepEqual(k.Needs, map[string]string{"vocaster_hostmic": raw}) {
-		t.Errorf("needs %v", k.Needs)
-	}
-	if k := cfg.Keys[1].(*CommandKey); k.Needs != nil {
-		t.Errorf("key 1 needs %v", k.Needs)
-	}
-	if !cfg.UsesNeeds() {
-		t.Error("the config does not use needs")
-	}
-	if mustParse(t, `{"keys": [{"press": ["p"]}]}`).UsesNeeds() {
-		t.Error("a plain config uses needs")
-	}
-	for _, c := range []struct{ text, want string }{
-		{`{"keys": [{"needs": ["raw"]}]}`, `config.keys[0].needs: must be an object from the name of a default input`},
-		{`{"keys": [{"needs": {"mic": 1}}]}`, `config.keys[0].needs.mic: must be a string`},
-		{`{"keys": [{"needs": {"mic": ""}}]}`, `config.keys[0].needs.mic: must be the name of an input`},
-		{`{"keys": [{"needs": {"": "raw"}}]}`, `config.keys[0].needs: has an empty input name`},
-		{`{"keys": [{"kind": "atem-fade-to-black", "host": "h", "needs": {"mic": "raw"}}]}`, `config.keys[0].needs: unknown field`},
-	} {
-		_, err := parseText((c.text))
+		_, err := parseText(c.text)
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
 			t.Errorf("%s:\n got  %v\n want %s...", c.text, err, c.want)
 		}

@@ -9,7 +9,6 @@ import (
 	"github.com/jfreymuth/pulse/proto"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -24,7 +23,7 @@ func TestCountsForSources(t *testing.T) {
 	}
 }
 
-func nextInputs(t *testing.T, ch <-chan provider.Inputs) provider.Inputs {
+func nextInputs(t *testing.T, ch <-chan Inputs) Inputs {
 	t.Helper()
 	select {
 	case s, ok := <-ch:
@@ -35,7 +34,7 @@ func nextInputs(t *testing.T, ch <-chan provider.Inputs) provider.Inputs {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no value")
 	}
-	return provider.Inputs{}
+	return Inputs{}
 }
 
 func TestSourcesFollowTheServer(t *testing.T) {
@@ -50,7 +49,7 @@ func TestSourcesFollowTheServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ch := Sources{Log: l.log, Clock: clk}.Changes(ctx)
-	want := provider.Inputs{Known: true, Default: "vocaster_hostmic", Names: []string{"vocaster_hostmic", raw}}
+	want := Inputs{Known: true, Default: "vocaster_hostmic", Names: []string{"vocaster_hostmic", raw}}
 	if got := nextInputs(t, ch); !reflect.DeepEqual(got, want) {
 		t.Fatalf("at the start: %+v", got)
 	}
@@ -91,8 +90,8 @@ func TestSourcesFollowTheServer(t *testing.T) {
 }
 
 func TestInputsEqualAndHas(t *testing.T) {
-	a := provider.Inputs{Known: true, Default: "m", Names: []string{"m", "raw"}}
-	b := provider.Inputs{Known: true, Default: "m", Names: []string{"m", "raw"}}
+	a := Inputs{Known: true, Default: "m", Names: []string{"m", "raw"}}
+	b := Inputs{Known: true, Default: "m", Names: []string{"m", "raw"}}
 	if !a.Equal(b) || !a.Has("raw") || a.Has("x") {
 		t.Error("same inputs")
 	}
@@ -100,7 +99,7 @@ func TestInputsEqualAndHas(t *testing.T) {
 	if a.Equal(b) {
 		t.Error("other names")
 	}
-	if a.Equal(provider.Inputs{}) {
+	if a.Equal(Inputs{}) {
 		t.Error("not known")
 	}
 }

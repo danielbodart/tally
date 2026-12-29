@@ -12,6 +12,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
+	audiomod "github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
@@ -170,51 +171,22 @@ func release(e *Engine, ch chan struct{}) {
 	ch <- struct{}{}
 }
 
-// fakeTopics gives the topic "audio" as a module, and fires a topic when
-// the test asks. A fire runs the listeners at once, with no debounce, as
-// Host.Fire does. A topic of another module, such as "media", fires
-// through the engine's host.
+// fakeTopics fires a topic when the test asks: the audio module's, or
+// another module's, such as "media". A fire runs the listeners at once,
+// through the engine's host, with no debounce, as Host.Fire does.
 type fakeTopics struct {
-	mu    sync.Mutex
-	hosts map[string]module.Host
-	e     *Engine
-}
-
-func (f *fakeTopics) modules() []module.Module {
-	return []module.Module{topicModule{f, "audio"}}
+	mu sync.Mutex
+	e  *Engine
 }
 
 func (f *fakeTopics) fire(name string) {
 	f.mu.Lock()
-	h := f.hosts[name]
-	if h == nil && f.e != nil {
-		h = host{f.e}
-	}
+	e := f.e
 	f.mu.Unlock()
-	if h != nil {
+	if e != nil {
+		h := host{e}
 		h.Post(func() { h.Fire(name) })
 	}
-}
-
-type topicModule struct {
-	f    *fakeTopics
-	name string
-}
-
-func (m topicModule) Name() string            { return m.name }
-func (m topicModule) Section() module.Section { return module.Section{} }
-func (m topicModule) Provides() module.Provides {
-	return module.Provides{Topics: []string{m.name}}
-}
-func (m topicModule) Mount(h module.Host, _ any) func() {
-	h.Topic(m.name)
-	m.f.mu.Lock()
-	defer m.f.mu.Unlock()
-	if m.f.hosts == nil {
-		m.f.hosts = map[string]module.Host{}
-	}
-	m.f.hosts[m.name] = h
-	return nil
 }
 
 // fakeFade is a switcher that the test moves.
@@ -348,6 +320,17 @@ type rig struct {
 	media *fakeMedia
 	// screen gives the source "display" for the sleep.
 	screen *fakeScreen
+	// sound is the sound server of the audio module, or nil.
+	sound *audio
+}
+
+// rigSetup is what a test can change before the engine is made: the deps,
+// and the sound server of the audio module. Without Modules, the rig
+// gives the command, audio and media modules.
+type rigSetup struct {
+	*Deps
+	// Audio is the sound server of the audio module. nil is none.
+	Audio *audio
 }
 
 // v2 puts "version": 2 first in a config text, so a test gives only
@@ -363,23 +346,32 @@ func v2(text string) string {
 	return `{"version": 2, ` + strings.TrimPrefix(t, "{")
 }
 
-func newRig(t *testing.T, cfgText string, answers map[string]func([]string) command.Output, opts ...func(*Deps)) *rig {
+func newRig(t *testing.T, cfgText string, answers map[string]func([]string) command.Output, opts ...func(*rigSetup)) *rig {
 	t.Helper()
 	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
 		logs: &logs{}, fade: newFade(), art: newArt(), media: &fakeMedia{}, screen: &fakeScreen{}}
-	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.run}),
-		media.New(media.Options{Media: g.media}), screenModule{g.screen}}, g.t.modules()...)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.Parse([]byte(v2(cfgText)), mods)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := Deps{Surface: g.s, Modules: mods, Clock: g.clk, Log: g.logs.log, Art: g.art,
+	d := Deps{Surface: g.s, Clock: g.clk, Log: g.logs.log, Art: g.art,
 		Fade: func(string) provider.Fade { return g.fade }}
+	st := rigSetup{Deps: &d}
 	for _, o := range opts {
-		o(&d)
+		o(&st)
+	}
+	g.sound = st.Audio
+	if d.Modules == nil {
+		var srv audiomod.Server
+		if st.Audio != nil {
+			srv = st.Audio
+		}
+		mods, err := module.NewRegistry(command.New(command.Options{Run: g.run}), audiomod.New(audiomod.Options{Server: srv}),
+			media.New(media.Options{Media: g.media}), screenModule{g.screen})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Modules = mods
+	}
+	cfg, err := config.Parse([]byte(v2(cfgText)), d.Modules)
+	if err != nil {
+		t.Fatal(err)
 	}
 	g.e = New(cfg, d)
 	g.r.e = g.e

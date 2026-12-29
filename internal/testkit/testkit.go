@@ -1,11 +1,11 @@
 // Package testkit holds fakes of the things that the engine uses: the
 // deck surface, the command runner, the topics, the ATEM fade, the
-// media player, the mute of the input, the cover cache and the log.
+// media player, the sound server, the cover cache and the log.
 // Each fake writes what it gets to a Tape as text lines, so that a test
 // can compare a whole run with a golden file.
 //
 // The fakes know only the interfaces of package provider, the contract
-// of package module and the method sets of the engine's Surface and
+// of package module, the drivers of the modules and the method sets of the engine's Surface and
 // ArtCache. They do not import the engine, so a test outside the engine
 // can use them.
 // Every fake is safe for use by many goroutines.
@@ -20,6 +20,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
@@ -207,6 +208,24 @@ func (t *Topics) Fire(name string) {
 	}
 }
 
+// Wrap gives m, and keeps its host, so that Fire can fire the topics of
+// m at once, with no debounce.
+func (t *Topics) Wrap(m module.Module) module.Module { return wrapped{m, t} }
+
+type wrapped struct {
+	module.Module
+	t *Topics
+}
+
+func (w wrapped) Mount(h module.Host, parsed any) func() {
+	w.t.mu.Lock()
+	for _, n := range w.Provides().Topics {
+		w.t.hosts[n] = h
+	}
+	w.t.mu.Unlock()
+	return w.Module.Mount(h, parsed)
+}
+
 type topicModule struct {
 	t    *Topics
 	name string
@@ -361,14 +380,59 @@ func (p *Player) Play(_ context.Context, bus string) error {
 	return nil
 }
 
-// Mute is a fake mute of the default input.
-type Mute struct{ tape *Tape }
+// Audio is a fake sound server for the audio module. Its events never
+// fire: the test fires the audio topic. The test sets the recording and
+// the inputs, and the module gets them at once, on the test's goroutine,
+// so a settle after the set sees them. A mute writes "mute input <bool>"
+// to the tape.
+type Audio struct {
+	tape   *Tape
+	mu     sync.Mutex
+	rec    func(audio.Recording)
+	inputs func(audio.Inputs)
+}
 
-// NewMute gives a Mute that writes "mute input <bool>" to tape.
-func NewMute(tape *Tape) *Mute { return &Mute{tape: tape} }
+// NewAudio gives an Audio that writes to tape.
+func NewAudio(tape *Tape) *Audio { return &Audio{tape: tape} }
 
-func (m *Mute) SetSourceMute(_ context.Context, muted bool) error {
-	m.tape.Write("mute input " + strconv.FormatBool(muted))
+func (a *Audio) Changes(context.Context, func()) {}
+
+func (a *Audio) Recording(_ context.Context, tell func(audio.Recording)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.rec = tell
+}
+
+func (a *Audio) Inputs(_ context.Context, tell func(audio.Inputs)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.inputs = tell
+}
+
+// SetRecording tells the module a recording state. Before the module
+// follows the recording, it does nothing.
+func (a *Audio) SetRecording(r audio.Recording) {
+	a.mu.Lock()
+	tell := a.rec
+	a.mu.Unlock()
+	if tell != nil {
+		tell(r)
+	}
+}
+
+// SetInputs tells the module the inputs. Before the module follows the
+// inputs, it does nothing.
+func (a *Audio) SetInputs(in audio.Inputs) {
+	a.mu.Lock()
+	tell := a.inputs
+	a.mu.Unlock()
+	if tell != nil {
+		tell(in)
+	}
+}
+
+func (a *Audio) SetInputMute(_ context.Context, muted bool) error {
+	a.tape.Write("mute input " + strconv.FormatBool(muted))
 	return nil
 }
 

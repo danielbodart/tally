@@ -281,7 +281,7 @@ func TestAtemKey(t *testing.T) {
 }
 
 func TestAtemWithoutFade(t *testing.T) {
-	g := newRig(t, `{"keys": [{"kind": "atem-fade-to-black", "host": "h"}]}`, nil, func(d *Deps) { d.Fade = nil })
+	g := newRig(t, `{"keys": [{"kind": "atem-fade-to-black", "host": "h"}]}`, nil, func(d *rigSetup) { d.Fade = nil })
 	g.e.Start()
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
 	g.settle()

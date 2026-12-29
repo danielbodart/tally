@@ -6,7 +6,6 @@ import (
 	"github.com/jfreymuth/pulse/proto"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -23,8 +22,9 @@ func countsForSources(e proto.SubscriptionEventType) bool {
 	return false
 }
 
-// Sources is the Sources of the user's sound server. The zero Sources
-// is ready to use.
+// Sources follows the inputs of the user's sound server: which ones
+// are there, and which one is the default. The zero Sources is ready to
+// use.
 type Sources struct {
 	// Log writes one line to the log.
 	Log func(string)
@@ -32,14 +32,12 @@ type Sources struct {
 	Clock clock.Clock
 }
 
-var _ provider.Sources = Sources{}
-
 // Changes connects, and connects again when the server goes, after 1 s,
 // doubling to 30 s. At each source or server event, it reads the
 // default source and the sources again, and sends the state when it
 // changed.
-func (s Sources) Changes(ctx context.Context) <-chan provider.Inputs {
-	out := make(chan provider.Inputs, 1)
+func (s Sources) Changes(ctx context.Context) <-chan Inputs {
+	out := make(chan Inputs, 1)
 	log := s.Log
 	if log == nil {
 		log = func(string) {}
@@ -50,9 +48,9 @@ func (s Sources) Changes(ctx context.Context) <-chan provider.Inputs {
 	}
 	// Only this goroutine sends, so after the drain there is room. The
 	// first value always goes.
-	var last provider.Inputs
+	var last Inputs
 	sent := false
-	tell := func(in provider.Inputs) {
+	tell := func(in Inputs) {
 		if sent && in.Equal(last) {
 			return
 		}
@@ -70,7 +68,7 @@ func (s Sources) Changes(ctx context.Context) <-chan provider.Inputs {
 			if ctx.Err() != nil {
 				return false
 			}
-			tell(provider.Inputs{})
+			tell(Inputs{})
 			log("pulse: cannot follow the inputs: " + err.Error())
 			return true
 		})
@@ -79,22 +77,22 @@ func (s Sources) Changes(ctx context.Context) <-chan provider.Inputs {
 }
 
 // querySources reads the inputs from the server.
-func querySources(c *proto.Client) (provider.Inputs, error) {
+func querySources(c *proto.Client) (Inputs, error) {
 	var server proto.GetServerInfoReply
 	if err := c.Request(&proto.GetServerInfo{}, &server); err != nil {
-		return provider.Inputs{}, err
+		return Inputs{}, err
 	}
 	var sources proto.GetSourceInfoListReply
 	if err := c.Request(&proto.GetSourceInfoList{}, &sources); err != nil {
-		return provider.Inputs{}, err
+		return Inputs{}, err
 	}
 	return InputsOf(server.DefaultSourceName, sources), nil
 }
 
 // InputsOf gives the inputs of what the server gives: the name of the
 // default source and the sources.
-func InputsOf(defaultSource string, sources []*proto.GetSourceInfoReply) provider.Inputs {
-	in := provider.Inputs{Known: true, Default: defaultSource, Names: make([]string, 0, len(sources))}
+func InputsOf(defaultSource string, sources []*proto.GetSourceInfoReply) Inputs {
+	in := Inputs{Known: true, Default: defaultSource, Names: make([]string, 0, len(sources))}
 	for _, s := range sources {
 		in.Names = append(in.Names, s.SourceName)
 	}

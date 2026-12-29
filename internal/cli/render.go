@@ -191,7 +191,7 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 
 	var keys [config.KeyCount]string
 	for i, key := range cfg.Keys {
-		first, err := renderKey(i, key, drawKey, now, o.live, samplesOf(o.mods, key))
+		first, err := renderKey(i, key, drawKey, now, o.live, samplesOf(o.mods, key), faceSamplesOf(o.mods, cfg, i))
 		if err != nil {
 			return nil, err
 		}
@@ -251,7 +251,7 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 // for the overview: its first face, or its face now with --live. It gives
 // "" for no key.
 func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, error),
-	now func(config.Status) (state.State, bool), l *live, samples []module.Sample) (string, error) {
+	now func(config.Status) (state.State, bool), l *live, samples []module.Sample, overlays []sampleFace) (string, error) {
 	first := ""
 	draw := func(name string, f view.Face) error {
 		svg, err := drawKey(fmt.Sprintf("%d-%s", i, name), f)
@@ -313,7 +313,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		// keyFace is the face of a state, with its image: a sample
 		// image, or the cover of --live.
 		keyFace := func(st state.State) view.Face {
-			f := status.KeyFace(k, st, false, provider.Recording{})
+			f := face.Select(k.Face, k.States, st)
 			cover := ""
 			switch url := face.Image(k.Face, st); {
 			case url == module.SampleArt:
@@ -338,7 +338,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 					return "", err
 				}
 			}
-			failed = status.KeyFace(k, samples[0].State, false, provider.Recording{})
+			failed = face.Select(k.Face, k.States, samples[0].State)
 		} else {
 			names = make([]string, 0, len(k.States)+1)
 			for _, s := range k.States {
@@ -362,7 +362,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 		if err := draw("failed", failed); err != nil {
 			return "", err
 		}
-		hs := append(append(headsetSamples(k, names), recordingSamples(k)...), needsSamples(k)...)
+		hs := append(headsetSamples(k, names), overlays...)
 		if k.LongPress != nil {
 			for _, p := range holdSamples {
 				f := face.Select(k.Face, k.States, state.State{})
@@ -409,7 +409,7 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 			} else if active == "" {
 				active = name
 			}
-			out = append(out, sampleFace{"headset-" + slug(name), status.HeadsetFace(k, state.New(line), on)})
+			out = append(out, sampleFace{"headset-" + slug(name), headsetFace(k, state.New(line), on)})
 		}
 		with := func(f func(*provider.HeadsetState)) provider.HeadsetState {
 			s := on
@@ -430,54 +430,56 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 			if s.line == "" && s.name != "bluetooth-idle" {
 				continue
 			}
-			out = append(out, sampleFace{"headset-" + s.name, status.HeadsetFace(k, state.New(s.line), s.state)})
+			out = append(out, sampleFace{"headset-" + s.name, headsetFace(k, state.New(s.line), s.state)})
 		}
-		base := status.HeadsetFace(k, state.New(active), on)
+		base := headsetFace(k, state.New(active), on)
 		out = append(out, sampleFace{"headset-hint-off", status.HeadsetOff(base)}, sampleFace{"headset-hint-bluetooth", status.BluetoothMode(base)})
 	case config.HeadsetMic:
 		muted := on
 		muted.Mic = provider.MicMuted
 		bt := on
 		bt.Bluetooth = true
-		none := provider.Recording{}
+		mic := func(st state.State, hs provider.HeadsetState, flash bool) view.Face {
+			return status.MicFace(k, st, hs, true, flash, face.Select(k.Face, k.States, st))
+		}
 		out = append(out,
-			sampleFace{"headset-muted", status.MicFace(k, state.New("muted"), muted, true, false, false, none)},
-			sampleFace{"headset-bluetooth", status.MicFace(k, state.New("live"), bt, true, false, false, none)},
-			sampleFace{"headset-off", status.MicFace(k, state.New(""), provider.HeadsetState{Present: true, Battery: -1}, true, false, false, none)},
-			sampleFace{"headset-press", status.MicFace(k, state.New(""), muted, true, true, false, none)})
+			sampleFace{"headset-muted", mic(state.New("muted"), muted, false)},
+			sampleFace{"headset-bluetooth", mic(state.New("live"), bt, false)},
+			sampleFace{"headset-off", mic(state.New(""), provider.HeadsetState{Present: true, Battery: -1}, false)},
+			sampleFace{"headset-press", mic(state.New(""), muted, true)})
 	}
 	return out
 }
 
-// recordingSamples are the sample faces of a key with "recording", as
-// recording-*: Firefox records, a program with no name, a name that is
-// too wide, and nothing records.
-func recordingSamples(k *config.CommandKey) []sampleFace {
-	if !k.Recording {
+// headsetFace is the face of the output key, with no overlay.
+func headsetFace(k *config.CommandKey, st state.State, hs provider.HeadsetState) view.Face {
+	return status.HeadsetFace(k, face.Select(k.Face, k.States, st), st, hs)
+}
+
+// faceSamplesOf gives the sample faces that the modules' overlays give
+// key i, in the order of the wiring: for example the recording-* and
+// needs-missing faces of the audio module.
+func faceSamplesOf(mods *module.Registry, cfg *config.Config, i int) []sampleFace {
+	k, ok := cfg.Keys[i].(*config.CommandKey)
+	if !ok {
 		return nil
 	}
+	base := func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
 	var out []sampleFace
-	for _, s := range []struct {
-		name string
-		rec  provider.Recording
-	}{
-		{"firefox", provider.Recording{On: true, App: "Firefox"}},
-		{"no-name", provider.Recording{On: true}},
-		{"too-wide", provider.Recording{On: true, App: "Microsoft Teams (Preview)"}},
-		{"ready", provider.Recording{}},
-	} {
-		out = append(out, sampleFace{"recording-" + s.name, status.CommandFace(k, state.New("live"), s.rec)})
+	for _, m := range mods.Modules() {
+		s, ok := m.(module.FaceSampler)
+		if !ok {
+			continue
+		}
+		parsed, ok := cfg.Sections[m.Section().Key]
+		if !ok {
+			continue
+		}
+		for _, f := range s.SampleFaces(parsed, cfg.KeySlot(i), base) {
+			out = append(out, sampleFace{f.Name, f.Face})
+		}
 	}
 	return out
-}
-
-// needsSamples are the sample faces of a key with "needs", as
-// needs-missing: the input that it needs is not there.
-func needsSamples(k *config.CommandKey) []sampleFace {
-	if len(k.Needs) == 0 {
-		return nil
-	}
-	return []sampleFace{{"needs-missing", status.KeyFace(k, state.New("live"), true, provider.Recording{On: true})}}
 }
 
 // getCover waits for a cover, as the TS awaited it. It gives "" for none.

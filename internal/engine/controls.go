@@ -115,11 +115,15 @@ func (c *commandKey) took(s state.State) {
 	})
 }
 
+// draw draws the face of the state, with the overlays of the modules.
+// The headset faces come over them.
+//
+// TODO(step 8): the headset faces are the headset module's overlays.
 func (c *commandKey) draw() {
-	var f view.Face
+	f := c.e.overlayKey(c.e.keyName(c.i), face.Select(c.k.Face, c.k.States, c.now), c.now)
 	switch c.k.Headset.Role {
 	case config.HeadsetOutput:
-		f = status.HeadsetFace(c.k, c.now, c.e.hs.now)
+		f = status.HeadsetFace(c.k, f, c.now, c.e.hs.now)
 		switch {
 		case c.flash.on && c.hint == hintBluetooth:
 			f = status.BluetoothMode(f)
@@ -127,9 +131,7 @@ func (c *commandKey) draw() {
 			f = status.HeadsetOff(f)
 		}
 	case config.HeadsetMic:
-		f = status.MicFace(c.k, c.now, c.e.hs.now, c.e.hs.active, c.flash.on, c.e.missing(c.k), c.e.rec)
-	default:
-		f = status.KeyFace(c.k, c.now, c.e.missing(c.k), c.e.rec)
+		f = status.MicFace(c.k, c.now, c.e.hs.now, c.e.hs.active, c.flash.on, f)
 	}
 	if cover := c.e.image(face.Image(c.k.Face, c.now)); cover != "" {
 		f.HasBackground = true
@@ -394,7 +396,7 @@ func (c *dialControl) view() view.Panel {
 		// Whole milliseconds, as Date.now() gave them.
 		elapsed = float64(c.e.d.Clock.Now().UnixMilli()-c.at.UnixMilli()) / 1000
 	}
-	p := panel.View(c.d.Panel, c.now, elapsed)
+	p := c.e.overlayPanel(c.e.dialName(c.i), panel.View(c.d.Panel, c.now, elapsed), c.now)
 	p.Last, p.Warn = c.i == config.DialCount-1, c.w.on
 	return p
 }

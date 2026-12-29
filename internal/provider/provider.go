@@ -1,6 +1,6 @@
 // Package provider holds the interfaces between tally and the system it
-// runs on: audio events, the programs that record, the media player,
-// the ATEM, the headset and the camera. The
+// runs on that have no module yet: the media player of the headset, the
+// ATEM, the headset and the camera. The
 // implementations are in the packages below this one, and only package
 // platform knows which ones a system gets. The commands are the command
 // module (internal/modules/command).
@@ -8,13 +8,6 @@
 package provider
 
 import "context"
-
-// AudioEvents tells when a sink, a source, the server or a card is new,
-// changes or goes (not streams or clients). It sends one value at each
-// (re)connect to the sound server. The channel closes when ctx ends.
-type AudioEvents interface {
-	Changes(ctx context.Context) <-chan struct{}
-}
 
 // Player controls the last active media player, as playerctld follows
 // it.
@@ -150,26 +143,6 @@ type Headset interface {
 	Changes(ctx context.Context, opts HeadsetOptions) <-chan HeadsetState
 }
 
-// Recording tells if a program records from an input of the sound
-// server.
-type Recording struct {
-	// On tells that a program records. The rule is the rule of the mic
-	// indicator of GNOME Shell, so the deck and the top bar agree.
-	On bool
-	// App is the application.name of the stream that the key names, or
-	// "" when the stream has none.
-	App string
-}
-
-// Recorders follows the programs that record from the sound server.
-type Recorders interface {
-	// Changes sends the state at each change, and first the state at
-	// the start. While there is no connection to the server, the state
-	// is the zero Recording. Values that the reader did not take yet
-	// merge into the newest. The channel closes when ctx ends.
-	Changes(ctx context.Context) <-chan Recording
-}
-
 // CameraUse tells if a program uses a camera.
 type CameraUse struct {
 	// On tells that a program uses the camera: over PipeWire, or with
@@ -187,55 +160,4 @@ type Cameras interface {
 	// reader did not take yet merge into the newest. The channel closes
 	// when ctx ends.
 	Changes(ctx context.Context, device string) <-chan CameraUse
-}
-
-// Inputs is the inputs (sources) of the sound server.
-type Inputs struct {
-	// Known tells that there is a connection to the server. When it is
-	// false, the other fields are empty.
-	Known bool
-	// Default is the name of the default input.
-	Default string
-	// Names are the names of all inputs, monitors too, in the order of
-	// the server.
-	Names []string
-}
-
-// Has tells if an input with this name is there.
-func (in Inputs) Has(name string) bool {
-	for _, n := range in.Names {
-		if n == name {
-			return true
-		}
-	}
-	return false
-}
-
-// Equal tells if two states are the same.
-func (in Inputs) Equal(o Inputs) bool {
-	if in.Known != o.Known || in.Default != o.Default || len(in.Names) != len(o.Names) {
-		return false
-	}
-	for i := range in.Names {
-		if in.Names[i] != o.Names[i] {
-			return false
-		}
-	}
-	return true
-}
-
-// Sources follows the inputs of the sound server: which ones are there,
-// and which one is the default.
-type Sources interface {
-	// Changes sends the state at each change, and first the state at
-	// the start. While there is no connection to the server, the state
-	// is the zero Inputs. Values that the reader did not take yet merge
-	// into the newest. The channel closes when ctx ends.
-	Changes(ctx context.Context) <-chan Inputs
-}
-
-// SourceMute sets the software mute of the default input of the sound
-// server: the mute that the desktop shows.
-type SourceMute interface {
-	SetSourceMute(ctx context.Context, muted bool) error
 }

@@ -32,7 +32,7 @@ func newAutoRig(t *testing.T, cfg, setup string, first provider.HeadsetState) (*
 		}
 	}
 	p := &fakePlayer{bus: spotify, status: "Playing"}
-	g := newRig(t, cfg, answers, func(d *Deps) { d.Mute = a; d.Player = p })
+	g := newRig(t, cfg, answers, func(d *rigSetup) { d.Audio = a; d.Player = p })
 	g.e.Start()
 	g.settle()
 	g.headset(first)

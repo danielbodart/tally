@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
@@ -9,6 +10,7 @@ import (
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/state"
+	"github.com/danielbodart/tally/internal/view"
 )
 
 // The engine is the module.Host of its modules. host is the view of
@@ -79,14 +81,24 @@ func (e *Engine) mount() {
 
 // uses gives the names that the config uses, for the choice of the
 // modules (see config.Names). The output key's pauseMedia listens to the
-// "media" topic when there is a Player to pause.
+// "media" topic when there is a Player to pause. The mic key's headset
+// switch mutes the input with the audio module's actions.
 //
-// TODO(step 8): the headset module names the media module's actions.
+// TODO(step 8): the headset module names the actions of the media and
+// audio modules.
 func uses(cfg *config.Config, player bool) map[string]bool {
 	names := cfg.Names()
 	for _, k := range cfg.Keys {
-		if k, ok := k.(*config.CommandKey); ok && k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia && player {
+		k, ok := k.(*config.CommandKey)
+		if !ok {
+			continue
+		}
+		switch {
+		case k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia && player:
 			names[mediaTopic] = true
+		case k.Headset.Role == config.HeadsetMic:
+			names[muteInput] = true
+			names[unmuteInput] = true
 		}
 	}
 	return names
@@ -113,18 +125,16 @@ func (h host) Action(name string, a core.Action) {
 
 func (h host) Topic(name string) func() { return h.e.addTopic(name) }
 
-// Overlay keeps the overlay of a slot.
-//
-// TODO(step 5): the draw of a slot applies its overlays. No module
-// gives one yet.
+// Overlay keeps the overlay of a slot. The draw of the slot applies its
+// overlays, in the order of the wiring; see overlayKey.
 func (h host) Overlay(slot string, o module.Overlay) {
 	h.e.overlays[slot] = append(h.e.overlays[slot], o)
 }
 
 // Guard keeps the guard of a slot.
 //
-// TODO(step 5, step 8): the press of a slot asks its guards, and the
-// core flashes a refusal. No module gives one yet.
+// TODO(step 8): the press of a slot asks its guards, and the core
+// flashes a refusal. No module gives one yet.
 func (h host) Guard(slot string, g module.Guard) { h.e.guards[slot] = append(h.e.guards[slot], g) }
 
 func (h host) Watch(ref core.SourceRef, fn func(state.State)) func() { return h.e.watch(ref, fn) }
@@ -166,8 +176,78 @@ func (h host) Warn(slot string) {
 
 // slotted is a control that a module can name.
 type slotted interface {
+	draw()
 	refreshStatus()
 	warnNow()
+}
+
+// followOverlays draws a slot again at each emit of a source that one
+// of its overlays follows, and at each fire of a topic that it names:
+// once for each source or topic, also when two overlays name it.
+func (e *Engine) followOverlays() {
+	slots := make([]string, 0, len(e.overlays))
+	for slot := range e.overlays {
+		slots = append(slots, slot)
+	}
+	sort.Strings(slots)
+	for _, slot := range slots {
+		redraw := func() {
+			if c := e.slot(slot); c != nil {
+				c.draw()
+			}
+		}
+		seen := map[string]bool{}
+		for _, o := range e.overlays[slot] {
+			for _, ref := range o.Follows {
+				if !seen["source\x00"+ref.Key()] {
+					seen["source\x00"+ref.Key()] = true
+					e.addWatcher(ref, func(state.State) { redraw() }, false)
+				}
+			}
+			for _, t := range o.Topics {
+				if !seen["topic\x00"+t] {
+					seen["topic\x00"+t] = true
+					e.listen(t, redraw)
+				}
+			}
+		}
+	}
+}
+
+// overlayCtx is what the overlays of a slot see.
+func (e *Engine) overlayCtx(slot string, s state.State) module.Ctx {
+	return module.Ctx{Slot: slot, State: s, Get: host{e}.Get}
+}
+
+// overlayKey applies the overlays of a slot to the face of its state.
+func (e *Engine) overlayKey(slot string, f view.Face, s state.State) view.Face {
+	os := e.overlays[slot]
+	if len(os) == 0 {
+		return f
+	}
+	c := e.overlayCtx(slot, s)
+	for _, o := range os {
+		if o.Key != nil {
+			f = o.Key(f, c)
+		}
+	}
+	return f
+}
+
+// overlayPanel applies the overlays of a slot to the panel of its
+// state.
+func (e *Engine) overlayPanel(slot string, p view.Panel, s state.State) view.Panel {
+	os := e.overlays[slot]
+	if len(os) == 0 {
+		return p
+	}
+	c := e.overlayCtx(slot, s)
+	for _, o := range os {
+		if o.Panel != nil {
+			p = o.Panel(p, c)
+		}
+	}
+	return p
 }
 
 // slot gives the control of a slot, or nil. A slot is the id of a key

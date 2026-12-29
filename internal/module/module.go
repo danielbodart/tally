@@ -358,3 +358,18 @@ type Sample struct {
 // SampleArt is the image URL of a sample: `tally render` shows a sample
 // image for it.
 const SampleArt = "sample:art"
+
+// FaceSampler is a module that gives sample faces of the slots that its
+// section names, for `tally render`: the faces that its overlays give.
+type FaceSampler interface {
+	// SampleFaces gives the samples of a key. parsed is what the
+	// module's Section.Check gave. face gives the face of a state of the
+	// key, with no overlay.
+	SampleFaces(parsed any, slot string, face func(state.State) view.Face) []FaceSample
+}
+
+// FaceSample is one sample face, with a name for its file.
+type FaceSample struct {
+	Name string
+	Face view.Face
+}

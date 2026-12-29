@@ -4,15 +4,18 @@ import (
 	"strings"
 	"testing"
 
+	audiomod "github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
 
-// recordingConfig is headsetConfig with "recording" on the mic key.
-var recordingConfig = strings.Replace(headsetConfig, `"headset": {"role": "mic"}},`, `"headset": {"role": "mic"}, "recording": true},`, 1)
+// recordingConfig is headsetConfig with the mic key in the "recording"
+// of the audio section.
+var recordingConfig = `{"audio": {"recording": ["mic"]}, ` + strings.TrimPrefix(
+	strings.Replace(headsetConfig, `"headset": {"role": "mic"}},`, `"headset": {"role": "mic"}, "id": "mic"},`, 1), "{")
 
-func (g *rig) recording(r provider.Recording) {
-	g.e.Recording(r)
+func (g *rig) recording(r audiomod.Recording) {
+	g.sound.tellRecording(r)
 	g.settle()
 }
 
@@ -21,14 +24,14 @@ func TestTheMicKeyShowsTheProgramThatRecords(t *testing.T) {
 		t.Fatal("the config has no recording")
 	}
 	a := &audio{setup: "Arctis"}
-	g := newRig(t, recordingConfig, a.answers(), func(d *Deps) { d.Mute = a })
+	g := newRig(t, recordingConfig, a.answers(), func(d *rigSetup) { d.Audio = a })
 	g.e.Start()
 	g.settle()
 	g.headset(on(provider.MicLive))
 	if f := g.face(0); f.Tone != "idle" || f.Sub != "Ready" {
 		t.Errorf("nothing records: %+v", f)
 	}
-	g.recording(provider.Recording{On: true, App: "Firefox"})
+	g.recording(audiomod.Recording{On: true, App: "Firefox"})
 	if f := g.face(0); f.Tone != "active" || f.Sub != "Firefox" || f.SubFallback != "Live" {
 		t.Errorf("Firefox records: %+v", f)
 	}
@@ -51,7 +54,7 @@ func TestTheMicKeyShowsTheProgramThatRecords(t *testing.T) {
 		t.Errorf("Bluetooth: %+v", f)
 	}
 	g.headset(on(provider.MicLive))
-	g.recording(provider.Recording{})
+	g.recording(audiomod.Recording{})
 	if f := g.face(0); f.Sub != "Ready" {
 		t.Errorf("the program stopped: %+v", f)
 	}
@@ -63,7 +66,7 @@ func TestTheMicKeyShowsTheProgramThatRecords(t *testing.T) {
 
 func TestAKeyWithoutRecordingIgnoresIt(t *testing.T) {
 	g, _ := newHeadsetRig(t, "Arctis")
-	g.recording(provider.Recording{On: true, App: "Firefox"})
+	g.recording(audiomod.Recording{On: true, App: "Firefox"})
 	if f := g.face(0); f.Tone != "live" || f.Sub != "Live" {
 		t.Errorf("the mic key is %+v", f)
 	}

@@ -11,7 +11,6 @@ import (
 	"github.com/jfreymuth/pulse/proto"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
@@ -50,8 +49,8 @@ func countsForRecording(e proto.SubscriptionEventType) bool {
 	return false
 }
 
-// Recorders is the Recorders of the user's sound server. The zero
-// Recorders is ready to use.
+// Recorders follows the programs that record from the user's sound
+// server. The zero Recorders is ready to use.
 type Recorders struct {
 	// Log writes one line to the log.
 	Log func(string)
@@ -59,14 +58,12 @@ type Recorders struct {
 	Clock clock.Clock
 }
 
-var _ provider.Recorders = Recorders{}
-
 // Changes connects, and connects again when the server goes, after 1 s,
 // doubling to 30 s. At each event that can change the state, it reads
 // the server's default source, the sources and the source outputs
 // again, and sends the state when it changed.
-func (r Recorders) Changes(ctx context.Context) <-chan provider.Recording {
-	out := make(chan provider.Recording, 1)
+func (r Recorders) Changes(ctx context.Context) <-chan Recording {
+	out := make(chan Recording, 1)
 	log := r.Log
 	if log == nil {
 		log = func(string) {}
@@ -77,9 +74,9 @@ func (r Recorders) Changes(ctx context.Context) <-chan provider.Recording {
 	}
 	// Only this goroutine sends, so after the drain there is room. The
 	// first value always goes.
-	var last provider.Recording
+	var last Recording
 	sent := false
-	tell := func(s provider.Recording) {
+	tell := func(s Recording) {
 		if sent && s == last {
 			return
 		}
@@ -97,7 +94,7 @@ func (r Recorders) Changes(ctx context.Context) <-chan provider.Recording {
 			if ctx.Err() != nil {
 				return false
 			}
-			tell(provider.Recording{})
+			tell(Recording{})
 			log("pulse: cannot follow the programs that record: " + err.Error())
 			return true
 		})
@@ -110,7 +107,7 @@ var errServerWent = errors.New("the sound server went")
 
 // watchRecording follows one connection until it fails (it gives the
 // error) or ctx ends (it gives nil).
-func watchRecording(ctx context.Context, tell func(provider.Recording)) error {
+func watchRecording(ctx context.Context, tell func(Recording)) error {
 	return watch(ctx, recordMask, countsForRecording, queryRecording, tell)
 }
 
@@ -165,25 +162,25 @@ func watch[T any](ctx context.Context, mask proto.SubscriptionMask, counts func(
 }
 
 // queryRecording reads the state from the server.
-func queryRecording(c *proto.Client) (provider.Recording, error) {
+func queryRecording(c *proto.Client) (Recording, error) {
 	var server proto.GetServerInfoReply
 	if err := c.Request(&proto.GetServerInfo{}, &server); err != nil {
-		return provider.Recording{}, err
+		return Recording{}, err
 	}
 	var sources proto.GetSourceInfoListReply
 	if err := c.Request(&proto.GetSourceInfoList{}, &sources); err != nil {
-		return provider.Recording{}, err
+		return Recording{}, err
 	}
 	var outputs proto.GetSourceOutputInfoListReply
 	if err := c.Request(&proto.GetSourceOutputInfoList{}, &outputs); err != nil {
-		return provider.Recording{}, err
+		return Recording{}, err
 	}
 	return RecordingOf(server.DefaultSourceName, sources, outputs), nil
 }
 
 // RecordingOf applies the rule to what the server gives: the name of the
 // default source, the sources and the source outputs.
-func RecordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outputs []*proto.GetSourceOutputInfoReply) provider.Recording {
+func RecordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outputs []*proto.GetSourceOutputInfoReply) Recording {
 	running := false
 	defaultIndex, hasDefault := uint32(0), false
 	for _, s := range sources {
@@ -214,9 +211,9 @@ func RecordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outp
 		}
 	}
 	if !running || named == nil {
-		return provider.Recording{}
+		return Recording{}
 	}
-	return provider.Recording{On: true, App: strings.TrimSpace(prop(named.Properties, "application.name"))}
+	return Recording{On: true, App: strings.TrimSpace(prop(named.Properties, "application.name"))}
 }
 
 // prop gives a property as text, without the closing NUL.

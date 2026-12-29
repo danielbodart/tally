@@ -1,9 +1,11 @@
-// Package pulse speaks to PulseAudio (or PipeWire's pulse server), with
-// github.com/jfreymuth/pulse. Events tells of audio device events: it
-// counts sink, source, server and card events, not streams or clients:
-// the events that the TS took from `pactl subscribe` with the filter
+// Package pulse is the driver of PulseAudio (or PipeWire's pulse
+// server), with github.com/jfreymuth/pulse. It imports no tally package
+// but clock and retry. Events tells of audio device events: it counts
+// sink, source, server and card events, not streams or clients: the
+// events that the TS took from `pactl subscribe` with the filter
 // /\bon (sink|source|server|card)\b(?!-)/. Mute sets the mute of the
-// default input. Recorders tells when a program records.
+// default input. Recorders tells when a program records, and Sources
+// which inputs are there.
 package pulse
 
 import (
@@ -19,11 +21,10 @@ import (
 	"github.com/jfreymuth/pulse/proto"
 
 	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/retry"
 )
 
-// Events is the AudioEvents of the user's sound server.
+// Events follows the device events of the user's sound server.
 type Events struct {
 	// Log writes one line to the log.
 	Log func(string)
@@ -202,7 +203,7 @@ func open(ctx context.Context, callback func(any), lost func()) (*proto.Client, 
 // DefaultSource is the name that the server reads as its default input.
 const DefaultSource = "@DEFAULT_SOURCE@"
 
-// Mute is the SourceMute of the user's server. Each call opens its own
+// Mute sets the mute of the default input of the user's server. Each call opens its own
 // connection: the calls are rare. The zero Mute is ready to use.
 type Mute struct{}
 
@@ -314,8 +315,3 @@ func readCookieFrom(paths []string) ([]byte, error) {
 	}
 	return make([]byte, 256), nil
 }
-
-var (
-	_ provider.AudioEvents = Events{}
-	_ provider.SourceMute  = Mute{}
-)
