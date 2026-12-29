@@ -161,6 +161,7 @@ The `tally` binary has these modules. Each module adds its sources, actions, tri
 - ATEM: the `atem` source, the `atem.fade` action, and the `atem` section. See [The ATEM](#the-atem).
 - Camera: the `camera` source, its actions, and the `camera` section. See [The camera key](#the-camera-key).
 - Headset: the `headset` source and section. See [Headset](#headset).
+- Denon: the power, input, volume, mute and sound mode of a Denon receiver, and the `denon` section. See [`docs/modules/denon.md`](docs/modules/denon.md).
 
 ### States
 

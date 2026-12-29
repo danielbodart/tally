@@ -16,8 +16,12 @@ A fact marked "read" comes from documents or source code.
 
 ## Status
 
-This document is a plan. No code exists yet.
-`building-blocks.md` gives the changes to tally that come before this work.
+This document is a plan. `building-blocks.md` gives the changes to tally that come before this work.
+
+What is built:
+
+- **Denon**: `driver/denon` and the `denon` module. See [`modules/denon.md`](modules/denon.md).
+  A read-only smoke test on 29 December 2026 read the power, input, volume, mute, sound mode and the input list of the real Denon.
 
 ## Terms
 
@@ -91,6 +95,10 @@ The telnet protocol sends lines of plain text over TCP.
 - In standby, the Denon keeps its last input. The HTTP status gave `Power OFF` with input `SAT/CBL`.
 - The Sky puck woke and claimed the active source, but the Denon stayed in standby.
   So tally must send `PWON` itself.
+
+- The lists of `SSFUN ?` and `SSSOD ?` have no end line. The replies of two queries can mix:
+  the `PS` lines of `MS?` came between the `SSFUN` lines. Tested on 29 December 2026.
+- In standby, `MVMAX` was `71`, not `98`. Tested on 29 December 2026.
 
 Queries and their replies (tested):
 
@@ -449,7 +457,7 @@ All off is at the end of the top row, away from the input keys.
 
 1. Build the building blocks from `building-blocks.md` that this deck needs.
    These are the source and action contracts, and a platform with no desktop.
-2. Add the `denon` driver: one telnet connection, push events, reconnect with backoff, and a fake for tests.
+2. Done: the `denon` driver: one telnet connection, push events, reconnect with backoff, and a fake for tests.
 3. Add the `cec` driver: kernel ioctls, a recording device address, devices by HDMI path, and recorded messages for tests.
 4. Add the `ir` driver: RC6 pulses to `/dev/lirc0`, with the carrier ioctl.
 5. Add the Pi to the moonlight image: the binary, the system unit, the udev rule and the groups.
