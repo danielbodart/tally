@@ -9,6 +9,7 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/surface"
@@ -18,7 +19,15 @@ import (
 // before the first log line. At a signal it stops the triggers and the
 // engine, clears the deck and ends with code 0.
 func (e *env) daemon(path string) error {
-	cfg, err := config.Load(path)
+	set := e.platform(e.log)
+	if set.Close != nil {
+		defer set.Close()
+	}
+	mods, err := modules(e.commands, set)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(path, mods)
 	if err != nil {
 		return err
 	}
@@ -33,14 +42,6 @@ func (e *env) daemon(path string) error {
 		return err
 	}
 	r.Layout = cfg.Theme
-	set := e.platform(e.log)
-	if set.Close != nil {
-		defer set.Close()
-	}
-	mods, err := modules(e.commands, set)
-	if err != nil {
-		return err
-	}
 	var eng *engine.Engine
 	// The brightness is cut to a whole number, as the Uint8Array of the
 	// TS deck library cut it.
@@ -48,7 +49,6 @@ func (e *env) daemon(path string) error {
 	eng = engine.New(cfg, engine.Deps{
 		Surface: deck,
 		Modules: mods,
-		Media:   set.Media,
 		Fade:    set.Fade,
 		Art:     art.New(e.artDir(), e.log),
 		Clock:   e.clock,
@@ -121,18 +121,26 @@ func (e *env) daemon(path string) error {
 }
 
 // modules gives the modules of the daemon, in the order of the wiring.
-// The engine mounts those that the config uses.
+// The engine mounts those that the config uses. The drivers of set can
+// be nil: `tally check` gives an empty set, as only the names and the
+// sections of the modules count there.
 //
-// TODO(step 4, step 5): the media and audio modules give the "player"
-// and "audio" topics, and the other fields of platform.Set become
-// modules here.
+// TODO(step 5): the audio module gives the "audio" topic.
 func modules(commands command.Options, set platform.Set) (*module.Registry, error) {
-	mods := []module.Module{command.New(commands)}
+	audio := func(ctx context.Context) <-chan struct{} {
+		ch := make(chan struct{})
+		go func() {
+			<-ctx.Done()
+			close(ch)
+		}()
+		return ch
+	}
 	if set.Audio != nil {
-		mods = append(mods, module.Events(config.TopicAudio, set.Audio.Changes))
+		audio = set.Audio.Changes
 	}
-	if set.Media != nil {
-		mods = append(mods, module.Events(config.TopicPlayer, set.Media.Changes))
-	}
-	return module.NewRegistry(mods...)
+	return module.NewRegistry(
+		command.New(commands),
+		module.Events("audio", audio),
+		media.New(set.Media),
+	)
 }

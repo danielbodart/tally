@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 )
 
@@ -24,7 +25,7 @@ type mixer struct {
 	g    *rig
 }
 
-func (m *mixer) run(argv []string) provider.Result {
+func (m *mixer) run(argv []string) command.Output {
 	m.mu.Lock()
 	h := m.hold
 	m.mu.Unlock()
@@ -46,13 +47,13 @@ func (m *mixer) run(argv []string) provider.Result {
 		m.pos = 0
 	}
 	m.pos = max(-100, min(100, m.pos))
-	return provider.Result{Stdout: strconv.Itoa(m.pos) + "\n"}
+	return command.Output{Stdout: "position=" + strconv.Itoa(m.pos) + "\n"}
 }
 
 func newMixRig(t *testing.T) (*rig, *mixer) {
 	t.Helper()
 	m := &mixer{}
-	g := newRig(t, mixConfig, map[string]func([]string) provider.Result{"*": m.run})
+	g := newRig(t, mixConfig, map[string]func([]string) command.Output{"*": m.run})
 	m.g = g
 	g.e.Start()
 	g.settle()
@@ -181,7 +182,7 @@ func TestADialWithoutTheRoleIgnoresTheWheel(t *testing.T) {
 	m := &mixer{}
 	cfg := `{"dials": [{"turn": ["mix", "{direction}", "{step}"], "directions": {"left": "voices", "right": "music"},
 		"status": ["mix", "status"], "panel": {"kind": "balance", "left": "Voices", "right": "Music"}}]}`
-	g := newRig(t, cfg, map[string]func([]string) provider.Result{"*": m.run})
+	g := newRig(t, cfg, map[string]func([]string) command.Output{"*": m.run})
 	g.e.Start()
 	g.settle()
 	g.headset(chatWheel(100, 70))

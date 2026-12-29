@@ -12,6 +12,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -29,7 +30,11 @@ func (e *env) calibrate(args []string) error {
 	}
 	var cfg *config.Config
 	if hasPath {
-		if cfg, err = config.Load(path); err != nil {
+		mods, err := modules(e.commands, platform.Set{})
+		if err != nil {
+			return err
+		}
+		if cfg, err = config.Load(path, mods); err != nil {
 			return err
 		}
 	}

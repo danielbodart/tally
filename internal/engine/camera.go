@@ -65,10 +65,7 @@ type cameraKey struct {
 	fade  provider.FadeState
 	ftb   provider.Fade
 	// use tells if a program uses the camera.
-	use    provider.CameraUse
-	status reporter
-	// ok tells that the last run of the power status worked.
-	ok  bool
+	use provider.CameraUse
 	src *binding
 	w   warner
 	// polls are the runs of the power status after a power command.
@@ -88,19 +85,10 @@ func newCameraKey(e *Engine, i int, k *config.CameraKey) *cameraKey {
 	return c
 }
 
-// report takes the result of a run of the power status. It comes
-// before the state of the same run.
-func (c *cameraKey) report(r core.Result) {
-	c.status.result(c.e.log, keyName(c.i)+" power status", r)
-	c.ok = r.Code == 0
-}
-
-// took takes the output of the power status.
+// took takes the state of the power status. A failed status gives the
+// default state: the power is not known.
 func (c *cameraKey) took(s state.State) {
-	p := status.PowerUnknown
-	if c.ok {
-		p = status.ParsePower(core.TextOf(&s))
-	}
+	p := status.PowerOf(s)
 	if p != c.power {
 		c.power = p
 		c.draw()
@@ -122,8 +110,8 @@ func (c *cameraKey) draw() {
 
 func (c *cameraKey) start() {
 	e := c.e
-	c.src = e.bindStatus(config.Status{Argv: c.k.Power.Status}, c.k.Power.Refresh,
-		slotHook{state: c.took, report: c.report})
+	c.src = e.bindStatus(config.Status{SourceRef: core.SourceRef{Name: core.ExecSource, Args: c.k.Power.Status}},
+		c.k.Power.Refresh, c.took)
 	if e.d.Fade == nil {
 		return
 	}
@@ -195,10 +183,10 @@ func (c *cameraKey) press() {
 	case "off", "unknown":
 		c.setPower(true)
 	case "starting":
-		c.e.log(keyName(c.i) + ": the ATEM " + c.k.Host + " starts; the tap does nothing")
+		c.e.log(c.e.keyName(c.i) + ": the ATEM " + c.k.Host + " starts; the tap does nothing")
 	default:
 		if c.fading != nil {
-			c.e.log(keyName(c.i) + ": a fade runs; the tap does nothing")
+			c.e.log(c.e.keyName(c.i) + ": a fade runs; the tap does nothing")
 			return
 		}
 		c.toggle()
@@ -211,7 +199,7 @@ func (c *cameraKey) doubleTap() {}
 // toggle toggles the fade to black, as the ATEM key does.
 func (c *cameraKey) toggle() {
 	failed := func(msg string) {
-		c.e.log(keyName(c.i) + ": " + msg)
+		c.e.log(c.e.keyName(c.i) + ": " + msg)
 		c.w.warn()
 	}
 	if c.ftb == nil {
@@ -255,7 +243,7 @@ func (c *cameraKey) startFade(toBlack, tap bool) {
 			if g != c.fadeGen {
 				return
 			}
-			c.e.log(keyName(c.i) + ": the ATEM " + c.k.Host + " did not start a fade")
+			c.e.log(c.e.keyName(c.i) + ": the ATEM " + c.k.Host + " did not start a fade")
 			c.stopFade()
 			c.w.warn()
 		})
@@ -307,10 +295,10 @@ func (c *cameraKey) setPower(on bool) {
 	if on {
 		argv, word, p = c.k.Power.On, "on", status.PowerOn
 	}
-	c.e.log(keyName(c.i) + ": camera power " + word + ": " + core.Show(argv))
+	c.e.log(c.e.keyName(c.i) + ": camera power " + word + ": " + core.Show(argv))
 	c.e.run(argv, func(r core.Result) {
 		if r.Code != 0 {
-			c.e.log(failure(keyName(c.i)+" power "+word, r))
+			c.e.log(failure(c.e.keyName(c.i)+" power "+word, r))
 			c.w.warn()
 		} else if c.power != p {
 			c.power = p

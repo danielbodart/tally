@@ -15,6 +15,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/streamdeck"
@@ -71,7 +72,7 @@ func (s *seen) wait(t *testing.T, want ...string) {
 
 // pumps are the provider streams that the daemon can start.
 var pumps = []string{"pump display", "pump headset chatmix=true", "pump headset chatmix=false", "pump recorders",
-	"pump sources", "pump camera ATEM Mini Pro", "pump audio", "pump player", "pump follow", "fade open 10.0.0.227"}
+	"pump sources", "pump camera ATEM Mini Pro", "pump audio", "pump media", "pump follow", "fade open 10.0.0.227"}
 
 // stream is a fake provider stream: it writes "pump <name>" when it
 // starts, and its channel closes when ctx ends.
@@ -127,7 +128,7 @@ func (f fakeFollower) Lines(ctx context.Context, argv []string) <-chan struct{} 
 	return stream[struct{}](f.s, ctx, "follow")
 }
 
-// fakeMedia is the testkit Media, and it tells when the player trigger
+// fakeMedia is the testkit Media, and it tells when the media module
 // follows it.
 type fakeMedia struct {
 	*testkit.Media
@@ -135,7 +136,7 @@ type fakeMedia struct {
 }
 
 func (m fakeMedia) Changes(ctx context.Context) <-chan struct{} {
-	return stream[struct{}](m.s, ctx, "player")
+	return stream[struct{}](m.s, ctx, "media")
 }
 
 // seenRunner is the testkit Runner, and it tells each command.
@@ -191,11 +192,11 @@ func fakeCommands(s *seen, runner *testkit.Runner) command.Options {
 // fullPlatform gives a platform.Set with a fake in every field.
 func fullPlatform(s *seen) platform.Set {
 	tape := &testkit.Tape{}
-	media := fakeMedia{testkit.NewMedia(tape), s}
+	player := testkit.NewPlayer(tape)
 	return platform.Set{
 		Audio:  fakeAudio{s},
-		Media:  media,
-		Player: testkit.NewPlayer(tape),
+		Media:  media.Options{Media: fakeMedia{testkit.NewMedia(tape), s}, Player: player},
+		Player: player,
 		Fade: func(host string) provider.Fade {
 			s.add("fade open " + host)
 			return testkit.NewFade(host, tape)
@@ -219,7 +220,7 @@ func runDaemon(t *testing.T, config string, answers map[string]string, want ...s
 	s := newSeen()
 	runner := testkit.NewRunner(&testkit.Tape{})
 	for cmd, out := range answers {
-		runner.Answer(cmd, provider.Result{Stdout: out})
+		runner.Answer(cmd, command.Output{Stdout: out})
 	}
 	f.env.platform = func(func(string)) platform.Set { return fullPlatform(s) }
 	f.env.commands = fakeCommands(s, runner)
@@ -239,9 +240,9 @@ func runDaemon(t *testing.T, config string, answers map[string]string, want ...s
 // starts.
 func TestDaemonColdStartOnTheDesk(t *testing.T) {
 	answers := map[string]string{
-		"/run/current-system/sw/bin/deck-audio source status": "live 88\n",
-		"/run/current-system/sw/bin/deck-audio sink status":   "live 100\n",
-		"/run/current-system/sw/bin/audio-mix status":         "0\n",
+		"/run/current-system/sw/bin/deck-audio source status": "live\nlevel=88\n",
+		"/run/current-system/sw/bin/deck-audio sink status":   "live\nlevel=100\n",
+		"/run/current-system/sw/bin/audio-mix status":         "position=0\n",
 		"/run/current-system/sw/bin/deck-output-status":       "Arctis Nova 3X live\n",
 		"/run/current-system/sw/bin/studio video status":      "off\n",
 	}
@@ -256,7 +257,7 @@ func TestDaemonColdStartOnTheDesk(t *testing.T) {
 		want = append(want, "run "+cmd)
 	}
 	used := []string{"pump display", "pump headset chatmix=true", "pump recorders", "pump sources",
-		"pump camera ATEM Mini Pro", "pump audio", "pump player", "fade open 10.0.0.227"}
+		"pump camera ATEM Mini Pro", "pump audio", "pump media", "fade open 10.0.0.227"}
 	s := runDaemon(t, example, answers, append(want, used...)...)
 	for _, p := range pumps {
 		if !slices.Contains(used, p) && s.has(p) {
@@ -269,7 +270,7 @@ func TestDaemonColdStartOnTheDesk(t *testing.T) {
 // The display still starts: the sleep is on by default.
 func TestDaemonStartsOnlyWhatTheConfigUses(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plain.json")
-	if err := os.WriteFile(path, []byte(`{"keys": [{"label": "A", "press": ["a"]}]}`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"version": 2, "keys": [{"label": "A", "press": ["a"]}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s := runDaemon(t, path, nil, "draw key 0", "draw panel 3", "pump display")

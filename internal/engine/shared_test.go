@@ -5,9 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/command"
 )
 
 // Two keys with the same status share one source: it runs once at the
@@ -20,17 +19,17 @@ func TestKeysWithOneStatusShareItsSource(t *testing.T) {
 		 "states": {"Speakers live": {"sub": "Active"}, "default": {"sub": "Ready"}}},
 		{"label": "Headset", "status": ["output"], "press": ["set", "Headset"], "refresh": ["audio"],
 		 "states": {"Headset live": {"sub": "Active"}, "default": {"sub": "Ready"}}}]}`,
-		map[string]func([]string) provider.Result{
-			"output": func([]string) provider.Result {
+		map[string]func([]string) command.Output{
+			"output": func([]string) command.Output {
 				mu.Lock()
 				defer mu.Unlock()
-				return provider.Result{Stdout: shown + "\n"}
+				return command.Output{Stdout: shown + "\n"}
 			},
-			"set Headset": func([]string) provider.Result {
+			"set Headset": func([]string) command.Output {
 				mu.Lock()
 				defer mu.Unlock()
 				shown = "Headset live"
-				return provider.Result{}
+				return command.Output{}
 			},
 		})
 	g.e.Start()
@@ -59,7 +58,7 @@ func TestKeysWithOneStatusShareItsSource(t *testing.T) {
 	}
 	g.s.mu.Unlock()
 	// One fire of the topic that both keys follow runs the source once.
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
 	if got := g.r.took(); len(got) != 4 {
 		t.Errorf("ran %v after the audio fire, want one more run", got)

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/command"
 )
 
 // gestureConfig: key 0 has a long press, key 1 a double tap, key 2 both,
@@ -19,7 +19,7 @@ const gestureConfig = `{"keys": [
 
 func newGestureRig(t *testing.T) *rig {
 	t.Helper()
-	g := newRig(t, gestureConfig, map[string]func([]string) provider.Result{"*": out("")})
+	g := newRig(t, gestureConfig, map[string]func([]string) command.Output{"*": out("")})
 	g.e.Start()
 	g.settle()
 	return g
@@ -119,7 +119,7 @@ func TestTheRingGrowsFrom200To500ms(t *testing.T) {
 func TestGestureTimesFromTheTheme(t *testing.T) {
 	g := newRig(t, `{"theme": {"gestures": {"longPress": 800, "doubleTap": 400, "holdFrom": 300}},
 		"keys": [{"press": ["tap"], "longPress": ["long"]}, {"press": ["t1"], "doubleTap": ["d1"]}]}`,
-		map[string]func([]string) provider.Result{"*": out("")})
+		map[string]func([]string) command.Output{"*": out("")})
 	g.e.Start()
 	g.settle()
 	g.keyDown(0)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -51,25 +52,25 @@ func (a *audio) mutes() []bool {
 	return append([]bool(nil), a.sets...)
 }
 
-func (a *audio) answers() map[string]func([]string) provider.Result {
-	status := func() provider.Result {
+func (a *audio) answers() map[string]func([]string) command.Output {
+	status := func() command.Output {
 		if a.muted {
-			return provider.Result{Stdout: "muted 40\n"}
+			return command.Output{Stdout: "muted\nlevel=40\n"}
 		}
-		return provider.Result{Stdout: "live 40\n"}
+		return command.Output{Stdout: "live\nlevel=40\n"}
 	}
-	return map[string]func([]string) provider.Result{
-		"setup": func([]string) provider.Result {
+	return map[string]func([]string) command.Output{
+		"setup": func([]string) command.Output {
 			a.mu.Lock()
 			defer a.mu.Unlock()
-			return provider.Result{Stdout: a.setup + " live\n"}
+			return command.Output{Stdout: a.setup + " live\n"}
 		},
-		"mic status": func([]string) provider.Result {
+		"mic status": func([]string) command.Output {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			return status()
 		},
-		"mic toggle": func([]string) provider.Result {
+		"mic toggle": func([]string) command.Output {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			a.muted = !a.muted
@@ -98,7 +99,7 @@ func (g *rig) switchTo(a *audio, setup string) {
 	a.mu.Lock()
 	a.setup = setup
 	a.mu.Unlock()
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
 }
 

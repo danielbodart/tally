@@ -8,7 +8,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -21,8 +21,8 @@ const modeConfig = `{"brightness": 60, "keyArea": {"inset": 3, "offset": {"x": -
 		null,
 		{"press": ["pause"], "panel": {"kind": "now-playing"}}]}`
 
-func modeAnswers() map[string]func([]string) provider.Result {
-	return map[string]func([]string) provider.Result{"*": out("")}
+func modeAnswers() map[string]func([]string) command.Output {
+	return map[string]func([]string) command.Output{"*": out("")}
 }
 
 // modeRig is a rig with the mode's config, started, and the looks that
@@ -180,7 +180,7 @@ func TestModeTakesAllInput(t *testing.T) {
 		t.Errorf("commands ran: %q", g.r.took()[before:])
 	}
 	// A status that refreshes updates the control, not the panel.
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
 	if len(g.r.took()) == before {
 		t.Fatal("no refresh ran")

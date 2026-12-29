@@ -1,12 +1,12 @@
 package engine
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/status"
 )
 
@@ -90,7 +90,7 @@ func (e *Engine) startHeadset() {
 	if !e.hs.pauses() || e.d.Player == nil {
 		return
 	}
-	e.listen(config.TopicPlayer, e.checkPause)
+	e.listen(mediaTopic, e.checkPause)
 }
 
 // Headset tells the engine the new state of the headset. It never
@@ -224,7 +224,7 @@ func (e *Engine) autoSwitch(argv config.Argv, why string) {
 // hasAudio tells if a refresh list has the audio trigger.
 func hasAudio(ts []config.Trigger) bool {
 	for _, t := range ts {
-		if t.Topic == config.TopicAudio {
+		if t.Topic == audioTopic {
 			return true
 		}
 	}
@@ -233,9 +233,9 @@ func hasAudio(ts []config.Trigger) bool {
 
 // headsetStatus takes a new status of the output key: it tells if the
 // headset is the active setup.
-func (e *Engine) headsetStatus(stdout string) {
+func (e *Engine) headsetStatus(s state.State) {
 	h := &e.hs
-	active := status.HeadsetActive(h.output.k, stdout)
+	active := status.HeadsetActive(h.output.k, s)
 	if active == h.active {
 		return
 	}
@@ -292,10 +292,10 @@ func (e *Engine) refuseOutputPress(c *commandKey) bool {
 		return false
 	case !s.Connected:
 		c.hint = hintOff
-		e.log(keyName(c.i) + " press: the headset is off; tally does not switch to it")
+		e.log(c.e.keyName(c.i) + " press: the headset is off; tally does not switch to it")
 	case s.Bluetooth:
 		c.hint = hintBluetooth
-		e.log(keyName(c.i) + " press: the headset is in Bluetooth mode; tally does not switch to it")
+		e.log(c.e.keyName(c.i) + " press: the headset is in Bluetooth mode; tally does not switch to it")
 	default:
 		return false
 	}
@@ -340,7 +340,11 @@ func (e *Engine) setSourceMute(muted bool, why string) {
 	})
 }
 
-func keyName(i int) string { return "key " + strconv.Itoa(i) }
+// keyName names key i in the log: its id, else "key i".
+func (e *Engine) keyName(i int) string { return e.cfg.KeySlot(i) }
+
+// dialName names dial i in the log: its id, else "dial i".
+func (e *Engine) dialName(i int) string { return e.cfg.DialSlot(i) }
 
 // pauseMedia pauses the active player if it plays, while the headset is
 // the active setup, and remembers the pause.
@@ -461,3 +465,12 @@ func MixPosition(m provider.ChatMix, chatRight bool) float64 {
 	}
 	return float64(max(-100, min(100, left-right)))
 }
+
+// The topics that the headset logic uses: the media module's, and the
+// audio topic.
+//
+// TODO(step 5, step 8): the headset module names them in its own code.
+const (
+	mediaTopic = "media"
+	audioTopic = "audio"
+)

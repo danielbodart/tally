@@ -9,11 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
-	"github.com/danielbodart/tally/internal/provider"
 )
 
 // The topics, the intervals and the follow commands through the real
@@ -78,13 +76,13 @@ func (s *streams) contexts() []context.Context {
 // streamRig is a rig whose topics and follow commands come from st.
 func streamRig(t *testing.T, cfg string, st *streams) *rig {
 	t.Helper()
-	answers := map[string]func([]string) provider.Result{"*": out("")}
+	answers := map[string]func([]string) command.Output{"*": out("")}
 	var g *rig
 	g = newRig(t, cfg, answers, func(d *Deps) {
 		mods, err := module.NewRegistry(
 			command.New(command.Options{Run: func(argv []string) command.Output { return g.run(argv) }, Lines: st.lines}),
-			module.Events(config.TopicAudio, st.changes("audio")),
-			module.Events(config.TopicPlayer, st.changes("player")))
+			module.Events("audio", st.changes("audio")),
+			module.Events("media", st.changes("media")))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +132,7 @@ func TestTopicsAreSharedAndDebounced(t *testing.T) {
 	g := streamRig(t, `{"keys": [
 		{"label": "a1", "status": ["a1"], "refresh": ["audio"]},
 		{"label": "a2", "status": ["a2"], "refresh": ["audio"]},
-		{"label": "p", "status": ["p"], "refresh": ["player"]},
+		{"label": "p", "status": ["p"], "refresh": ["media"]},
 		{"label": "f1", "status": ["f1"], "refresh": [{"follow": ["f", "x"]}]},
 		{"label": "f2", "status": ["f2"], "refresh": [{"follow": ["f", "x"]}]},
 		{"label": "g", "status": ["g"], "refresh": [{"follow": ["f", "y"]}]}]}`, st)
@@ -142,7 +140,7 @@ func TestTopicsAreSharedAndDebounced(t *testing.T) {
 	g.settle()
 	// One stream for each topic, and one process for each different
 	// follow command.
-	if got := st.opened(); !slices.Equal(got, []string{"audio", "player", "f x", "f y"}) {
+	if got := st.opened(); !slices.Equal(got, []string{"audio", "media", "f x", "f y"}) {
 		t.Fatalf("opens %v", got)
 	}
 	from := 0
@@ -173,11 +171,11 @@ func TestTopicsAreSharedAndDebounced(t *testing.T) {
 	if got := g.since(&from); !slices.Equal(got, []string{"f1", "f2"}) {
 		t.Errorf("follow: %v", got)
 	}
-	st.send("player")
-	waitCalls(g, "player", 1)
+	st.send("media")
+	waitCalls(g, "media", 1)
 	g.advance(50 * time.Millisecond)
 	if got := g.since(&from); !slices.Equal(got, []string{"p"}) {
-		t.Errorf("player: %v", got)
+		t.Errorf("media: %v", got)
 	}
 	// The stop ends every stream and process.
 	g.e.Stop()
@@ -213,7 +211,7 @@ func TestFireDropsAPendingDebounce(t *testing.T) {
 	g.since(&from)
 	st.send("audio")
 	waitCalls(g, "audio", 1)
-	g.e.post(func() { host{g.e}.Fire(config.TopicAudio) })
+	g.e.post(func() { host{g.e}.Fire("audio") })
 	g.settle()
 	if got := g.since(&from); !slices.Equal(got, []string{"a"}) {
 		t.Errorf("fire: %v", got)

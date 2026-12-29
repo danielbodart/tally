@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,9 +9,7 @@ import (
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/internal/status"
 )
 
 // The bindings: a slot's status is an open source. The engine opens a
@@ -21,7 +18,8 @@ import (
 // runs the hooks of all of its slots and its watchers, on the loop, and
 // a refresh (after a press of any of them) runs it once for all. So the
 // Speakers and Headset keys, which both show deck-output-status, both
-// draw after a press of either.
+// draw after a press of either. A failed observation logs once for the
+// source, with the source's name, not once for each slot.
 //
 // A refresh list binds triggers to a binding: a topic, an interval
 // (core: a ticker on the engine's clock, first fire after one period,
@@ -34,19 +32,14 @@ type binding struct {
 	h        core.Handle
 	has      bool
 	now      state.State
-	slots    []slotHook
+	slots    []func(state.State)
 	watchers map[int]func(state.State)
-	next     int
+	// rep logs the failures of the source.
+	rep  reporter
+	next int
 	// triggers are the triggers that refresh the binding, so that two
 	// slots with the same trigger refresh it once.
 	triggers map[string]bool
-}
-
-// slotHook is what a slot does with its source: take a state, and take
-// the result of an observation for its failure log.
-type slotHook struct {
-	state  func(state.State)
-	report func(core.Result)
 }
 
 // refreshAll refreshes each binding once, also when it is in the list
@@ -86,19 +79,8 @@ func (e *Engine) open(key string, ref core.SourceRef) *binding {
 		e.log(ref.String() + ": no source " + ref.Name)
 		return b
 	}
-	// TODO(step 4): a shared source logs its failure once, with the
-	// source's name, not once for each slot (decided). The log text
-	// changes then; until then each slot logs as before.
 	env := core.Env{Ctx: e.ctx, Clock: e.d.Clock, Log: e.d.Log, Args: ref.Args,
-		Report: func(r core.Result) {
-			e.post(func() {
-				for _, s := range b.slots {
-					if s.report != nil {
-						s.report(r)
-					}
-				}
-			})
-		}}
+		Report: func(r core.Result) { e.post(func() { b.rep.result(e.log, "status", r) }) }}
 	b.h = src.Open(env, func(s state.State) { e.post(func() { e.emitted(b, s) }) })
 	return b
 }
@@ -107,7 +89,7 @@ func (e *Engine) open(key string, ref core.SourceRef) *binding {
 func (e *Engine) emitted(b *binding, s state.State) {
 	b.has, b.now = true, s
 	for _, h := range b.slots {
-		h.state(s)
+		h(s)
 	}
 	ids := make([]int, 0, len(b.watchers))
 	for id := range b.watchers {
@@ -143,24 +125,15 @@ func (e *Engine) addWatcher(ref core.SourceRef, fn func(state.State), now bool) 
 // bindStatus binds a slot to its status: it opens the source (which
 // runs it once now), and subscribes the triggers of the refresh list.
 // A slot with no status has no binding: nil.
-func (e *Engine) bindStatus(s config.Status, ts []config.Trigger, hook slotHook) *binding {
+func (e *Engine) bindStatus(s config.Status, ts []config.Trigger, hook func(state.State)) *binding {
 	if !s.IsSet() {
 		return nil
 	}
-	ref := statusRef(s)
+	ref := s.SourceRef
 	b := e.open(ref.Key(), ref)
 	b.slots = append(b.slots, hook)
 	e.subscribe(b, ts)
 	return b
-}
-
-// statusRef gives the source of a status: the command module's exec
-// source for an argv, or the built-in media source.
-func statusRef(s config.Status) core.SourceRef {
-	if s.Media {
-		return core.SourceRef{Name: mediaSource}
-	}
-	return core.SourceRef{Name: core.ExecSource, Args: s.Argv}
 }
 
 // subscribe makes each trigger of a refresh list refresh the binding,
@@ -257,45 +230,4 @@ func (e *Engine) stopSources() {
 		e.unmount[i]()
 	}
 	e.unmount = nil
-}
-
-// mediaSource is the name of the built-in "media" status.
-//
-// TODO(step 4): the media module gives it.
-const mediaSource = "media"
-
-// media is the built-in "media" status: MPRIS with Deps.Media, else
-// playerctl and busctl through the exec action.
-type media struct{ e *Engine }
-
-func (m media) Open(env core.Env, emit func(state.State)) core.Handle {
-	e := m.e
-	name := core.Show(status.MediaShow(e.d.Media))
-	h := &serialHandle{}
-	h.s = core.NewSerial(func(done func()) {
-		e.spawn(func() func() {
-			r := status.Media(e.ctx, execRunner{e}, e.d.Media)
-			return func() {
-				env.Report(core.Result{Name: name, Code: r.Code, Stderr: r.Stderr})
-				emit(core.TextState(r.Stdout))
-				e.post(done)
-			}
-		})
-	})
-	h.s.Run(nil)
-	return h
-}
-
-type serialHandle struct{ s *core.Serial }
-
-func (h *serialHandle) Refresh(done func()) { h.s.Run(done) }
-func (h *serialHandle) Close()              {}
-
-// execRunner runs the commands of the playerctl "media" status with the
-// exec action.
-type execRunner struct{ e *Engine }
-
-func (r execRunner) Run(argv []string) provider.Result {
-	res := r.e.exec.Run(context.Background(), core.ExecRef(argv), nil)
-	return provider.Result{Code: res.Code, Stdout: core.TextOf(res.State), Stderr: res.Stderr}
 }

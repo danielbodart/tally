@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/state"
 )
 
@@ -53,7 +53,7 @@ func TestComposedWaitDoesNotHangSettle(t *testing.T) {
 	for name, ref := range shapes {
 		t.Run(name, func(t *testing.T) {
 			g := newRig(t, `{"keys": [{"label": "A", "press": ["a"]}]}`,
-				map[string]func([]string) provider.Result{"ok": out(""), "a": out("")})
+				map[string]func([]string) command.Output{"ok": out(""), "a": out("")})
 			g.e.Start()
 			g.settle()
 			src := &pushSource{}

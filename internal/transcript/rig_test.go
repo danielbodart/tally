@@ -16,6 +16,7 @@ import (
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/testkit"
 )
@@ -41,24 +42,23 @@ type rig struct {
 
 func newRig(t *testing.T, path string) *rig {
 	t.Helper()
-	cfg, err := config.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	tape := &testkit.Tape{}
 	clk := clock.NewFake(t0)
 	g := &rig{t: t, tape: tape, surface: testkit.NewSurface(tape), runner: testkit.NewRunner(tape),
-		topics: testkit.NewTopics(config.TopicAudio, config.TopicPlayer), clk: clk, media: testkit.NewMedia(tape),
+		topics: testkit.NewTopics("audio"), clk: clk, media: testkit.NewMedia(tape),
 		player: testkit.NewPlayer(tape), fades: map[string]*testkit.Fade{}}
-	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.runner.Output})},
-		g.topics.Modules()...)...)
+	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.runner.Output}),
+		media.New(media.Options{Media: g.media, Player: g.player})}, g.topics.Modules()...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path, mods)
 	if err != nil {
 		t.Fatal(err)
 	}
 	g.e = engine.New(cfg, engine.Deps{
 		Surface: g.surface,
 		Modules: mods,
-		Media:   g.media,
 		Fade:    g.fade,
 		Art:     testkit.NewArt(tape),
 		Clock:   clk,
@@ -110,8 +110,8 @@ func (g *rig) dialDown(i int)    { g.feed(input.DialDown, i, 0) }
 func (g *rig) dialUp(i int)      { g.feed(input.DialUp, i, 0) }
 func (g *rig) dialTurn(i, n int) { g.feed(input.DialTurn, i, n) }
 func (g *rig) stripTap(i int)    { g.feed(input.StripTap, i, 0) }
-func (g *rig) fireAudio()        { g.topics.Fire(config.TopicAudio) }
-func (g *rig) firePlayer()       { g.topics.Fire(config.TopicPlayer) }
+func (g *rig) fireAudio()        { g.topics.Fire("audio") }
+func (g *rig) firePlayer()       { g.topics.Fire(media.Topic) }
 func (g *rig) advance(d time.Duration) {
 	// Advance 1 ms at a time, with a settle after each. Every timer of
 	// the engine is a whole number of milliseconds, so a timer fires at
@@ -137,6 +137,6 @@ func (g *rig) camera(dev string, u provider.CameraUse) {
 func (g *rig) setFade(host string, s provider.FadeStatus) { g.fadeOf(host).Set(s) }
 func (g *rig) failFade(host, msg string)                  { g.fadeOf(host).Fail(msg) }
 
-func (g *rig) answer(cmd string, r provider.Result)    { g.runner.Answer(cmd, r) }
-func (g *rig) setMedia(t provider.MediaTrack, ok bool) { g.media.Set(t, ok) }
-func (g *rig) setPlayer(bus, status string)            { g.player.Set(bus, status) }
+func (g *rig) answer(cmd string, r command.Output) { g.runner.Answer(cmd, r) }
+func (g *rig) setMedia(t media.Track, ok bool)     { g.media.Set(t, ok) }
+func (g *rig) setPlayer(bus, status string)        { g.player.Set(bus, status) }

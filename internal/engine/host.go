@@ -18,10 +18,6 @@ type host struct{ e *Engine }
 
 var _ module.Host = host{}
 
-// commandModule is the module of the argv forms of the config (the
-// exec action, the exec and follow sources).
-const commandModule = "command"
-
 // initHost makes the parts of the engine that the modules use.
 func (e *Engine) initHost() {
 	e.actions = map[string]core.Action{}
@@ -31,8 +27,6 @@ func (e *Engine) initHost() {
 	e.overlays = map[string][]module.Overlay{}
 	e.guards = map[string][]module.Guard{}
 	e.lanes = core.NewLanes()
-	// TODO(step 4): the media module gives the media source.
-	e.sources[mediaSource] = media{e}
 	e.exec = &core.Executor{
 		Lookup: func(name string) (core.Action, bool) {
 			e.amu.Lock()
@@ -76,51 +70,22 @@ func (e *Engine) initHost() {
 func (e *Engine) mount() {
 	h := host{e}
 	for _, m := range e.d.Modules.Used(uses(e.cfg, e.d.Player != nil)) {
-		if stop := m.Mount(h, nil); stop != nil {
+		if stop := m.Mount(h, e.cfg.Sections[m.Section().Key]); stop != nil {
 			e.unmount = append(e.unmount, stop)
 		}
 	}
 }
 
 // uses gives the names that the config uses, for the choice of the
-// modules: "command" when a key or a dial can run a command (an argv,
-// and the playerctl of the "media" status without MPRIS), and the
-// topics of the refresh lists. The output key's pauseMedia uses the
-// "player" topic when there is a Player to pause.
+// modules (see config.Names). The output key's pauseMedia listens to the
+// "media" topic when there is a Player to pause.
 //
-// TODO(step 4): the config gives the names of its bindings and
-// sections. Each module declares the bare names it owns (the command
-// module owns "exec" and "follow"), and the registry asks it: no
-// guess from a prefix.
+// TODO(step 8): the headset module names the media module's actions.
 func uses(cfg *config.Config, player bool) map[string]bool {
-	names := map[string]bool{}
-	topics := func(ts []config.Trigger) {
-		for _, t := range ts {
-			if t.Topic != "" {
-				names[t.Topic] = true
-			}
-		}
-	}
+	names := cfg.Names()
 	for _, k := range cfg.Keys {
-		switch k := k.(type) {
-		case *config.CommandKey:
-			names[commandModule] = true
-			topics(k.Refresh)
-			if k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia && player {
-				names[config.TopicPlayer] = true
-			}
-		case *config.MediaKey:
-			names[commandModule] = true
-			topics(k.Refresh)
-		case *config.CameraKey:
-			names[commandModule] = true
-			topics(k.Power.Refresh)
-		}
-	}
-	for _, d := range cfg.Dials {
-		if d != nil {
-			names[commandModule] = true
-			topics(d.Refresh)
+		if k, ok := k.(*config.CommandKey); ok && k.Headset.Role == config.HeadsetOutput && k.Headset.PauseMedia && player {
+			names[mediaTopic] = true
 		}
 	}
 	return names
@@ -178,7 +143,7 @@ func (h host) DeviceLane(device string) *core.Lane           { return h.e.lanes.
 // Aim turns a dial to a target, as the ChatMix wheel does.
 func (h host) Aim(dial string, target float64) {
 	for i, d := range h.e.dials {
-		if d != nil && module.DialSlot(i) == dial {
+		if d != nil && h.e.cfg.DialSlot(i) == dial {
 			d.turns.To(target)
 		}
 	}
@@ -204,15 +169,16 @@ type slotted interface {
 	warnNow()
 }
 
-// slot gives the control of a slot, or nil.
+// slot gives the control of a slot, or nil. A slot is the id of a key
+// or a dial, or "key N" and "dial N" for one with no id.
 func (e *Engine) slot(name string) slotted {
 	for i, k := range e.keys {
-		if s, ok := k.(slotted); ok && module.KeySlot(i) == name {
+		if s, ok := k.(slotted); ok && e.cfg.KeySlot(i) == name {
 			return s
 		}
 	}
 	for i, d := range e.dials {
-		if d != nil && module.DialSlot(i) == name {
+		if d != nil && e.cfg.DialSlot(i) == name {
 			return d
 		}
 	}

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/input"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/command"
 )
 
 // sleepConfig has a key, the two chord dials and a dial that turns.
@@ -16,7 +16,7 @@ const sleepConfig = `{"keys": [{"label": "Mic", "press": ["k"]}],
 
 func newSleepRig(t *testing.T, cfg string) *rig {
 	t.Helper()
-	g := newRig(t, cfg, map[string]func([]string) provider.Result{"*": out("")})
+	g := newRig(t, cfg, map[string]func([]string) command.Output{"*": out("")})
 	g.e.Start()
 	g.settle()
 	return g

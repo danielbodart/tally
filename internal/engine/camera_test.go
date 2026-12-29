@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -21,31 +22,31 @@ type plug struct {
 	fail bool
 }
 
-func (p *plug) answers() map[string]func([]string) provider.Result {
-	set := func(on bool) func([]string) provider.Result {
-		return func([]string) provider.Result {
+func (p *plug) answers() map[string]func([]string) command.Output {
+	set := func(on bool) func([]string) command.Output {
+		return func([]string) command.Output {
 			p.mu.Lock()
 			defer p.mu.Unlock()
 			if p.fail {
-				return provider.Result{Code: 1, Stderr: "no answer"}
+				return command.Output{Code: 1, Stderr: "no answer"}
 			}
 			p.on = on
-			return provider.Result{}
+			return command.Output{}
 		}
 	}
-	return map[string]func([]string) provider.Result{
+	return map[string]func([]string) command.Output{
 		"studio on":  set(true),
 		"studio off": set(false),
-		"studio status": func([]string) provider.Result {
+		"studio status": func([]string) command.Output {
 			p.mu.Lock()
 			defer p.mu.Unlock()
 			if p.fail {
-				return provider.Result{Code: 1}
+				return command.Output{Code: 1}
 			}
 			if p.on {
-				return provider.Result{Stdout: "on\n"}
+				return command.Output{Stdout: "on\n"}
 			}
-			return provider.Result{Stdout: "off\n"}
+			return command.Output{Stdout: "off\n"}
 		},
 	}
 }

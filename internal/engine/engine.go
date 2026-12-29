@@ -53,18 +53,13 @@ type ArtCache interface {
 
 // Deps is everything the engine uses. Surface and Clock are needed.
 // Modules give the sources, actions and topics: the command module
-// gives the commands. Without Media, the "media" status runs playerctl
-// and busctl. Without Fade, an ATEM key stays offline. Without Art, no
-// cover shows.
+// gives the commands, the media module the "media" source. Without
+// Fade, an ATEM key stays offline. Without Art, no image shows.
 type Deps struct {
 	Surface Surface
 	// Modules are the modules of the wiring. The engine mounts those
 	// that the config uses, at the start.
 	Modules *module.Registry
-	// Media gives the built-in "media" status.
-	//
-	// TODO(step 4): the media module gives the media source.
-	Media provider.Media
 	// Fade gives the fade to black of an ATEM host. It connects by itself.
 	//
 	// TODO(step 7): the atem module.
@@ -196,8 +191,6 @@ func New(cfg *config.Config, d Deps) *Engine {
 			case config.HeadsetMic:
 				e.hs.mic = c
 			}
-		case *config.MediaKey:
-			e.keys[i] = newMediaKey(e, i, k)
 		case *config.AtemKey:
 			e.keys[i] = newAtemKey(e, i, k)
 		case *config.CameraKey:
@@ -264,9 +257,9 @@ func (e *Engine) Inputs(in provider.Inputs) {
 			now := e.missing(c.k)
 			switch {
 			case now && !was[i]:
-				e.log(keyName(i) + ": the input " + c.k.Needs[in.Default] + " is not there; the key shows NO MIC")
+				e.log(e.keyName(i) + ": the input " + c.k.Needs[in.Default] + " is not there; the key shows NO MIC")
 			case !now && was[i]:
-				e.log(keyName(i) + ": no input is missing; the key shows its status")
+				e.log(e.keyName(i) + ": no input is missing; the key shows its status")
 			}
 			c.draw()
 		}
@@ -434,9 +427,31 @@ func (e *Engine) run(argv []string, then func(core.Result)) {
 }
 
 // do runs an action and gives its result to then, on the loop.
-func (e *Engine) do(ref core.ActionRef, then func(core.Result)) {
+func (e *Engine) do(ref core.ActionRef, then func(core.Result)) { e.doVars(ref, nil, then) }
+
+// logFailures logs a failed action: one line for each failed leaf, with
+// its path in a composite action ("key 3 press all[1]: ..."). A single
+// command logs as "key 3 press: <command> exited 1: <stderr>".
+func (e *Engine) logFailures(what string, r core.Result) {
+	fs := core.Failures(r)
+	if len(fs) == 0 {
+		e.log(failure(what, r))
+		return
+	}
+	for _, f := range fs {
+		w := what
+		if f.Path != "" {
+			w += " " + f.Path
+		}
+		e.log(failure(w, f.Result))
+	}
+}
+
+// doVars runs an action with vars and gives its result to then, on the
+// loop.
+func (e *Engine) doVars(ref core.ActionRef, vars core.Vars, then func(core.Result)) {
 	e.spawn(func() func() {
-		r := e.exec.Run(e.ctx, ref, nil)
+		r := e.exec.Run(e.ctx, ref, vars)
 		if then == nil {
 			return nil
 		}

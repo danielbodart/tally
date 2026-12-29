@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 )
 
@@ -23,11 +24,11 @@ func newAutoRig(t *testing.T, cfg, setup string, first provider.HeadsetState) (*
 	a := &audio{setup: setup}
 	answers := a.answers()
 	for _, s := range []string{"Arctis", "Speakers"} {
-		answers["switch "+s] = func([]string) provider.Result {
+		answers["switch "+s] = func([]string) command.Output {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			a.setup = s
-			return provider.Result{}
+			return command.Output{}
 		}
 	}
 	p := &fakePlayer{bus: spotify, status: "Playing"}

@@ -2,12 +2,12 @@ package engine
 
 import (
 	"math"
-	"strconv"
 	"time"
 
 	"github.com/danielbodart/tally/internal/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/panel"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/state"
@@ -59,33 +59,33 @@ func (e *Engine) drawFace(i int, f view.Face, warn bool) {
 	e.drawKey(i, view.Key{Kind: view.KeyFace, Face: f})
 }
 
-// pressThenRefresh runs a key's press command, if any, warns if it
-// fails, and then always runs the status again.
-func (e *Engine) pressThenRefresh(i int, press config.Argv, w *warner, src *binding) {
+// pressThenRefresh runs a key's press action, if any, warns if it
+// fails, and then always runs the status again. A composite action shows
+// one waiting ring and warns once.
+func (e *Engine) pressThenRefresh(i int, press config.Action, w *warner, src *binding) {
 	if press == nil {
 		src.refresh(nil)
 		return
 	}
 	end := e.beginBusy(i, busyFrom)
-	e.run(press, func(r core.Result) {
+	e.do(*press, func(r core.Result) {
 		end()
-		if r.Code != 0 {
-			e.log(failure("key "+strconv.Itoa(i)+" press", r))
+		if r.Failed() {
+			e.logFailures(e.keyName(i)+" press", r)
 			w.warn()
 		}
 		src.refresh(nil)
 	})
 }
 
-// commandKey shows the state its status command prints.
+// commandKey is the generic key: it shows the state of its status.
 type commandKey struct {
-	e      *Engine
-	i      int
-	k      *config.CommandKey
-	stdout string
-	status reporter
-	src    *binding
-	w      warner
+	e   *Engine
+	i   int
+	k   *config.CommandKey
+	now state.State
+	src *binding
+	w   warner
 	// flash shows PRESS ON HEADSET on the mic key, and HEADSET OFF or
 	// BLUETOOTH MODE (as hint tells) on the output key, for WarnFor.
 	flash warner
@@ -99,21 +99,27 @@ func newCommandKey(e *Engine, i int, k *config.CommandKey) *commandKey {
 	return c
 }
 
-// took takes a new state of the status. Also after a failure: empty
-// output shows the default state.
+// took takes a new state of the status. A failed status gives the
+// default state. A face with an image loads it; the face without it
+// shows until then.
 func (c *commandKey) took(s state.State) {
-	c.stdout = core.TextOf(&s)
+	c.now = s
 	if c.k.Headset.Role == config.HeadsetOutput {
-		c.e.headsetStatus(c.stdout)
+		c.e.headsetStatus(s)
 	}
 	c.draw()
+	c.e.loadImage(face.Image(c.k.Face, s), func(url string) {
+		if face.Image(c.k.Face, c.now) == url {
+			c.draw()
+		}
+	})
 }
 
 func (c *commandKey) draw() {
 	var f view.Face
 	switch c.k.Headset.Role {
 	case config.HeadsetOutput:
-		f = status.HeadsetFace(c.k, c.stdout, c.e.hs.now)
+		f = status.HeadsetFace(c.k, c.now, c.e.hs.now)
 		switch {
 		case c.flash.on && c.hint == hintBluetooth:
 			f = status.BluetoothMode(f)
@@ -121,24 +127,26 @@ func (c *commandKey) draw() {
 			f = status.HeadsetOff(f)
 		}
 	case config.HeadsetMic:
-		f = status.MicFace(c.k, c.stdout, c.e.hs.now, c.e.hs.active, c.flash.on, c.e.missing(c.k), c.e.rec)
+		f = status.MicFace(c.k, c.now, c.e.hs.now, c.e.hs.active, c.flash.on, c.e.missing(c.k), c.e.rec)
 	default:
-		f = status.KeyFace(c.k, c.stdout, c.e.missing(c.k), c.e.rec)
+		f = status.KeyFace(c.k, c.now, c.e.missing(c.k), c.e.rec)
+	}
+	if cover := c.e.image(face.Image(c.k.Face, c.now)); cover != "" {
+		f.HasBackground = true
+		f.Background = view.Background{Image: cover, Overlay: c.k.Face.ImageOverlay}
 	}
 	c.e.drawFace(c.i, f, c.w.on)
 }
 
 func (c *commandKey) start() {
-	what := keyName(c.i) + " status"
-	c.src = c.e.bindStatus(c.k.Status, c.k.Refresh, slotHook{state: c.took,
-		report: func(r core.Result) { c.status.result(c.e.log, what, r) }})
+	c.src = c.e.bindStatus(c.k.Status, c.k.Refresh, c.took)
 }
 
 func (c *commandKey) refreshStatus() { c.src.refresh(nil) }
 func (c *commandKey) warnNow()       { c.w.warn() }
 
 func (c *commandKey) press() {
-	if c.k.Headset.Role == config.HeadsetMic && c.e.refuseMicPress(keyName(c.i)+" press") {
+	if c.k.Headset.Role == config.HeadsetMic && c.e.refuseMicPress(c.e.keyName(c.i)+" press") {
 		return
 	}
 	if c.k.Headset.Role == config.HeadsetOutput && c.e.refuseOutputPress(c) {
@@ -158,73 +166,32 @@ func (c *commandKey) gestures() (long, double bool) {
 func (c *commandKey) longPress() { c.e.pressThenRefresh(c.i, c.k.LongPress, &c.w, c.src) }
 func (c *commandKey) doubleTap() { c.e.pressThenRefresh(c.i, c.k.DoubleTap, &c.w, c.src) }
 
-// mediaKey shows the last active player and its cover.
-type mediaKey struct {
-	e      *Engine
-	i      int
-	k      *config.MediaKey
-	track  *panel.Track
-	status reporter
-	src    *binding
-	w      warner
-}
-
-func newMediaKey(e *Engine, i int, k *config.MediaKey) *mediaKey {
-	m := &mediaKey{e: e, i: i, k: k}
-	m.w = warner{e: e, redraw: m.draw}
-	return m
-}
-
-// took takes a new state of the status.
-func (m *mediaKey) took(s state.State) {
-	e, k := m.e, m.k
-	m.track = nil
-	if t, ok := status.ParseTrack(core.TextOf(&s), k.Hosts); ok {
-		m.track = &t
-	}
-	m.draw()
-	// The cover comes later; the face without it shows until then.
-	if url := m.artURL(); k.Art && url != "" && e.d.Art != nil {
-		if _, ok := e.d.Art.Peek(url); !ok {
-			e.d.Art.Get(url, func(uri string) {
-				e.post(func() {
-					if uri != "" && m.artURL() == url {
-						m.draw()
-					}
-				})
-			})
-		}
-	}
-}
-
-func (m *mediaKey) artURL() string {
-	if m.track == nil {
+// image gives the data URI of an image that the art cache has, or "".
+func (e *Engine) image(url string) string {
+	if url == "" || e.d.Art == nil {
 		return ""
 	}
-	return m.track.Art
+	uri, _ := e.d.Art.Peek(url)
+	return uri
 }
 
-func (m *mediaKey) draw() {
-	cover := ""
-	if url := m.artURL(); url != "" && m.e.d.Art != nil {
-		cover, _ = m.e.d.Art.Peek(url)
+// loadImage loads an image that the art cache does not have yet, and
+// calls loaded on the loop when it came.
+func (e *Engine) loadImage(url string, loaded func(url string)) {
+	if url == "" || e.d.Art == nil {
+		return
 	}
-	m.e.drawFace(m.i, status.MediaFace(m.k, m.track, cover), m.w.on)
+	if _, ok := e.d.Art.Peek(url); ok {
+		return
+	}
+	e.d.Art.Get(url, func(uri string) {
+		e.post(func() {
+			if uri != "" {
+				loaded(url)
+			}
+		})
+	})
 }
-
-func (m *mediaKey) start() {
-	what := keyName(m.i) + " status"
-	m.src = m.e.bindStatus(m.k.Status, m.k.Refresh, slotHook{state: m.took,
-		report: func(r core.Result) { m.status.result(m.e.log, what, r) }})
-}
-func (m *mediaKey) press()         { m.e.pressThenRefresh(m.i, m.k.Press, &m.w, m.src) }
-func (m *mediaKey) stop()          { m.w.stop() }
-func (m *mediaKey) refreshStatus() { m.src.refresh(nil) }
-func (m *mediaKey) warnNow()       { m.w.warn() }
-
-func (m *mediaKey) gestures() (long, double bool) { return m.k.LongPress != nil, m.k.DoubleTap != nil }
-func (m *mediaKey) longPress()                    { m.e.pressThenRefresh(m.i, m.k.LongPress, &m.w, m.src) }
-func (m *mediaKey) doubleTap()                    { m.e.pressThenRefresh(m.i, m.k.DoubleTap, &m.w, m.src) }
 
 // atemKey follows the fade to black of an ATEM switcher and toggles it.
 type atemKey struct {
@@ -267,7 +234,7 @@ func (a *atemKey) draw() { a.e.drawFace(a.i, status.AtemFace(a.k, a.state), a.w.
 // from the switcher.
 func (a *atemKey) press() {
 	failed := func(msg string) {
-		a.e.log("key " + strconv.Itoa(a.i) + ": " + msg)
+		a.e.log(a.e.keyName(a.i) + ": " + msg)
 		a.w.warn()
 	}
 	if a.fade == nil {
@@ -293,17 +260,16 @@ func (a *atemKey) stop() {
 
 // dialControl runs a dial's commands and shows its panel.
 type dialControl struct {
-	e       *Engine
-	i       int
-	d       *config.Dial
-	stdout  string
-	track   *panel.Track
-	trackAt time.Time
-	ticker  *clock.Ticker
-	status  reporter
-	src     *binding
-	turns   *core.Coalescer
-	w       warner
+	e   *Engine
+	i   int
+	d   *config.Dial
+	now state.State
+	// at is the time of now, for the progress of a playing track.
+	at     time.Time
+	ticker *clock.Ticker
+	src    *binding
+	turns  *core.Coalescer
+	w      warner
 }
 
 func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
@@ -318,7 +284,7 @@ func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
 			done()
 			return
 		}
-		c.act(TurnArgv(d.Turn, d.Directions, d.Step, ticks), "turn", done)
+		c.act(*d.Turn, TurnVars(d.Directions, d.Step, ticks), "turn", done)
 	}, aim)
 	return c
 }
@@ -329,14 +295,14 @@ func newDialControl(e *Engine, i int, d *config.Dial) *dialControl {
 // left), as the panel draws it. When the panel shows no position, the
 // status runs first.
 func (c *dialControl) aim(target float64, done func()) {
-	from, ok := panel.ParseBalance(c.stdout)
+	from, ok := panel.BalanceOf(c.now)
 	if !ok {
 		c.src.refresh(func() {
-			if from, ok := panel.ParseBalance(c.stdout); ok {
+			if from, ok := panel.BalanceOf(c.now); ok {
 				c.turnTo(from, target, done)
 				return
 			}
-			c.e.log("dial " + strconv.Itoa(c.i) + ": the panel shows no position; cannot follow the ChatMix wheel")
+			c.e.log(c.e.dialName(c.i) + ": the panel shows no position; cannot follow the ChatMix wheel")
 			done()
 		})
 		return
@@ -354,38 +320,18 @@ func (c *dialControl) turnTo(from, target float64, done func()) {
 	if delta > 0 {
 		ticks = -1
 	}
-	c.act(TurnArgv(c.d.Turn, c.d.Directions, math.Abs(delta), ticks), "ChatMix", done)
+	c.act(*c.d.Turn, TurnVars(c.d.Directions, math.Abs(delta), ticks), "ChatMix", done)
 }
 
-// readable tells if the panel can read an output.
-func (c *dialControl) readable(stdout string) bool {
-	switch c.d.Panel.Kind {
-	case panel.Level:
-		_, _, ok := panel.ParseLevel(stdout)
-		return ok
-	case panel.Balance:
-		_, ok := panel.ParseBalance(stdout)
-		return ok
-	case panel.NowPlaying:
-		_, ok := status.ParseTrack(stdout, c.d.Panel.Hosts)
-		return ok
-	}
-	return false
-}
-
-// accept takes an output as the new state if the panel can read it, or
+// accept takes a state as the new state if the panel can read it, or
 // always if asked to. It tells if it took it.
-func (c *dialControl) accept(stdout string, always bool) bool {
-	if !c.readable(stdout) && !always {
+func (c *dialControl) accept(s state.State, always bool) bool {
+	if !panel.Readable(c.d.Panel.Kind, s) && !always {
 		return false
 	}
-	c.stdout = stdout
+	c.now = s
 	if c.d.Panel.Kind == panel.NowPlaying {
-		c.track = nil
-		if t, ok := status.ParseTrack(stdout, c.d.Panel.Hosts); ok {
-			c.track = &t
-		}
-		c.trackAt = c.e.d.Clock.Now()
+		c.at = c.e.d.Clock.Now()
 		c.tick()
 	}
 	c.draw()
@@ -394,7 +340,8 @@ func (c *dialControl) accept(stdout string, always bool) bool {
 
 // tick moves the progress bar once a second while something plays.
 func (c *dialControl) tick() {
-	playing := c.track != nil && c.track.Status == "playing" && c.track.HasLength
+	t, ok := panel.TrackOf(c.now)
+	playing := ok && t.Status == "playing" && t.HasLength
 	if playing && c.ticker == nil {
 		var r *clock.Ticker
 		r = clock.Every(c.e.d.Clock, tickEvery, func() {
@@ -415,13 +362,13 @@ func (c *dialControl) tick() {
 // act runs a press or turn command. The helpers print the new state; if
 // this one did not, the status runs. The output counts even after a
 // failure, if the panel can read it.
-func (c *dialControl) act(argv []string, what string, done func()) {
-	c.e.run(argv, func(r core.Result) {
-		if r.Code != 0 {
-			c.e.log(failure("dial "+strconv.Itoa(c.i)+" "+what, r))
+func (c *dialControl) act(a core.ActionRef, vars core.Vars, what string, done func()) {
+	c.e.doVars(a, vars, func(r core.Result) {
+		if r.Failed() {
+			c.e.logFailures(c.e.dialName(c.i)+" "+what, r)
 			c.w.warn()
 		}
-		if !c.accept(core.TextOf(r.State), false) {
+		if r.State == nil || !c.accept(*r.State, false) {
 			c.src.refresh(done)
 			return
 		}
@@ -433,31 +380,28 @@ func (c *dialControl) act(argv []string, what string, done func()) {
 
 // press runs the press command. A dial with none does nothing.
 func (c *dialControl) press() {
-	if c.d.Headset.Role == config.HeadsetMic && c.e.refuseMicPress("dial "+strconv.Itoa(c.i)+" press") {
+	if c.d.Headset.Role == config.HeadsetMic && c.e.refuseMicPress(c.e.dialName(c.i)+" press") {
 		return
 	}
 	if c.d.Press != nil {
-		c.act(c.d.Press, "press", nil)
+		c.act(*c.d.Press, nil, "press", nil)
 	}
 }
 
 func (c *dialControl) view() view.Panel {
 	elapsed := 0.0
-	if c.track != nil {
+	if c.d.Panel.Kind == panel.NowPlaying {
 		// Whole milliseconds, as Date.now() gave them.
-		elapsed = float64(c.e.d.Clock.Now().UnixMilli()-c.trackAt.UnixMilli()) / 1000
+		elapsed = float64(c.e.d.Clock.Now().UnixMilli()-c.at.UnixMilli()) / 1000
 	}
-	p := panel.View(c.d.Panel, c.stdout, c.track, elapsed)
+	p := panel.View(c.d.Panel, c.now, elapsed)
 	p.Last, p.Warn = c.i == config.DialCount-1, c.w.on
 	return p
 }
 
 func (c *dialControl) draw() { c.e.drawPanel(c.i, c.view()) }
 func (c *dialControl) start() {
-	what := "dial " + strconv.Itoa(c.i) + " status"
-	c.src = c.e.bindStatus(c.d.Status, c.d.Refresh, slotHook{
-		state:  func(s state.State) { c.accept(core.TextOf(&s), true) },
-		report: func(r core.Result) { c.status.result(c.e.log, what, r) }})
+	c.src = c.e.bindStatus(c.d.Status, c.d.Refresh, func(s state.State) { c.accept(s, true) })
 }
 
 func (c *dialControl) refreshStatus() { c.src.refresh(nil) }

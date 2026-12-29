@@ -18,6 +18,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/golden"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/render"
@@ -158,7 +159,7 @@ func TestCommandLine(t *testing.T) {
 
 func TestCheckError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.json")
-	if err := os.WriteFile(path, []byte(`{"brightness": 200}`), 0o666); err != nil {
+	if err := os.WriteFile(path, []byte(`{"version": 2, "brightness": 200}`), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	f := newFixture(t)
@@ -289,11 +290,12 @@ func renderFile(t *testing.T, r render.Renderer, file string, faces bool) render
 		t.Fatalf("code %d: %s", code, f.stderr.text())
 	}
 	// The SVG of each file, in order, with no pixels.
-	c, err := loadConfig(file)
+	mods := testMods(t)
+	c, err := config.Load(file, mods)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = renderAll(c, t.TempDir(), r, noPixels{}, renderOptions{faces: faces, onSVG: func(file, svg string, scale float64) {
+	_, err = renderAll(c, t.TempDir(), r, noPixels{}, renderOptions{mods: mods, faces: faces, onSVG: func(file, svg string, scale float64) {
 		run.files = append(run.files, file+".png")
 		run.svgs[file+".png"] = svg
 	}})
@@ -570,7 +572,15 @@ func flagIf(on bool, f string) []string {
 	return nil
 }
 
-var (
-	itoa       = strconv.Itoa
-	loadConfig = config.Load
-)
+var itoa = strconv.Itoa
+
+// testMods are the modules of `tally check` and `tally render`: no
+// platform.
+func testMods(t *testing.T) *module.Registry {
+	t.Helper()
+	mods, err := modules(command.Options{}, platform.Set{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mods
+}

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
 )
 
@@ -179,7 +181,7 @@ func step(g *rig, s string) error {
 		g.setPlayer("", "")
 		return nil
 	case "media none":
-		g.setMedia(provider.MediaTrack{}, false)
+		g.setMedia(media.Track{}, false)
 		return nil
 	case "recording off":
 		g.recording(provider.Recording{})
@@ -227,7 +229,7 @@ func step(g *rig, s string) error {
 	case "fade":
 		return fade(g, arg(1), w[2:])
 	case "media":
-		m, err := media(w[1:])
+		m, err := mediaTrack(w[1:])
 		if err != nil {
 			return err
 		}
@@ -251,13 +253,13 @@ func answer(g *rig, s string) error {
 	}
 	switch {
 	case len(w) == 1:
-		g.answer(cmd, provider.Result{Stdout: w[0]})
+		g.answer(cmd, command.Output{Stdout: w[0]})
 	case len(w) == 3 && w[0] == "exit":
 		code, err := strconv.Atoi(w[1])
 		if err != nil {
 			return err
 		}
-		g.answer(cmd, provider.Result{Code: code, Stderr: w[2]})
+		g.answer(cmd, command.Output{Code: code, Stderr: w[2]})
 	default:
 		return fmt.Errorf(`want "<stdout>" or exit <code> "<stderr>"`)
 	}
@@ -354,8 +356,8 @@ func fade(g *rig, host string, w []string) error {
 	return nil
 }
 
-func media(w []string) (provider.MediaTrack, error) {
-	m := provider.MediaTrack{Position: -1, Length: -1}
+func mediaTrack(w []string) (media.Track, error) {
+	m := media.Track{Position: -1, Length: -1}
 	for _, f := range w {
 		k, v, ok := strings.Cut(f, "=")
 		if !ok {

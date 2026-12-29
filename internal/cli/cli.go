@@ -152,7 +152,11 @@ func (e *env) dispatch(args []string) error {
 	case "run":
 		return e.daemon(path)
 	case "check":
-		if _, err := config.Load(path); err != nil {
+		mods, err := modules(e.commands, platform.Set{})
+		if err != nil {
+			return err
+		}
+		if _, err := config.Load(path, mods); err != nil {
 			return err
 		}
 		e.print(path + ": ok")

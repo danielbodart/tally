@@ -12,6 +12,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
@@ -104,10 +105,10 @@ type fakeRunner struct {
 	mu      sync.Mutex
 	e       *Engine
 	calls   []string
-	answers map[string]func(argv []string) provider.Result
+	answers map[string]func(argv []string) command.Output
 }
 
-func (r *fakeRunner) Run(argv []string) provider.Result {
+func (r *fakeRunner) Run(argv []string) command.Output {
 	cmd := strings.Join(argv, " ")
 	r.mu.Lock()
 	r.calls = append(r.calls, cmd)
@@ -117,7 +118,7 @@ func (r *fakeRunner) Run(argv []string) provider.Result {
 	}
 	r.mu.Unlock()
 	if f == nil {
-		return provider.Result{Code: 127, Stderr: "not found"}
+		return command.Output{Code: 127, Stderr: "not found"}
 	}
 	return f(argv)
 }
@@ -167,21 +168,26 @@ func release(e *Engine, ch chan struct{}) {
 	ch <- struct{}{}
 }
 
-// fakeTopics gives the topics "audio" and "player", each as a module,
-// and fires them when the test asks. A fire runs the listeners at once,
-// with no debounce, as Host.Fire does.
+// fakeTopics gives the topic "audio" as a module, and fires a topic when
+// the test asks. A fire runs the listeners at once, with no debounce, as
+// Host.Fire does. A topic of another module, such as "media", fires
+// through the engine's host.
 type fakeTopics struct {
 	mu    sync.Mutex
 	hosts map[string]module.Host
+	e     *Engine
 }
 
 func (f *fakeTopics) modules() []module.Module {
-	return []module.Module{topicModule{f, config.TopicAudio}, topicModule{f, config.TopicPlayer}}
+	return []module.Module{topicModule{f, "audio"}}
 }
 
 func (f *fakeTopics) fire(name string) {
 	f.mu.Lock()
 	h := f.hosts[name]
+	if h == nil && f.e != nil {
+		h = host{f.e}
+	}
 	f.mu.Unlock()
 	if h != nil {
 		h.Post(func() { h.Fire(name) })
@@ -195,6 +201,9 @@ type topicModule struct {
 
 func (m topicModule) Name() string            { return m.name }
 func (m topicModule) Section() module.Section { return module.Section{} }
+func (m topicModule) Provides() module.Provides {
+	return module.Provides{Topics: []string{m.name}}
+}
 func (m topicModule) Mount(h module.Host, _ any) func() {
 	h.Topic(m.name)
 	m.f.mu.Lock()
@@ -333,17 +342,33 @@ type rig struct {
 	logs *logs
 	fade *fakeFade
 	art  *fakeArt
+	// media is the player that the media module reads.
+	media *fakeMedia
 }
 
-func newRig(t *testing.T, cfgText string, answers map[string]func([]string) provider.Result, opts ...func(*Deps)) *rig {
+// v2 puts "version": 2 first in a config text, so a test gives only
+// what it tests.
+func v2(text string) string {
+	t := strings.TrimSpace(text)
+	if strings.HasPrefix(t, `{"version"`) {
+		return t
+	}
+	if strings.TrimSpace(strings.TrimPrefix(t, "{")) == "}" {
+		return `{"version": 2}`
+	}
+	return `{"version": 2, ` + strings.TrimPrefix(t, "{")
+}
+
+func newRig(t *testing.T, cfgText string, answers map[string]func([]string) command.Output, opts ...func(*Deps)) *rig {
 	t.Helper()
-	cfg, err := config.Parse([]byte(cfgText))
+	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
+		logs: &logs{}, fade: newFade(), art: newArt(), media: &fakeMedia{}}
+	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.run}),
+		media.New(media.Options{Media: g.media})}, g.t.modules()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
-		logs: &logs{}, fade: newFade(), art: newArt()}
-	mods, err := module.NewRegistry(append([]module.Module{command.New(command.Options{Run: g.run})}, g.t.modules()...)...)
+	cfg, err := config.Parse([]byte(v2(cfgText)), mods)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,6 +379,9 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) prov
 	}
 	g.e = New(cfg, d)
 	g.r.e = g.e
+	g.t.mu.Lock()
+	g.t.e = g.e
+	g.t.mu.Unlock()
 	t.Cleanup(g.e.Stop)
 	return g
 }
@@ -361,10 +389,7 @@ func newRig(t *testing.T, cfgText string, answers map[string]func([]string) prov
 func (g *rig) settle() { settle(g.e) }
 
 // run is the fake runner as the command module's Run.
-func (g *rig) run(argv []string) command.Output {
-	r := g.r.Run(argv)
-	return command.Output{Code: r.Code, Stdout: r.Stdout, Stderr: r.Stderr}
-}
+func (g *rig) run(argv []string) command.Output { return g.r.Run(argv) }
 
 // advance moves the fake time and lets the loop take what fired.
 func (g *rig) advance(d time.Duration) {
@@ -372,6 +397,26 @@ func (g *rig) advance(d time.Duration) {
 	g.settle()
 }
 
-func out(stdout string) func([]string) provider.Result {
-	return func([]string) provider.Result { return provider.Result{Stdout: stdout} }
+func out(stdout string) func([]string) command.Output {
+	return func([]string) command.Output { return command.Output{Stdout: stdout} }
+}
+
+// fakeMedia is the player of the media module: the test sets the track.
+type fakeMedia struct {
+	mu    sync.Mutex
+	track media.Track
+	ok    bool
+}
+
+func (m *fakeMedia) Changes(context.Context) <-chan struct{} { return nil }
+func (m *fakeMedia) Now(context.Context) (media.Track, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.track, m.ok, nil
+}
+
+func (m *fakeMedia) set(t media.Track) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.track, m.ok = t, true
 }

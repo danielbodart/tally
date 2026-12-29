@@ -1,16 +1,18 @@
 package engine
 
 import (
-	"context"
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/golden"
 	"github.com/danielbodart/tally/internal/input"
+	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -39,9 +41,9 @@ func TestKeysShowStatusAfterPressAndTrigger(t *testing.T) {
 	g = newRig(t, `{"keys": [{"label": "Speakers", "press": ["audio-switch", "Speakers"],
 		"status": ["audio-switch", "--current"],
 		"states": {"Speakers": {"sub": "Active", "tone": "active"}, "default": {"sub": "Ready"}},
-		"refresh": ["audio"]}]}`, map[string]func([]string) provider.Result{
-		"audio-switch --current": func([]string) provider.Result { return provider.Result{Stdout: current + "\n"} },
-		"audio-switch Speakers":  func([]string) provider.Result { current = "Speakers"; return provider.Result{} },
+		"refresh": ["audio"]}]}`, map[string]func([]string) command.Output{
+		"audio-switch --current": func([]string) command.Output { return command.Output{Stdout: current + "\n"} },
+		"audio-switch Speakers":  func([]string) command.Output { current = "Speakers"; return command.Output{} },
 	})
 	g.e.Start()
 	g.settle()
@@ -60,7 +62,7 @@ func TestKeysShowStatusAfterPressAndTrigger(t *testing.T) {
 		t.Errorf("after press: %+v", f)
 	}
 	current = "Headset"
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
 	if f := g.face(0); f.Sub != "Ready" {
 		t.Errorf("after trigger: %+v", f)
@@ -80,8 +82,8 @@ func TestKeysShowStatusAfterPressAndTrigger(t *testing.T) {
 
 func TestFailedPressWarnsThenNot(t *testing.T) {
 	g := newRig(t, `{"keyArea": {"inset": 3, "offset": {"x": -3}}, "keys": [{"label": "Next", "press": ["playerctl", "next"]}]}`,
-		map[string]func([]string) provider.Result{
-			"playerctl next": func([]string) provider.Result { return provider.Result{Code: 1, Stderr: "x\nNo players found\n"} },
+		map[string]func([]string) command.Output{
+			"playerctl next": func([]string) command.Output { return command.Output{Code: 1, Stderr: "x\nNo players found\n"} },
 		})
 	g.e.Start()
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
@@ -125,7 +127,7 @@ func TestDialTicksCoalesce(t *testing.T) {
 	var g *rig
 	g = newRig(t, `{"dials": [{"turn": ["deck-audio", "sink", "{direction}", "{step}"], "step": 2,
 		"status": ["deck-audio", "sink", "status"], "panel": {"kind": "level", "label": "Volume"}}]}`,
-		map[string]func([]string) provider.Result{"*": func(argv []string) provider.Result {
+		map[string]func([]string) command.Output{"*": func(argv []string) command.Output {
 			if argv[2] == "up" {
 				g.r.hold(hold)
 				v := 0.0
@@ -134,7 +136,7 @@ func TestDialTicksCoalesce(t *testing.T) {
 				}
 				volume += v
 			}
-			return provider.Result{Stdout: "live " + strconv.FormatFloat(volume, 'f', -1, 64) + "\n"}
+			return command.Output{Stdout: "live\nlevel=" + strconv.FormatFloat(volume, 'f', -1, 64) + "\n"}
 		}})
 	g.e.Start()
 	g.settle()
@@ -166,9 +168,9 @@ func TestDialTicksCoalesce(t *testing.T) {
 func TestEmptyTurnOutputAsksStatus(t *testing.T) {
 	g := newRig(t, `{"dials": [null, null, null, {"turn": ["playerctl", "position", "{step}{direction}"],
 		"directions": {"left": "-", "right": "+"}, "step": 5, "status": ["now"], "panel": {"kind": "now-playing"}}]}`,
-		map[string]func([]string) provider.Result{
+		map[string]func([]string) command.Output{
 			"playerctl position 5+": out(""),
-			"now":                   out("Playing\tspotify\t\tSong\tBand\t1000000\t10000000\n"),
+			"now":                   out("playing\nsource=spotify\ntitle=Song\nartist=Band\nposition=1\nlength=10\n"),
 		})
 	g.e.Start()
 	g.settle()
@@ -201,11 +203,11 @@ func TestEmptyTurnOutputAsksStatus(t *testing.T) {
 }
 
 func TestNowPlayingTicker(t *testing.T) {
-	line := "Playing\tspotify\t\tSong\tBand\t0\t100000000\n"
+	line := "playing\nsource=spotify\ntitle=Song\nartist=Band\nposition=0\nlength=100\n"
 	g := newRig(t, `{"dials": [{"press": ["p"], "status": ["now"], "panel": {"kind": "now-playing"}}]}`,
-		map[string]func([]string) provider.Result{
-			"now": func([]string) provider.Result { return provider.Result{Stdout: line} },
-			"p":   func([]string) provider.Result { return provider.Result{Stdout: line} },
+		map[string]func([]string) command.Output{
+			"now": func([]string) command.Output { return command.Output{Stdout: line} },
+			"p":   func([]string) command.Output { return command.Output{Stdout: line} },
 		})
 	g.e.Start()
 	g.settle()
@@ -213,7 +215,7 @@ func TestNowPlayingTicker(t *testing.T) {
 		t.Fatalf("%d timers", g.clk.Pending())
 	}
 	// Paused: no ticker, and no time added.
-	line = "Paused\tspotify\t\tSong\tBand\t5000000\t100000000\n"
+	line = "paused\nsource=spotify\ntitle=Song\nartist=Band\nposition=5\nlength=100\n"
 	g.e.Feed(input.Event{Kind: input.StripTap, Index: 0})
 	g.settle()
 	if g.clk.Pending() != 0 {
@@ -225,7 +227,7 @@ func TestNowPlayingTicker(t *testing.T) {
 	}
 	// No length: no ticker, no progress.
 	// Dial 0 is a chord dial: it presses on release.
-	line = "Playing\tspotify\t\tSong\tBand\t5000000\t0\n"
+	line = "playing\nsource=spotify\ntitle=Song\nartist=Band\nposition=5\nlength=0\n"
 	g.e.Feed(input.Event{Kind: input.DialDown, Index: 0})
 	g.e.Feed(input.Event{Kind: input.DialUp, Index: 0})
 	g.settle()
@@ -291,13 +293,16 @@ func TestAtemWithoutFade(t *testing.T) {
 	}
 }
 
+// mediaKey is the media key of the README: a generic key on the media
+// source.
+const mediaKey = `{"status": {"source": "media"}, "refresh": ["media"], "press": ["pp"], "label": "{source}", "image": "{art}",
+	"states": {"playing": {"icon": "pause", "sub": "Playing"}, "paused": {"icon": "play", "sub": "Paused"},
+	"none": {"icon": "play", "label": "Media", "sub": "No player", "tone": "dim"}}}`
+
 func TestMediaKeyCover(t *testing.T) {
-	line := "Playing\tspotify\thttps://open.spotify.com/x\tT\tA\t1\t2\thttps://i/cover.jpg\n"
-	g := newRig(t, `{"keys": [{"kind": "media", "status": ["now"], "press": ["pp"]}]}`,
-		map[string]func([]string) provider.Result{
-			"now": func([]string) provider.Result { return provider.Result{Stdout: line} },
-			"pp":  out(""),
-		})
+	g := newRig(t, `{"keys": [`+mediaKey+`]}`, map[string]func([]string) command.Output{"pp": out("")})
+	g.media.set(media.Track{Status: "Playing", Player: "spotify", URL: "https://open.spotify.com/x", Title: "T", Artist: "A",
+		Position: 1, Length: 2, ArtURL: "https://i/cover.jpg"})
 	g.e.Start()
 	g.settle()
 	if f := g.face(0); f.Label != "Spotify" || f.Sub != "Playing" || f.HasBackground {
@@ -318,10 +323,10 @@ func TestMediaKeyCover(t *testing.T) {
 		t.Errorf("gets %q", g.art.gets)
 	}
 	// A cover that comes after the track changed does not draw.
-	line = "Playing\tspotify\t\tT2\tA\t1\t2\thttps://i/two.jpg\n"
+	g.media.set(media.Track{Status: "Playing", Player: "spotify", Title: "T2", Artist: "A", Position: 1, Length: 2, ArtURL: "https://i/two.jpg"})
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
 	g.settle()
-	line = "Paused\tspotify\t\tT3\tA\t1\t2\thttps://i/three.jpg\n"
+	g.media.set(media.Track{Status: "Paused", Player: "spotify", Title: "T3", Artist: "A", Position: 1, Length: 2, ArtURL: "https://i/three.jpg"})
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
 	g.settle()
 	draws := g.s.draws
@@ -333,30 +338,20 @@ func TestMediaKeyCover(t *testing.T) {
 	if f := g.face(0); f.HasBackground || f.Sub != "Paused" {
 		t.Errorf("stale: %+v", f)
 	}
-	// The default refresh of a media key is the player trigger.
+	// The refresh of the key is the media topic.
 	listeners := map[string]int{}
 	for name, tp := range g.e.topics {
 		listeners[name] = len(tp.listeners)
 	}
-	if len(g.e.tickers) != 0 || listeners[config.TopicPlayer] != 1 || listeners[config.TopicAudio] != 0 {
+	if len(g.e.tickers) != 0 || listeners["media"] != 1 || listeners["audio"] != 0 {
 		t.Errorf("triggers %v, %d tickers", listeners, len(g.e.tickers))
 	}
 }
 
-type fakeMedia struct {
-	track provider.MediaTrack
-	ok    bool
-}
-
-func (m *fakeMedia) Changes(context.Context) <-chan struct{} { return nil }
-func (m *fakeMedia) Now(context.Context) (provider.MediaTrack, bool, error) {
-	return m.track, m.ok, nil
-}
-
-func TestNativeMediaStatus(t *testing.T) {
-	m := &fakeMedia{}
-	g := newRig(t, `{"keys": [{"kind": "media"}], "dials": [null, null, null, {"status": "media", "panel": {"kind": "now-playing"}}]}`,
-		nil, func(d *Deps) { d.Media = m })
+// The media source runs no command. With no player it gives "none",
+// and the shared source logs once, with its name.
+func TestMediaSource(t *testing.T) {
+	g := newRig(t, `{"keys": [`+mediaKey+`], "dials": [null, null, null, {"status": {"source": "media"}, "refresh": ["media"], "panel": {"kind": "now-playing"}}]}`, nil)
 	g.e.Start()
 	g.settle()
 	if f := g.face(0); f.Sub != "No player" || f.Tone != "dim" {
@@ -365,19 +360,17 @@ func TestNativeMediaStatus(t *testing.T) {
 	if g.s.panel(3).NowPlaying.HasTrack {
 		t.Errorf("panel has a track")
 	}
-	// The two run at the same time, so the order is free.
-	want := []string{"dial 3 status: media exited 1: No players found", "key 0 status: media exited 1: No players found"}
-	l := g.logs.all()
-	slices.Sort(l)
-	if !slices.Equal(l, want) {
+	if l := g.logs.all(); !slices.Equal(l, []string{"status: media exited 1: No players found"}) {
 		t.Errorf("logs %q", l)
 	}
-	m.track = provider.MediaTrack{Status: "Paused", Player: "vlc", Title: "T", Position: -1, Length: -1}
-	m.ok = true
-	g.t.fire(config.TopicPlayer)
+	g.media.set(media.Track{Status: "Paused", Player: "vlc", Title: "T", Position: -1, Length: -1})
+	g.t.fire("media")
 	g.settle()
 	if f := g.face(0); f.Label != "vlc" || f.Sub != "Paused" {
 		t.Errorf("vlc: %+v", f)
+	}
+	if p := g.s.panel(3).NowPlaying; !p.HasTrack || p.Track.Title != "T" {
+		t.Errorf("panel %+v", p)
 	}
 	if len(g.r.took()) != 0 {
 		t.Errorf("ran commands %q", g.r.took())
@@ -386,20 +379,20 @@ func TestNativeMediaStatus(t *testing.T) {
 
 func TestStatusReporter(t *testing.T) {
 	code := 1
-	g := newRig(t, `{"keys": [{"status": ["s"], "refresh": ["audio"]}]}`, map[string]func([]string) provider.Result{
-		"s": func([]string) provider.Result { return provider.Result{Code: code, Stderr: "bad"} },
+	g := newRig(t, `{"keys": [{"status": ["s"], "refresh": ["audio"]}]}`, map[string]func([]string) command.Output{
+		"s": func([]string) command.Output { return command.Output{Code: code, Stderr: "bad"} },
 	})
 	g.e.Start()
 	g.settle()
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
 	code = 0
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
 	code = 1
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
-	want := []string{"key 0 status: s exited 1: bad", "key 0 status: s exited 1: bad"}
+	want := []string{"status: s exited 1: bad", "status: s exited 1: bad"}
 	if l := g.logs.all(); !slices.Equal(l, want) {
 		t.Errorf("logs %q", l)
 	}
@@ -412,13 +405,13 @@ func TestStatusReporter(t *testing.T) {
 func TestRefreshWhileRunningRunsOnceMore(t *testing.T) {
 	hold := make(chan struct{})
 	var g *rig
-	g = newRig(t, `{"keys": [{"status": ["s"], "refresh": ["audio"]}]}`, map[string]func([]string) provider.Result{
-		"s": func([]string) provider.Result { g.r.hold(hold); return provider.Result{Stdout: "x"} },
+	g = newRig(t, `{"keys": [{"status": ["s"], "refresh": ["audio"]}]}`, map[string]func([]string) command.Output{
+		"s": func([]string) command.Output { g.r.hold(hold); return command.Output{Stdout: "x"} },
 	})
 	g.e.Start()
 	waitParked(g.e, 1)
 	for range 5 {
-		g.t.fire(config.TopicAudio)
+		g.t.fire("audio")
 	}
 	g.settle()
 	release(g.e, hold)
@@ -433,10 +426,10 @@ func TestRefreshWhileRunningRunsOnceMore(t *testing.T) {
 func TestDialPressFailureWarnsAndAcceptsOutput(t *testing.T) {
 	g := newRig(t, `{"dials": [{"press": ["mute"], "status": ["st"], "panel": {"kind": "balance", "left": "L", "right": "R"}},
 		{"turn": ["t", "{direction}"], "panel": {"kind": "level", "label": "x"}}]}`,
-		map[string]func([]string) provider.Result{
-			"st":   out("10"),
-			"mute": func([]string) provider.Result { return provider.Result{Code: 2, Stdout: "-30\n"} },
-			"t up": func([]string) provider.Result { return provider.Result{Code: 1, Stdout: "muted 5"} },
+		map[string]func([]string) command.Output{
+			"st":   out("position=10"),
+			"mute": func([]string) command.Output { return command.Output{Code: 2, Stdout: "position=-30\n"} },
+			"t up": func([]string) command.Output { return command.Output{Code: 1, Stdout: "muted\nlevel=5"} },
 		})
 	g.e.Start()
 	g.settle()
@@ -468,7 +461,7 @@ func TestDialPressFailureWarnsAndAcceptsOutput(t *testing.T) {
 
 func TestStopEndsTimers(t *testing.T) {
 	g := newRig(t, `{"keys": [{"press": ["x"]}], "dials": [{"status": ["now"], "panel": {"kind": "now-playing"}}]}`,
-		map[string]func([]string) provider.Result{"now": out("Playing\ta\t\tT\tA\t0\t9000000")})
+		map[string]func([]string) command.Output{"now": out("playing\nsource=a\ntitle=T\nartist=A\nposition=0\nlength=9")})
 	g.e.Start()
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
 	g.settle()
@@ -517,8 +510,47 @@ func TestVectors(t *testing.T) {
 		t.Fatal("no vectors")
 	}
 	for _, c := range b.TurnArgv {
-		if got := TurnArgv(c.Template, c.Directions, c.Step, c.Ticks); !slices.Equal(got, c.Argv) {
+		if got := TurnVars(c.Directions, c.Step, c.Ticks).Fill(c.Template); !slices.Equal(got, c.Argv) {
 			t.Errorf("%+v: got %q", c, got)
 		}
+	}
+}
+
+// An id names the key or the dial in the log; with no id, the place does.
+func TestIDsNameTheLog(t *testing.T) {
+	g := newRig(t, `{"keys": [{"id": "lights", "press": ["bad"]}, {"press": ["bad"]}],
+		"dials": [{"id": "vol", "turn": ["bad"], "panel": {"kind": "level", "label": "x"}}]}`,
+		map[string]func([]string) command.Output{"bad": func([]string) command.Output { return command.Output{Code: 3} }})
+	g.e.Start()
+	g.settle()
+	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
+	g.settle()
+	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 1})
+	g.settle()
+	g.e.Feed(input.Event{Kind: input.DialTurn, Index: 0, Ticks: 1})
+	g.settle()
+	want := []string{"lights press: bad exited 3", "key 1 press: bad exited 3", "vol turn: bad exited 3"}
+	if l := g.logs.all(); !slices.Equal(l, want) {
+		t.Errorf("logs %q", l)
+	}
+}
+
+// A composed press logs one line for each step that failed, with its
+// path in the composition.
+func TestComposedPressLogsEachFailure(t *testing.T) {
+	g := newRig(t, `{"keys": [{"id": "scene", "press": {"all": [["ok"], ["bad", "1"], {"then": [["ok"], ["bad", "2"]]}]}}]}`,
+		map[string]func([]string) command.Output{
+			"ok":    out(""),
+			"bad 1": func([]string) command.Output { return command.Output{Code: 1, Stderr: "one\n"} },
+			"bad 2": func([]string) command.Output { return command.Output{Code: 2} },
+		})
+	g.e.Start()
+	g.settle()
+	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
+	g.settle()
+	l := g.logs.all()
+	slices.Sort(l)
+	if len(l) != 2 || !strings.HasPrefix(l[0], "scene press") || !strings.Contains(l[0], "bad 1 exited 1: one") || !strings.Contains(l[1], "bad 2 exited 2") {
+		t.Errorf("logs %q", l)
 	}
 }

@@ -5,8 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/provider"
+	"github.com/danielbodart/tally/internal/modules/command"
 )
 
 // blinkConfig has two keys whose state "alert" blinks, and a key that
@@ -30,23 +29,23 @@ func (o *outputs) set(cmd, stdout string) {
 	o.mu.Unlock()
 }
 
-func (o *outputs) answer(argv []string) provider.Result {
+func (o *outputs) answer(argv []string) command.Output {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return provider.Result{Stdout: o.m[argv[0]]}
+	return command.Output{Stdout: o.m[argv[0]]}
 }
 
 func newBlinkRig(t *testing.T, cfg string, out map[string]string) (*rig, *outputs) {
 	t.Helper()
 	o := &outputs{m: out}
-	g := newRig(t, cfg, map[string]func([]string) provider.Result{"*": o.answer})
+	g := newRig(t, cfg, map[string]func([]string) command.Output{"*": o.answer})
 	g.e.Start()
 	g.settle()
 	return g, o
 }
 
 func (g *rig) refresh() {
-	g.t.fire(config.TopicAudio)
+	g.t.fire("audio")
 	g.settle()
 }
 

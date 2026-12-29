@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -13,8 +14,8 @@ func slowRig(t *testing.T, code int) (*rig, chan struct{}) {
 	hold := make(chan struct{})
 	var g *rig
 	g = newRig(t, `{"keys": [{"label": "Lights", "press": ["lights"], "status": ["lights-status"]}]}`,
-		map[string]func([]string) provider.Result{
-			"lights":        func([]string) provider.Result { g.r.hold(hold); return provider.Result{Code: code} },
+		map[string]func([]string) command.Output{
+			"lights":        func([]string) command.Output { g.r.hold(hold); return command.Output{Code: code} },
 			"lights-status": out("on"),
 		})
 	g.e.Start()

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/theme"
 )
 
@@ -39,7 +40,7 @@ func withTheme(t *testing.T, path, themeJSON string) string {
 
 // The original theme block gives theme.Original().
 func TestOriginalThemeBlock(t *testing.T) {
-	c, err := loadConfig(withTheme(t, example, originalTheme))
+	c, err := config.Load(withTheme(t, example, originalTheme), testMods(t))
 	if err != nil {
 		t.Fatal(err)
 	}

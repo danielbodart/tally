@@ -13,11 +13,16 @@ import (
 
 	"github.com/danielbodart/tally/internal/art"
 	"github.com/danielbodart/tally/internal/config"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/panel"
+	"github.com/danielbodart/tally/internal/platform"
 	"github.com/danielbodart/tally/internal/provider"
 	"github.com/danielbodart/tally/internal/render"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/status"
 	"github.com/danielbodart/tally/internal/view"
 )
@@ -37,7 +42,19 @@ func (e *env) render(args []string, path string) error {
 	if !ok {
 		return usageError("render needs --out DIR")
 	}
-	cfg, err := config.Load(path)
+	set := platform.Set{}
+	isLive := slices.Contains(args, "--live")
+	if isLive {
+		set = e.platform(e.log)
+		if set.Close != nil {
+			defer set.Close()
+		}
+	}
+	mods, err := modules(e.commands, set)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(path, mods)
 	if err != nil {
 		return err
 	}
@@ -45,17 +62,13 @@ func (e *env) render(args []string, path string) error {
 	if err != nil {
 		return err
 	}
-	o := renderOptions{faces: slices.Contains(args, "--faces"), configMode: slices.Contains(args, "--config-mode")}
-	if slices.Contains(args, "--live") {
-		set := e.platform(e.log)
-		if set.Close != nil {
-			defer set.Close()
-		}
+	o := renderOptions{faces: slices.Contains(args, "--faces"), configMode: slices.Contains(args, "--config-mode"), mods: mods}
+	if isLive {
 		run := e.commands.Run
 		if run == nil {
 			run = command.Run
 		}
-		o.live = &live{run: run, media: set.Media, art: art.New(e.artDir(), e.log)}
+		o.live = &live{run: run, media: set.Media.Media, art: art.New(e.artDir(), e.log)}
 	}
 	files, err := renderAll(cfg, out, r, rs, o)
 	if err != nil {
@@ -65,16 +78,10 @@ func (e *env) render(args []string, path string) error {
 	return nil
 }
 
-// Run runs a command of the playerctl "media" status.
-func (l *live) Run(argv []string) provider.Result {
-	o := l.run(argv)
-	return provider.Result{Code: o.Code, Stdout: o.Stdout, Stderr: o.Stderr}
-}
-
 // live is what render --live reads the state with.
 type live struct {
 	run   func(argv []string) command.Output
-	media provider.Media
+	media media.Media
 	art   interface {
 		Get(url string, done func(uri string))
 	}
@@ -89,6 +96,9 @@ type renderOptions struct {
 	configMode bool
 	// live is nil for the sample faces only.
 	live *live
+	// mods are the modules: they give the sample states of their
+	// sources. nil is none.
+	mods *module.Registry
 	// onSVG sees the SVG and the scale of each file before it is written.
 	onSVG func(name, svg string, scale float64)
 }
@@ -154,21 +164,34 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 		}
 		return image, nil
 	}
-	// now runs a status once, for --live. ok is false without --live or
-	// without a status.
-	now := func(s config.Status) (string, bool) {
+	// now reads a status once, for --live: a command, or the media
+	// source. ok is false without --live, without a status, or for
+	// another source.
+	now := func(s config.Status) (state.State, bool) {
 		if o.live == nil || !s.IsSet() {
-			return "", false
+			return state.State{}, false
 		}
-		if s.Media {
-			return status.Media(context.Background(), o.live, o.live.media).Stdout, true
+		switch s.Name {
+		case core.ExecSource:
+			out := o.live.run(s.Args)
+			if out.Code != 0 {
+				return state.State{}, true
+			}
+			return command.Parse(out.Stdout), true
+		case media.Source:
+			hosts, _ := cfg.Sections[media.Name].(map[string]string)
+			if hosts == nil {
+				hosts = media.DefaultHosts()
+			}
+			st, _ := media.Read(context.Background(), o.live.media, hosts)
+			return st, true
 		}
-		return o.live.run(s.Argv).Stdout, true
+		return state.State{}, false
 	}
 
 	var keys [config.KeyCount]string
 	for i, key := range cfg.Keys {
-		first, err := renderKey(i, key, drawKey, now, o.live)
+		first, err := renderKey(i, key, drawKey, now, o.live, samplesOf(o.mods, key))
 		if err != nil {
 			return nil, err
 		}
@@ -200,8 +223,8 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 				return nil, err
 			}
 		}
-		if stdout, ok := now(dial.Status); ok {
-			p := livePanel(dial, stdout)
+		if st, ok := now(dial.Status); ok {
+			p := panel.View(dial.Panel, st, 0)
 			p.Last = last
 			first = r.Panel(p)
 			if err := write(fmt.Sprintf("dial-%d-now", i), first, 2); err != nil {
@@ -228,7 +251,7 @@ func renderAll(cfg *config.Config, out string, r render.Renderer, rs render.Rast
 // for the overview: its first face, or its face now with --live. It gives
 // "" for no key.
 func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, error),
-	now func(config.Status) (string, bool), l *live) (string, error) {
+	now func(config.Status) (state.State, bool), l *live, samples []module.Sample) (string, error) {
 	first := ""
 	draw := func(name string, f view.Face) error {
 		svg, err := drawKey(fmt.Sprintf("%d-%s", i, name), f)
@@ -246,7 +269,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				return "", err
 			}
 		}
-		failed := face.Select(status.AtemBase(k), nil, "")
+		failed := face.Select(status.AtemBase(k), nil, state.State{})
 		failed.Warn = true
 		if err := draw("failed", failed); err != nil {
 			return "", err
@@ -260,7 +283,7 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				return "", err
 			}
 		}
-		failed := face.Select(status.CameraBase(k), nil, "")
+		failed := face.Select(status.CameraBase(k), nil, state.State{})
 		failed.Warn = true
 		samples := []sampleFace{
 			{"live-app", status.CameraFace(k, "live", provider.CameraUse{On: true, App: "Zoom"}, 0)},
@@ -286,86 +309,74 @@ func renderKey(i int, key config.Key, drawKey func(string, view.Face) (string, e
 				return "", err
 			}
 		}
-	case *config.MediaKey:
-		sample := func(state string) *panel.Track {
-			return &panel.Track{Status: state, Source: "Spotify", Title: "Below zero", Artist: "Kimo Sounds"}
-		}
-		failed := status.MediaFace(k, sample("playing"), "")
-		failed.Warn = true
-		for _, s := range []struct {
-			name string
-			face view.Face
-		}{
-			{"playing-art", status.MediaFace(k, sample("playing"), SampleCover)},
-			{"paused-art", status.MediaFace(k, sample("paused"), SampleCover)},
-			{"playing", status.MediaFace(k, sample("playing"), "")},
-			{"no-player", status.MediaFace(k, nil, "")},
-			{"failed", failed},
-		} {
-			if err := draw(s.name, s.face); err != nil {
-				return "", err
-			}
-		}
-		if stdout, ok := now(k.Status); ok {
-			var track *panel.Track
+	case *config.CommandKey:
+		// keyFace is the face of a state, with its image: a sample
+		// image, or the cover of --live.
+		keyFace := func(st state.State) view.Face {
+			f := status.KeyFace(k, st, false, provider.Recording{})
 			cover := ""
-			if t, ok := status.ParseTrack(stdout, k.Hosts); ok {
-				track = &t
-				if t.Art != "" && k.Art {
-					cover = getCover(l.art, t.Art)
+			switch url := face.Image(k.Face, st); {
+			case url == module.SampleArt:
+				cover = SampleCover
+			case url != "" && l != nil:
+				cover = getCover(l.art, url)
+			}
+			if cover != "" {
+				f.HasBackground = true
+				f.Background = view.Background{Image: cover, Overlay: k.Face.ImageOverlay}
+			}
+			return f
+		}
+		live, isLive := now(k.Status)
+		var failed view.Face
+		var names []string
+		if len(samples) > 0 {
+			// A source with samples: each sample, and the failure face
+			// over the first sample without its image.
+			for _, smp := range samples {
+				if err := draw(smp.Name, keyFace(smp.State)); err != nil {
+					return "", err
 				}
 			}
-			svg, err := drawKey(fmt.Sprintf("%d-now", i), status.MediaFace(k, track, cover))
-			if err != nil {
-				return "", err
+			failed = status.KeyFace(k, samples[0].State, false, provider.Recording{})
+		} else {
+			names = make([]string, 0, len(k.States)+1)
+			for _, s := range k.States {
+				names = append(names, s.Name)
 			}
-			first = svg
-		}
-	case *config.CommandKey:
-		stdout, isLive := now(k.Status)
-		var extra []string
-		if isLive {
-			if lines := face.OutputLines(stdout); len(lines) > 1 {
-				extra = lines[1:]
+			if !slices.Contains(names, "default") {
+				names = append(names, "default")
 			}
-		}
-		names := make([]string, 0, len(k.States)+1)
-		for _, s := range k.States {
-			names = append(names, s.Name)
-		}
-		if !slices.Contains(names, "default") {
-			names = append(names, "default")
-		}
-		for _, name := range names {
-			line := name
-			if name == "default" {
-				line = ""
+			for _, name := range names {
+				st := state.State{Name: name, Values: live.Values}
+				if name == "default" {
+					st.Name = ""
+				}
+				if err := draw(slug(name), face.Select(k.Face, k.States, st)); err != nil {
+					return "", err
+				}
 			}
-			out := strings.Join(append([]string{line}, extra...), "\n")
-			if err := draw(slug(name), face.Select(k.Face, k.States, out)); err != nil {
-				return "", err
-			}
+			failed = face.Select(k.Face, k.States, state.State{})
 		}
-		failed := face.Select(k.Face, k.States, "")
 		failed.Warn = true
 		if err := draw("failed", failed); err != nil {
 			return "", err
 		}
-		samples := append(append(headsetSamples(k, names), recordingSamples(k)...), needsSamples(k)...)
+		hs := append(append(headsetSamples(k, names), recordingSamples(k)...), needsSamples(k)...)
 		if k.LongPress != nil {
 			for _, p := range holdSamples {
-				f := face.Select(k.Face, k.States, "")
+				f := face.Select(k.Face, k.States, state.State{})
 				f.Hold = p
-				samples = append(samples, sampleFace{fmt.Sprintf("hold-%d", int(p*100)), f})
+				hs = append(hs, sampleFace{fmt.Sprintf("hold-%d", int(p*100)), f})
 			}
 		}
-		for _, h := range samples {
+		for _, h := range hs {
 			if err := draw(h.name, h.face); err != nil {
 				return "", err
 			}
 		}
 		if isLive {
-			svg, err := drawKey(fmt.Sprintf("%d-now", i), face.Select(k.Face, k.States, stdout))
+			svg, err := drawKey(fmt.Sprintf("%d-now", i), keyFace(live))
 			if err != nil {
 				return "", err
 			}
@@ -398,7 +409,7 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 			} else if active == "" {
 				active = name
 			}
-			out = append(out, sampleFace{"headset-" + slug(name), status.HeadsetFace(k, line, on)})
+			out = append(out, sampleFace{"headset-" + slug(name), status.HeadsetFace(k, state.New(line), on)})
 		}
 		with := func(f func(*provider.HeadsetState)) provider.HeadsetState {
 			s := on
@@ -419,9 +430,9 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 			if s.line == "" && s.name != "bluetooth-idle" {
 				continue
 			}
-			out = append(out, sampleFace{"headset-" + s.name, status.HeadsetFace(k, s.line, s.state)})
+			out = append(out, sampleFace{"headset-" + s.name, status.HeadsetFace(k, state.New(s.line), s.state)})
 		}
-		base := status.HeadsetFace(k, active, on)
+		base := status.HeadsetFace(k, state.New(active), on)
 		out = append(out, sampleFace{"headset-hint-off", status.HeadsetOff(base)}, sampleFace{"headset-hint-bluetooth", status.BluetoothMode(base)})
 	case config.HeadsetMic:
 		muted := on
@@ -430,10 +441,10 @@ func headsetSamples(k *config.CommandKey, names []string) []sampleFace {
 		bt.Bluetooth = true
 		none := provider.Recording{}
 		out = append(out,
-			sampleFace{"headset-muted", status.MicFace(k, "muted", muted, true, false, false, none)},
-			sampleFace{"headset-bluetooth", status.MicFace(k, "live", bt, true, false, false, none)},
-			sampleFace{"headset-off", status.MicFace(k, "", provider.HeadsetState{Present: true, Battery: -1}, true, false, false, none)},
-			sampleFace{"headset-press", status.MicFace(k, "", muted, true, true, false, none)})
+			sampleFace{"headset-muted", status.MicFace(k, state.New("muted"), muted, true, false, false, none)},
+			sampleFace{"headset-bluetooth", status.MicFace(k, state.New("live"), bt, true, false, false, none)},
+			sampleFace{"headset-off", status.MicFace(k, state.New(""), provider.HeadsetState{Present: true, Battery: -1}, true, false, false, none)},
+			sampleFace{"headset-press", status.MicFace(k, state.New(""), muted, true, true, false, none)})
 	}
 	return out
 }
@@ -455,7 +466,7 @@ func recordingSamples(k *config.CommandKey) []sampleFace {
 		{"too-wide", provider.Recording{On: true, App: "Microsoft Teams (Preview)"}},
 		{"ready", provider.Recording{}},
 	} {
-		out = append(out, sampleFace{"recording-" + s.name, status.CommandFace(k, "live", s.rec)})
+		out = append(out, sampleFace{"recording-" + s.name, status.CommandFace(k, state.New("live"), s.rec)})
 	}
 	return out
 }
@@ -466,7 +477,7 @@ func needsSamples(k *config.CommandKey) []sampleFace {
 	if len(k.Needs) == 0 {
 		return nil
 	}
-	return []sampleFace{{"needs-missing", status.KeyFace(k, "live", true, provider.Recording{On: true})}}
+	return []sampleFace{{"needs-missing", status.KeyFace(k, state.New("live"), true, provider.Recording{On: true})}}
 }
 
 // getCover waits for a cover, as the TS awaited it. It gives "" for none.
@@ -483,37 +494,46 @@ type samplePanel struct {
 	panel view.Panel
 }
 
+// samplesOf gives the sample states of a key's source, from the module
+// that gives the source, or none.
+func samplesOf(mods *module.Registry, key config.Key) []module.Sample {
+	k, ok := key.(*config.CommandKey)
+	if !ok || !k.Status.IsSet() {
+		return nil
+	}
+	for _, m := range mods.Modules() {
+		if s, ok := m.(module.Sampler); ok {
+			if out := s.Samples(k.Status.Name); len(out) > 0 {
+				return out
+			}
+		}
+	}
+	return nil
+}
+
 // samplePanels are the sample views of a dial's panel.
 func samplePanels(d *config.Dial) []samplePanel {
 	p := d.Panel
-	out := func(stdout string) view.Panel { return panel.View(p, stdout, nil, 0) }
-	track := func(t panel.Track) view.Panel { return panel.View(p, "", &t, 0) }
+	out := func(s state.State) view.Panel { return panel.View(p, s, 0) }
 	switch p.Kind {
 	case panel.Level:
-		return []samplePanel{{"live", out("live 40")}, {"muted", out("muted 40")}, {"unknown", out("")}}
+		return []samplePanel{{"live", out(state.New("live", "level", "40"))}, {"muted", out(state.New("muted", "level", "40"))},
+			{"unknown", out(state.State{})}}
 	case panel.Balance:
-		return []samplePanel{{"centre", out("0")}, {"right-louder", out("-30")},
-			{"left-louder", out("60")}, {"unknown", out("")}}
+		pos := func(v string) view.Panel { return out(state.New("", "position", v)) }
+		return []samplePanel{{"centre", pos("0")}, {"right-louder", pos("-30")},
+			{"left-louder", pos("60")}, {"unknown", out(state.State{})}}
 	case panel.NowPlaying:
 		return []samplePanel{
-			{"playing", track(panel.Track{Status: "playing", Source: "Spotify",
-				Title: "Everything In Its Right Place (Remastered)", Artist: "Radiohead",
-				Position: 35, Length: 100, HasPosition: true, HasLength: true})},
-			{"paused", track(panel.Track{Status: "paused", Source: "YouTube", Title: "Live at the BBC",
-				Artist: "Radiohead", Position: 70, Length: 100, HasPosition: true, HasLength: true})},
-			{"no-player", panel.View(p, "", nil, 0)},
+			{"playing", out(state.New("playing", "source", "Spotify",
+				"title", "Everything In Its Right Place (Remastered)", "artist", "Radiohead",
+				"position", "35", "length", "100"))},
+			{"paused", out(state.New("paused", "source", "YouTube", "title", "Live at the BBC",
+				"artist", "Radiohead", "position", "70", "length", "100"))},
+			{"no-player", out(state.State{})},
 		}
 	}
 	return []samplePanel{{"blank", view.Panel{Kind: view.PanelBlank}}}
-}
-
-// livePanel is a dial's panel for a status output.
-func livePanel(d *config.Dial, stdout string) view.Panel {
-	var track *panel.Track
-	if t, ok := status.ParseTrack(stdout, d.Panel.Hosts); ok {
-		track = &t
-	}
-	return panel.View(d.Panel, stdout, track, 0)
 }
 
 // slug gives a file name part of a state name, as the TS did: lower

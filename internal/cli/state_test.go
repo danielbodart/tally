@@ -144,7 +144,7 @@ func TestThemeCommandColours(t *testing.T) {
 
 func TestSaveOverrides(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "state", "tally", "theme.json")
-	cfg, err := config.Parse([]byte(`{}`))
+	cfg, err := config.Parse([]byte(`{"version": 2}`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestRenderConfigModeStartsNoFollowProcess(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "followed")
 	cfg := filepath.Join(dir, "follow.json")
-	text := `{"keys": [{"label": "A", "status": ["/bin/sh", "-c", "touch ` + marker + `.status"],
+	text := `{"version": 2, "keys": [{"label": "A", "status": ["/bin/sh", "-c", "touch ` + marker + `.status"],
 		"refresh": [{"follow": ["/bin/sh", "-c", "touch ` + marker + `; sleep 5"]}, {"interval": 1}]}]}`
 	if err := os.WriteFile(cfg, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
