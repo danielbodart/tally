@@ -66,7 +66,8 @@ func goldenCases(t testing.TB) []svgCase {
 	var cs []svgCase
 	key := func(name string, f view.Face, a view.KeyArea) { cs = append(cs, keyCase(name, f, a)) }
 	for _, tone := range theme.ToneNames() {
-		for _, ic := range theme.IconNames() {
+		// The icons of the TS tally: the first 13.
+		for _, ic := range theme.IconNames()[:13] {
 			key("tone-"+tone+"-"+ic, view.Face{Icon: icon(ic), Label: "Label", Sub: "Sub", Tone: tone}, zeroArea)
 		}
 	}

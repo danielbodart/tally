@@ -52,7 +52,7 @@ const (
 )
 
 // zoomed are the key values that the zoom scales.
-var zoomed = []string{"iconSize", "labelSize", "minLabelSize", "subSize", "iconToLabel", "labelToSub"}
+var zoomed = []string{"iconSize", "iconAloneSize", "labelSize", "minLabelSize", "subSize", "iconToLabel", "labelToSub"}
 
 // kind is the kind of a setting. A new kind (a colour, for example) adds
 // a case to turn, press and value.

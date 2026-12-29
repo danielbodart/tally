@@ -1,0 +1,54 @@
+# Third-party notices
+
+Some built-in icons of tally come from other icon sets. The files are in [`look/theme/icons/`](look/theme/icons/). Each file keeps its source and its licence in a comment. tally keeps only the paths of a file when it draws a key. Thus the comment does not go into a face.
+
+## Trademarks
+
+The logos are trademarks of their owners: Sky, Google, Nintendo Switch and PlayStation. tally uses them only to name the device that a key controls. tally has no connection to these owners.
+
+## Simple Icons
+
+- Icons: `sky` (Simple Icons `sky`) and `playstation` (Simple Icons `playstation`).
+- Source: Simple Icons 16.42.0, <https://simpleicons.org>, <https://github.com/simple-icons/simple-icons>.
+- Licence: CC0 1.0 Universal, <https://creativecommons.org/publicdomain/zero/1.0/>. CC0 does not give trademark rights.
+
+## Font Awesome Free
+
+- Icons: `google` (Font Awesome Free brands `google`) and `disc` (Font Awesome Free solid `compact-disc`).
+- Source: Font Awesome Free 7.3.1 by @fontawesome, <https://fontawesome.com>. Copyright 2026 Fonticons, Inc.
+- Licence: Creative Commons Attribution 4.0 International (CC BY 4.0), <https://creativecommons.org/licenses/by/4.0/>. See <https://fontawesome.com/license/free>.
+- Changes: tally draws the paths in one colour, with a margin of 2 units on each side of a 24-unit grid.
+
+## Bootstrap Icons
+
+- Icon: `nintendo-switch` (Bootstrap Icons `nintendo-switch`).
+- Source: Bootstrap Icons 1.13.2, <https://icons.getbootstrap.com>, <https://github.com/twbs/icons>.
+- Licence: MIT. The text follows.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019-2024 The Bootstrap Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+## tally
+
+The other icons are tally's own, under the MIT licence of tally: `monitor`, `power`, `bulb`, `back`, `up`, `down`, `left`, `right`, `ok` and `home`.

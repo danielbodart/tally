@@ -293,7 +293,7 @@ The name of the state selects the face, and its fields fill `{field}`. See [Stat
 
 The fields of a face:
 
-- `icon`: a built-in icon, or your own path on a 24-unit grid: `{"d": "M4 4h16v16H4z", "filled": false}`. The built-in icons are `speaker`, `speaker-off`, `headset`, `headset-off`, `camera`, `camera-off`, `play`, `pause`, `previous`, `next`, `fade-to-black`, `mic` and `mic-off`. The `-off` icons have a diagonal line through them, for a muted or off state. An icon can also come from a file: see [Icons from a file](#icons-from-a-file).
+- `icon`: a built-in icon, or your own path on a 24-unit grid: `{"d": "M4 4h16v16H4z", "filled": false}`. The built-in icons are `speaker`, `speaker-off`, `headset`, `headset-off`, `camera`, `camera-off`, `play`, `pause`, `previous`, `next`, `fade-to-black`, `mic` and `mic-off`. The `-off` icons have a diagonal line through them, for a muted or off state. For the AV deck, there are also the logos `sky`, `google`, `nintendo-switch` and `playstation`, and the icons `disc`, `monitor`, `power`, `bulb`, `back`, `up`, `down`, `left`, `right`, `ok` and `home`. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) gives their sources. [`look/render/testdata/icons/sheet.png`](look/render/testdata/icons/sheet.png) shows all the icons in each preset. An icon can also come from a file: see [Icons from a file](#icons-from-a-file).
 - `label`: the name, in capitals. A long label goes on two lines, and becomes smaller if necessary.
 - `sub`: the state word below the label.
 - `tone`: the colours.
@@ -933,7 +933,7 @@ This theme gives the sizes of the first design (`theme.Original()`). To see the 
 
 ```json
 "theme": {
-  "key": { "iconSize": 40, "labelSize": 17, "subSize": 13, "strokeWidth": 2.25, "iconToLabel": 11, "cornerRadius": 7, "borderWidth": 3 },
+  "key": { "iconSize": 40, "iconAloneSize": 40, "labelSize": 17, "subSize": 13, "strokeWidth": 2.25, "iconToLabel": 11, "cornerRadius": 7, "borderWidth": 3 },
   "panel": {
     "padTop": 18, "padX": 18, "padBottom": 14, "captionSize": 13, "barHeight": 6,
     "nowPlaying": { "padTop": 16, "padX": 16, "padBottom": 14, "artistSize": 15, "barHeight": 3 }
@@ -949,6 +949,7 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 |---|---|---|---|
 | `iconSize` | 54 | 8 to 100 | The size of the icon. A label on two lines makes it smaller, to `minIconSize` at the minimum. |
 | `minIconSize` | 24 | 8 to 100 | The smallest size that a label on two lines leaves for the icon. If `iconSize` is smaller, the icon stays at `iconSize`. |
+| `iconAloneSize` | 72 | 8 to 100 | The size of the icon on a key with no label. A key with no state word too gets a larger icon: it also takes the room of the state word. If `iconAloneSize` is not more than `iconSize`, the icon stays at `iconSize`. |
 | `labelSize` | 26 | 8 to 40 | The largest size of the label. |
 | `minLabelSize` | 12 | 6 to 40 | The smallest size that tally tries for a long label, in steps of 0.5. It must not be more than `labelSize`. A word that is too wide still becomes smaller. |
 | `subSize` | 17 | 6 to 40 | The size of the state word. It is never larger than the label. |
@@ -1561,4 +1562,4 @@ Only two Go modules outside the standard library link: `github.com/godbus/dbus/v
 
 ## Licence
 
-MIT. The Barlow fonts in [`look/fonts/`](look/fonts/) are by The Barlow Project Authors, under the [SIL Open Font License 1.1](look/fonts/OFL.txt).
+MIT. The Barlow fonts in [`look/fonts/`](look/fonts/) are by The Barlow Project Authors, under the [SIL Open Font License 1.1](look/fonts/OFL.txt). Some icons in [`look/theme/icons/`](look/theme/icons/) come from other icon sets: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

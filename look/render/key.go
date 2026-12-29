@@ -311,6 +311,15 @@ func (r Renderer) design(face view.Face) string {
 	if slot+gap+textHeight > room {
 		slot = math.Max(math.Min(k.MinIcon, k.Icon), room-gap-textHeight)
 	}
+	// With no label, the icon takes the room of the label; with no
+	// state word too, also the room of the state word.
+	if face.Icon != nil && len(lines) == 0 && k.IconAlone > k.Icon {
+		slot = k.IconAlone
+		if sub == "" {
+			slot += k.IconToLabel + capHeight(math.Min(k.Sub, k.Label))
+		}
+		slot = math.Min(slot, math.Min(room-gap-textHeight, size-2*k.PadX))
+	}
 	// A badge makes the icon smaller, so that the two do not touch. The
 	// icon sits at the bottom of its slot, so the words stay where a face
 	// with no badge has them.

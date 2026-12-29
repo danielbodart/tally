@@ -1,6 +1,6 @@
 // Package theme holds the "Broadcast desk" design tokens and the built-in
 // icons: plain data, copied from src/render/theme.ts and
-// src/render/icons.ts. The config checks tone and icon names against it,
+// src/render/icons.ts. The icons of the AV deck are SVG files in icons/. The config checks tone and icon names against it,
 // and the templates draw with it. The order of the names is part of the
 // contract: the config's error messages list them in this order.
 //
@@ -12,6 +12,14 @@
 // The tokens of the design are the native preset. presets.go adds the
 // other presets: other colours for the same tones, as fixed data.
 package theme
+
+import (
+	"embed"
+	"maps"
+	"slices"
+
+	"github.com/danielbodart/tally/look/svgicon"
+)
 
 // FontFamily is the family name in the SVG text elements.
 const FontFamily = "Barlow Condensed"
@@ -223,6 +231,11 @@ type KeyLayout struct {
 	// Icon is the size of the icon. Two lines of label make it smaller,
 	// to MinIcon at the least (or Icon, if that is smaller).
 	Icon, MinIcon float64
+	// IconAlone is the size of the icon of a face with no label: it uses
+	// the room of the label. With no state word too, the icon also takes
+	// the room of the state word (IconToLabel and its cap height). An
+	// IconAlone of Icon or less does not change the icon.
+	IconAlone float64
 	// Label is the largest label size. MinLabel is the smallest size
 	// that FitLabelIn tries, in steps of 0.5.
 	Label, MinLabel float64
@@ -319,7 +332,7 @@ type NowLayout struct {
 func Defaults() Layout {
 	return Layout{
 		Key: KeyLayout{
-			Icon: 54, MinIcon: 24, Label: 26, MinLabel: 12, Sub: 17, StrokeWidth: 2,
+			Icon: 54, MinIcon: 24, IconAlone: 72, Label: 26, MinLabel: 12, Sub: 17, StrokeWidth: 2,
 			PadX: 8, PadY: 8, IconToLabel: 8, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 12, Border: 5,
 			LabelWeight: 600, SubWeight: 500,
 		},
@@ -349,7 +362,7 @@ func Defaults() Layout {
 func Original() Layout {
 	return Layout{
 		Key: KeyLayout{
-			Icon: 40, MinIcon: 24, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
+			Icon: 40, MinIcon: 24, IconAlone: 40, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
 			PadX: 8, PadY: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 7, Border: 3,
 			LabelWeight: 600, SubWeight: 500,
 		},
@@ -395,6 +408,9 @@ type Icon struct {
 var iconNames = []string{
 	"speaker", "speaker-off", "headset", "headset-off", "camera", "camera-off",
 	"pause", "play", "previous", "next", "fade-to-black", "mic", "mic-off",
+	// The AV deck: files in icons/.
+	"sky", "google", "disc", "nintendo-switch", "playstation", "monitor", "power", "bulb",
+	"back", "up", "down", "left", "right", "ok", "home",
 }
 
 const (
@@ -423,11 +439,69 @@ var icons = map[string]Icon{
 	"mic-off":       {D: mic + strike},
 }
 
+// iconFiles holds the SVG files of the icons that are not paths in this
+// file. Each file keeps its licence in a comment: svgicon keeps only the
+// paths, so no comment reaches a face. THIRD_PARTY_NOTICES.md lists the
+// sources.
+//
+//go:embed icons/*.svg
+var iconFiles embed.FS
+
+// logos fill their whole grid. They get a margin of 2 units on each side
+// of 24, so they have the room of a line icon.
+var logos = []string{"sky", "google", "disc", "nintendo-switch", "playstation"}
+
+// LogoMargin is the grid of a logo as a part of its own size.
+const LogoMargin = 28.0 / 24
+
+// fileIcons reads the icons of iconFiles. A bad file is a bug of tally,
+// so it panics; a test reads them all.
+func fileIcons() map[string]Icon {
+	out := map[string]Icon{}
+	for _, n := range iconNames {
+		if _, ok := icons[n]; ok {
+			continue
+		}
+		data, err := iconFiles.ReadFile("icons/" + n + ".svg")
+		if err != nil {
+			panic("theme: no icon file for " + n)
+		}
+		p, err := svgicon.Parse(data)
+		if err != nil {
+			panic("theme: icon " + n + ": " + err.Error())
+		}
+		i := Icon{D: p.D, Solid: p.Solid, ViewBox: p.ViewBox}
+		if slices.Contains(logos, n) {
+			i.ViewBox = Grow(i.ViewBox, LogoMargin)
+		}
+		out[n] = i
+	}
+	return out
+}
+
+// Grow gives a grid f times as large, with the same centre. The zero
+// grid is the 24-unit grid. The grid is square: the larger side.
+func Grow(vb [4]float64, f float64) [4]float64 {
+	if vb == ([4]float64{}) {
+		vb = [4]float64{0, 0, 24, 24}
+	}
+	side := max(vb[2], vb[3]) * f
+	cx, cy := vb[0]+vb[2]/2, vb[1]+vb[3]/2
+	return [4]float64{cx - side/2, cy - side/2, side, side}
+}
+
+// allIcons is the icons and the file icons. It does not change.
+var allIcons = func() map[string]Icon {
+	out := fileIcons()
+	maps.Copy(out, icons)
+	return out
+}()
+
 // IconNames gives the built-in icon names in their fixed order.
 func IconNames() []string { return append([]string(nil), iconNames...) }
 
 // IconOf gives a built-in icon. ok is false for an unknown name.
 func IconOf(name string) (i Icon, ok bool) {
-	i, ok = icons[name]
+	i, ok = allIcons[name]
 	return i, ok
 }

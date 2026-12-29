@@ -15,7 +15,7 @@ import (
 // originalTheme is the theme block that gives theme.Original(): the sizes
 // of the TypeScript tally. The README shows it.
 const originalTheme = `{
-  "key": { "iconSize": 40, "labelSize": 17, "subSize": 13, "strokeWidth": 2.25, "iconToLabel": 11, "cornerRadius": 7, "borderWidth": 3 },
+  "key": { "iconSize": 40, "iconAloneSize": 40, "labelSize": 17, "subSize": 13, "strokeWidth": 2.25, "iconToLabel": 11, "cornerRadius": 7, "borderWidth": 3 },
   "panel": {
     "padTop": 18, "padX": 18, "padBottom": 14, "captionSize": 13, "barHeight": 6,
     "nowPlaying": { "padTop": 16, "padX": 16, "padBottom": 14, "artistSize": 15, "barHeight": 3 }

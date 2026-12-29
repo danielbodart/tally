@@ -17,7 +17,7 @@ func TestThemeAbsentIsTheDefault(t *testing.T) {
 func TestThemeEveryField(t *testing.T) {
 	cfg := mustParse(t, `{"theme": {
 		"key": {
-			"iconSize": 44, "minIconSize": 20, "labelSize": 19, "minLabelSize": 11, "subSize": 14, "strokeWidth": 2.5,
+			"iconSize": 44, "minIconSize": 20, "iconAloneSize": 60, "labelSize": 19, "minLabelSize": 11, "subSize": 14, "strokeWidth": 2.5,
 			"padX": 6, "padY": 5, "iconToLabel": 9, "labelToSub": 6, "linePitch": 1.1, "letterSpacing": 0.05,
 			"cornerRadius": 9, "borderWidth": 4, "labelWeight": 700, "subWeight": 600
 		},
@@ -40,7 +40,7 @@ func TestThemeEveryField(t *testing.T) {
 	}}`)
 	want := theme.Layout{
 		Key: theme.KeyLayout{
-			Icon: 44, MinIcon: 20, Label: 19, MinLabel: 11, Sub: 14, StrokeWidth: 2.5,
+			Icon: 44, MinIcon: 20, IconAlone: 60, Label: 19, MinLabel: 11, Sub: 14, StrokeWidth: 2.5,
 			PadX: 6, PadY: 5, IconToLabel: 9, LabelToSub: 6, LinePitch: 1.1, LetterSpacing: 0.05, Radius: 9, Border: 4,
 			LabelWeight: 700, SubWeight: 600,
 		},
@@ -125,7 +125,8 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": {"gestures": {"doubleTap": 1500}}}`, "config.theme.gestures.doubleTap: must be from 100 to 1000"},
 		{`{"theme": {"gestures": {"longPress": 300, "holdFrom": 300}}}`, "config.theme.gestures.holdFrom: 300 is not shorter than longPress (300): the ring must start before the long press acts"},
 		{`{"theme": {"key": []}}`, "config.theme.key: must be an object"},
-		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, borderWidth, labelWeight, subWeight, padding, liveStyle, onStyle"},
+		{`{"theme": {"key": {"iconAloneSize": 100}}}`, "config.theme.key: iconAloneSize 100 does not fit: an icon alone, iconToLabel and a state word need 119.9 px, but the face is 104 px high inside padY (120 − 2 × 8)"},
+		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, iconAloneSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, borderWidth, labelWeight, subWeight, padding, liveStyle, onStyle"},
 		{`{"theme": {"panel": {"width": 200}}}`, "config.theme.panel.width: unknown field; expected one of padTop, padRight, padBottom, padLeft, captionSize, captionWeight, captionSpacing, bigSize, valueSize, figureWeight, captionToValue, badgeGap, barHeight, markerSize, tickWidth, tickOverhang, padX, padY, nowPlaying"},
 		{`{"theme": {"panel": {"nowPlaying": {"fill": "#FFFFFF"}}}}`, "config.theme.panel.nowPlaying.fill: unknown field; expected one of padTop, padRight, padBottom, padLeft, titleSize, titleWeight, artistSize, artistWeight, captionToTitle, titleToArtist, tagSize, tagWeight, tagPadX, tagPadY, tagRadius, tagGap, barHeight, padX, padY"},
 		{`{"theme": {"key": {"labelSize": "20"}}}`, "config.theme.key.labelSize: must be a number"},

@@ -73,6 +73,7 @@ func section(s string, fields ...ThemeField) []ThemeField {
 var keyFields = section("key",
 	size("iconSize", "Icon size", 8, 100, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.Icon }),
 	size("minIconSize", "Min icon", 8, 100, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.MinIcon }),
+	size("iconAloneSize", "Icon alone", 8, 100, 1, "px", func(l *theme.Layout) *float64 { return &l.Key.IconAlone }),
 	size("labelSize", "Label size", 8, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Key.Label }),
 	size("minLabelSize", "Min label", 6, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Key.MinLabel }),
 	size("subSize", "Sub size", 6, 40, 0.5, "px", func(l *theme.Layout) *float64 { return &l.Key.Sub }),
@@ -422,6 +423,10 @@ func keyFits(k theme.KeyLayout, path string) {
 	if need > room {
 		jsonx.FailShort(path, "does not fit: an icon, two lines of label and a state word need "+px(need)+", but "+inside,
 			"key content too tall")
+	}
+	if alone := k.IconAlone + k.IconToLabel + capOf(math.Min(k.Sub, k.Label)); k.IconAlone > k.Icon && alone > math.Min(room, wide) {
+		jsonx.FailShort(path, "iconAloneSize "+jsfmt.String(k.IconAlone)+" does not fit: an icon alone, iconToLabel and a state word need "+
+			px(alone)+", but "+inside, "icon alone too large")
 	}
 }
 
