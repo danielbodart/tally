@@ -1,0 +1,13 @@
+{
+  "version": "0.91.33",
+  "assets": {
+    "x86_64-linux": {
+      "url": "https://github.com/danielbodart/tally/releases/download/v0.91.33/tally-linux-x64",
+      "hash": "sha256-yzfku935wKFP32n40dt1oeA+PSrZRAun3he9vho0AxI="
+    },
+    "aarch64-linux": {
+      "url": "https://github.com/danielbodart/tally/releases/download/v0.91.33/tally-linux-arm64",
+      "hash": "sha256-Xil4c3EncpkADBtp8jLH0zIb/odoOl0jVYIGkxCt85w="
+    }
+  }
+}
