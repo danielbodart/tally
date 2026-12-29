@@ -141,7 +141,17 @@ var Moved = map[string]string{
 }
 
 func (*mod) Section() module.Section {
-	return module.Section{Key: Name, Check: check, Moved: Moved}
+	return module.Section{Key: Name, Check: check, Moved: Moved, Args: args}
+}
+
+// args gives the names of the switchers: the arguments of the source.
+func args(parsed any) map[string][]string {
+	c, _ := parsed.(Config)
+	names := []string{}
+	for _, s := range c.Switchers {
+		names = append(names, s.Name)
+	}
+	return map[string][]string{Source: names}
 }
 
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)

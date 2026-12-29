@@ -67,6 +67,15 @@ type Section struct {
 	//	"status.<name>"   a status that is a string, such as "status.media"
 	//	"refresh.<name>"  a refresh trigger name, such as "refresh.player"
 	Moved map[string]string
+	// Args gives the first arguments that the module's sources take,
+	// by source, from what Check gave: for example the names of the
+	// switchers of the "atem" source. parsed is nil when the file has no
+	// section. nil Args tells nothing.
+	Args func(parsed any) map[string][]string
+	// Link checks what the section names in the sections of other
+	// modules, with env.SourceArgs. It runs after Check of every
+	// section. Its errors are jsonx errors. nil is no check.
+	Link func(parsed any, env CheckEnv) error
 }
 
 // CheckEnv is what a section check can ask of the rest of the config.
@@ -78,6 +87,13 @@ type CheckEnv struct {
 	HasSource func(name string) bool
 	// HasAction tells if an action with this name is there.
 	HasAction func(name string) bool
+	// KeyStatus gives the status of the key with this id, if it has
+	// one.
+	KeyStatus func(id string) (core.SourceRef, bool)
+	// SourceArgs gives the first arguments that a source takes, from
+	// the Args of its module's section. ok is false when no module
+	// tells them. It is set only in Link.
+	SourceArgs func(source string) (args []string, ok bool)
 }
 
 // Host is what a module gets from the engine. The methods run on the

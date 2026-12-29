@@ -122,7 +122,7 @@ var Moved = map[string]string{
 }
 
 func (*mod) Section() module.Section {
-	return module.Section{Key: Name, Check: check, Moved: Moved}
+	return module.Section{Key: Name, Check: check, Moved: Moved, Link: link}
 }
 
 // check reads the "camera" section.
@@ -137,6 +137,12 @@ func check(o *jsonx.Object, env module.CheckEnv) (_ any, err error) {
 		p := path + "." + id
 		if env.HasKey != nil && !env.HasKey(id) {
 			jsonx.Fail(p, `"`+id+`" is not the id of a key`)
+		}
+		if env.KeyStatus != nil {
+			want := core.SourceRef{Name: Source, Args: []string{id}}
+			if ref, _ := env.KeyStatus(id); ref.Key() != want.Key() {
+				jsonx.Fail(p, `the key "`+id+`" needs "status": {"source": "camera", "args": ["`+id+`"]}`)
+			}
 		}
 		eo := jsonx.Obj(o.Get(id), p, "atem", "device", "power")
 		e := Entry{Slot: id, Atem: jsonx.Str(eo.Get("atem"), p+".atem"), Every: defaultEvery}
@@ -174,6 +180,19 @@ func check(o *jsonx.Object, env module.CheckEnv) (_ any, err error) {
 		c.Entries = append(c.Entries, e)
 	}
 	return c, nil
+}
+
+// link checks that each camera names a switcher of the "atem" section.
+func link(parsed any, env module.CheckEnv) (err error) {
+	defer jsonx.Catch(&err)
+	c, _ := parsed.(Config)
+	for _, e := range c.Entries {
+		names, ok := env.SourceArgs(atemSource)
+		if ok && !slices.Contains(names, e.Atem) {
+			jsonx.Fail("config.camera."+e.Slot+".atem", `"`+e.Atem+`" is not a switcher in the "atem" section`)
+		}
+	}
+	return nil
 }
 
 // SampleFaces are the sample faces of a camera key, for `tally render`:

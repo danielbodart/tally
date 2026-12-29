@@ -150,6 +150,7 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
 		HasSource: mods.HasSource,
 		HasAction: mods.HasAction,
+		KeyStatus: func(id string) (core.SourceRef, bool) { return keyStatus(cfg, id) },
 	}
 	for _, s := range sections {
 		sv := o.Get(s.Key)
@@ -168,6 +169,27 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 			cfg.Sections = map[string]any{}
 		}
 		cfg.Sections[s.Key] = parsed
+	}
+	// The second phase: what a section names in other sections.
+	env.SourceArgs = func(source string) ([]string, bool) {
+		for _, s := range sections {
+			if s.Args == nil {
+				continue
+			}
+			if args, ok := s.Args(cfg.Sections[s.Key])[source]; ok {
+				return args, true
+			}
+		}
+		return nil, false
+	}
+	for _, s := range sections {
+		parsed, ok := cfg.Sections[s.Key]
+		if !ok || s.Link == nil {
+			continue
+		}
+		if err := s.Link(parsed, env); err != nil {
+			return nil, err
+		}
 	}
 	cfg.Theme = layout(o.Get("theme"), "config.theme", theme.Defaults())
 	cfg.Sleep = c.sleep(o.Get("sleep"), "config.sleep")
@@ -815,6 +837,17 @@ func abs(v int) int {
 }
 
 // hasCommandKey tells if a key with a status has this id.
+// keyStatus gives the status of the plain key with this id, if it has
+// one.
+func keyStatus(cfg *Config, id string) (core.SourceRef, bool) {
+	for _, k := range cfg.Keys {
+		if ck, ok := k.(*CommandKey); ok && ck.ID == id && ck.Status.IsSet() {
+			return ck.Status.SourceRef, true
+		}
+	}
+	return core.SourceRef{}, false
+}
+
 func hasCommandKey(cfg *Config, id string) bool {
 	for _, k := range cfg.Keys {
 		if ck, ok := k.(*CommandKey); ok && ck.ID == id {

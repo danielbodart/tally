@@ -59,7 +59,7 @@ func TestCameraSection(t *testing.T) {
 			t.Errorf("names %v lack %s", module.Names(names), n)
 		}
 	}
-	cfg = mustParse(t, `{"keys": [{"id": "cam"}], "atem": {"switchers": {"s": {"host": "h"}}},
+	cfg = mustParse(t, `{"keys": [{"id": "cam", "status": {"source": "camera", "args": ["cam"]}}], "atem": {"switchers": {"s": {"host": "h"}}},
 		"camera": {"cam": {"atem": "s", "power": {"on": ["a"], "off": ["b"], "status": ["c"], "every": "1m"}}}}`)
 	if e := cfg.Sections["camera"].(camera.Config).Entries[0]; e.Device != "" || e.Every != time.Minute {
 		t.Errorf("no device %+v", e)
@@ -68,7 +68,8 @@ func TestCameraSection(t *testing.T) {
 
 func TestCameraAndGestureRefusals(t *testing.T) {
 	const pw = `"power": {"on": ["a"], "off": ["b"], "status": ["c"]}`
-	const key = `"keys": [{"id": "cam"}]`
+	const cam = `{"id": "cam", "status": {"source": "camera", "args": ["cam"]}}`
+	const key = `"keys": [` + cam + `], "atem": {"switchers": {"s": {"host": "h"}}}`
 	for _, c := range []struct{ text, want string }{
 		{`{"keys": [{"press": ["a"], "longPress": []}]}`, `config.keys[0].longPress: must be a non-empty list of strings, e.g. ["playerctl", "next"]`},
 		{`{"keys": [{"press": ["a"], "doubleTap": "x"}]}`, `config.keys[0].doubleTap: must be a command (a list of strings), {"action": name, "args": [...]}, {"all": [...]}, {"then": [...]} or {"wait": {...}}`},
@@ -87,6 +88,11 @@ func TestCameraAndGestureRefusals(t *testing.T) {
 		{`{` + key + `, "camera": {"cam": {"atem": "s", "power": {"toggle": ["a"]}}}}`, `config.camera.cam.power.toggle: unknown field; expected one of on, off, status, every`},
 		{`{` + key + `, "camera": {"cam": {"atem": "s", "device": "", ` + pw + `}}}`, `config.camera.cam.device: must be a part of the camera's V4L2 name, such as "ATEM Mini Pro"`},
 		{`{` + key + `, "camera": {"cam": {"atem": "s", "power": {"on": ["a"], "off": ["b"], "status": ["c"], "every": "0s"}}}}`, `config.camera.cam.power.every: must be a time such as "30s"`},
+		// What the section names in the keys and in the "atem" section.
+		{`{"keys": [{"id": "cam", "press": ["p"]}], "camera": {"cam": {"atem": "s", ` + pw + `}}}`, `config.camera.cam: the key "cam" needs "status": {"source": "camera", "args": ["cam"]}`},
+		{`{"keys": [{"id": "cam", "status": {"source": "camera", "args": ["other"]}}], "camera": {"cam": {"atem": "s", ` + pw + `}}}`, `config.camera.cam: the key "cam" needs "status": {"source": "camera", "args": ["cam"]}`},
+		{`{` + key + `, "camera": {"cam": {"atem": "studio", ` + pw + `}}}`, `config.camera.cam.atem: "studio" is not a switcher in the "atem" section`},
+		{`{"keys": [` + cam + `], "camera": {"cam": {"atem": "s", ` + pw + `}}}`, `config.camera.cam.atem: "s" is not a switcher in the "atem" section`},
 	} {
 		_, err := parseText((c.text))
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
