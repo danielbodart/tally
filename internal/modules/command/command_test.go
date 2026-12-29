@@ -183,6 +183,11 @@ func TestFollowSource(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		ctx, argv = c, a
+		// The lines end with ctx, as the follower's.
+		go func() {
+			<-c.Done()
+			close(lines)
+		}()
 		return lines
 	}}), nil)
 	ref := core.SourceRef{Name: command.FollowSource, Args: []string{"pactl", "subscribe"}}

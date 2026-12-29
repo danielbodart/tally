@@ -257,6 +257,8 @@ func TestFadeForgetsAtTheStop(t *testing.T) {
 	h := modtest.New(t0)
 	defer h.Close()
 	c := newConn("h")
+	// mount, unlike Mount, gives no unmount: the close ends the reader.
+	defer c.Close()
 	var mt *mounted
 	h.OnLoop(func() {
 		mt = (&mod{o: Options{Dial: func(string, func(string)) Conn { return c }}}).mount(h, Config{Switchers: []Switcher{{Name: "s", Host: "h"}}})

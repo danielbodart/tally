@@ -544,8 +544,14 @@ func (d *deck) SetKeyJPEG(int, []byte) error               { return nil }
 func (d *deck) SetStripJPEG(image.Rectangle, []byte) error { return nil }
 func (d *deck) SetBrightness(p int) error                  { d.calls <- "brightness " + itoa(p); return nil }
 func (d *deck) Clear() error                               { d.calls <- "clear"; return nil }
+
+// Close ends the events, as a real deck's Close: else the reader of the
+// surface lives on.
 func (d *deck) Close() error {
-	d.once.Do(func() { d.calls <- "close" })
+	d.once.Do(func() {
+		close(d.events)
+		d.calls <- "close"
+	})
 	return nil
 }
 

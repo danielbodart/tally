@@ -75,7 +75,7 @@ Tests must not sleep for time. Use `clock.Fake`.
 | `internal/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, the `Deck` methods, `Event`, `Parser`. `List` also gives other Elgato models, for the "found <models>" log. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
-| `internal/testkit` | Fakes for tests: the surface, the topics, the covers and the log. They write text lines to a `Tape`. It imports no module. |
+| `internal/testkit` | Fakes for tests: the surface, the topics, the covers and the log. They write text lines to a `Tape`. `testkit.Main` is the `TestMain` of each package: it fails when a goroutine of the tests lives on. It imports no module. |
 | `internal/modules/*/*test` | Tests only: the fakes of a module's drivers, in the module, so a delete of the module deletes them too. `commandtest.Runner`, `atemtest.Fade` and `Dial`, `cameratest.Cameras`, `mediatest.Media` and `Player`, `audiotest.Audio`. The fake headset dongle is in the tests of `engine`, `cli` and `transcript`. |
 | `internal/transcript` | Tests only. Runs `examples/desk.json` on the fakes of `testkit` and of the modules, step by step, against `testdata/transcript`. |
 

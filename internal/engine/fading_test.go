@@ -91,7 +91,7 @@ func TestFadeToLive(t *testing.T) {
 	g.tap(0)
 	checkFading(t, g.face(0), "on", "camera", minRingTest)
 	g.frames(t, 10, 20)
-	g.uses.set("ATEM Mini Pro", camera.Use{On: true, App: "zoom"})
+	g.uses.Set("ATEM Mini Pro", camera.Use{On: true, App: "zoom"})
 	g.settle()
 	checkFading(t, g.face(0), "active", "camera", 0.5)
 	g.fadeTo(t, atem.Live, "zoom")

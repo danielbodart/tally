@@ -176,8 +176,14 @@ func (d *drawDeck) SetStripJPEG(r image.Rectangle, _ []byte) error {
 }
 func (d *drawDeck) SetBrightness(p int) error { d.s.add("brightness " + strconv.Itoa(p)); return nil }
 func (d *drawDeck) Clear() error              { d.s.add("clear"); return nil }
+
+// Close ends the events, as a real deck's Close: else the reader of the
+// surface lives on.
 func (d *drawDeck) Close() error {
-	d.once.Do(func() { d.s.add("close") })
+	d.once.Do(func() {
+		close(d.events)
+		d.s.add("close")
+	})
 	return nil
 }
 

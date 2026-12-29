@@ -15,6 +15,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/atem"
 	audiomod "github.com/danielbodart/tally/internal/modules/audio"
 	"github.com/danielbodart/tally/internal/modules/camera"
+	"github.com/danielbodart/tally/internal/modules/camera/cameratest"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
@@ -259,34 +260,6 @@ func (f *fakeFade) Close() error {
 	return nil
 }
 
-// fakeUses is the use of the cameras: the test sets it.
-type fakeUses struct {
-	mu   sync.Mutex
-	subs map[string]chan camera.Use
-}
-
-func (u *fakeUses) Changes(ctx context.Context, device string) <-chan camera.Use {
-	ch := make(chan camera.Use)
-	u.mu.Lock()
-	if u.subs == nil {
-		u.subs = map[string]chan camera.Use{}
-	}
-	u.subs[device] = ch
-	u.mu.Unlock()
-	return ch
-}
-
-// set sends a use, and waits until the module took it, as fakeFade.send.
-func (u *fakeUses) set(device string, use camera.Use) {
-	u.mu.Lock()
-	ch := u.subs[device]
-	u.mu.Unlock()
-	if ch != nil {
-		ch <- use
-		ch <- use
-	}
-}
-
 // fakeArt is a cover cache that the test answers.
 type fakeArt struct {
 	mu      sync.Mutex
@@ -351,7 +324,8 @@ type rig struct {
 	clk  *clock.Fake
 	logs *logs
 	fade *fakeFade
-	uses *fakeUses
+	// uses is the use of the cameras: the test sets it.
+	uses *cameratest.Cameras
 	art  *fakeArt
 	// media is the player that the media module reads.
 	media *fakeMedia
@@ -391,7 +365,7 @@ func v2(text string) string {
 func newRig(t *testing.T, cfgText string, answers map[string]func([]string) command.Output, opts ...func(*rigSetup)) *rig {
 	t.Helper()
 	g := &rig{s: newSurface(), r: &fakeRunner{answers: answers}, t: &fakeTopics{}, clk: clock.NewFake(t0),
-		logs: &logs{}, fade: newFade(), uses: &fakeUses{}, art: newArt(), media: &fakeMedia{}, screen: &fakeScreen{},
+		logs: &logs{}, fade: newFade(), uses: cameratest.NewCameras(), art: newArt(), media: &fakeMedia{}, screen: &fakeScreen{},
 		dongle: &dongle{}}
 	// The engine sees a settled clock, so the loop does the work of each
 	// timer before the next timer fires.
@@ -508,7 +482,17 @@ type fakeMedia struct {
 	ok    bool
 }
 
-func (m *fakeMedia) Changes(context.Context) <-chan struct{} { return nil }
+// Changes never sends: the test fires the media topic. The channel
+// closes when ctx ends, as the driver's: else the reader of the module
+// lives on, and keeps the engine.
+func (m *fakeMedia) Changes(ctx context.Context) <-chan struct{} {
+	ch := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		close(ch)
+	}()
+	return ch
+}
 func (m *fakeMedia) Now(context.Context) (media.Track, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -104,13 +104,13 @@ func TestCameraKeyFaces(t *testing.T) {
 	if f := g.face(0); f.Tone != "on" {
 		t.Errorf("ready %+v", f)
 	}
-	g.uses.set("ATEM Mini Pro", camera.Use{On: true, App: "zoom"})
+	g.uses.Set("ATEM Mini Pro", camera.Use{On: true, App: "zoom"})
 	g.settle()
 	if f := g.face(0); f.Sub != "zoom" || f.SubFallback != "Live" || f.Tone != "active" {
 		t.Errorf("live %+v", f)
 	}
 	// Another camera does not change the key.
-	g.uses.set("Logitech", camera.Use{})
+	g.uses.Set("Logitech", camera.Use{})
 	g.settle()
 	if f := g.face(0); f.Sub != "zoom" {
 		t.Errorf("another camera changed the key: %+v", f)
@@ -120,7 +120,7 @@ func TestCameraKeyFaces(t *testing.T) {
 		t.Errorf("ftb %+v", f)
 	}
 	g.fadeTo(t, atem.Transition, "Fading")
-	g.uses.set("ATEM Mini Pro", camera.Use{On: true})
+	g.uses.Set("ATEM Mini Pro", camera.Use{On: true})
 	g.fadeTo(t, atem.Live, "Live")
 	if f := g.face(0); f.SubFallback != "" {
 		t.Errorf("live with no name %+v", f)
