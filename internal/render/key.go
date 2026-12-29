@@ -143,9 +143,9 @@ func borderSVG(k theme.KeyLayout, color string) string {
 // faceTone gives the colours of a face in its tone, with the preset's
 // use of the key's accent, the live style and the on style. bar is the
 // colour of the bar along the top edge, outline the colour of the line
-// along the edge, pattern the colour of the pattern of the on style;
+// along the edge, corners the colour of the corners of the on style;
 // "" is none.
-func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline, pattern string) {
+func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline, corners string) {
 	l := r.layout()
 	colors := l.Colors
 	tone, _ = colors.Tone(face.Tone)
@@ -165,13 +165,11 @@ func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline, patte
 	case theme.AccentIcon:
 		tone.Icon = face.Accent
 	}
-	if face.Tone == "on" && l.LiveStyle() == theme.LiveOutline && l.Key.OnStyle != "" && l.Key.OnStyle != theme.OnTone {
+	if face.Tone == "on" && l.LiveStyle() == theme.LiveOutline && l.OnStyle() == theme.OnCorners {
 		// The full colour of a lit key, on the idle background.
 		active, _ := colors.Tone("active")
 		tone, _ = colors.Tone("idle")
-		if l.Key.OnInk != theme.OnInkIdle {
-			tone.Icon, tone.Label, tone.Sub = active.BG, active.BG, active.BG
-		}
+		tone.Icon, tone.Label, tone.Sub = active.BG, active.BG, active.BG
 		return tone, "", "", active.BG
 	}
 	if theme.Lit(face.Tone) && l.LiveStyle() == theme.LiveOutline {
@@ -207,12 +205,12 @@ func (r Renderer) design(face view.Face) string {
 	warn := colors.WarnColor()
 	hasBackground := face.HasBackground && !face.Warn
 	tone := colors.Base().OnImage
-	var bar, outline, pattern string
+	var bar, outline, corners string
 	switch {
 	case face.Warn:
 		tone, _ = colors.Tone("idle")
 	case !hasBackground:
-		tone, bar, outline, pattern = r.faceTone(face)
+		tone, bar, outline, corners = r.faceTone(face)
 	}
 	// On a picture, one weight heavier (to 700 at most), so the words hold
 	// against it.
@@ -321,8 +319,8 @@ func (r Renderer) design(face view.Face) string {
 		b.WriteString(borderSVG(k, warn))
 	case outline != "":
 		b.WriteString(borderSVG(k, outline))
-	case pattern != "":
-		b.WriteString(onPatternSVG(k, k.OnStyle, pattern))
+	case corners != "":
+		b.WriteString(cornersSVG(k, corners))
 	}
 	if face.Icon != nil {
 		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y+slot-iconSize, iconSize, k.StrokeWidth, tone.Icon))

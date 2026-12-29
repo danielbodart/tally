@@ -636,7 +636,7 @@ A preset is a set of colours for the tones and the strip, and a live style. `the
 | Preset | Look |
 |---|---|
 | `native` | The design: the tone fills the key. |
-| `night` | Night ink, for a dark room. The keys are near-black, with no fills. A lit key has an amber outline and amber words. The strip is amber on black. All colours are warm. |
+| `night` | Night ink, for a dark room. The keys are near-black, with no fills. A lit key has an amber outline and amber words. A key that is on has amber corners and amber words. The strip is amber on black. All colours are warm. |
 | `colours` | Source colours. The design, and each key can have its own `accent`. A lit key (`active`) fills with its accent. A key that is on (`on`, `live`) shows a bar of its accent along its top edge, and its icon and its state word in the accent. An idle key (`idle`, `pending`) shows its icon in its accent. A faded key (`dim`) shows a hint of its accent in its icon. A key with no accent keeps the colours of its tone. |
 
 The other fields of `theme` apply on top of the preset. A colour in `theme.colors` replaces the colour of the preset. A colour that is the same as the preset's colour follows the preset when the preset changes. The `color`, `leftColor` and `rightColor` of a dial panel have priority over the preset.
@@ -648,22 +648,12 @@ The lit tones are `active`, `on`, `alert` and the headset's Bluetooth tone. `the
 
 Without `liveStyle`, the key uses the style of the preset.
 
-##### The on style (experimental)
+`theme.key.onStyle` sets how a key in the `on` tone shows in the outline style:
 
-In the outline style, a key in the `on` tone has a line in the `on` colour. In `night`, this colour is a weaker, greyer amber. `theme.key.onStyle` is an experiment that replaces it with a pattern in the full `active` colour, on the idle background. The pattern makes `on` different from a lit key, without a different colour. The fill style ignores `onStyle`.
+- `tone`: a line along the edge and words in the `on` colour. This is the style of `native` and `colours`.
+- `corners`: an L-shaped bracket at each corner, and the icon and the words, in the `active` colour, on the idle background. The key has the full colour of a lit key, but it does not look like one. This is the style of `night`.
 
-- `tone`: the line in the `on` colour. This is the default.
-- `dashed`: dashes along the edge, 3 border widths long.
-- `dotted`: dots along the edge, 1 border width wide.
-- `corners`: an L-shaped bracket at each corner.
-- `hatch`: a band of diagonal stripes along the top edge.
-
-`theme.key.onInk` sets the colour of the icon and the words of a pattern key:
-
-- `lit`: the colour of the pattern. This is the default.
-- `idle`: the colours of the idle key. Only the pattern has the colour.
-
-`testdata/render-presets/night-on.png` shows each style with `night`, and `night-on@2x.png` shows it at 2x. These fields can change or go away when one style becomes part of a preset.
+Without `onStyle`, the key uses the style of the preset. The fill style ignores `onStyle`.
 
 `testdata/render-presets/sheet.png` shows Dan's desk with each preset, from left to right: `native`, `night`, `colours`.
 
@@ -703,8 +693,7 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 | `cornerRadius` | 12 | 0 to 30 | The radius of the corners of the face. |
 | `borderWidth` | 5 | 1 to 10 | The width of the ring, of the FAILED border, of an outline and of the accent bar. The theme of the first design sets 3, the width of the TypeScript tally. |
 | `liveStyle` | the preset's | `"fill"` or `"outline"` | How the lit tones show. See [Presets](#presets). |
-| `onStyle` | `"tone"` | `"tone"`, `"dashed"`, `"dotted"`, `"corners"` or `"hatch"` | Experimental. How the `on` tone shows in the outline style. See [The on style](#the-on-style-experimental). |
-| `onInk` | `"lit"` | `"lit"` or `"idle"` | Experimental. The colour of the icon and the words of an `on` key with a pattern. |
+| `onStyle` | the preset's | `"tone"` or `"corners"` | How the `on` tone shows in the outline style. See [Presets](#presets). |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 
@@ -1023,7 +1012,7 @@ In the Colours section, dial 3 and dial 4 do other things. See [Colours](#colour
 
 The sections:
 
-- **Theme**: Preset and Live style. Preset selects `native` (Native), `night` (Night ink) or `colours` (Colours). The keys and the strip change at once. Live style is Fill or Outline. When you change the preset, a live style that you did not set follows the preset. This section is first, so dial 3 changes the preset when the mode starts.
+- **Theme**: Preset, Live style and On style. Preset selects `native` (Native), `night` (Night ink) or `colours` (Colours). The keys and the strip change at once. Live style is Fill or Outline. On style is Tone or Corners. When you change the preset, a live style or an on style that you did not set follows the preset. This section is first, so dial 3 changes the preset when the mode starts.
 - **Keys**: Zoom, then every value of `theme.key`. Zoom changes the icon size, the label sizes, the state word size and the spaces between them together, from 70 % to 140 %. It starts at 100 % each time. tally saves the values that it sets, not the zoom.
 - **Panels**: every value of `theme.panel`.
 - **Now playing**: every value of `theme.panel.nowPlaying`.

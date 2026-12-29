@@ -730,7 +730,8 @@ func TestColourCompareAndReset(t *testing.T) {
 }
 
 // The Theme section is first. Dial 3 cycles the presets on the deck at
-// once, and the live style follows the preset until it is set.
+// once, and the live and on styles follow the preset until they are
+// set.
 func TestThemeSectionCyclesThePresets(t *testing.T) {
 	g := newModeRig(t)
 	g.chord()
@@ -761,10 +762,16 @@ func TestThemeSectionCyclesThePresets(t *testing.T) {
 	if l := g.layout(); l.Key.LiveStyle != theme.LiveOutline || g.value().Value != "Outline" {
 		t.Errorf("outline %+v", l.Key)
 	}
+	// The on style follows the preset too: tone on native.
+	g.pressDial(1)
+	if v := g.value(); v.Value != "Tone" || v.Range != "Tone / Corners" {
+		t.Errorf("on style %+v", v)
+	}
 	g.pressDial(1)
 	g.turnDial(2, 1)
 	g.chord()
-	if len(g.saved) != 1 || g.saved[0].Theme.Colors.Preset != "night" || g.saved[0].Theme.LiveStyle() != theme.LiveOutline {
+	if len(g.saved) != 1 || g.saved[0].Theme.Colors.Preset != "night" || g.saved[0].Theme.LiveStyle() != theme.LiveOutline ||
+		g.saved[0].Theme.OnStyle() != theme.OnCorners || g.saved[0].Theme.Key.OnStyle != "" {
 		t.Errorf("saved %+v", g.saved)
 	}
 }

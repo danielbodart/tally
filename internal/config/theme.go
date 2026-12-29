@@ -254,16 +254,13 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 	}
 	if kv := o.Get("key"); jsonx.Defined(kv) {
 		kp := path + ".key"
-		ko := jsonx.Obj(kv, kp, names(keyFields, keyShort, "liveStyle", "onStyle", "onInk")...)
+		ko := jsonx.Obj(kv, kp, names(keyFields, keyShort, "liveStyle", "onStyle")...)
 		values(ko, kp, keyFields, keyShort, &l)
 		if sv := ko.Get("liveStyle"); jsonx.Defined(sv) {
 			l.SetLiveStyle(oneOf(sv, kp+".liveStyle", theme.LiveStyles()))
 		}
 		if sv := ko.Get("onStyle"); jsonx.Defined(sv) {
-			l.Key.OnStyle = oneOf(sv, kp+".onStyle", theme.OnStyles())
-		}
-		if sv := ko.Get("onInk"); jsonx.Defined(sv) {
-			l.Key.OnInk = oneOf(sv, kp+".onInk", theme.OnInks())
+			l.SetOnStyle(oneOf(sv, kp+".onStyle", theme.OnStyles()))
 		}
 		keyFits(l.Key, kp)
 	}

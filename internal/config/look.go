@@ -113,6 +113,9 @@ func OverridesJSON(base, l Look) []byte {
 	if s := l.Theme.LiveStyle(); s != reload.LiveStyle() {
 		style = append(style, `"liveStyle":"`+s+`"`)
 	}
+	if s := l.Theme.OnStyle(); s != reload.OnStyle() {
+		style = append(style, `"onStyle":"`+s+`"`)
+	}
 	if k := object(keyFields, style...); k != "" {
 		th = append(th, `"key":`+k)
 	}

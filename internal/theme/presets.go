@@ -19,38 +19,18 @@ const (
 func LiveStyles() []string { return []string{LiveFill, LiveOutline} }
 
 // The on styles: how a key in the "on" tone shows in the outline live
-// style. They are an experiment, so Dan can compare them on the deck.
-// OnTone is the default and keeps the colours of the tone. The other
-// styles draw a pattern along the edge in the colour of the "active"
-// tone, so that "on" has the full colour but does not look like a lit
-// key.
+// style.
 const (
-	// OnTone: the key is outlined in the colour of the "on" tone.
+	// OnTone: a line along the edge in the colour of the "on" tone.
 	OnTone = "tone"
-	// OnDashed: dashes along the edge.
-	OnDashed = "dashed"
-	// OnDotted: dots along the edge.
-	OnDotted = "dotted"
-	// OnCorners: an L-shaped bracket at each corner.
+	// OnCorners: an L-shaped bracket at each corner, and the words, in
+	// the colour of the "active" tone, on the idle background. The key
+	// has the full colour of a lit key, but does not look like one.
 	OnCorners = "corners"
-	// OnHatch: a band of diagonal stripes along the top edge.
-	OnHatch = "hatch"
 )
 
 // OnStyles gives the on styles in their fixed order.
-func OnStyles() []string { return []string{OnTone, OnDashed, OnDotted, OnCorners, OnHatch} }
-
-// The inks of a key in an on style with a pattern.
-const (
-	// OnInkLit: the icon and the words have the colour of the pattern.
-	OnInkLit = "lit"
-	// OnInkIdle: the icon and the words have the colours of the idle
-	// key. Only the pattern has the colour.
-	OnInkIdle = "idle"
-)
-
-// OnInks gives the inks of an on style in their fixed order.
-func OnInks() []string { return []string{OnInkLit, OnInkIdle} }
+func OnStyles() []string { return []string{OnTone, OnCorners} }
 
 // litTones are the tones that fill a key with their colour in the fill
 // style. In the outline style, they draw a line and words in it.
@@ -118,9 +98,10 @@ type Preset struct {
 	Battery BatteryTokens
 	OnImage Tone
 	// Live is the live style of the lit tones: LiveFill or LiveOutline.
-	Live   string
-	tones  map[string]Tone
-	accent map[string]AccentUse
+	// On is the on style: OnTone or OnCorners.
+	Live, On string
+	tones    map[string]Tone
+	accent   map[string]AccentUse
 }
 
 // Tone gives the colours of a tone in the preset, also of a tone that
@@ -151,12 +132,13 @@ func native() Preset {
 	return Preset{
 		Name: "native", Label: "Native",
 		LCD: LCD, Now: Now, Warn: Warn, Battery: Battery, OnImage: OnImage,
-		Live: LiveFill, tones: nativeTones(),
+		Live: LiveFill, On: OnTone, tones: nativeTones(),
 	}
 }
 
 // night is the look for a dark room: near-black keys, no fills, warm
-// colours only. A lit key is a line and words in its colour.
+// colours only. A lit key is a line and words in its colour. A key that
+// is on has amber corners and words.
 func night() Preset {
 	const (
 		base  = "#0A0A0B"
@@ -180,6 +162,7 @@ func night() Preset {
 		Battery: BatteryTokens{Low: amber, Critical: red, Plate: "#0A0705"},
 		OnImage: Tone{BG: "#000000", Icon: "#E8DCCB", Label: "#E8DCCB", Sub: "#B9A58C"},
 		Live:    LiveOutline,
+		On:      OnCorners,
 		tones: map[string]Tone{
 			"idle":           idle,
 			"active":         InkedTone("active", amber),

@@ -21,9 +21,6 @@ func edgeOf(k theme.KeyLayout) edge {
 func (e edge) straight() float64 { return e.side - 2*e.r }
 func (e edge) arc() float64      { return math.Pi / 2 * e.r }
 
-// length is the length of the whole edge.
-func (e edge) length() float64 { return 4 * (e.straight() + e.arc()) }
-
 // corner gives the distance along the edge to the middle of corner i,
 // from the start of the top straight part, clockwise. Corner 0 is the
 // top right.
@@ -34,11 +31,11 @@ func (e edge) corner(i int) float64 {
 // at gives the point at the distance s along the edge, from the start of
 // the top straight part, clockwise. s wraps.
 func (e edge) at(s float64) (x, y float64) {
-	s = math.Mod(s, e.length())
-	if s < 0 {
-		s += e.length()
-	}
 	part := e.straight() + e.arc()
+	s = math.Mod(s, 4*part)
+	if s < 0 {
+		s += 4 * part
+	}
 	side := int(s / part)
 	t := s - float64(side)*part
 	// The side in a frame where it runs along the top, left to right.
@@ -75,67 +72,16 @@ func (e edge) run(from, to float64) string {
 	return b.String()
 }
 
-// strokeSVG is path data stroked in a colour with butt ends.
-func strokeSVG(d, color string, width float64) string {
-	return `<path d="` + d + `" fill="none" stroke="` + color + `" stroke-width="` + jsfmt.String(width) +
-		`" stroke-linejoin="round"/>`
-}
-
-// marks gives the number of marks along the edge for a period: a
-// multiple of 4, so that each corner has a mark at its middle.
-func (e edge) marks(period float64) int {
-	return max(4, 4*int(math.Round(e.length()/period/4)))
-}
-
-// onPatternSVG draws the pattern of an on style in a colour: dashes,
-// dots, corner brackets or a hatched band. OnTone and an unknown style
-// draw nothing.
-func onPatternSVG(k theme.KeyLayout, style, color string) string {
+// cornersSVG draws the corners of the on style: an L-shaped bracket at
+// each corner, on the line of borderSVG. Each arm runs a fifth of the
+// side past the corner.
+func cornersSVG(k theme.KeyLayout, color string) string {
 	e := edgeOf(k)
-	w := k.Border
-	switch style {
-	case theme.OnDashed:
-		// Dashes 3 border widths long, with gaps of 2.
-		n := e.marks(5 * w)
-		step := e.length() / float64(n)
-		dash := step * 3 / 5
-		var b strings.Builder
-		for i := range n {
-			mid := e.corner(0) + float64(i)*step
-			b.WriteString(e.run(mid-dash/2, mid+dash/2))
-		}
-		return strokeSVG(b.String(), color, w)
-	case theme.OnDotted:
-		// Dots one border width wide, with gaps of one.
-		n := e.marks(2 * w)
-		step := e.length() / float64(n)
-		var b strings.Builder
-		for i := range n {
-			x, y := e.at(e.corner(0) + float64(i)*step)
-			b.WriteString(`<circle cx="` + jsfmt.N(x) + `" cy="` + jsfmt.N(y) + `" r="` + jsfmt.String(w/2) + `" fill="` + color + `"/>`)
-		}
-		return b.String()
-	case theme.OnCorners:
-		// Each arm runs a fifth of the side past the corner.
-		arm := e.arc()/2 + e.side/5
-		var b strings.Builder
-		for i := range 4 {
-			b.WriteString(e.run(e.corner(i)-arm, e.corner(i)+arm))
-		}
-		return strokeSVG(b.String(), color, w)
-	case theme.OnHatch:
-		// A band of 2 border widths along the top edge, with stripes
-		// at 45° one border width wide, in the shape of the face.
-		size := float64(theme.Key.Size)
-		h := 2 * w
-		var b strings.Builder
-		for x := -h; x < size+h; x += 2 * w {
-			b.WriteString(`<path d="M` + jsfmt.N(x) + ` 0L` + jsfmt.N(x+w) + ` 0L` + jsfmt.N(x+w-h) + ` ` + jsfmt.N(h) +
-				`L` + jsfmt.N(x-h) + ` ` + jsfmt.N(h) + `Z" fill="` + color + `"/>`)
-		}
-		sz := jsfmt.String(size)
-		return `<clipPath id="hatch"><rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `"/></clipPath>` +
-			`<g clip-path="url(#hatch)">` + b.String() + `</g>`
+	arm := e.arc()/2 + e.side/5
+	var b strings.Builder
+	for i := range 4 {
+		b.WriteString(e.run(e.corner(i)-arm, e.corner(i)+arm))
 	}
-	return ""
+	return `<path d="` + b.String() + `" fill="none" stroke="` + color + `" stroke-width="` + jsfmt.String(k.Border) +
+		`" stroke-linejoin="round"/>`
 }

@@ -141,6 +141,16 @@ func TestOverridesJSONPreset(t *testing.T) {
 	if err != nil || back != l {
 		t.Errorf("round trip %+v\n %+v %v", back, l, err)
 	}
+	// Night with the tone on style: it differs from night's corners.
+	l.Theme.SetOnStyle(theme.OnTone)
+	want = "{\n  \"theme\": {\n    \"preset\": \"night\",\n    \"key\": {\n      \"liveStyle\": \"fill\",\n      \"onStyle\": \"tone\"\n    },\n    \"colors\": {\n      \"idle\": \"#26282C\"\n    }\n  }\n}\n"
+	if got := string(OverridesJSON(base, l)); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	back, err = ParseOverrides(OverridesJSON(base, l), base)
+	if err != nil || back != l {
+		t.Errorf("round trip %+v\n %+v %v", back, l, err)
+	}
 	// Back to native from a night config.
 	night := mustParse(t, `{"theme": {"preset": "night"}}`).Look()
 	n := night

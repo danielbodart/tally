@@ -146,6 +146,23 @@ func (l *Layout) SetLiveStyle(style string) {
 	l.Key.LiveStyle = style
 }
 
+// OnStyle gives the on style: the key's own, else the preset's.
+func (l Layout) OnStyle() string {
+	if l.Key.OnStyle != "" {
+		return l.Key.OnStyle
+	}
+	return l.Colors.Base().On
+}
+
+// SetOnStyle changes the on style. It stores the preset's style as "",
+// so the style follows the preset. It does not check the value.
+func (l *Layout) SetOnStyle(style string) {
+	if style == l.Colors.Base().On {
+		style = ""
+	}
+	l.Key.OnStyle = style
+}
+
 // BlinkLayout is the rate of a blink, in milliseconds. A blinking key
 // shows its state for On, then the idle tone for Off. All blinking keys
 // share one clock, so they blink together.
@@ -198,11 +215,10 @@ type KeyLayout struct {
 	// is the live style of the preset. Use Layout.LiveStyle to read it
 	// and Layout.SetLiveStyle to change it.
 	LiveStyle string
-	// OnStyle is how the "on" tone shows in the outline live style: one
-	// of OnStyles(). "" is OnTone. OnInk is the ink of an on style with
-	// a pattern: one of OnInks(). "" is OnInkLit. Both are an
-	// experiment: the configuration mode does not change them.
-	OnStyle, OnInk string
+	// OnStyle is how the "on" tone shows in the outline live style:
+	// OnTone or OnCorners. "" is the on style of the preset. Use
+	// Layout.OnStyle to read it and Layout.SetOnStyle to change it.
+	OnStyle string
 	// The weights of the label and of the state word. On a cover, each
 	// is one step heavier, up to 700.
 	LabelWeight, SubWeight int

@@ -628,8 +628,8 @@ func (m *mode) build() []section {
 	}
 }
 
-// themeSettings are the settings of the Theme section: the preset and
-// the live style. A choice holds the index of its value.
+// themeSettings are the settings of the Theme section: the preset, the
+// live style and the on style. A choice holds the index of its value.
 func themeSettings() []setting {
 	presets := theme.PresetNames()
 	var labels []string
@@ -655,6 +655,15 @@ func themeSettings() []setting {
 		}
 		return 0
 	}
+	onStyles := theme.OnStyles()
+	onIndex := func(l *theme.Layout) float64 {
+		for i, s := range onStyles {
+			if s == l.OnStyle() {
+				return float64(i)
+			}
+		}
+		return 0
+	}
 	choice := func(label string, names []string, get func(*theme.Layout) float64, set func(*theme.Layout, int)) setting {
 		s := setting{label: label, kind: kindChoice, names: names, saved: true,
 			get:  func(m *mode) float64 { return get(&m.edit.Theme) },
@@ -670,9 +679,12 @@ func themeSettings() []setting {
 		}
 		return s
 	}
-	names := make([]string, len(styles))
-	for i, s := range styles {
-		names[i] = strings.ToUpper(s[:1]) + s[1:]
+	title := func(all []string) []string {
+		out := make([]string, len(all))
+		for i, s := range all {
+			out[i] = strings.ToUpper(s[:1]) + s[1:]
+		}
+		return out
 	}
 	return []setting{
 		choice("Preset", labels, presetIndex, func(l *theme.Layout, i int) {
@@ -681,7 +693,8 @@ func themeSettings() []setting {
 				l.Colors.Preset = ""
 			}
 		}),
-		choice("Live style", names, styleIndex, func(l *theme.Layout, i int) { l.SetLiveStyle(styles[i]) }),
+		choice("Live style", title(styles), styleIndex, func(l *theme.Layout, i int) { l.SetLiveStyle(styles[i]) }),
+		choice("On style", title(onStyles), onIndex, func(l *theme.Layout, i int) { l.SetOnStyle(onStyles[i]) }),
 	}
 }
 
