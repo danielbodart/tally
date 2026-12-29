@@ -18,8 +18,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/retry"
 )
 
 // wait is the longest real time that a test waits for a goroutine.

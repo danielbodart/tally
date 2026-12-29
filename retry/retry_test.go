@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 func TestBackoff(t *testing.T) {

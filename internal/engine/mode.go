@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/jsfmt"
 )
 
 // The configuration mode: a menu along the LCD strip. Dial 1 picks the

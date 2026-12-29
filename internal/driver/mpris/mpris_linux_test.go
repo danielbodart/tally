@@ -15,7 +15,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 // playerctld fakes playerctld: its PlayerNames, the active player first.

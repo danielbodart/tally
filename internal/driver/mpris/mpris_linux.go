@@ -19,8 +19,8 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/retry"
 )
 
 // The D-Bus names that the package uses.

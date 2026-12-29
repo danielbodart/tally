@@ -3,7 +3,7 @@ package engine
 import (
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 // The chord: dial 1 and dial 4 (indexes 0 and 3) pushed together. It

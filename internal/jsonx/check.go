@@ -4,7 +4,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/jsfmt"
 )
 
 // Error is a mistake in the config: "<path>: <message>", where the path

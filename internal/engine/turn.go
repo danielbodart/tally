@@ -3,7 +3,7 @@ package engine
 import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/jsfmt"
+	"github.com/danielbodart/tally/jsfmt"
 )
 
 // TurnVars gives the vars of a turn for a number of ticks: {direction}

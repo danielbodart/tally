@@ -100,17 +100,17 @@ type allowOnly struct {
 // (docs/architecture.md, "Dependency rules").
 var coreRules = []allowOnly{
 	{"internal/state", nil},
-	{"internal/jsonx", []string{"internal/jsfmt"}},
-	{"internal/core", []string{"internal/clock", "internal/state"}},
-	{"internal/module", []string{"internal/core", "internal/state", "internal/clock", "internal/jsonx", "internal/jsfmt", "internal/view"}},
-	{"internal/face", []string{"internal/view", "internal/theme", "internal/jsfmt", "internal/state"}},
-	{"internal/panel", []string{"internal/view", "internal/face", "internal/jsfmt", "internal/state"}},
+	{"internal/jsonx", []string{"jsfmt"}},
+	{"internal/core", []string{"clock", "internal/state"}},
+	{"internal/module", []string{"internal/core", "internal/state", "clock", "internal/jsonx", "jsfmt", "internal/view"}},
+	{"internal/face", []string{"internal/view", "internal/theme", "jsfmt", "internal/state"}},
+	{"internal/panel", []string{"internal/view", "internal/face", "jsfmt", "internal/state"}},
 	// A driver knows no tally package but the clock and the restart loop.
-	{"internal/driver", []string{"internal/clock", "internal/retry"}},
+	{"internal/driver", []string{"clock", "retry"}},
 	// A module imports the contracts, the look of its overlays and a
 	// driver. The driver rules are in TestModuleIndependence.
-	{"internal/modules", []string{"internal/core", "internal/module", "internal/state", "internal/clock", "internal/retry",
-		"internal/jsonx", "internal/jsfmt", "internal/view", "internal/theme", "internal/driver"}},
+	{"internal/modules", []string{"internal/core", "internal/module", "internal/state", "clock", "retry",
+		"internal/jsonx", "jsfmt", "internal/view", "internal/theme", "internal/driver"}},
 }
 
 // never are the tally packages that the packages below dir never import.
@@ -127,7 +127,7 @@ var never = []struct {
 
 // pure are the packages with no system integration: no command, no
 // D-Bus, no HID, no network.
-var pure = []string{"internal/view", "internal/input", "internal/theme", "internal/jsfmt", "internal/clock",
+var pure = []string{"internal/view", "internal/input", "internal/theme", "jsfmt", "clock",
 	"internal/jsonx", "internal/state", "internal/core", "internal/module", "internal/face", "internal/panel",
 	"internal/config", "internal/engine", "internal/render", "internal/jpeg444"}
 

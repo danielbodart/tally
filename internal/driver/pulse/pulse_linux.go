@@ -20,8 +20,8 @@ import (
 
 	"github.com/jfreymuth/pulse/proto"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/retry"
 )
 
 // Events follows the device events of the user's sound server.

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/state"
 )
 

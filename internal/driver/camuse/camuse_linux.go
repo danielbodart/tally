@@ -29,8 +29,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/retry"
 )
 
 // PollEvery is the period of the V4L2 scan.

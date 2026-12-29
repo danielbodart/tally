@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 // Backoff is the wait before a source starts again after it ended: 1 s

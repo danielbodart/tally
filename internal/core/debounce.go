@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 // TopicDebounce is the quiet time after the last event of a burst

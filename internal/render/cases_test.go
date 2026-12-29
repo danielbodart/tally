@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/danielbodart/tally/internal/golden"
-	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/jsfmt"
 )
 
 // The views of the golden cases, as scripts/golden.ts made them. The

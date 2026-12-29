@@ -6,10 +6,10 @@ package face
 import (
 	"regexp"
 
-	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/internal/theme"
 	"github.com/danielbodart/tally/internal/view"
+	"github.com/danielbodart/tally/jsfmt"
 )
 
 // Spec is a face as the config gives it: each field may be absent. A

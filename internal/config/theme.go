@@ -4,9 +4,9 @@ import (
 	"math"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/jsonx"
 	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/jsfmt"
 )
 
 // The optional "theme" object: the sizes, spaces and weights of the key

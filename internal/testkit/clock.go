@@ -3,7 +3,7 @@ package testkit
 import (
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 // SettledClock is a fake clock for an engine under test. After each

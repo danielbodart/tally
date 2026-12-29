@@ -5,8 +5,8 @@ import (
 
 	"github.com/jfreymuth/pulse/proto"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/retry"
 )
 
 // sourcesMask is the events that can change the inputs: the sources,

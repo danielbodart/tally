@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 // guard limits each wait on the network, so a broken test fails and does

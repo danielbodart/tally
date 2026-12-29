@@ -15,7 +15,7 @@ import (
 )
 
 func main() {
-	data, err := os.ReadFile("../../testdata/golden/vectors/upper.json")
+	data, err := os.ReadFile("../testdata/golden/vectors/upper.json")
 	if err != nil {
 		panic(err)
 	}

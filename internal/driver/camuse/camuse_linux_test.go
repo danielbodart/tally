@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 // fakeSys makes a /sys/class/video4linux with the names given.

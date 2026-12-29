@@ -14,7 +14,7 @@ import (
 
 	"github.com/jfreymuth/pulse/proto"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 )
 
 func TestCounts(t *testing.T) {

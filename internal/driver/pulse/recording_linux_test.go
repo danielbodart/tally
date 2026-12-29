@@ -14,8 +14,8 @@ import (
 
 	"github.com/jfreymuth/pulse/proto"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/retry"
 )
 
 // The tests of the programs that record: the rule first, then a fake

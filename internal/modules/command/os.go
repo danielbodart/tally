@@ -13,10 +13,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/danielbodart/tally/internal/clock"
+	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/jsfmt"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/retry"
 )
 
 // Output is what a command gave.

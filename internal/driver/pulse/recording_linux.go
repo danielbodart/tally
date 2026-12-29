@@ -10,8 +10,8 @@ import (
 
 	"github.com/jfreymuth/pulse/proto"
 
-	"github.com/danielbodart/tally/internal/clock"
-	"github.com/danielbodart/tally/internal/retry"
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/retry"
 )
 
 // The programs that record. The rule is the rule of the mic indicator

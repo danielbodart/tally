@@ -4,8 +4,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/danielbodart/tally/internal/jsfmt"
 	"github.com/danielbodart/tally/internal/theme"
+	"github.com/danielbodart/tally/jsfmt"
 )
 
 // The ring of a hold: a line along the edge of the face that grows
