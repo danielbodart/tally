@@ -24,6 +24,7 @@ func (e *Engine) initHost() {
 	e.sources = map[string]core.Source{}
 	e.topics = map[string]*topic{}
 	e.bindings = map[string]*binding{}
+	e.polls = map[int]*clock.Ticker{}
 	e.overlays = map[string][]module.Overlay{}
 	e.guards = map[string][]module.Guard{}
 	e.lanes = core.NewLanes()
@@ -43,14 +44,14 @@ func (e *Engine) initHost() {
 		},
 		Clock: e.d.Clock,
 		Park:  e.park,
-		Watch: func(ref core.SourceRef, fn func(state.State)) func() {
+		Watch: func(ref core.SourceRef, every time.Duration, fn func(state.State)) func() {
 			// Watch and stop come from other goroutines; the binding is
 			// the loop's.
 			var stop func()
 			stopped := false
 			e.post(func() {
 				if !stopped {
-					stop = e.watch(ref, fn)
+					stop = e.watchWait(ref, every, fn)
 				}
 			})
 			return func() {

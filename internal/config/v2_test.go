@@ -101,14 +101,22 @@ func TestActionForms(t *testing.T) {
 	if w := s[3].Wait; w.Source.Name != "media" || w.State != "paused" || w.Timeout != 2*time.Second {
 		t.Errorf("step 3: %+v", w)
 	}
+	cfg = mustParse(t, `{"keys": [{"press": {"wait": {"source": {"cmd": ["st"]}, "state": "on", "every": "2s"}}}]}`)
+	if w := cfg.Keys[0].(*CommandKey).Press.Wait; w.Every != 2*time.Second || w.Timeout != 0 || w.Source.Args[0] != "st" {
+		t.Errorf("every: %+v", w)
+	}
 	for text, want := range map[string]string{
-		`{"keys": [{"press": {"action": "denon.input"}}]}`:     `config.keys[0].press.action: unknown action "denon.input"`,
-		`{"keys": [{"press": {"all": []}}]}`:                   `config.keys[0].press.all: must be a non-empty list of actions`,
-		`{"keys": [{"press": {"then": [["a"], 3]}}]}`:          `config.keys[0].press.then[1]: must be a command`,
-		`{"keys": [{"press": {"wait": {"delay": "soon"}}}]}`:   `config.keys[0].press.wait.delay: must be a time such as "2s" or "500ms"`,
-		`{"keys": [{"press": {"wait": {"delay": "-1s"}}}]}`:    `config.keys[0].press.wait.delay: must be a time such as "2s" or "500ms"`,
-		`{"keys": [{"press": {"wait": {"source": "media"}}}]}`: `config.keys[0].press.wait.state: must be a string`,
-		`{"keys": [{"press": {"x": 1}}]}`:                      `config.keys[0].press: must be a command (a list of strings), {"action": name`,
+		`{"keys": [{"press": {"action": "denon.input"}}]}`:                                   `config.keys[0].press.action: unknown action "denon.input"`,
+		`{"keys": [{"press": {"all": []}}]}`:                                                 `config.keys[0].press.all: must be a non-empty list of actions`,
+		`{"keys": [{"press": {"then": [["a"], 3]}}]}`:                                        `config.keys[0].press.then[1]: must be a command`,
+		`{"keys": [{"press": {"wait": {"delay": "soon"}}}]}`:                                 `config.keys[0].press.wait.delay: must be a time such as "2s" or "500ms"`,
+		`{"keys": [{"press": {"wait": {"delay": "-1s"}}}]}`:                                  `config.keys[0].press.wait.delay: must be a time such as "2s" or "500ms"`,
+		`{"keys": [{"press": {"wait": {"source": "media"}}}]}`:                               `config.keys[0].press.wait.state: must be a string`,
+		`{"keys": [{"press": {"wait": {"source": "media", "state": "on", "every": "0s"}}}]}`: `config.keys[0].press.wait.every: must be a time such as "2s" or "500ms"`,
+		`{"keys": [{"press": {"wait": {"source": "exec", "state": "on"}}}]}`:                 `config.keys[0].press.wait.source: the source "exec" needs "args"`,
+		`{"keys": [{"status": {"source": "exec"}}]}`:                                         `config.keys[0].status: the source "exec" needs "args"`,
+		`{"keys": [{"status": {"source": "follow"}}]}`:                                       `config.keys[0].status: the source "follow" needs "args"`,
+		`{"keys": [{"press": {"x": 1}}]}`:                                                    `config.keys[0].press: must be a command (a list of strings), {"action": name`,
 	} {
 		_, err := parseText(text)
 		if got := errText(err); !strings.HasPrefix(got, want) {

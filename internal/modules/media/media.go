@@ -283,6 +283,12 @@ func (s source) Open(env core.Env, emit func(state.State)) core.Handle {
 	return sh
 }
 
+// Topics is the natural trigger of the source: the media topic. A
+// wait on the media source refreshes it at each change of the player.
+func (s source) Topics([]string) []string { return []string{Topic} }
+
+var _ core.Topical = source{}
+
 type handle struct{ serial *core.Serial }
 
 func (h *handle) Refresh(done func()) { h.serial.Run(done) }

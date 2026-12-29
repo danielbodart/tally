@@ -164,6 +164,7 @@ A failed status shows the default state, and tally writes the failure to the jou
 | `{"then": [action, ...]}` | Runs the actions one after the other. It stops at the first that fails. |
 | `{"wait": {"delay": "300ms"}}` | Waits for a time. |
 | `{"wait": {"source": "media", "state": "paused", "timeout": "2s"}}` | Waits until the source shows the state. At the timeout, the wait fails. |
+| `{"wait": {"source": {"cmd": ["studio", "video", "status"]}, "state": "on", "every": "2s"}}` | The same, and runs the status again every 2 s while it waits. |
 
 The actions of tally:
 
@@ -171,6 +172,8 @@ The actions of tally:
 |---|---|
 | `media.pause-playing` | Pauses the active player, if it plays. |
 | `media.resume` | Plays the player again that `media.pause-playing` paused. |
+
+A wait runs its source again when it starts, so it sees what the steps before it did. While it waits, it also runs the source again on the source's own trigger: the media source on `media`. A status command has no trigger of its own: give it `every`. A wait has no timeout unless you give one.
 
 A time is a number with a unit, such as `300ms`, `2s` or `1m`. `tally check` checks each name and each time.
 

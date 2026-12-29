@@ -90,7 +90,10 @@ func New(t0 time.Time) *Host {
 		},
 		Clock: h.timers,
 		Park:  h.Park,
-		Watch: func(ref core.SourceRef, fn func(state.State)) func() {
+		// The watch of a wait refreshes the source once when it starts,
+		// as the engine does. The topics and the poll of a wait are the
+		// engine's; a module test refreshes by itself.
+		Watch: func(ref core.SourceRef, _ time.Duration, fn func(state.State)) func() {
 			var stop func()
 			var mu sync.Mutex
 			stopped := false
@@ -99,6 +102,9 @@ func New(t0 time.Time) *Host {
 				defer mu.Unlock()
 				if !stopped {
 					stop = h.Watch(ref, fn)
+					if o := h.open[ref.Key()]; o != nil && o.h != nil {
+						o.h.Refresh(nil)
+					}
 				}
 			})
 			return func() {

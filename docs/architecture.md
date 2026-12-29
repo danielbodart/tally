@@ -102,7 +102,7 @@ The rules of the v2 design. Tests depend on them.
 
 - C1. All I/O runs off the loop, at the same time. Actions run in their own goroutines (`Spawn`); two presses run at once. There is no global lock and no queue for each key.
 - C2. Serialisation is only per device. A device lane (core, `Host.DeviceLane(name)`, one for each target device, shared by all modules) orders the commands to one device. A transport lane (the IR queue, the CEC adapter, a telnet link) is private to its module. A command takes its device lane, then its transport lane, always in this order (`core.AcquireBoth`), so it cannot deadlock.
-- C3. The composite actions are core. `all` runs its steps at the same time, with no cancel of the others; its code is the first non-zero code in order. `then` stops at the first failure; the later steps are `Skipped`. `wait` waits for a source state or a delay on `clock.Clock`, with no timeout unless set. A pending wait counts as parked.
+- C3. The composite actions are core. `all` runs its steps at the same time, with no cancel of the others; its code is the first non-zero code in order. `then` stops at the first failure; the later steps are `Skipped`. `wait` waits for a source state or a delay on `clock.Clock`, with no timeout unless set. A pending wait counts as parked. While it is pending, its binding refreshes: once when it starts, on the source's natural topics (`core.Topical`), and every `Wait.Every` if set. The refreshes count as work.
 
 - I1. Only the loop changes state; all else posts.
 - I2. `Spawn` counts as work from the call until its result is on the loop. The own goroutine of a source does not count; only its posts do. `Settle` waits until all work is parked.

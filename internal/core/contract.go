@@ -40,6 +40,16 @@ type Source interface {
 	Open(env Env, emit func(state.State)) Handle
 }
 
+// Topical is a Source with natural triggers: the topics after which
+// its state may change. A source that runs only at the open and at a
+// refresh, such as the media source, names its topic here. A wait on
+// the source refreshes it on these topics while the wait is pending. A
+// source with no push and no topic has none: a wait on it polls with
+// Wait.Every.
+type Topical interface {
+	Topics(args []string) []string
+}
+
 // Handle is an open source. Both methods run on the loop.
 type Handle interface {
 	// Refresh observes the source again. done (it may be nil) runs on
@@ -141,6 +151,10 @@ type Wait struct {
 	Timeout time.Duration
 	// Delay is the time of a wait with no source.
 	Delay time.Duration
+	// Every refreshes the source this often while the wait is pending.
+	// 0 is no poll: the source is refreshed when the wait starts and on
+	// its natural topics (Topical).
+	Every time.Duration
 }
 
 // SourceRef names a source and its arguments. Two bindings with equal

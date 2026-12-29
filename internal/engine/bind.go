@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -109,6 +110,40 @@ func (e *Engine) watch(ref core.SourceRef, fn func(state.State)) (stop func()) {
 	return e.addWatcher(ref, fn, true)
 }
 
+// watchWait is the watch of a pending wait. A source that runs only at
+// the open and at a refresh does not observe again by itself, so while
+// the wait is pending the binding refreshes: once now (the wait starts
+// after the steps before it), on the natural topics of the source
+// (core.Topical), and every `every` if it is more than 0. The refreshes
+// are work; the wait itself stays parked.
+func (e *Engine) watchWait(ref core.SourceRef, every time.Duration, fn func(state.State)) (stop func()) {
+	b := e.open(ref.Key(), ref)
+	stops := []func(){e.addWatcher(ref, fn, true)}
+	refresh := func() { b.refresh(nil) }
+	if t, ok := e.sources[ref.Name].(core.Topical); ok && !e.d.PressOnly {
+		for _, name := range t.Topics(ref.Args) {
+			stops = append(stops, e.listen(name, refresh))
+		}
+	}
+	if every > 0 && !e.d.PressOnly {
+		id := e.nextPoll
+		e.nextPoll++
+		e.polls[id] = clock.Every(e.d.Clock, every, func() { e.post(refresh) })
+		stops = append(stops, func() {
+			if t := e.polls[id]; t != nil {
+				t.Stop()
+				delete(e.polls, id)
+			}
+		})
+	}
+	b.refresh(nil)
+	return func() {
+		for _, s := range stops {
+			s()
+		}
+	}
+}
+
 // addWatcher adds a watcher to a source. With now, it gets the state of
 // the source now, if it has one.
 func (e *Engine) addWatcher(ref core.SourceRef, fn func(state.State), now bool) (stop func()) {
@@ -166,7 +201,14 @@ func (e *Engine) subscribe(b *binding, ts []config.Trigger) {
 // that fires it.
 type topic struct {
 	d         *core.Debounce
-	listeners []func()
+	listeners []listener
+	next      int
+}
+
+// listener is one listener of a topic; its id removes it.
+type listener struct {
+	id int
+	fn func()
 }
 
 func (e *Engine) topicOf(name string) *topic {
@@ -188,10 +230,15 @@ func (e *Engine) addTopic(name string) func() {
 	return t.d.Call
 }
 
-// listen adds a listener to a topic. It runs on the loop.
-func (e *Engine) listen(name string, fn func()) {
+// listen adds a listener to a topic, until remove. It runs on the loop.
+func (e *Engine) listen(name string, fn func()) (remove func()) {
 	t := e.topicOf(name)
-	t.listeners = append(t.listeners, fn)
+	id := t.next
+	t.next++
+	t.listeners = append(t.listeners, listener{id, fn})
+	return func() {
+		t.listeners = slices.DeleteFunc(t.listeners, func(l listener) bool { return l.id == id })
+	}
 }
 
 // fire runs the listeners of a topic now. It drops a debounced fire
@@ -204,8 +251,8 @@ func (e *Engine) fire(name string) {
 	if t.d != nil {
 		t.d.Cancel()
 	}
-	for _, fn := range append([]func(){}, t.listeners...) {
-		fn()
+	for _, l := range slices.Clone(t.listeners) {
+		l.fn()
 	}
 }
 
@@ -216,6 +263,10 @@ func (e *Engine) stopSources() {
 		t.Stop()
 	}
 	e.tickers = nil
+	for id, t := range e.polls {
+		t.Stop()
+		delete(e.polls, id)
+	}
 	for _, t := range e.topics {
 		if t.d != nil {
 			t.d.Stop()

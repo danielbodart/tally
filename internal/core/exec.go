@@ -30,9 +30,12 @@ type Executor struct {
 	// loop), before the waiter goes on. nil counts nothing.
 	Park func() (unpark func())
 	// Watch calls fn on the loop with the state of a source now, if it
-	// has one, and with each later state, until stop. Watch and stop are
-	// safe from any goroutine. nil cannot wait for a source.
-	Watch func(ref SourceRef, fn func(state.State)) (stop func())
+	// has one, and with each later state, until stop. It is the watch of
+	// a wait: the host refreshes the source once when the watch starts,
+	// on the source's natural topics (Topical), and every `every` if it
+	// is more than 0, until stop. Watch and stop are safe from any
+	// goroutine. nil cannot wait for a source.
+	Watch func(ref SourceRef, every time.Duration, fn func(state.State)) (stop func())
 }
 
 var _ Exec = (*Executor)(nil)
@@ -187,7 +190,7 @@ func (x *Executor) wait(ctx context.Context, w Wait) Result {
 		}
 		return Result{Name: name}
 	}
-	s, err := x.waitState(ctx, w.Source, func(s state.State) bool { return s.Name == w.State }, w.Timeout)
+	s, err := x.waitState(ctx, w.Source, func(s state.State) bool { return s.Name == w.State }, w.Timeout, w.Every)
 	if err != nil {
 		return Result{Name: name, Code: 1, Stderr: err.Error()}
 	}
@@ -217,13 +220,13 @@ func (x *Executor) sleep(ctx context.Context, d time.Duration) bool {
 
 // Wait waits for a state of a source, with no timeout.
 func (x *Executor) Wait(ctx context.Context, ref SourceRef, until func(state.State) bool) (state.State, error) {
-	return x.waitState(ctx, ref, until, 0)
+	return x.waitState(ctx, ref, until, 0, 0)
 }
 
 // ErrNoWatch is the error of a wait for a source with no Watch.
 var ErrNoWatch = errors.New("cannot wait for a source here")
 
-func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(state.State) bool, timeout time.Duration) (state.State, error) {
+func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(state.State) bool, timeout, every time.Duration) (state.State, error) {
 	if x.Watch == nil {
 		return state.State{}, ErrNoWatch
 	}
@@ -249,7 +252,7 @@ func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(stat
 		}
 		ch <- e
 	}
-	stop := x.Watch(ref, func(s state.State) {
+	stop := x.Watch(ref, every, func(s state.State) {
 		if until(s) {
 			finish(end{s: s})
 		}

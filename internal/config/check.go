@@ -266,6 +266,7 @@ func (c *checker) sourceRef(v any, path string) core.SourceRef {
 			if a := o.Get("args"); jsonx.Defined(a) {
 				ref.Args = jsonx.Argv(a, path+".args")
 			}
+			needsArgs(ref, path)
 			return ref
 		}
 	}
@@ -347,7 +348,7 @@ func (c *checker) wait(v any, path string) core.Wait {
 		o = jsonx.Obj(o, path, "delay")
 		return core.Wait{Delay: duration(o.Get("delay"), path+".delay")}
 	}
-	o = jsonx.Obj(v, path, "source", "state", "timeout")
+	o = jsonx.Obj(v, path, "source", "state", "timeout", "every")
 	if !o.Has("source") {
 		jsonx.Fail(path, `needs "source" and "state", or "delay"`)
 	}
@@ -357,6 +358,7 @@ func (c *checker) wait(v any, path string) core.Wait {
 			jsonx.Fail(path+".source", `unknown source "`+name+`"; no module of this tally gives it`)
 		}
 		w.Source = core.SourceRef{Name: name}
+		needsArgs(w.Source, path+".source")
 	} else {
 		w.Source = c.sourceRef(o.Get("source"), path+".source")
 	}
@@ -364,7 +366,18 @@ func (c *checker) wait(v any, path string) core.Wait {
 	if t := o.Get("timeout"); jsonx.Defined(t) {
 		w.Timeout = duration(t, path+".timeout")
 	}
+	if e := o.Get("every"); jsonx.Defined(e) {
+		w.Every = duration(e, path+".every")
+	}
 	return w
+}
+
+// needsArgs fails a command source with no command: exec and follow run
+// their args.
+func needsArgs(ref core.SourceRef, path string) {
+	if (ref.Name == core.ExecSource || ref.Name == core.FollowSource) && len(ref.Args) == 0 {
+		jsonx.Fail(path, `the source "`+ref.Name+`" needs "args": the command to run, such as ["studio", "video", "status"]`)
+	}
 }
 
 // duration reads a time such as "2s" or "500ms": more than 0.

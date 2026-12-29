@@ -259,7 +259,7 @@ type fakeSource struct {
 	next     int
 }
 
-func (f *fakeSource) watch(_ SourceRef, fn func(state.State)) func() {
+func (f *fakeSource) watch(_ SourceRef, _ time.Duration, fn func(state.State)) func() {
 	f.mu.Lock()
 	if f.watchers == nil {
 		f.watchers = map[int]func(state.State){}

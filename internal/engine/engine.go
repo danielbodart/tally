@@ -152,6 +152,9 @@ type Engine struct {
 	topics   map[string]*topic
 	bindings map[string]*binding
 	tickers  []*clock.Ticker
+	// polls are the polls of the pending waits, by id.
+	polls    map[int]*clock.Ticker
+	nextPoll int
 	// unmount are the stops of the mounted modules.
 	unmount  []func()
 	overlays map[string][]module.Overlay
