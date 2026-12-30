@@ -204,11 +204,10 @@ func newDeck(t *testing.T, progress bool, power map[string]string) *deck {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if progress {
-		l := cfg.Look()
-		l.Theme.Strip.Progress = true
-		cfg = cfg.WithLook(l)
-	}
+	// layout.json shows the progress on the strip; most tests do not.
+	l := cfg.Look()
+	l.Theme.Strip.Progress = progress
+	cfg = cfg.WithLook(l)
 	d := &deck{t: t, rec: &recorder{changed: make(chan struct{}, 1)}, rcv: rcv, bus: bus, ir: emitter, cfg: cfg,
 		clk: clock.NewFake(time.Date(2026, 12, 29, 20, 0, 0, 0, time.UTC))}
 	d.e = engine.New(cfg, engine.Deps{Surface: d.rec, Modules: mods, Clock: d.clk})
@@ -220,12 +219,12 @@ func newDeck(t *testing.T, progress bool, power map[string]string) *deck {
 	return d
 }
 
-// set gives the receiver a status and waits until the deck drew it:
-// the input list shows its input as the input now. The module emits all
-// its sources in one post, so the other slots drew too.
+// set gives the receiver its first status and waits until the deck
+// drew it: the PlayStation key no longer shows OFFLINE. The module
+// emits all its sources in one post, so the other slots drew too. A
+// later status needs setUntil.
 func (d *deck) set(s denon.Status) {
-	want := s.Label(s.Input)
-	d.setUntil(s, func(r *recorder) bool { return r.panels[1].List.Cur == want && r.panels[1].List.CurNow })
+	d.setUntil(s, func(r *recorder) bool { return r.keys[6].Face.Sub != "OFFLINE" })
 }
 
 // setUntil gives the receiver a status and waits until done holds for
@@ -338,61 +337,147 @@ func (d *deck) check(name string) {
 	}
 }
 
+func tap(x int) input.Event { return input.Event{Kind: input.StripTap, Index: x / 200, X: x} }
+
+func turn(dial, ticks int) input.Event {
+	return input.Event{Kind: input.DialTurn, Index: dial, Ticks: ticks}
+}
+
+// strip gives the controls view that the strip shows.
+func (d *deck) strip() view.Controls {
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	return d.rec.panels[0].Controls
+}
+
+// Google TV is live: the strip shows its first controls.
 func TestStateIdle(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
+	if c := d.strip().Row.Blocks[0]; c.Caption != "Google TV" || c.Label != "Navigate" || c.Pos != "1/4" {
+		t.Errorf("controls block %+v", c)
+	}
 	d.check("idle")
 }
 
-// Sky live does not change the page: the input keys stay. The Controls
-// key shows the page of the Sky puck: its IR keys.
-func TestStateSkyPage(t *testing.T) {
+// Sky live does not change the keys: the input keys stay. The strip
+// shows the controls of the Sky puck: its IR keys. A tap on a button
+// sends its code.
+func TestStateSkyLive(t *testing.T) {
 	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
 	d.set(room("SAT/CBL"))
 	d.rec.mu.Lock()
 	k := d.rec.keys[0].Face
 	d.rec.mu.Unlock()
 	if k.Sub != "LIVE" {
-		t.Fatalf("the page changed by itself: key 0 %+v", k)
+		t.Fatalf("key 0 %+v", k)
 	}
-	d.feed(press(7)...)
-	d.check("sky-page")
+	d.check("sky-live")
+	d.auto()
+	d.feed(tap(250))
+	if len(d.ir.Sent()) == 0 {
+		t.Errorf("a tap on Back sent no IR")
+	}
 }
 
 // The receiver has the Blu-ray input, but the player is asleep: the key
-// shows ASLEEP, the input list has no dot, and Controls is dim.
+// shows ASLEEP, the input view has no dot, and the strip shows that
+// nothing is live.
 func TestStateBlurayAsleep(t *testing.T) {
 	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "standby"})
 	d.set(room("BD"))
-	d.check("bluray-asleep")
-	d.feed(press(7)...)
-	d.rec.mu.Lock()
-	k := d.rec.keys[7].Face
-	d.rec.mu.Unlock()
-	if k.Label != "CONTROLS" && k.Label != "Controls" {
-		t.Errorf("a press of Controls with no live source changed the page: %+v", k)
+	if c := d.strip().Row.Blocks[0]; c.Kind != view.BlockText {
+		t.Errorf("the strip shows %+v", c)
 	}
+	d.check("bluray-asleep")
 }
 
-// The Blu-ray player is live: Controls shows its page of CEC keys.
-func TestStateBlurayControls(t *testing.T) {
+// The Blu-ray player is live: the strip shows its transport. A tap on
+// Play sends the CEC key. The controls dial shows the next controls.
+func TestStateBlurayLive(t *testing.T) {
 	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "on"})
 	d.set(room("BD"))
-	d.feed(press(7)...)
-	d.check("bluray-controls")
+	d.check("bluray-live")
 	d.bus.Sent()
-	d.feed(press(7)...)
-	if sent := d.bus.Sent(); !slices.Contains(sent, "key 8 select") {
-		t.Errorf("OK sent %q", sent)
+	d.feed(tap(450))
+	if sent := d.bus.Sent(); !slices.Contains(sent, "key 8 play-pause") {
+		t.Errorf("Play sent %q", sent)
+	}
+	d.feed(turn(0, 1))
+	d.clk.Advance(time.Second)
+	d.e.Settle()
+	if c := d.strip(); c.Shift != 0 || c.Row.Blocks[0].Label != "Navigate" {
+		t.Errorf("after a turn of the controls dial: %+v", c.Row.Blocks[0])
 	}
 }
 
-// A turn of the input dial moves its cursor two inputs on.
-func TestStateInputListScrolled(t *testing.T) {
+// The receiver is on with an input of no source: nothing is live. The
+// strip tells it, with the state of the room.
+func TestStateNothingLive(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "standby"})
+	d.set(room("TV"))
+	d.check("nothing-live")
+}
+
+// A turn of the volume dial shows the big volume view, for 2 s after
+// the last turn.
+func TestStateVolumeView(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
-	d.feed(input.Event{Kind: input.DialTurn, Index: 1, Ticks: 2})
-	d.check("input-list")
+	d.feed(turn(1, 2))
+	d.rec.mu.Lock()
+	p := d.rec.panels[0]
+	d.rec.mu.Unlock()
+	if p.Kind != view.PanelBig || p.Big.Kind != view.BigLevel {
+		t.Fatalf("the strip shows %+v", p)
+	}
+	d.check("volume-view")
+	d.clk.Advance(2 * time.Second)
+	d.e.Settle()
+	if p := d.rec.panels[0]; p.Kind != view.PanelControls {
+		t.Errorf("the view did not close: %+v", p.Kind)
+	}
+}
+
+// The input view: the first turn shows the input now (Google TV). Five
+// steps on, the highlight passes the end of the list: the row wraps
+// round, and a seam marks where CD joins Sky. At the end of the hold
+// time the view selects Sky.
+func TestStateInputView(t *testing.T) {
+	d := newDeck(t, false, evening)
+	d.set(room("MPLAY"))
+	d.feed(turn(2, 1))
+	d.rec.mu.Lock()
+	b := d.rec.panels[0].Big
+	d.rec.mu.Unlock()
+	if !b.Tiles[4].Selected || !b.Tiles[4].Now || !b.Tiles[4].Live || b.Tiles[4].Name != "Google TV" {
+		t.Fatalf("first turn: %+v", b.Tiles[4])
+	}
+	d.feed(turn(2, 4), turn(2, 1))
+	d.check("input-view")
+	d.rec.mu.Lock()
+	b = d.rec.panels[0].Big
+	d.rec.mu.Unlock()
+	if !b.Tiles[7].Seam || !b.Tiles[7].Selected || b.Tiles[7].Name != "Sky" {
+		t.Errorf("after the wrap: %+v", b.Tiles)
+	}
+	d.clk.Advance(2 * time.Second)
+	d.e.Settle()
+	if got := d.rcv.commands(); !slices.Contains(got, "SISAT/CBL") {
+		t.Errorf("the end of the hold time sent %q", got)
+	}
+}
+
+// A tap on the input view closes it, with no select.
+func TestInputViewTapCloses(t *testing.T) {
+	d := newDeck(t, false, evening)
+	d.set(room("MPLAY"))
+	d.feed(turn(2, 1), turn(2, 2), tap(100))
+	d.clk.Advance(3 * time.Second)
+	d.e.Settle()
+	if got := d.rcv.commands(); len(got) != 0 {
+		t.Errorf("the receiver got %q", got)
+	}
 }
 
 // A press of Blu-ray fails at the input: the strip shows the steps.
@@ -406,8 +491,7 @@ func TestStateErrorOnTheStrip(t *testing.T) {
 	d.check("strip-error")
 }
 
-// With theme.strip.progress, a press of Sky shows its steps while the
-// input command waits.
+// A press of Sky shows its steps while the input command waits.
 func TestStateProgressOnTheStrip(t *testing.T) {
 	d := newDeck(t, true, evening)
 	d.set(room("MPLAY"))
@@ -431,6 +515,55 @@ func TestStateProgressOnTheStrip(t *testing.T) {
 	d.auto()
 	d.rcv.release <- struct{}{}
 	d.e.Settle()
+}
+
+// A hold of All off runs its steps: the key shows "…" and the strip
+// shows the progress, with the title "All off · Pi stays on".
+func TestStateAllOffRunning(t *testing.T) {
+	d := newDeck(t, true, evening)
+	d.set(room("MPLAY"))
+	d.rcv.mu.Lock()
+	d.rcv.block = "PWSTANDBY"
+	d.rcv.mu.Unlock()
+	d.feed(input.Event{Kind: input.KeyDown, Index: 3})
+	d.clk.Advance(time.Second)
+	<-d.rcv.blocked
+	for {
+		d.rec.mu.Lock()
+		k, p := d.rec.keys[3].Face, d.rec.panels[0]
+		d.rec.mu.Unlock()
+		if k.Sub == "…" && p.Kind == view.PanelStrip {
+			break
+		}
+		<-d.rec.changed
+	}
+	d.rec.mu.Lock()
+	title := d.rec.panels[0].Strip.Title
+	d.rec.mu.Unlock()
+	if title != "All off · Pi stays on" {
+		t.Errorf("title %q", title)
+	}
+	d.check("all-off-running")
+	d.auto()
+	d.rcv.release <- struct{}{}
+	d.feed(input.Event{Kind: input.KeyUp, Index: 3})
+}
+
+// The PC is the Pi that the deck runs on: it never turns off. So when
+// everything else is off, All off shows OFF while the PC shows READY.
+func TestAllOffIgnoresThePC(t *testing.T) {
+	d := newDeck(t, false, asleep)
+	s := room("AUX2")
+	s.Power = denon.Standby
+	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == "OFF" })
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	if f := d.rec.keys[5].Face; f.Sub != "READY" {
+		t.Errorf("PC %+v", f)
+	}
+	if f := d.rec.keys[3].Face; f.Sub != "OFF" || f.Tone != "dim" {
+		t.Errorf("All off %+v", f)
+	}
 }
 
 // The Sky puck wakes: the receiver still shows Google TV, and the Sky
@@ -509,7 +642,7 @@ func TestBlurayPressWhileTheLinkDrops(t *testing.T) {
 	if p := d.rec.panels[0]; p.Kind == view.PanelStrip {
 		t.Errorf("the press failed: %+v", p.Strip)
 	}
-	want := map[int]string{0: "ASLEEP", 2: "LIVE", 6: ""}
+	want := map[int]string{0: "ASLEEP", 2: "LIVE", 6: "OFF"}
 	for i, sub := range want {
 		if f := d.rec.keys[i].Face; f.Sub != sub {
 			t.Errorf("key %d: %+v, want %q", i, f, sub)
@@ -518,7 +651,7 @@ func TestBlurayPressWhileTheLinkDrops(t *testing.T) {
 	if f := d.rec.keys[6].Face; f.Tone != "dim" {
 		t.Errorf("PlayStation: %+v", f)
 	}
-	if l := d.rec.panels[1].List; l.Cur != "Blu-ray" || !l.CurNow || !l.CurLive {
-		t.Errorf("list %+v", l)
+	if c := d.rec.panels[0].Controls.Row.Blocks[0]; c.Caption != "Blu-ray" {
+		t.Errorf("the strip shows %+v", c)
 	}
 }

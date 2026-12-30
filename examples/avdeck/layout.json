@@ -62,9 +62,7 @@
       },
       "press": {
         "all": [
-          {
-            "then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["SAT/CBL"]}]
-          },
+          {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["SAT/CBL"]}]},
           {"action": "cec.on", "args": ["projector"]},
           {
             "then": [
@@ -153,12 +151,25 @@
       }
     },
     {
-      "label": "All off",
+      "id": "All-off",
+      "title": "All off · Pi stays on",
       "icon": "power",
-      "status": {"source": "denon.power"},
+      "status": {
+        "first": [
+          {"source": "denon.power", "when": ["on"]},
+          {"source": "cec.power", "args": ["projector"], "when": ["on", "warming"]},
+          {"source": "cec.power", "args": ["sky"], "when": ["on", "warming"]},
+          {"source": "cec.power", "args": ["googletv"], "when": ["on", "warming"]},
+          {"source": "cec.power", "args": ["bluray"], "when": ["on", "warming"]},
+          {"source": "cec.power", "args": ["switch"], "when": ["on", "warming"]},
+          {"source": "denon.power"}
+        ]
+      },
       "longPress": {"all": [{"action": "cec.standbyAll"}, {"action": "denon.power", "args": ["standby"]}]},
       "states": {
-        "on": {"sub": "HOLD"},
+        "running": {"sub": "…", "blink": true},
+        "on": {"sub": "ON"},
+        "warming": {"sub": "ON"},
         "standby": {"sub": "OFF", "tone": "dim"},
         "offline": {"sub": "OFFLINE", "tone": "dim"}
       }
@@ -196,8 +207,7 @@
     },
     {
       "id": "PC",
-      "label": "PC",
-      "icon": "monitor",
+      "icon": "pc",
       "status": {"source": "denon.live", "args": ["AUX2"]},
       "press": {
         "all": [
@@ -205,12 +215,7 @@
           {"action": "cec.on", "args": ["projector"]}
         ]
       },
-      "states": {
-        "live": {"sub": "LIVE", "tone": "live"},
-        "idle": {"tone": "dim"},
-        "standby": {"sub": "OFF", "tone": "dim"},
-        "offline": {"sub": "OFFLINE", "tone": "dim"}
-      }
+      "states": {"live": {"sub": "LIVE", "tone": "live"}, "default": {"sub": "READY"}}
     },
     {
       "id": "PlayStation",
@@ -224,43 +229,20 @@
       },
       "states": {
         "live": {"sub": "LIVE", "tone": "live"},
-        "idle": {"tone": "dim"},
+        "idle": {"sub": "OFF", "tone": "dim"},
         "standby": {"sub": "OFF", "tone": "dim"},
         "offline": {"sub": "OFFLINE", "tone": "dim"}
       }
     },
-    {
-      "label": "Controls",
-      "icon": "play",
-      "status": {
-        "first": [
-          {"source": "key", "args": ["Sky"], "when": ["live"]},
-          {"source": "key", "args": ["GoogleTV"], "when": ["live"]},
-          {"source": "key", "args": ["Blu-ray"], "when": ["live"]},
-          {"source": "key", "args": ["Switch"], "when": ["live"]},
-          {"source": "denon.power"}
-        ]
-      },
-      "press": {
-        "if": {"source": {"source": "key", "args": ["Sky"]}, "state": "live"},
-        "then": {"action": "page.show", "args": ["sky"]},
-        "else": {
-          "if": {"source": {"source": "key", "args": ["GoogleTV"]}, "state": "live"},
-          "then": {"action": "page.show", "args": ["googletv"]},
-          "else": {
-            "if": {"source": {"source": "key", "args": ["Blu-ray"]}, "state": "live"},
-            "then": {"action": "page.show", "args": ["bluray"]},
-            "else": {
-              "if": {"source": {"source": "key", "args": ["Switch"]}, "state": "live"},
-              "then": {"action": "page.show", "args": ["switch"]}
-            }
-          }
-        }
-      },
-      "states": {"live": {"sub": "{label}"}, "default": {"tone": "dim"}}
-    }
+    {"id": "Lights", "icon": "bulb", "sub": "OFFLINE", "tone": "dim"}
   ],
   "dials": [
+    {
+      "id": "controls",
+      "directions": {"left": "-", "right": "+"},
+      "turn": {"action": "controls.next", "args": ["{direction}{step}"]},
+      "press": {"action": "controls.first"}
+    },
     {
       "id": "volume",
       "panel": {"kind": "level", "label": "Volume"},
@@ -268,14 +250,25 @@
       "press": {"action": "denon.mute", "args": ["toggle"]},
       "directions": {"left": "-", "right": "+"},
       "step": 1,
-      "turn": {"action": "denon.volume", "args": ["{direction}{step}"]}
+      "turn": {"action": "denon.volume", "args": ["{direction}{step}"]},
+      "big": {"detail": "{db} dB", "hint": "Push: mute"}
     },
     {
       "id": "input",
       "list": {
-        "source": "denon.inputs",
+        "source": "denon.input",
         "label": "Input",
-        "value": "code",
+        "items": [
+          {"value": "SAT/CBL", "label": "Sky"},
+          {"value": "DVD", "label": "PlayStation"},
+          {"value": "BD", "label": "Blu-ray"},
+          {"value": "GAME", "label": "Switch"},
+          {"value": "MPLAY", "label": "Google TV"},
+          {"value": "TV", "label": "TV Audio"},
+          {"value": "AUX1", "label": "AUX1"},
+          {"value": "AUX2", "label": "PC"},
+          {"value": "CD", "label": "CD"}
+        ],
         "select": {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["{value}"]}]},
         "live": {
           "SAT/CBL": {"source": "key", "args": ["Sky"]},
@@ -285,7 +278,8 @@
           "AUX2": {"source": "key", "args": ["PC"]},
           "DVD": {"source": "key", "args": ["PlayStation"]}
         }
-      }
+      },
+      "big": {}
     },
     {
       "id": "brightness",
@@ -294,98 +288,363 @@
       "directions": {"left": "-", "right": "+"},
       "step": 5,
       "turn": {"action": "deck.brightness", "args": ["{direction}{step}"]},
-      "press": {"action": "deck.brightness", "args": ["toggle", "10"]}
-    },
-    null
-  ],
-  "pages": {
-    "sky": {
-      "keys": [
-        {"label": "Back", "icon": "back", "press": {"action": "ir.send", "args": ["sky", "back"]}},
-        {"label": "Up", "icon": "up", "press": {"action": "ir.send", "args": ["sky", "up"]}},
-        {"label": "Home", "icon": "home", "press": {"action": "ir.send", "args": ["sky", "home"]}},
-        {"label": "Play", "press": {"action": "ir.send", "args": ["sky", "play-pause"]}, "icon": "play"},
-        {"label": "Left", "icon": "left", "press": {"action": "ir.send", "args": ["sky", "left"]}},
-        {"label": "Down", "icon": "down", "press": {"action": "ir.send", "args": ["sky", "down"]}},
-        {"label": "Right", "icon": "right", "press": {"action": "ir.send", "args": ["sky", "right"]}},
-        {"label": "OK", "icon": "ok", "press": {"action": "ir.send", "args": ["sky", "ok"]}}
-      ],
-      "dials": [
-        null,
-        null,
-        null,
-        {
-          "id": "inputs-page",
-          "panel": {"kind": "text", "label": "Inputs", "text": "Back", "hint": "Push for the inputs"},
-          "press": {"action": "page.show", "args": ["base"]}
-        }
-      ]
-    },
-    "googletv": {
-      "keys": [
-        {"label": "Back", "icon": "back", "press": {"action": "cec.key", "args": ["googletv", "back"]}},
-        {"label": "Up", "icon": "up", "press": {"action": "cec.key", "args": ["googletv", "up"]}},
-        {"label": "Home", "icon": "home", "press": {"action": "cec.key", "args": ["googletv", "menu"]}},
-        {"label": "Play", "icon": "play", "press": {"action": "cec.key", "args": ["googletv", "play-pause"]}},
-        {"label": "Left", "icon": "left", "press": {"action": "cec.key", "args": ["googletv", "left"]}},
-        {"label": "Down", "icon": "down", "press": {"action": "cec.key", "args": ["googletv", "down"]}},
-        {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["googletv", "right"]}},
-        {"label": "OK", "icon": "ok", "press": {"action": "cec.key", "args": ["googletv", "select"]}}
-      ],
-      "dials": [
-        null,
-        null,
-        null,
-        {
-          "id": "googletv-back",
-          "panel": {"kind": "text", "label": "Inputs", "text": "Back", "hint": "Push for the inputs"},
-          "press": {"action": "page.show", "args": ["base"]}
-        }
-      ]
-    },
-    "bluray": {
-      "keys": [
-        {"label": "Back", "icon": "back", "press": {"action": "cec.key", "args": ["bluray", "back"]}},
-        {"label": "Up", "icon": "up", "press": {"action": "cec.key", "args": ["bluray", "up"]}},
-        {"label": "Home", "icon": "home", "press": {"action": "cec.key", "args": ["bluray", "menu"]}},
-        {"label": "Play", "icon": "play", "press": {"action": "cec.key", "args": ["bluray", "play-pause"]}},
-        {"label": "Left", "icon": "left", "press": {"action": "cec.key", "args": ["bluray", "left"]}},
-        {"label": "Down", "icon": "down", "press": {"action": "cec.key", "args": ["bluray", "down"]}},
-        {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["bluray", "right"]}},
-        {"label": "OK", "icon": "ok", "press": {"action": "cec.key", "args": ["bluray", "select"]}}
-      ],
-      "dials": [
-        null,
-        null,
-        null,
-        {
-          "id": "bluray-back",
-          "panel": {"kind": "text", "label": "Inputs", "text": "Back", "hint": "Push for the inputs"},
-          "press": {"action": "page.show", "args": ["base"]}
-        }
-      ]
-    },
-    "switch": {
-      "keys": [
-        {"label": "Back", "icon": "back", "press": {"action": "cec.key", "args": ["switch", "back"]}},
-        {"label": "Up", "icon": "up", "press": {"action": "cec.key", "args": ["switch", "up"]}},
-        {"label": "Home", "icon": "home", "press": {"action": "cec.key", "args": ["switch", "menu"]}},
-        {"label": "Play", "icon": "play", "press": {"action": "cec.key", "args": ["switch", "play-pause"]}},
-        {"label": "Left", "icon": "left", "press": {"action": "cec.key", "args": ["switch", "left"]}},
-        {"label": "Down", "icon": "down", "press": {"action": "cec.key", "args": ["switch", "down"]}},
-        {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["switch", "right"]}},
-        {"label": "OK", "icon": "ok", "press": {"action": "cec.key", "args": ["switch", "select"]}}
-      ],
-      "dials": [
-        null,
-        null,
-        null,
-        {
-          "id": "switch-back",
-          "panel": {"kind": "text", "label": "Inputs", "text": "Back", "hint": "Push for the inputs"},
-          "press": {"action": "page.show", "args": ["base"]}
-        }
-      ]
+      "press": {"action": "deck.brightness", "args": ["toggle", "10"]},
+      "big": {"icon": "bulb", "hint": "Push: night 10%"}
     }
-  }
+  ],
+  "strip": {
+    "change": "slide",
+    "sources": {
+      "sky": {
+        "label": "Sky",
+        "when": {"source": {"source": "key", "args": ["Sky"]}, "state": "live"},
+        "controls": [
+          {
+            "name": "Navigate",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {"label": "Back", "icon": "back", "press": {"action": "ir.send", "args": ["sky", "back"]}},
+              {"label": "Left", "icon": "left", "press": {"action": "ir.send", "args": ["sky", "left"]}},
+              {"label": "Up", "icon": "up", "press": {"action": "ir.send", "args": ["sky", "up"]}},
+              {"label": "OK", "icon": "ok", "press": {"action": "ir.send", "args": ["sky", "ok"]}},
+              {"label": "Down", "icon": "down", "press": {"action": "ir.send", "args": ["sky", "down"]}},
+              {"label": "Right", "icon": "right", "press": {"action": "ir.send", "args": ["sky", "right"]}}
+            ]
+          },
+          {
+            "name": "Play",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "label": "Play",
+                "icon": "play-pause",
+                "span": 2,
+                "press": {"action": "ir.send", "args": ["sky", "play-pause"]}
+              },
+              {"label": "Home", "icon": "home", "span": 2, "press": {"action": "ir.send", "args": ["sky", "home"]}},
+              {"label": "Colours", "press": {"action": "ir.send", "args": ["sky", "colours"]}},
+              {"label": "Options", "press": {"action": "ir.send", "args": ["sky", "dots"]}}
+            ]
+          },
+          {
+            "name": "Sound",
+            "note": "The MS commands are read in the denonavr source, not tested (docs/av-control.md)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "kind": "cycle",
+                "span": 4,
+                "label": "Sound mode",
+                "status": {"source": "denon.sound-mode"},
+                "values": [
+                  {"value": "MOVIE", "label": "Movie"},
+                  {"value": "MUSIC", "label": "Music"},
+                  {"value": "STEREO", "label": "Stereo"},
+                  {"value": "GAME", "label": "Game"},
+                  {"value": "DIRECT", "label": "Direct"}
+                ],
+                "press": {"action": "denon.raw", "args": ["MS{value}"]}
+              }
+            ]
+          }
+        ]
+      },
+      "googletv": {
+        "label": "Google TV",
+        "when": {"source": {"source": "key", "args": ["GoogleTV"]}, "state": "live"},
+        "controls": [
+          {
+            "name": "Navigate",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {"label": "Back", "icon": "back", "press": {"action": "cec.key", "args": ["googletv", "back"]}},
+              {"label": "Left", "icon": "left", "press": {"action": "cec.key", "args": ["googletv", "left"]}},
+              {"label": "Up", "icon": "up", "press": {"action": "cec.key", "args": ["googletv", "up"]}},
+              {"label": "OK", "icon": "ok", "press": {"action": "cec.key", "args": ["googletv", "select"]}},
+              {"label": "Down", "icon": "down", "press": {"action": "cec.key", "args": ["googletv", "down"]}},
+              {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["googletv", "right"]}}
+            ],
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)"
+          },
+          {
+            "name": "Transport",
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {"label": "Prev", "icon": "previous", "press": {"action": "cec.key", "args": ["googletv", "previous"]}},
+              {"label": "Rewind", "icon": "rewind", "press": {"action": "cec.key", "args": ["googletv", "rewind"]}},
+              {
+                "label": "Play",
+                "icon": "play-pause",
+                "press": {"action": "cec.key", "args": ["googletv", "play-pause"]}
+              },
+              {
+                "label": "Forward",
+                "icon": "fast-forward",
+                "press": {"action": "cec.key", "args": ["googletv", "fast-forward"]}
+              },
+              {"label": "Next", "icon": "next", "press": {"action": "cec.key", "args": ["googletv", "next"]}},
+              {"label": "Stop", "icon": "stop", "press": {"action": "cec.key", "args": ["googletv", "stop"]}}
+            ]
+          },
+          {
+            "name": "Menus",
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "label": "Home",
+                "icon": "home",
+                "span": 2,
+                "press": {"action": "cec.key", "args": ["googletv", "menu"]}
+              },
+              {
+                "label": "Info",
+                "icon": "info",
+                "span": 2,
+                "press": {"action": "cec.key", "args": ["googletv", "info"]}
+              }
+            ]
+          },
+          {
+            "name": "Sound",
+            "note": "The MS commands are read in the denonavr source, not tested (docs/av-control.md)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "kind": "cycle",
+                "span": 4,
+                "label": "Sound mode",
+                "status": {"source": "denon.sound-mode"},
+                "values": [
+                  {"value": "MOVIE", "label": "Movie"},
+                  {"value": "MUSIC", "label": "Music"},
+                  {"value": "STEREO", "label": "Stereo"},
+                  {"value": "GAME", "label": "Game"},
+                  {"value": "DIRECT", "label": "Direct"}
+                ],
+                "press": {"action": "denon.raw", "args": ["MS{value}"]}
+              }
+            ]
+          }
+        ]
+      },
+      "bluray": {
+        "label": "Blu-ray",
+        "when": {"source": {"source": "key", "args": ["Blu-ray"]}, "state": "live"},
+        "controls": [
+          {
+            "name": "Transport",
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {"label": "Prev", "icon": "previous", "press": {"action": "cec.key", "args": ["bluray", "previous"]}},
+              {"label": "Rewind", "icon": "rewind", "press": {"action": "cec.key", "args": ["bluray", "rewind"]}},
+              {
+                "label": "Play",
+                "icon": "play-pause",
+                "press": {"action": "cec.key", "args": ["bluray", "play-pause"]}
+              },
+              {
+                "label": "Forward",
+                "icon": "fast-forward",
+                "press": {"action": "cec.key", "args": ["bluray", "fast-forward"]}
+              },
+              {"label": "Next", "icon": "next", "press": {"action": "cec.key", "args": ["bluray", "next"]}},
+              {"label": "Stop", "icon": "stop", "press": {"action": "cec.key", "args": ["bluray", "stop"]}}
+            ]
+          },
+          {
+            "name": "Navigate",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {"label": "Back", "icon": "back", "press": {"action": "cec.key", "args": ["bluray", "back"]}},
+              {"label": "Left", "icon": "left", "press": {"action": "cec.key", "args": ["bluray", "left"]}},
+              {"label": "Up", "icon": "up", "press": {"action": "cec.key", "args": ["bluray", "up"]}},
+              {"label": "OK", "icon": "ok", "press": {"action": "cec.key", "args": ["bluray", "select"]}},
+              {"label": "Down", "icon": "down", "press": {"action": "cec.key", "args": ["bluray", "down"]}},
+              {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["bluray", "right"]}}
+            ],
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)"
+          },
+          {
+            "name": "Menus",
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1); 0x10 is Top Menu and 0x11 is DVD Menu in CEC 2.0",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {"label": "Home", "icon": "home", "span": 2, "press": {"action": "cec.key", "args": ["bluray", "menu"]}},
+              {
+                "label": "Top menu",
+                "icon": "menu",
+                "span": 2,
+                "press": {"action": "cec.key", "args": ["bluray", "0x10"]}
+              },
+              {
+                "label": "Pop-up",
+                "icon": "menu",
+                "span": 2,
+                "press": {"action": "cec.key", "args": ["bluray", "0x11"]}
+              }
+            ]
+          },
+          {
+            "name": "Sound",
+            "note": "The MS commands are read in the denonavr source, not tested (docs/av-control.md)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "kind": "cycle",
+                "span": 4,
+                "label": "Sound mode",
+                "status": {"source": "denon.sound-mode"},
+                "values": [
+                  {"value": "MOVIE", "label": "Movie"},
+                  {"value": "MUSIC", "label": "Music"},
+                  {"value": "STEREO", "label": "Stereo"},
+                  {"value": "GAME", "label": "Game"},
+                  {"value": "DIRECT", "label": "Direct"}
+                ],
+                "press": {"action": "denon.raw", "args": ["MS{value}"]}
+              }
+            ]
+          }
+        ]
+      },
+      "switch": {
+        "label": "Switch",
+        "when": {"source": {"source": "key", "args": ["Switch"]}, "state": "live"},
+        "controls": [
+          {
+            "name": "Sound",
+            "note": "The MS commands are read in the denonavr source, not tested (docs/av-control.md)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "kind": "cycle",
+                "span": 4,
+                "label": "Sound mode",
+                "status": {"source": "denon.sound-mode"},
+                "values": [
+                  {"value": "MOVIE", "label": "Movie"},
+                  {"value": "MUSIC", "label": "Music"},
+                  {"value": "STEREO", "label": "Stereo"},
+                  {"value": "GAME", "label": "Game"},
+                  {"value": "DIRECT", "label": "Direct"}
+                ],
+                "press": {"action": "denon.raw", "args": ["MS{value}"]}
+              }
+            ]
+          }
+        ]
+      },
+      "pc": {
+        "label": "PC",
+        "when": {"source": {"source": "key", "args": ["PC"]}, "state": "live"},
+        "controls": [
+          {
+            "name": "Sound",
+            "note": "The MS commands are read in the denonavr source, not tested (docs/av-control.md)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "kind": "cycle",
+                "span": 4,
+                "label": "Sound mode",
+                "status": {"source": "denon.sound-mode"},
+                "values": [
+                  {"value": "MOVIE", "label": "Movie"},
+                  {"value": "MUSIC", "label": "Music"},
+                  {"value": "STEREO", "label": "Stereo"},
+                  {"value": "GAME", "label": "Game"},
+                  {"value": "DIRECT", "label": "Direct"}
+                ],
+                "press": {"action": "denon.raw", "args": ["MS{value}"]}
+              }
+            ]
+          }
+        ]
+      },
+      "playstation": {
+        "label": "PlayStation",
+        "when": {"source": {"source": "key", "args": ["PlayStation"]}, "state": "live"},
+        "controls": [
+          {
+            "name": "Sound",
+            "note": "The MS commands are read in the denonavr source, not tested (docs/av-control.md)",
+            "blocks": [
+              {"kind": "controls", "span": 2},
+              {
+                "kind": "cycle",
+                "span": 4,
+                "label": "Sound mode",
+                "status": {"source": "denon.sound-mode"},
+                "values": [
+                  {"value": "MOVIE", "label": "Movie"},
+                  {"value": "MUSIC", "label": "Music"},
+                  {"value": "STEREO", "label": "Stereo"},
+                  {"value": "GAME", "label": "Game"},
+                  {"value": "DIRECT", "label": "Direct"}
+                ],
+                "press": {"action": "denon.raw", "args": ["MS{value}"]}
+              }
+            ]
+          }
+        ]
+      },
+      "idle": {
+        "controls": [
+          {
+            "name": "Nothing live",
+            "blocks": [
+              {"kind": "text", "span": 4, "caption": "Nothing live", "text": "Push an input key above"},
+              {
+                "kind": "status",
+                "span": 4,
+                "items": [
+                  {
+                    "label": "Denon",
+                    "status": {"source": "denon.power"},
+                    "states": {
+                      "on": {"sub": "ON"},
+                      "standby": {"sub": "OFF", "tone": "dim"},
+                      "default": {"sub": "OFFLINE", "tone": "dim"}
+                    }
+                  },
+                  {
+                    "label": "Projector",
+                    "status": {"source": "cec.power", "args": ["projector"]},
+                    "states": {
+                      "on": {"sub": "ON"},
+                      "warming": {"sub": "WARMING"},
+                      "standby": {"sub": "OFF", "tone": "dim"},
+                      "absent": {"sub": "OFF", "tone": "dim"},
+                      "default": {"sub": "OFFLINE", "tone": "dim"}
+                    }
+                  },
+                  {
+                    "label": "Sky",
+                    "status": {"source": "key", "args": ["Sky"]},
+                    "states": {
+                      "live": {"sub": "LIVE", "tone": "live"},
+                      "on": {"sub": "ON"},
+                      "warming": {"sub": "WARMING"},
+                      "offline": {"sub": "OFFLINE", "tone": "dim"},
+                      "none": {"sub": "OFFLINE", "tone": "dim"},
+                      "default": {"sub": "ASLEEP", "tone": "dim"}
+                    }
+                  },
+                  {
+                    "label": "PC",
+                    "status": {"source": "key", "args": ["PC"]},
+                    "states": {"live": {"sub": "LIVE", "tone": "live"}, "default": {"sub": "READY"}}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "theme": {"strip": {"progress": true}}
 }
