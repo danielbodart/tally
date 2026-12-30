@@ -32,6 +32,7 @@
 package ir
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
@@ -174,7 +175,7 @@ func (*mod) Provides() module.Provides {
 }
 
 func (*mod) Section() module.Section {
-	return module.Section{Key: Name, Check: check, Args: args}
+	return module.Section{Key: Name, Check: check, Args: args, Signal: signal}
 }
 
 // args gives the names of the emitters: the arguments of the source.
@@ -185,6 +186,22 @@ func args(parsed any) map[string][]string {
 		names = append(names, e.Name)
 	}
 	return map[string][]string{Source: names}
+}
+
+// signal gives a code of the library, for a surface with its own emitter.
+func signal(parsed any, device, code string) (module.Signal, error) {
+	c, _ := parsed.(Config)
+	t := slices.IndexFunc(c.Targets, func(t Target) bool { return t.Name == device })
+	if t < 0 {
+		return module.Signal{}, errors.New("no device " + strconv.Quote(device) + " in config.ir.devices")
+	}
+	for _, k := range c.Targets[t].Codes {
+		if k.Name == code {
+			s, err := encode(k.Protocol, k.Value, 0, cmp.Or(k.Frames, c.Targets[t].Frames))
+			return module.Signal{Protocol: k.Protocol, Value: k.Value, Frames: len(s.Frames)}, err
+		}
+	}
+	return module.Signal{}, errors.New("no code " + strconv.Quote(code) + " in config.ir.devices." + device + ".codes")
 }
 
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)

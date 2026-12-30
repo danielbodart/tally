@@ -34,11 +34,11 @@ What is built:
   The keys do not change. The deck has no pages now.
   An input key with CEC shows the real state of its device. It shows LIVE only when the Denon is on, has its input, and the device is on.
   When the device is not on, its CEC state wins: RUNNING while it warms up, or STANDBY. Thus "selected but asleep" shows STANDBY.
-  When the device is on and the Denon has another input, the key shows READY. It looks like STANDBY: only the word differs. OFFLINE shows only when tally has no CEC adapter, or no connection to the Denon.
+  When the device is on and the Denon has another input, the key shows READY. It looks like STANDBY: only the word differs. OFFLINE shows when tally has no CEC adapter.
   These are the words of each source: see "The words of a source" in the README.
   The input keys show a large logo and no label. The state word stays.
-  The PC key (icon `steam`) shows LIVE when the Denon is on with AUX2. Else it shows READY. The PC is the Pi, so it is never off.
-  The PlayStation key shows LIVE when the Denon is on with its input. It shows STANDBY with another input or when the Denon is in standby.
+  The PC key (icon `steam`) shows LIVE when the Denon is on with AUX2. Else it shows READY: the PC is the Pi, so it is never off. With no connection to the Denon it shows OFFLINE.
+  The PlayStation key shows LIVE when the Denon is on with its input. It shows STANDBY with another input or when the Denon is in standby, and OFFLINE with no connection to the Denon.
   The other controls read the state of an input key with the source `key`. So the rule for "live" is in one place: the input key.
   An input key runs its steps in parallel branches: the Denon (power on, then the input), the projector (`cec.on`), and the device (`cec.on`, or the IR power of Sky). A failure in one branch does not stop the others.
   An input key also puts each other source that is on in standby: Sky, Google TV, Blu-ray and the Switch, by CEC Standby.
@@ -71,8 +71,8 @@ What is built:
   - Each source key with a check waits for proof that its device is on: Sky and the Switch by a wait, Google TV and Blu-ray by `cec.on`.
     The PlayStation has no CEC and no other check, so it has no "on" task.
   - **A failed press**: the key shows FAILED with the amber border, and the failed task stays amber on the strip.
-    Both stay until a new press of an input key, or until the source becomes live after all. No time ends them.
-    A touch of the strip or a push of a dial closes the steps on the strip.
+    Both stay until a new press of a key with more than one step, such as an input key or All off, or until the source becomes live after all. No time ends them.
+    A touch of the strip or a push of a dial closes the work queue on the strip.
   - **A second press** of an input key stops the press that runs and starts again. A press of another input key also stops it.
     So the user can move away from a device that does not come on.
 
@@ -456,7 +456,7 @@ Two presses, or the HACF forum table, confirm each code.
 - A longer press of Power gives `0x0081631` first.
   If you hold Power, the remote then sends the Sony TV power code (command `0x15`) again and again.
 - Both remotes in the house do this, so both remotes are set for a Sony TV.
-  tally does not need these codes, because it controls the Denon over telnet.
+  tally controls the Denon over telnet. Only the Harmony remote sends these codes, when tally does not answer (`sony-tv` in the `ir` section).
 
 ### IR sender (tested)
 
@@ -557,7 +557,7 @@ The CEC active source is not reliable on this bus, because the Pi does not claim
 | Ready | CEC says on, and the device is not live | Dim, with the word READY |
 | Running | A press started the device, and CEC does not say on yet. Or the projector is in its warm-up | RUNNING |
 | Standby | CEC says standby, or the device is not on the bus. This state wins over the Denon input | Dim, with the word STANDBY |
-| Offline | tally has no CEC adapter, or no reply from the Denon | Dim, with the word OFFLINE |
+| Offline | tally has no CEC adapter. For the PC and the PlayStation: no connection to the Denon | Dim, with the word OFFLINE |
 
 ### Layout (decided by Dan)
 

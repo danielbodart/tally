@@ -359,7 +359,7 @@ A task gives a name to a group of steps, such as "Sky on". The work queue on the
 | `imageOverlay` | The opacity of the black layer on the image, from 0 to 1. The default is `0.55`. |
 | `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See [Triggers](#triggers). |
-| `title` | The heading of the progress on the strip. The default is the label or the id. While the action runs, the key shows its state `running`. See [What runs](#what-runs). The state `failed` shows after the action failed, until the next input. See [`docs/modules/strip.md`](docs/modules/strip.md). |
+| `title` | The heading of the work queue on the strip. The default is the label or the id. While the action runs, the key shows its state `running`. See [What runs](#what-runs). The state `failed` shows after the action failed. How long it stays: see "A failed press" in [`docs/modules/strip.md`](docs/modules/strip.md). |
 
 The [`audio` section](#the-audio-section) names a key by its `id`. It uses the key to show the program that records, and NO MIC.
 
@@ -968,10 +968,10 @@ While the configuration mode shows, the mode controls the brightness. The action
 
 ### The strip
 
-The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more, or an `if`. A single action that fails shows the warn face of its key, as before.
+The strip can show one view over the four panels for a short time. The view is the work queue: the tasks of a press of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more, or an `if`. A single action that fails shows the warn face of its key, as before.
 
 - **Progress.** While a composite press runs, the strip shows the work queue: a block for each task: the tasks that wait, then those that run, then those that ended. All of them go `theme.strip.holdMs` after the press ends well.
-- **Failure.** The block of the step that failed shows why: the last line of its error output. The journal has the full text. The steps and the mark of the key stay until a new press with steps, or until the source of the key becomes live. With no `progress`, the work queue shows only after a failure.
+- **Failure.** The block of the step that failed shows why: the last line of its error output. The journal has the full text. The work queue and the mark of the key stay until a new press with more than one step, or until the source of the key becomes live. With no `progress`, the work queue shows only after a failure.
 
 A touch, a push or a turn of a dial removes the view. The view comes back after `theme.strip.holdMs`, but a touch or a push closes a failure for good. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
 

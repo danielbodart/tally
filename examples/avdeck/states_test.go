@@ -639,6 +639,44 @@ func TestStateNothingLive(t *testing.T) {
 	d.check("nothing-live")
 }
 
+// The PC is always on, so its key has no STANDBY. But with no connection to
+// the receiver a press cannot work, and the key and the strip tell it. A
+// projector that cools down is off.
+func TestTheWordsOfTheRoom(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "cooling", "googletv": "standby", "bluray": "standby"})
+	standby := room("TV")
+	standby.Power = denon.Standby
+	d.set(room("TV"))
+	for _, c := range []struct {
+		name  string
+		st    denon.Status
+		pc    string
+		strip string
+	}{
+		{"another input", room("CD"), view.ReadyWord, "Denon · ON, Projector · OFF, PC · ready"},
+		{"no connection", denon.Status{}, view.OfflineWord, "Denon · offline, Projector · OFF, PC · offline"},
+		{"standby", standby, view.ReadyWord, "Denon · OFF, Projector · OFF, PC · ready"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var got string
+			end := time.Now().Add(3 * time.Second)
+			d.setUntil(c.st, func(r *recorder) bool {
+				got = r.keys[5].Face.Sub + ":"
+				row := r.frame.Panels[0].Controls.Row
+				for _, b := range row.Blocks[:row.Count] {
+					if b.Kind == view.BlockStatus {
+						got += strings.Join([]string{b.Parts[0], b.Parts[1], b.Parts[3]}, ", ")
+					}
+				}
+				return got == c.pc+":"+c.strip || time.Now().After(end)
+			})
+			if got != c.pc+":"+c.strip {
+				t.Errorf("%q", got)
+			}
+		})
+	}
+}
+
 // A turn of the volume dial shows the big volume view, for 2 s after
 // the last turn.
 func TestStateVolumeView(t *testing.T) {

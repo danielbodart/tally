@@ -31,6 +31,10 @@
           "8": "0x0081608",
           "9": "0x0081609"
         }
+      },
+      "sony-tv": {
+        "protocol": "sirc-12",
+        "codes": {"volume-up": "0x10012", "volume-down": "0x10013", "mute": "0x10014"}
       }
     }
   },
@@ -343,7 +347,8 @@
       "states": {
         "failed": {},
         "live": {"iconColor": "#C7D5E0"},
-        "default": {"sub": "ready", "tone": "dim"}
+        "idle": {"sub": "ready", "tone": "dim"},
+        "standby": {"sub": "ready"}
       }
     },
     {
@@ -749,8 +754,7 @@
                     "status": {"source": "denon.power"},
                     "states": {
                       "on": {"sub": "ON"},
-                      "standby": {"sub": "OFF", "tone": "dim"},
-                      "default": {"sub": "OFFLINE", "tone": "dim"}
+                      "standby": {"sub": "OFF"}
                     }
                   },
                   {
@@ -758,9 +762,7 @@
                     "status": {"source": "cec.power", "args": ["projector"]},
                     "states": {
                       "on": {"sub": "ON"},
-                      "standby": {"sub": "OFF", "tone": "dim"},
-                      "absent": {"sub": "OFF", "tone": "dim"},
-                      "default": {"sub": "OFFLINE", "tone": "dim"}
+                      "standby": {"sub": "OFF"}
                     }
                   },
                   {
@@ -771,7 +773,7 @@
                   {
                     "label": "PC",
                     "status": {"source": "key", "args": ["PC"]},
-                    "states": {"live": {}, "default": {"sub": "ready", "tone": "dim"}}
+                    "states": {"idle": {"sub": "ready", "tone": "dim"}, "standby": {"sub": "ready"}}
                   }
                 ]
               }
@@ -784,18 +786,18 @@
   "surfaces": {
     "sofa": {
       "kind": "harmony",
-      "note": "docs/harmony-remote.md, Where each control goes. All off is only on Power: no control shows twice.",
+      "note": "docs/harmony-remote.md, Where each control goes. All off is only on Power: no control shows twice. The signals of sony-tv are those of the volume keys of the Sky remotes (docs/av-control.md).",
       "home": ["Sky", "GoogleTV", "Blu-ray", "Switch", "PC", "PlayStation", "Lights"],
       "hard": {
-        "power": {"press": {"key": "All-off"}, "signal": {"protocol": "sky", "code": "0x0081A0C", "frames": 5}},
-        "volumeUp": {"press": {"action": "denon.volume", "args": ["+1"]}, "repeat": true, "signal": {"protocol": "sony", "code": "0x12"}},
-        "volumeDown": {"press": {"action": "denon.volume", "args": ["-1"]}, "repeat": true, "signal": {"protocol": "sony", "code": "0x13"}},
-        "mute": {"press": {"action": "denon.mute", "args": ["toggle"]}, "signal": {"protocol": "sony", "code": "0x14"}}
+        "power": {"press": {"key": "All-off"}, "signal": {"device": "sky", "code": "power"}},
+        "volumeUp": {"press": {"action": "denon.volume", "args": ["+1"]}, "repeat": true, "signal": {"device": "sony-tv", "code": "volume-up"}},
+        "volumeDown": {"press": {"action": "denon.volume", "args": ["-1"]}, "repeat": true, "signal": {"device": "sony-tv", "code": "volume-down"}},
+        "mute": {"press": {"action": "denon.mute", "args": ["toggle"]}, "signal": {"device": "sony-tv", "code": "mute"}}
       },
       "items": [
         {
           "kind": "cycle",
-          "label": "Sound",
+          "label": "Sound mode",
           "status": {"source": "denon.sound-mode"},
           "values": [
             {"value": "MOVIE", "label": "Movie"},
@@ -812,22 +814,22 @@
           "note": "The signals are for a tally that does not answer. The remote sends them itself.",
           "navigation": true,
           "hard": {
-            "up": {"signal": {"protocol": "sky", "code": "0x0081658"}},
-            "down": {"signal": {"protocol": "sky", "code": "0x0081659"}},
-            "left": {"signal": {"protocol": "sky", "code": "0x008165A"}},
-            "right": {"signal": {"protocol": "sky", "code": "0x008165B"}},
-            "ok": {"signal": {"protocol": "sky", "code": "0x008165C"}},
-            "back": {"signal": {"protocol": "sky", "code": "0x0081683"}},
-            "home": {"press": {"action": "ir.send", "args": ["sky", "home"]}, "signal": {"protocol": "sky", "code": "0x0081ACC"}},
-            "exit": {"press": {"action": "ir.send", "args": ["sky", "home"]}, "signal": {"protocol": "sky", "code": "0x0081ACC"}},
-            "play": {"press": {"action": "ir.send", "args": ["sky", "play-pause"]}, "signal": {"protocol": "sky", "code": "0x008163E"}},
-            "pause": {"press": {"action": "ir.send", "args": ["sky", "play-pause"]}, "signal": {"protocol": "sky", "code": "0x008163E"}},
-            "menu": {"press": {"action": "ir.send", "args": ["sky", "dots"]}, "signal": {"protocol": "sky", "code": "0x008162C"}},
-            "star": {"press": {"action": "ir.send", "args": ["sky", "plus"]}, "signal": {"protocol": "sky", "code": "0x0081630"}},
-            "red": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"protocol": "sky", "code": "0x008162F"}},
-            "green": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"protocol": "sky", "code": "0x008162F"}},
-            "yellow": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"protocol": "sky", "code": "0x008162F"}},
-            "blue": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"protocol": "sky", "code": "0x008162F"}}
+            "up": {"signal": {"device": "sky", "code": "up"}},
+            "down": {"signal": {"device": "sky", "code": "down"}},
+            "left": {"signal": {"device": "sky", "code": "left"}},
+            "right": {"signal": {"device": "sky", "code": "right"}},
+            "ok": {"signal": {"device": "sky", "code": "ok"}},
+            "back": {"signal": {"device": "sky", "code": "back"}},
+            "home": {"press": {"action": "ir.send", "args": ["sky", "home"]}, "signal": {"device": "sky", "code": "home"}},
+            "exit": {"press": {"action": "ir.send", "args": ["sky", "home"]}, "signal": {"device": "sky", "code": "home"}},
+            "play": {"press": {"action": "ir.send", "args": ["sky", "play-pause"]}, "signal": {"device": "sky", "code": "play-pause"}},
+            "pause": {"press": {"action": "ir.send", "args": ["sky", "play-pause"]}, "signal": {"device": "sky", "code": "play-pause"}},
+            "menu": {"press": {"action": "ir.send", "args": ["sky", "dots"]}, "signal": {"device": "sky", "code": "dots"}},
+            "star": {"press": {"action": "ir.send", "args": ["sky", "plus"]}, "signal": {"device": "sky", "code": "plus"}},
+            "red": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"device": "sky", "code": "colours"}},
+            "green": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"device": "sky", "code": "colours"}},
+            "yellow": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"device": "sky", "code": "colours"}},
+            "blue": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"device": "sky", "code": "colours"}}
           }
         },
         "googletv": {

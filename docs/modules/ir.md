@@ -63,6 +63,8 @@ A code can also be an object with these fields:
 - `code`: the value. This field is necessary.
 - `protocol`, `carrier` and `frames`: these replace the values of the device for this code.
 
+A hard key of a remote can name a code of this library as its `signal`: see [`harmony-remote.md`](../harmony-remote.md). Then the remote sends it itself.
+
 ### Protocols
 
 | Protocol | Value |

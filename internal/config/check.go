@@ -166,7 +166,6 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	cfg.Pages = c.pages(o.Get("pages"), "config.pages")
 	cfg.Strip = c.strip(o.Get("strip"), "config.strip")
 	c.pageRefs(cfg)
-	cfg.Surfaces = c.surfaces(o.Get("surfaces"), "config.surfaces", cfg)
 	env := module.CheckEnv{
 		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
 		HasSource: func(name string) bool { return core.IsBuiltinSource(name) || mods.HasSource(name) },
@@ -218,6 +217,8 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 			return nil, err
 		}
 	}
+	// After the sections: a hard key names a code of a section.
+	cfg.Surfaces = c.surfaces(o.Get("surfaces"), "config.surfaces", cfg)
 	cfg.Theme = layout(o.Get("theme"), "config.theme", theme.Defaults())
 	cfg.Sleep = c.sleep(o.Get("sleep"), "config.sleep")
 	c.checkKeyRefs(cfg)

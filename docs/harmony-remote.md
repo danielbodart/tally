@@ -164,7 +164,7 @@ These are Dan's decisions.
 3. **A swipe to the left or right shows the next page.** It is equal to one turn of the controls dial of the deck.
    The pages wrap round, as the dial does.
 4. **A page is at least 80% full.** One screen shows about 5 keys. A group of controls starts a new page only when the page before it is that full.
-   If not, the group stacks below on the same page. The page of the steps is an exception, because it comes and goes. A key that shows in part at the bottom tells that there is more.
+   If not, the group stacks below on the same page. The page Progress is an exception, because it comes and goes. A key that shows in part at the bottom tells that there is more.
 5. **The skip keys have two functions.** A short press is Previous or Next. A hold is Rewind or Forward.
 6. **The first page has the keys of the deck**, two across. The order is row 1 and then row 2 of the deck, from left to right.
 7. **A small black gap** of 4 pixels is between two keys, as on the deck. Each key is thus 116 × 116.
@@ -230,10 +230,11 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 | `hard` | An object from a hard key to its functions, for all sources. |
 | `items` | Items that the page of each source in `sources` gets, after its own. |
 | `sources.<id>` | A source of the strip: `navigation`, `hard` and `items`. `{}` is a page with only the items of the surface. |
-| `progress` | `open` (the default): the page of the steps opens by itself. `page`: it is only there. |
+| `progress` | `open` (the default): the page Progress opens by itself. `page`: it is only there. |
 
 - A hard key has `press`, `hold`, `repeat` and `signal`. `press` is an action, or `{"key": "All-off"}` for the press of that key, or its long press if it has no press.
-- `signal` is the IR signal that the remote sends when tally does not answer.
+- `signal` is the IR signal that the remote sends when tally does not answer. It names a device and a code of the `ir` section: `{"device": "sky", "code": "home"}`.
+  The remote can send `rc6-6-28`, and `sirc-12` for device 1. See [`modules/ir.md`](modules/ir.md).
 - `"navigation": true` gives the arrows, OK and Back the navigation of the source on the strip.
 - A hard key of a source wins over the same key of the surface.
 - An item is a button, a cycle, `{"key": id}`, or `{"app": "hid.trackpad", "label": "Trackpad"}`.
@@ -253,20 +254,20 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 
 ### The page Progress
 
-This page has the steps of the press that runs, one below the other. It is the work queue of the strip of the deck: the same steps, in the same order, for the same time.
-Only the layout differs: the steps are rows. The rows are a log: the steps that wait, then those that run, then those that ended. See "The work queue" in [`modules/strip.md`](modules/strip.md).
+This page shows the work queue: the same tasks as on the strip of the deck, in the same order, for the same time.
+Only the layout differs: the tasks are rows. The rows are a log: the tasks that wait, then those that run, then those that ended. See "The work queue" in [`modules/strip.md`](modules/strip.md).
 With no `theme.strip.progress`, it shows only a press that failed, as the strip does.
 
 - Each press on the remote with more than one step opens the page: a key, a hold, an item, a hard key such as Power.
 - While such a press runs, the display stays on.
-- After a good end, all the steps stay for `theme.strip.holdMs`. Then the remote goes back to the page before.
+- After a good end, all the tasks stay for `theme.strip.holdMs`. Then the remote goes back to the page before.
 - After a failure, the page stays, and no time ends it. A person can swipe away from it and come back.
   It goes when a new press with more than one step starts, or when the source becomes live after all.
   Other keys, such as the volume, do their work and keep the page.
 - A failure does not keep the display on. The page is still there after the display comes on.
 - If a person swipes away while the press runs, nothing pulls them back.
 - A press on the deck adds the page and does not open it.
-- Four steps fit on the screen. The page scrolls to the others. It moves by itself to the steps that run, until the person scrolls it.
+- Four tasks fit on the screen. The page scrolls to the others. It moves by itself to the tasks that run, until the person scrolls it.
 
 ### The trackpad and the swipe
 
@@ -408,8 +409,8 @@ One engine has the deck and the remotes. The one-loop rule of [`architecture.md`
 
 - A newer press stops the older composite action, on any screen, because the devices are shared.
 - A press on the remote does not wake the deck, and does not change its page.
-- The work queue belongs to the shared devices. So each screen can show the steps of a press, whichever screen it came from.
-- A failure marks the pressed key on all screens. The steps show which one failed.
+- The work queue belongs to the shared devices. So each screen can show the tasks of a press, whichever screen it came from.
+- A failure marks the pressed key on all screens. The work queue shows which task failed.
 - While the press of a source runs, no other source becomes live. For example, the Denon comes on with its last input.
   A source that was live before the press stays so until it loses it. The end of the press shows the true state.
 - The dials, the big views, the configuration mode and the brightness stay on the deck.

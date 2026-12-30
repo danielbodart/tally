@@ -80,6 +80,15 @@ type Section struct {
 	// modules, with env.SourceArgs. It runs after Check of every
 	// section. Its errors are jsonx errors. nil is no check.
 	Link func(parsed any, env CheckEnv) error
+	// Signal gives an infrared code of the section by the names of its
+	// device and its code, from what Check gave. nil has no codes.
+	Signal func(parsed any, device, code string) (Signal, error)
+}
+
+// Signal is an infrared code that a surface can send by itself.
+type Signal struct {
+	Protocol, Value string // such as "rc6-6-28" and "0x0081ACC"
+	Frames          int
 }
 
 // CheckEnv is what a section check can ask of the rest of the config.

@@ -37,7 +37,7 @@ const playerConfig = `{"sleep": {"source": "display", "state": "off"},
 		"info": {"press": ["info"]}, "ok": {"press": ["enter"]}, "exit": {"press": ["exit"]}},
 	"sources": {
 		"tv": {"navigation": true, "hard": {"rewind": {"press": ["previous"], "hold": ["rewind"]}, "stop": {"press": ["bad"]},
-				"back": {"signal": {"protocol": "sky", "code": "0x0081683"}}},
+				"back": {"signal": {"device": "sky", "code": "back"}}},
 			"items": [{"kind": "cycle", "label": "Sound", "status": ["sound"], "values": [{"value": "A", "label": "Film"}, "B"], "press": ["set", "{value}"]},
 				{"label": "Broken", "press": ["bad"]}]},
 		"pc": {"items": [{"app": "x.pad", "label": "Pad"}, {"app": "x.none", "label": "None"}, {"app": "x.shut", "label": "Shut"}]}}}}}`
@@ -72,11 +72,15 @@ func (p *fakeRemote) Fail() {
 }
 
 // padModule gives the app x.pad, which shows a pad and writes its input,
-// and the app x.shut, which does not open.
+// and the app x.shut, which does not open. It has the infrared code of Back.
 type padModule struct{ did *[]string }
 
-func (padModule) Name() string                         { return "x" }
-func (padModule) Section() module.Section              { return module.Section{} }
+func (padModule) Name() string { return "x" }
+func (padModule) Section() module.Section {
+	return module.Section{Key: "x", Signal: func(any, string, string) (module.Signal, error) {
+		return module.Signal{Protocol: "rc6-6-28", Value: "0x0081683", Frames: 3}, nil
+	}}
+}
 func (padModule) Mount(module.Host, any) (stop func()) { return nil }
 func (m padModule) add(format string, a ...any)        { *m.did = append(*m.did, fmt.Sprintf(format, a...)) }
 func (m padModule) Close()                             { m.add("close") }
@@ -458,7 +462,8 @@ func TestPlayerGroups(t *testing.T) {
 func TestPlayerWithoutApps(t *testing.T) {
 	var g *rig
 	out1 := &fakeRemote{}
-	g = newRig(t, playerConfig, map[string]func([]string) command.Output{"*": out("")}, func(d *rigSetup) {
+	cfg := strings.Replace(playerConfig, `"back": {"signal": {"device": "sky", "code": "back"}}`, `"back": {"press": ["x"]}`, 1)
+	g = newRig(t, cfg, map[string]func([]string) command.Output{"*": out("")}, func(d *rigSetup) {
 		d.Players = map[string]Player{"sofa": out1}
 	})
 	g.e.Start()

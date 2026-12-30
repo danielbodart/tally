@@ -291,7 +291,7 @@ func (c *checker) hardKey(name string, v any, path string, cfg *Config) HardKey 
 		k.Press = c.surfaceAction(o.Get("press"), path+".press")
 	}
 	if s := o.Get("signal"); jsonx.Defined(s) {
-		k.Signal = signal(s, path+".signal")
+		k.Signal = c.signal(s, path+".signal", cfg)
 	}
 	if k.Press == nil && k.Hold == nil && k.Key == "" && k.Signal == nil {
 		jsonx.Fail(path, `needs "press", "hold" or "signal"`)
@@ -299,23 +299,33 @@ func (c *checker) hardKey(name string, v any, path string, cfg *Config) HardKey 
 	return k
 }
 
-// signal reads {"protocol": "sky", "code": "0x0081683", "frames": 3}.
-func signal(v any, path string) *view.Signal {
-	o := jsonx.Obj(v, path, "protocol", "code", "frames")
-	s := &view.Signal{Protocol: jsonx.Str(o.Get("protocol"), path+".protocol"), Frames: 3}
-	bits, ok := map[string]int{"sky": 28, "sony": 7}[s.Protocol]
-	if !ok {
-		jsonx.Fail(path+".protocol", `must be "sky" or "sony"`)
+// signal reads {"device": "sky", "code": "home"}: a code of the "ir" section.
+func (c *checker) signal(v any, path string, cfg *Config) *view.Signal {
+	o := jsonx.Obj(v, path, "device", "code")
+	device, code := jsonx.Str(o.Get("device"), path+".device"), jsonx.Str(o.Get("code"), path+".code")
+	for _, sec := range c.mods.Sections() {
+		if sec.Signal == nil {
+			continue
+		}
+		s, err := sec.Signal(cfg.Sections[sec.Key], device, code)
+		if err != nil {
+			jsonx.Fail(path, err.Error())
+		}
+		out := &view.Signal{Frames: s.Frames}
+		n, err := strconv.ParseUint(s.Value, 0, 28)
+		out.Code = uint32(n)
+		switch {
+		case err == nil && s.Protocol == "rc6-6-28":
+			out.Protocol = "sky"
+		case err == nil && s.Protocol == "sirc-12" && n&^0x7F == 1<<16:
+			out.Protocol, out.Code = "sony", uint32(n&0x7F)
+		default:
+			jsonx.Fail(path, "the remote cannot send "+s.Protocol+" "+s.Value+": it sends only rc6-6-28, and sirc-12 for device 1")
+		}
+		return out
 	}
-	n, err := strconv.ParseUint(jsonx.Str(o.Get("code"), path+".code"), 0, bits)
-	if err != nil {
-		jsonx.Fail(path+".code", "must be a code of "+itoa(bits)+` bits, such as "0x12"`)
-	}
-	s.Code = uint32(n)
-	if f := o.Get("frames"); jsonx.Defined(f) {
-		s.Frames = jsonx.Whole(f, path+".frames", 1, 20, "frames")
-	}
-	return s
+	jsonx.Fail(path, "this tally has no infrared codes")
+	return nil
 }
 
 // groups reads the items of a page: a list of items, or a list of groups.
