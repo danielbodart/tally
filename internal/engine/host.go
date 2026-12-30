@@ -92,6 +92,10 @@ func (h host) Spawn(work func(ctx context.Context) func()) {
 
 func (h host) After(d time.Duration, f func()) clock.Timer { return h.e.after(d, f) }
 
+func (h host) Sleep(ctx context.Context, d time.Duration) bool {
+	return core.SleepParked(ctx, h.e.d.Clock, h.e.park, d)
+}
+
 func (h host) Source(name string, s core.Source) { h.e.sources[name] = s }
 
 func (h host) Action(name string, a core.Action) {

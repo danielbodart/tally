@@ -3,8 +3,11 @@ package cec
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/core"
@@ -666,7 +669,64 @@ func (a deviceAction) Do(ctx context.Context, x core.Exec, args []string) core.R
 	if err != nil {
 		return fail(err.Error())
 	}
+	switch a.op {
+	case SendImageViewOn:
+		return s.confirm(ctx, x, d, r, ConfirmOnFor, StateOn)
+	case SendStandby:
+		return s.confirm(ctx, x, d, r, ConfirmStandbyFor, StateStandby, StateAbsent)
+	}
+	// A key has no answer: the device does not tell that it took it.
+	r.Unchecked = true
 	return r
+}
+
+// confirm waits until the power of d is one of want, as the device
+// itself tells it: it asks the device each ConfirmEvery, and tells each
+// state that it sees on the way, such as "warming". It fails after
+// limit. With no Exec (no clock to wait on), it confirms nothing.
+func (s *scanner) confirm(ctx context.Context, x core.Exec, d *device, r core.Result, limit time.Duration, want ...string) core.Result {
+	if x == nil {
+		r.Unchecked = true
+		return r
+	}
+	core.Sent(ctx)
+	h := handle{s: s, d: d}
+	last := ""
+	pause := core.ActionRef{Name: core.WaitFor, Wait: core.Wait{Delay: ConfirmEvery}}
+	for waited := time.Duration(0); ; waited += ConfirmEvery {
+		var now string
+		ch := make(chan struct{})
+		if !onLoop(ctx, s.h, func() {
+			h.Refresh(func() {
+				now = s.powerState(d).Name
+				close(ch)
+			})
+		}) {
+			r.Code, r.Stderr = 1, ctx.Err().Error()
+			return r
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			r.Code, r.Stderr = 1, ctx.Err().Error()
+			return r
+		}
+		if slices.Contains(want, now) {
+			return r
+		}
+		if now != last {
+			core.Checking(ctx, now)
+			last = now
+		}
+		if waited >= limit {
+			r.Code, r.Stderr = 1, d.ID+" is still "+now+" after "+limit.String()+"; want "+strings.Join(want, " or ")
+			return r
+		}
+		if pr := x.Run(ctx, pause, nil); pr.Failed() {
+			r.Code, r.Stderr = 1, "stopped"
+			return r
+		}
+	}
 }
 
 // withLink runs send when the adapter is ready, with the generation of
@@ -752,6 +812,40 @@ func (a busAction) Do(ctx context.Context, x core.Exec, args []string) core.Resu
 	})
 	if err != nil {
 		return fail(err.Error())
+	}
+	if a.raw {
+		r.Unchecked = true
+		return r
+	}
+	return s.confirmAll(ctx, x, r)
+}
+
+// confirmAll waits until each device of the section that was on the bus
+// is in standby or has left it, as confirm does for one device.
+func (s *scanner) confirmAll(ctx context.Context, x core.Exec, r core.Result) core.Result {
+	var ds []*device
+	if !onLoop(ctx, s.h, func() {
+		for _, c := range s.cfg.Devices {
+			d := s.byID[c.ID]
+			if la, _ := s.find(d.Path); la >= 0 && la != s.self {
+				ds = append(ds, d)
+			}
+		}
+	}) {
+		r.Code, r.Stderr = 1, ctx.Err().Error()
+		return r
+	}
+	if x == nil || len(ds) == 0 {
+		r.Unchecked = len(ds) > 0
+		return r
+	}
+	core.Sent(ctx)
+	for _, d := range ds {
+		core.Checking(ctx, d.ID)
+		if c := s.confirm(ctx, x, d, core.Result{}, ConfirmStandbyFor, StateStandby, StateAbsent); c.Failed() {
+			r.Code, r.Stderr = c.Code, c.Stderr
+			return r
+		}
 	}
 	return r
 }

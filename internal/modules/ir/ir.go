@@ -596,7 +596,8 @@ func (mt *mounted) send(ctx context.Context, name string, t *Target, protocol, v
 	if err := mt.q.send(ctx, mt.routes(t), sig, t.Duty); err != nil {
 		return failed(name, err)
 	}
-	return core.Result{Name: name}
+	// IR has no way back: the device does not tell that it took the code.
+	return core.Result{Name: name, Unchecked: true}
 }
 
 // routes gives the emitters that reach a device, with their masks.

@@ -95,6 +95,17 @@ const (
 	// adapter. The HDMI link drops for about 3 s when the Denon turns
 	// on (a hotplug), so an action waits for it, and does not fail.
 	LinkWait = 15 * time.Second
+	// ConfirmEvery is the time between two power polls of an action
+	// that waits for its effect: cec.on, cec.standby and
+	// cec.standbyAll.
+	ConfirmEvery = 2 * time.Second
+	// ConfirmOnFor is the longest time that cec.on waits for the device
+	// to say on. The projector warms up for about 30 s; a player in deep
+	// standby can take 60 to 90 s.
+	ConfirmOnFor = 120 * time.Second
+	// ConfirmStandbyFor is the longest time that a standby waits for the
+	// device to say standby, or to leave the bus.
+	ConfirmStandbyFor = 30 * time.Second
 )
 
 // tvPath is the path of the TV (or the projector): its logical address

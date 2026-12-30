@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/danielbodart/tally/clock"
 	wire "github.com/danielbodart/tally/driver/ir"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/retry"
@@ -387,7 +386,7 @@ func (e *emitter) sendFrames(ctx context.Context, dev Device, mask uint32, sig w
 		}
 	}
 	clk := e.mt.h.Clock()
-	if d := e.quiet.Sub(clk.Now()); d > 0 && !clock.Sleep(ctx, clk, d) {
+	if d := e.quiet.Sub(clk.Now()); d > 0 && !e.mt.h.Sleep(ctx, d) {
 		return ctx.Err()
 	}
 	for i, f := range sig.Frames {
@@ -396,7 +395,7 @@ func (e *emitter) sendFrames(ctx context.Context, dev Device, mask uint32, sig w
 		}
 		if i == len(sig.Frames)-1 {
 			e.quiet = clk.Now().Add(f.Gap)
-		} else if f.Gap > 0 && !clock.Sleep(ctx, clk, f.Gap) {
+		} else if f.Gap > 0 && !e.mt.h.Sleep(ctx, f.Gap) {
 			return errors.New("stopped after " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(sig.Frames)) + " frames")
 		}
 	}

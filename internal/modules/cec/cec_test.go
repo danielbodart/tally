@@ -306,7 +306,8 @@ func TestTheActions(t *testing.T) {
 		if r := g.run(c.name, c.args...); r.Failed() {
 			t.Errorf("%s %v: %+v", c.name, c.args, r)
 		}
-		if sent := g.bus.Sent(); !slices.Equal(sent, []string{c.sent}) {
+		// The action then asks for the power, until the device says it.
+		if sent := g.bus.Sent(); len(sent) == 0 || sent[0] != c.sent || slices.ContainsFunc(sent[1:], func(s string) bool { return !strings.HasPrefix(s, "power? ") }) {
 			t.Errorf("%s %v: sent %q, want %q", c.name, c.args, sent, c.sent)
 		}
 	}
@@ -441,8 +442,62 @@ func TestTheLanes(t *testing.T) {
 	if r := <-res; r.Failed() {
 		t.Errorf("standby %+v", r)
 	}
-	if sent := g.bus.Sent(); !slices.Equal(sent, []string{"standby 4"}) {
+	if sent := g.bus.Sent(); !slices.Equal(sent, []string{"standby 4", "power? 4"}) {
 		t.Errorf("sent %q", sent)
+	}
+}
+
+// cec.on ends when the device itself says on, not when the message
+// went out. It tells each state that it sees on the way. A key and a
+// raw frame cannot check: they say so.
+func TestOnWaitsUntilTheDeviceSaysOn(t *testing.T) {
+	g := newRig(t, true)
+	g.up()
+	g.bus.Stubborn(true)
+	g.bus.SetPower(0, "standby")
+	var mu sync.Mutex
+	var notes []string
+	res := make(chan core.Result, 1)
+	g.h.DoNoted(core.ActionRef{Name: cec.On, Args: []string{"projector"}}, func(st core.StepStatus, d string) {
+		mu.Lock()
+		notes = append(notes, strconv.Itoa(int(st))+":"+d)
+		mu.Unlock()
+	}, func(r core.Result) { res <- r })
+	g.h.Settle()
+	g.bus.SetPower(0, "warming")
+	g.h.Advance(cec.ConfirmEvery)
+	g.bus.SetPower(0, "on")
+	g.h.Advance(cec.ConfirmEvery)
+	if r := <-res; r.Failed() || r.Unchecked {
+		t.Fatalf("%+v", r)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"5:", "6:standby", "6:warming"}
+	if !slices.Equal(notes, want) {
+		t.Errorf("notes %q, want %q", notes, want)
+	}
+	if r := g.run(cec.Key, "bluray", "play"); r.Failed() || !r.Unchecked {
+		t.Errorf("key %+v", r)
+	}
+}
+
+// A device that does not turn on fails cec.on after ConfirmOnFor, with
+// the state that it kept.
+func TestOnFailsWhenTheDeviceStaysOff(t *testing.T) {
+	g := newRig(t, true)
+	g.up()
+	g.bus.Stubborn(true)
+	g.bus.SetPower(8, "standby")
+	res := make(chan core.Result, 1)
+	g.h.Do(core.ActionRef{Name: cec.On, Args: []string{"bluray"}}, func(r core.Result) { res <- r })
+	g.h.Settle()
+	for waited := time.Duration(0); waited <= cec.ConfirmOnFor; waited += cec.ConfirmEvery {
+		g.h.Advance(cec.ConfirmEvery)
+	}
+	r := <-res
+	if !r.Failed() || !strings.Contains(r.Stderr, "bluray is still standby after 2m0s") {
+		t.Errorf("%+v", r)
 	}
 }
 

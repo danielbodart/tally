@@ -619,6 +619,7 @@ func (a action) Do(ctx context.Context, x core.Exec, args []string) core.Result 
 		return fail(err.Error())
 	}
 	if want != "" && x != nil {
+		core.Sent(ctx)
 		if err := a.await(ctx, x, rc, cmd, want); err != nil {
 			return fail(err.Error())
 		}
@@ -642,6 +643,9 @@ func (a action) Do(ctx context.Context, x core.Exec, args []string) core.Result 
 	if a.volume {
 		r.State = &vol
 	}
+	// The query corrects the state that shows, but the action does not
+	// wait for it.
+	r.Unchecked = true
 	return r
 }
 

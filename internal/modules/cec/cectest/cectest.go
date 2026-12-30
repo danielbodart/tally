@@ -42,6 +42,41 @@ type Bus struct {
 	// bus gives them after the poll.
 	late    bool
 	answers []cec.Report
+	// stubborn devices ignore the power commands.
+	stubborn bool
+}
+
+// Stubborn makes the devices ignore Standby, Image View On and the
+// power-on key, or obey them again (the default). An obedient device
+// changes its power at once, and tells nothing: the module sees the
+// change at its next poll.
+func (b *Bus) Stubborn(stubborn bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.stubborn = stubborn
+}
+
+// obey changes the power of the devices that a command reaches.
+func (b *Bus) obey(c cec.Command) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.stubborn {
+		return
+	}
+	power := ""
+	switch {
+	case c.Op == cec.SendStandby:
+		power = "standby"
+	case c.Op == cec.SendImageViewOn, c.Op == cec.SendKey && c.Key == "power-on":
+		power = "on"
+	default:
+		return
+	}
+	for la, d := range b.devices {
+		if c.To == 15 || c.To == la {
+			d.Power = power
+		}
+	}
 }
 
 // New gives an empty bus.
@@ -231,11 +266,15 @@ func (b *Bus) Send(_ context.Context, c cec.Command) (bool, error) {
 		return false, errors.New("the CEC adapter is offline")
 	case err != nil:
 		return false, err
-	case c.Op == cec.SendRaw || c.To == 15:
+	case c.Op == cec.SendRaw:
+		return true, nil
+	case c.To == 15:
+		b.obey(c)
 		return true, nil
 	case d == nil:
 		return false, nil
 	}
+	b.obey(c)
 	switch c.Op {
 	case cec.AskPath:
 		b.report(cec.Report{Kind: cec.PathReport, From: c.To, Path: d.Path, Type: d.Type})
