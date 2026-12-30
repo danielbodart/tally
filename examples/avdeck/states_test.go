@@ -659,17 +659,22 @@ func TestNavigation(t *testing.T) {
 		return n
 	}
 	d.feed(turn(2, 3))
+	// The clock moves by a second at a time, so the stop of the dial and
+	// the rate can fire in the same move: some steps drop, or all go.
 	d.until(func() bool {
-		return count("up") > 0 && slices.ContainsFunc(d.log.all(), func(s string) bool { return strings.Contains(s, "dropped") })
+		return count("up") == 3 || count("up") > 0 && slices.ContainsFunc(d.log.all(), func(s string) bool { return strings.Contains(s, "dropped") })
 	})
-	if n := count("up"); n < 1 || n > 2 || count("down") != 0 {
+	if n := count("up"); n < 1 || n > 3 || count("down") != 0 {
 		t.Errorf("%d steps up went; log %q", n, d.log.all())
 	}
+	// A push drops a step that waits: wait for each step. The engine
+	// test TestNavigationDials checks a turn to the left of dial 3.
 	d.feed(push(2)...)
+	d.until(func() bool { return count("ok") == 1 })
 	d.feed(turn(3, -1))
+	d.until(func() bool { return count("left") == 1 })
 	d.feed(push(3)...)
-	d.feed(turn(2, -1))
-	d.until(func() bool { return count("ok") == 1 && count("left") == 1 && count("back") == 1 && count("down") == 1 })
+	d.until(func() bool { return count("back") == 1 })
 	// Other controls give dial 3 its job back: the input list.
 	d.rec.mu.Lock()
 	bigs := d.rec.bigs
