@@ -1,5 +1,5 @@
 //! Builds the program for the Harmony remote, and runs its unit tests on this computer.
-//!   zig build        the program, in zig-out/bin/tally-remote
+//!   zig build        the program and its starter, zig-out/bin/tally-remote and tally-start
 //!   zig build test   the unit tests
 const std = @import("std");
 
@@ -13,17 +13,19 @@ pub fn build(b: *std.Build) void {
         .os_version_min = .{ .semver = .{ .major = 2, .minor = 6, .patch = 37 } },
         .abi = .none,
     });
-    const exe = b.addExecutable(.{
-        .name = "tally-remote",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
-            .target = target,
-            .optimize = b.option(std.builtin.OptimizeMode, "optimize", "The default is ReleaseSafe") orelse .ReleaseSafe,
-            .strip = true,
-            .single_threaded = true,
-        }),
-    });
-    b.installArtifact(exe);
+    const optimize = b.option(std.builtin.OptimizeMode, "optimize", "The default is ReleaseSafe") orelse .ReleaseSafe;
+    for ([_][2][]const u8{ .{ "tally-remote", "src/main.zig" }, .{ "tally-start", "src/start.zig" } }) |program| {
+        b.installArtifact(b.addExecutable(.{
+            .name = program[0],
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(program[1]),
+                .target = target,
+                .optimize = optimize,
+                .strip = true,
+                .single_threaded = true,
+            }),
+        }));
+    }
 
     // First: go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt remote/src/bench.vec
     const bench = b.addExecutable(.{
@@ -40,7 +42,7 @@ pub fn build(b: *std.Build) void {
     b.step("bench", "Build the bench of the drawing, for the remote").dependOn(&b.addInstallArtifact(bench, .{}).step);
 
     const step = b.step("test", "Run the unit tests on this computer");
-    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "vector", "wire", "store", "link", "keys", "player", "look", "pixels" }) |name| {
+    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "vector", "wire", "store", "link", "keys", "player", "look", "pixels", "slots" }) |name| {
         const t = b.addTest(.{
             .name = name,
             .root_module = b.createModule(.{

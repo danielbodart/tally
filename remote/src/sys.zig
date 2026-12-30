@@ -60,7 +60,7 @@ pub fn poll(fds: []PollFd, ms: i32) void {
 pub const I2c = extern struct { addr: u16, flags: u16 = 0, len: u16, buf: [*]u8 }; // struct i2c_msg, flag 1 reads
 pub fn i2c(bus: i32, msgs: []I2c) bool {
     var a: extern struct { msgs: [*]I2c, n: u32 } = .{ .msgs = msgs.ptr, .n = msgs.len };
-    return ioctl(bus, 0x0707, @intFromPtr(&a)); // I2C_RDWR
+    return control(bus, 0x0707, @intFromPtr(&a)); // I2C_RDWR
 }
 /// A number that is different at each start.
 pub fn random() u8 {

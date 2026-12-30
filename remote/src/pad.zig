@@ -174,10 +174,15 @@ pub const Pad = struct {
     /// Reads from the touch chip if a second finger is there: a status byte, then five bytes for each finger.
     /// The kernel driver reports the first one only.
     pub fn second(bus: ?i32) bool {
+        const d = report(bus) orelse return false;
+        return d[0] >> 2 & 3 != 0;
+    }
+    /// Null if the chip does not answer.
+    pub fn report(bus: ?i32) ?[11]u8 {
         var reg = [1]u8{0x15};
         var d: [11]u8 = @splat(0);
         var m = [2]sys.I2c{ .{ .addr = 0x20, .len = 1, .buf = &reg }, .{ .addr = 0x20, .flags = 1, .len = d.len, .buf = &d } };
-        return sys.i2c(bus orelse return false, &m) and d[0] >> 2 & 3 != 0;
+        return if (sys.i2c(bus orelse return null, &m)) d else null;
     }
 };
 

@@ -1,6 +1,6 @@
 //! The player of tally on the Harmony remote. It shows the newest book that tally sends, and tells tally what a
 //! person does. It knows no device and no page. If tally does not answer, a hard key sends its infrared code.
-//! It runs from RAM and writes nothing to flash.
+//! It writes nothing to flash. start.zig starts it, and gets a sign of life each second.
 //! The display goes off after 30 seconds without use. A key wakes it and also works; a touch only wakes it.
 //! On battery, deep sleep follows 2 seconds later. A key or motion ends it.
 //! Arguments, all optional: milliseconds to run (0: no limit; less: crash after that time, for a test), screen, keys, touch, infrared, milliseconds
@@ -15,6 +15,7 @@ const store_ = @import("store.zig");
 const link_ = @import("link.zig");
 const keys_ = @import("keys.zig");
 const player_ = @import("player.zig");
+const slots = @import("slots.zig");
 const Info = @import("info.zig").Info;
 const Motor = @import("motor.zig").Motor;
 const Pad = @import("pad.zig").Pad;
@@ -84,6 +85,22 @@ fn absMax(fd: i32, axis: usize, default: i32) i32 {
     var a: [6]i32 = @splat(0); // struct input_absinfo: value, minimum, maximum, ...
     return if (sys.ioctl(fd, 0x80184540 + axis, @intFromPtr(&a)) and a[2] > 0) a[2] else default;
 }
+
+/// Tells the starter that the main loop runs, and one time that the screen and the touch chip work.
+const Life = struct {
+    on: bool, // the starter reads the output
+    ready: bool = false,
+    at: i64 = 0,
+
+    fn step(l: *Life, drawn: bool, t: i64) void {
+        if (!l.on or t - l.at < 1_000_000) return;
+        l.at = t;
+        sys.write(1, &.{slots.alive});
+        if (l.ready or !drawn or Pad.report(motor.bus) == null) return;
+        l.ready = true;
+        sys.write(1, &.{slots.ready});
+    }
+};
 
 const Remote = struct {
     screen: Screen,
@@ -575,9 +592,11 @@ pub fn main(init: std.process.Init.Minimal) void {
     link.me.on_power = !r.on_battery;
     const start = r.last;
     link.start(sys.random(), start);
+    var life: Life = .{ .on = init.environ.getPosix("TALLY_STARTER") != null };
 
     while (!r.ended()) {
         const t = sys.now();
+        life.step(r.screen.frames > 0, t);
         if (args.run_ms > 0 and t - start > args.run_ms * 1000) break;
         if (args.run_ms < 0 and t - start > -args.run_ms * 1000) @panic("a test");
         r.stepLink(t);
