@@ -234,7 +234,7 @@ func TestPowerStatus(t *testing.T) {
 	}
 }
 
-// With the power off, a tap turns it on: the key shows STARTING at once,
+// With the power off, a tap turns it on: the key shows RUNNING at once,
 // and the status runs again soon after.
 func TestTapPowersOn(t *testing.T) {
 	g := newRig(t, "off")

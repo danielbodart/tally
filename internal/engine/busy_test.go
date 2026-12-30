@@ -93,11 +93,11 @@ func TestSlowCommandFails(t *testing.T) {
 	}
 }
 
-// STARTING laps the ring, in the colour of all that runs, until the ATEM
-// connects.
+// A camera that starts laps the ring, in the colour of all that runs, until
+// the ATEM connects.
 func TestStartingRing(t *testing.T) {
 	g, _ := newCameraRig(t, true)
-	if f := g.face(0); f.Sub != "Starting" || !near(f.Hold, minRing) || f.RingTone != theme.RunningTone || f.Badge != view.BadgeNone {
+	if f := g.face(0); f.Sub != view.RunningWord || !near(f.Hold, minRing) || f.RingTone != theme.RunningTone || f.Badge != view.BadgeNone {
 		t.Errorf("starting %+v", f)
 	}
 	g.advance(ms(1320))
@@ -113,9 +113,9 @@ func TestStartingRing(t *testing.T) {
 	if g.s.keyDraws[0] != draws {
 		t.Error("the ring ticks after the ATEM connected")
 	}
-	// Offline again with the power on: STARTING laps again.
+	// Offline again with the power on: the ring laps again.
 	g.fade.set(atem.Offline)
-	g.waitFor(t, "starting", func() bool { return g.face(0).Sub == "Starting" })
+	g.waitFor(t, "starting", func() bool { return g.face(0).Sub == view.RunningWord })
 	g.advance(ms(200))
 	if f := g.face(0); !near(f.Hold, 0.2) {
 		t.Errorf("starting again %+v", f)

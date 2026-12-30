@@ -455,7 +455,7 @@ tally waits in these conditions:
 
 - A command of a key (`press`, `longPress` or `doubleTap`) still runs 200 ms after it starts. The ring laps until the command ends. The key also shows the word RUNNING: see [What runs](#what-runs). A command that ends in less than 200 ms shows no ring, so a fast command does not flicker. A command that fails shows FAILED, as usual.
 - The `atem.fade` action of a key waits for the ATEM for more than 200 ms.
-- The camera key is STARTING: the power is on, and the ATEM is not connected yet.
+- The camera starts: the power is on, and the ATEM is not connected yet.
 
 A command does not tell its next state. Thus the wait ring of a command has these rules:
 
@@ -475,10 +475,10 @@ All that runs looks the same, on each surface:
 - A dot is before the word, if `theme.key.liveDot` is on.
 - A ring laps round the edge.
 
-A key shows this when its press runs for more than 200 ms, and when its state is `warming`.
+A key shows this when its press runs for more than 200 ms, when its state is `warming`, and while a camera starts.
 A step of the work queue shows the same word, colour and ring. See [The strip](#the-strip).
 
-These states need no entry in `states`. An entry for `running` or `warming` replaces the face. With another tone, a `warming` key has no ring.
+These states need no entry in `states`. An entry for `running`, `warming` or `starting` replaces the face. With another tone, a `warming` key has no ring.
 
 ### The camera key
 
@@ -497,7 +497,6 @@ The camera key controls a camera on a smart plug and the fade to black of its AT
       "states": {
         "off": { "sub": "Off", "tone": "dim" },
         "unknown": { "sub": "Unknown", "tone": "dim" },
-        "starting": { "sub": "Starting", "tone": "idle" },
         "ready": { "sub": "Ready", "tone": "on" },
         "live": { "sub": "Live", "tone": "active" },
         "ftb": { "icon": "camera-off", "sub": "FTB", "tone": "alert", "blink": true },
@@ -566,7 +565,7 @@ The `states` of the key give the faces. A state that the key does not name has t
 |---|---|---|
 | `off` | The power status says off. | dim, OFF |
 | `unknown` | tally does not know the power, and the ATEM is not connected. | dim, UNKNOWN |
-| `starting` | The power is on, and the ATEM is not connected yet. | dark (`idle`), STARTING, a [wait ring](#the-rings) |
+| `starting` | The power is on, and the ATEM is not connected yet. | RUNNING: see [What runs](#what-runs) |
 | `ready` | The ATEM is connected, and no program uses the camera. | amber (`on`), READY |
 | `live` | A program uses the camera. | green (`active`), the name of the program |
 | `ftb` | The output of the ATEM is black. | red (`alert`), camera with a line through it, FTB, blinks |
@@ -951,20 +950,21 @@ While the configuration mode shows, the mode controls the brightness. The action
 
 The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more, or an `if`. A single action that fails shows the warn face of its key, as before.
 
-- **Error.** After a composite press fails, the strip shows each step of the action with its status. The bottom line shows the step that failed and why: the last line of its error output. A touch on the strip or a push of a dial removes the view, and does nothing else. A turn of a dial removes the view and turns the dial. Else the view goes after `theme.strip.errorMs`.
-- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`. A failure stays until the next input, or for `theme.strip.failMs`. A touch, a push or a turn of a dial removes the view. If the press still runs, the view comes back after `theme.strip.holdMs`. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
+- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`.
+- **Failure.** The block of the step that failed shows why: the last line of its error output. The journal has the full text. A failure stays until the next input, or for `theme.strip.failMs`. With no `progress`, the work queue shows only after a failure.
 
-The marks of the steps: a green dot is done, an amber dot failed, a blue ring runs, a grey ring waits, and a grey ring with a line did not run because a step before it failed.
+A touch, a push or a turn of a dial removes the view. If the press still runs, the view comes back after `theme.strip.holdMs`. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
+
+The marks of the steps: a green dot is done, an amber dot failed, and a grey ring waits. A step that runs has the ring and the colour of all that runs: see [What runs](#what-runs).
 
 ```json
-"theme": { "strip": { "errors": true, "progress": true, "errorMs": 10000 } }
+"theme": { "strip": { "errors": true, "progress": true, "failMs": 120000 } }
 ```
 
 | Field of `theme.strip` | Default | What it does |
 |---|---|---|
-| `errors` | `true` | Shows the error view after a press fails. |
-| `progress` | `false` | Shows the progress view while a press runs. |
-| `errorMs` | `10000` | The time of the error view, in milliseconds: 1000 to 120000. |
+| `errors` | `true` | Shows the work queue after a press fails, also with no `progress`. |
+| `progress` | `false` | Shows the work queue while a press runs. |
 | `holdMs` | `2000` | The hold time of the strip, in milliseconds: 500 to 60000. A big view closes this time after the last turn, if its dial gives no `holdMs`. A finished task of the work queue goes after this time. |
 | `failMs` | `120000` | The longest time that a failure stays, in milliseconds: 5000 to 600000. This is for the state `failed` of a key and a failed work queue. The next input clears them first. |
 

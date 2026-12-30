@@ -179,6 +179,7 @@ A list can have static items:
 ## The work queue
 
 When `theme.strip.progress` is on, a key with more than one step shows a work queue on the strip.
+When it is off, the queue shows only after a press fails, if `theme.strip.errors` is on.
 The queue has a block for each task. A block is 2 units wide, the size of a tile of the input view.
 The blocks go from left to right. 4 blocks fit on the strip.
 
@@ -271,7 +272,7 @@ A failure has its own line, with the reason.
 
 ## Which view wins
 
-1. A progress or an error of a key (the takeover).
+1. The work queue.
 2. A big view.
 3. The controls.
 

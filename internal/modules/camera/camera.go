@@ -197,7 +197,7 @@ func link(parsed any, env module.CheckEnv) (err error) {
 
 // SampleFaces are the sample faces of a camera key, for `tally render`:
 // each state, a program that uses the camera, the failure, the hold on
-// READY and FTB, the waiting ring of STARTING, and the fade to each
+// READY and FTB, the ring of a camera that starts, and the fade to each
 // target. The module gives the key's status, so these are all the
 // samples of the key.
 func (*mod) SampleFaces(parsed any, k module.SampleKey) []module.FaceSample {
@@ -234,7 +234,7 @@ func (*mod) SampleFaces(parsed any, k module.SampleKey) []module.FaceSample {
 	// of its lap.
 	for _, p := range []float64{0.3, 0.7} {
 		add("starting-wait-"+strconv.Itoa(int(p*100)), at("starting"), 0)
-		out[len(out)-1].Face.Hold = p
+		out[len(out)-1].Face.Hold, out[len(out)-1].Face.RingTone = p, theme.RunningTone
 	}
 	for _, target := range []string{"ftb", "ready", "live"} {
 		for _, p := range []float64{0, 0.3, 0.7, 1} {

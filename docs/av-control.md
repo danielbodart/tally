@@ -296,7 +296,7 @@ To send several messages:
 - **Devices in deep standby leave the bus.** The Sky puck and the Switch do this.
   So for these devices, "not on the bus" means "off".
 - **The projector leaves the CEC bus during its warm-up.** So for the projector, "not on the bus" does not mean "off".
-  Show the Warming state for the projector, not an off state.
+  tally shows RUNNING for the projector, not an off state.
 - The Sky puck reported "standby" when it was awake but not live. When it was live, it reported "on".
 - When all devices are off, the projector, the Denon, the Blu-ray player and the Google TV still answer with "standby".
 - The Switch needs the **Match TV Power State** setting on to use CEC. This setting is on.

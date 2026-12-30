@@ -10,6 +10,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/camera"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -18,7 +19,7 @@ import (
 const cameraKey = `{"id": "cam", "label": "Camera", "icon": "camera", "status": {"source": "camera", "args": ["cam"]},
 	"press": {"action": "camera.toggle", "args": ["cam"]}, "longPress": {"action": "camera.power", "args": ["cam", "off"]},
 	"states": {"off": {"sub": "Off", "tone": "dim"}, "unknown": {"sub": "Unknown", "tone": "dim"},
-		"starting": {"sub": "Starting", "tone": "idle"}, "ready": {"sub": "Ready", "tone": "on"}, "live": {"sub": "Live", "tone": "active"},
+		"ready": {"sub": "Ready", "tone": "on"}, "live": {"sub": "Live", "tone": "active"},
 		"ftb": {"icon": "camera-off", "sub": "FTB", "tone": "alert", "blink": true}, "fading": {"sub": "Fading", "tone": "idle"}}}`
 
 // cameraSections are the atem and camera sections of the camera key.
@@ -97,7 +98,7 @@ func TestCameraKeyFaces(t *testing.T) {
 		t.Errorf("off %+v", f)
 	}
 	g, _ = newCameraRig(t, true)
-	if f := g.face(0); f.Sub != "Starting" || f.Tone != "idle" {
+	if f := g.face(0); f.Sub != view.RunningWord || f.Tone != theme.RunningTone {
 		t.Errorf("starting %+v", f)
 	}
 	g.fadeTo(t, atem.Live, "Ready")
@@ -128,14 +129,14 @@ func TestCameraKeyFaces(t *testing.T) {
 }
 
 // Power off: a tap turns the power on, at once on key down. The key
-// shows STARTING until the ATEM connects.
+// shows RUNNING until the ATEM connects.
 func TestCameraTapPowersOn(t *testing.T) {
 	g, p := newCameraRig(t, false)
 	g.keyDown(0)
 	if got := g.commands(); !slices.Equal(got, []string{"studio on"}) {
 		t.Fatalf("ran %q", got)
 	}
-	if f := g.face(0); f.Sub != "Starting" || !p.on {
+	if f := g.face(0); f.Sub != view.RunningWord || !p.on {
 		t.Errorf("after the tap %+v", f)
 	}
 	g.keyUp(0)
@@ -216,12 +217,12 @@ func TestCameraWhileStarting(t *testing.T) {
 }
 
 // A hold while the power is off shows no hold and does nothing more:
-// the tap powers on, and the key shows STARTING with its waiting ring.
+// the tap powers on, and the key shows RUNNING with its ring.
 func TestCameraHoldWhileOff(t *testing.T) {
 	g, _ := newCameraRig(t, false)
 	g.keyDown(0)
 	g.advance(ms(600))
-	if f := g.face(0); f.Sub != "Starting" || f.Badge != view.BadgeNone || !near(f.Hold, 0.6) {
+	if f := g.face(0); f.Sub != view.RunningWord || f.Badge != view.BadgeNone || !near(f.Hold, 0.6) {
 		t.Errorf("hold while off: %+v", f)
 	}
 	g.keyUp(0)
