@@ -49,9 +49,10 @@ func TestAFailedPressMarksItsKey(t *testing.T) {
 	g := newFailRig(t)
 	pressKey(g, 0)
 	s := g.s.panel(0).Strip
-	if s.Count != 2 || s.Steps[1].Name != "Switch on" || s.Steps[1].Status != view.StepChecking || s.Steps[1].Hint != "Press its power button" {
+	if s.Count != 2 || s.Steps[1].Name != "Switch on" || s.Steps[1].Status != view.StepRunning || s.Steps[1].Hint != "Press its power button" {
 		t.Fatalf("while it waits %+v", s.Steps[:s.Count])
 	}
+	g.advance(busyFrom)
 	if f := g.face(0); f.Sub != "…" || f.Warn {
 		t.Fatalf("key while it waits %+v", f)
 	}
@@ -144,7 +145,7 @@ func TestAPressAgainStartsAgain(t *testing.T) {
 	if failed(g, 0) {
 		t.Fatal("the first press marked the key")
 	}
-	if s := g.s.panel(0).Strip; s.Kind != view.StripProgress || s.Steps[0].Name != "Switch on" || s.Steps[0].Status != view.StepChecking {
+	if s := g.s.panel(0).Strip; s.Kind != view.StripProgress || s.Steps[0].Name != "Switch on" || s.Steps[0].Status != view.StepRunning {
 		t.Fatalf("queue of the second press %+v", s)
 	}
 	if f := g.face(0); f.Sub != "…" {

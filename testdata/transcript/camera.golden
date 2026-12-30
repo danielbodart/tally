@@ -48,7 +48,7 @@
 > answer /run/current-system/sw/bin/studio video on = ""
 > answer /run/current-system/sw/bin/studio video status = "on\n"
 > press key 3
-  key 3: face icon=camera label="Camera" sub="Starting" tone="idle" hold=0.0001 ringTone="on" area=4,-4,-4
+  key 3: face icon=camera label="Camera" sub="Starting" tone="idle" hold=0.0001 ringTone="running" area=4,-4,-4
   log camera: camera power on: /run/current-system/sw/bin/studio video on
   run /run/current-system/sw/bin/studio video on
   run /run/current-system/sw/bin/studio video status
@@ -57,7 +57,7 @@
   log camera: the ATEM 10.0.0.227 starts; the tap does nothing
 # The ATEM connects.
 > fade 10.0.0.227 live
-  key 3 (x2): face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
+  key 3: face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
 # A program uses the camera.
 > camera "ATEM Mini Pro" on "zoom"
   key 3: face icon=camera label="Camera" sub="zoom" subFallback="Live" tone="active" area=4,-4,-4

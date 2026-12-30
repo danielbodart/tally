@@ -55,8 +55,8 @@ func faces() []named {
 		{"switch", "nintendo-switch", "#E60012", "ASLEEP"}, {"pc", "steam", "#C7D5E0", "READY"}, {"playstation", "playstation", "#0070D1", "OFF"},
 	} {
 		add(s.name+"-asleep", s.icon, view.Face{Sub: s.off, Tone: "dim"})
-		add(s.name+"-warming", s.icon, view.Face{Sub: "WARMING", Tone: "pending"})
-		add(s.name+"-ring", s.icon, view.Face{Sub: "WARMING", Tone: "pending", Hold: 1}) // the end of the ring that goes round
+		add(s.name+"-warming", s.icon, view.Face{Sub: view.RunningWord, Tone: theme.RunningTone})
+		add(s.name+"-ring", s.icon, view.Face{Sub: view.RunningWord, Tone: theme.RunningTone, Hold: 1, RingTone: theme.RunningTone}) // the end of the ring that goes round
 		add(s.name+"-live", s.icon, view.Face{Sub: "LIVE", Tone: "active", IconColor: s.color})
 	}
 	add("alloff-on", "power", view.Face{Sub: "ON"})
@@ -82,8 +82,7 @@ func main() {
 	l := theme.Defaults()
 	l.Key.LiveStyle = theme.LiveOutline
 	l.Key.LiveDot = true
-	l.Colors.Active, l.Colors.Pending = "#FFFFFF", "#F0962E"
-	l.Colors.Warn = l.Colors.Pending // the waiting ring has the colour of the word
+	l.Colors.Active = "#FFFFFF"
 	r := render.Renderer{M: m, Layout: l}
 
 	check(os.WriteFile(os.Args[1], look(m, ras), 0o644))

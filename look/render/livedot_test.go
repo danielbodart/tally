@@ -120,3 +120,20 @@ func attrAfter(t *testing.T, s, prefix string) float64 {
 	}
 	return v
 }
+
+// A key that runs has the dot in the colour of its word, with the same
+// option, also in the fill style. A failure has none.
+func TestTheDotOfAKeyThatRuns(t *testing.T) {
+	l := theme.Defaults()
+	l.Key.LiveDot = true
+	r := Renderer{M: measurer(t), Layout: l}
+	f := view.Face{Label: "Sky", Sub: view.RunningWord, Tone: theme.RunningTone}
+	dot := `fill="` + l.Colors.RunningColor() + `"/>`
+	if got := r.Face(f, 120); !strings.Contains(got, "<circle") || !strings.Contains(got, dot) {
+		t.Errorf("no dot: %s", got)
+	}
+	f.Warn = true
+	if got := r.Face(f, 120); strings.Contains(got, "<circle") {
+		t.Errorf("a failure has a dot: %s", got)
+	}
+}

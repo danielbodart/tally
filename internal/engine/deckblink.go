@@ -30,9 +30,9 @@ type blinker struct {
 	rate theme.BlinkLayout
 }
 
-// blinks tells if a key view blinks. The failure face does not.
+// blinks tells if a key view blinks.
 func blinks(k view.Key) bool {
-	return k.Kind == view.KeyFace && k.Face.Blink && !k.Face.Warn
+	return k.Kind == view.KeyFace && k.Face.Blinks()
 }
 
 // blinkTone gives a key view in the phase of the blink.

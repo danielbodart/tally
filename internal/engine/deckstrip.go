@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"slices"
 	"time"
 
 	"github.com/danielbodart/tally/clock"
@@ -20,12 +19,10 @@ import (
 //     on by default (theme.strip.errors). It
 //     goes after theme.strip.errorMs, at a touch of the strip or at a
 //     dial push. A turn of a dial closes it too, and turns the dial.
-//   - the work queue of a composite press: each step waiting,
-//     sending, sent, checking (with what the check sees), done, failed
-//     or "no check". A step is done when its effect is confirmed. It is
-//     off by default (theme.strip.progress). It stays for the hold time (holdFor) after the
-//     action ends well; after a failure it stays until a touch or a
-//     dial push. A touch or a push closes it at any time.
+//   - the work queue (work.go): the steps of a composite press of any
+//     surface, while it runs and shortly after it. It is off by default
+//     (theme.strip.progress). A touch, a push or a turn closes it. If the
+//     press still runs, it comes back.
 //
 // The panels keep their views below it and show again when it goes. The
 // configuration mode takes the strip: it closes the view.
@@ -44,12 +41,11 @@ type stripState struct {
 	// timer ends the view.
 	timer clock.Timer
 	gen   int
-	// closed is the press whose work queue a person closed: it does not
-	// come back.
-	closed *press
-	// workTimer draws the work queue again when an entry goes.
-	workTimer clock.Timer
-	workGen   int
+	// away is the press whose work queue a person closed: it comes back
+	// after awayTimer.
+	away      *press
+	awayTimer clock.Timer
+	awayGen   int
 }
 
 // The deck is the reporter of its presses: it shows the error of a failed
@@ -60,7 +56,7 @@ var _ reporter = (*deck)(nil)
 // does not show it.
 func (d *deck) ended(p *press, r core.Result) {
 	s := &d.strip
-	if d.e.work.run == p && s.closed != p {
+	if d.e.work.run == p {
 		return
 	}
 	if r.Failed() && p.ref.Composite() && d.e.look.Theme.Strip.Errors && d.mode == nil {
@@ -76,7 +72,7 @@ func (d *deck) ended(p *press, r core.Result) {
 			// A failure with no failed step, such as a stop.
 			reason = core.Reason(r)
 		}
-		d.showSteps(view.StripError, p.title, steps, reason)
+		d.showSteps(p.title, steps, reason)
 		s.gen++
 		g := s.gen
 		s.timer = d.e.after(time.Duration(d.e.look.Theme.Strip.ErrorFor*float64(time.Millisecond)), func() {
@@ -87,99 +83,71 @@ func (d *deck) ended(p *press, r core.Result) {
 	}
 }
 
-// showWork shows the work queue, of a press of any surface: a block 2 units
-// wide for each entry, view.BigTiles at most, left to right. An entry that
-// ended well goes after the hold time; a failure stays until a touch. With
-// more entries than fit, the failures, then the work that runs, then the
-// work that waits take the first places, in their order, and the last
-// place shows "+N". When no entry is left, the queue closes, and the
-// controls show again.
+// showWork shows the work queue: a block 2 units wide for each entry, left
+// to right, and "+N" in the last place for those that do not fit. With no
+// entry, the panels show again.
 func (d *deck) showWork() {
-	if d.mode != nil {
+	s, w := &d.strip, &d.e.work
+	if d.mode != nil || w.run != nil && w.run == s.away {
 		return
 	}
-	w := &d.e.work
-	d.stopWork()
-	var shown []workEntry
-	if w.run != nil && d.strip.closed != w.run {
-		shown = w.entries()
-	}
-	now := d.e.now()
-	var next time.Time
-	done, total := 0, len(shown)
-	failed, reason := false, ""
-	shown = slices.DeleteFunc(shown, func(en workEntry) bool {
-		if endedWell(en.status) {
-			done++
-			end := en.finished.Add(d.holdFor())
-			if !now.Before(end) {
-				return true
-			}
-			if next.IsZero() || end.Before(next) {
-				next = end
-			}
-		}
-		if en.status == view.StepFailed && !failed {
-			failed, reason = true, en.detail
-		}
-		return false
-	})
-	if !next.IsZero() {
-		g := d.strip.workGen
-		d.strip.workTimer = d.e.after(next.Sub(now), func() {
-			if g == d.strip.workGen {
-				d.showWork()
-			}
-		})
-	}
-	if len(shown) == 0 {
-		if d.strip.on && d.strip.v.Queue {
+	shown := w.shown()
+	if len(shown.entries) == 0 {
+		if s.on && s.v.Queue {
 			d.hideStrip()
 		}
 		return
 	}
-	more := 0
-	if len(shown) > view.BigTiles {
-		order := make([]int, len(shown))
-		for i := range order {
-			order[i] = i
-		}
-		slices.SortStableFunc(order, func(a, b int) int { return workRank(shown[a].status) - workRank(shown[b].status) })
-		keep := order[:view.BigTiles-1]
-		slices.Sort(keep)
-		more = len(shown) - len(keep)
-		picked := make([]workEntry, len(keep))
-		for k, i := range keep {
-			picked[k] = shown[i]
-		}
-		shown = picked
-	}
 	kind := view.StripProgress
-	if failed && w.ended {
+	if w.ended && w.failed {
 		kind = view.StripError
 	}
-	v := view.Strip{Kind: kind, Title: w.run.title, Queue: true, Done: done, Total: total, Focus: -1, Reason: reason, More: more}
-	for i, en := range shown {
-		v.Steps[i] = view.StripStep{Name: en.label, Status: en.status, Detail: en.detail, Hint: en.hint}
+	v := view.Strip{Kind: kind, Title: w.run.title, Queue: true, Count: len(shown.entries), Done: shown.done, Total: shown.total,
+		Focus: -1, Reason: shown.reason, More: shown.more}
+	for i, en := range shown.entries {
+		v.Steps[i] = en.step()
 	}
-	v.Count = len(shown)
 	d.showStrip(v)
 }
 
-// stopWork stops the timer of the work queue.
-func (d *deck) stopWork() {
+// stepsAway keeps the work queue away while a person uses the strip for
+// something else: until its hold time after the last touch or turn, and
+// until a big view closes.
+func (d *deck) stepsAway() {
+	d.stopAway()
 	s := &d.strip
-	s.workGen++
-	if s.workTimer != nil {
-		s.workTimer.Stop()
-		s.workTimer = nil
+	s.away = d.e.work.run
+	g := s.awayGen
+	s.awayTimer = d.e.after(d.e.holdFor(), func() {
+		if g == s.awayGen && !d.big.on {
+			d.stepsBack()
+		}
+	})
+}
+
+// stepsBack shows the work queue again, if its press still runs or failed.
+func (d *deck) stepsBack() {
+	d.stopAway()
+	if w := &d.e.work; w.ended && !w.failed {
+		return
+	}
+	d.strip.away = nil
+	d.showWork()
+}
+
+func (d *deck) stopAway() {
+	s := &d.strip
+	s.awayGen++
+	if s.awayTimer != nil {
+		s.awayTimer.Stop()
+		s.awayTimer = nil
 	}
 }
 
 // showSteps shows a strip view of steps. The focus is the first failed
-// step, else the first step that runs. Only MaxStripSteps steps show: a
+// step. Only MaxStripSteps steps show: a
 // focus step after them takes the last place.
-func (d *deck) showSteps(kind view.StripKind, title string, steps []core.Step, reason string) {
+func (d *deck) showSteps(title string, steps []core.Step, reason string) {
 	if d.mode != nil {
 		return
 	}
@@ -189,19 +157,18 @@ func (d *deck) showSteps(kind view.StripKind, title string, steps []core.Step, r
 		s.timer.Stop()
 		s.timer = nil
 	}
-	v := view.Strip{Kind: kind, Title: title, Total: len(steps), Focus: -1, Reason: reason}
+	v := view.Strip{Kind: view.StripError, Title: title, Total: len(steps), Focus: -1, Reason: reason}
 	for i, st := range steps {
 		if i < view.MaxStripSteps {
-			v.Steps[i] = view.StripStep{Name: st.Name, Status: view.StepStatus(st.Status)}
+			v.Steps[i] = view.StripStep{Name: st.Name, Status: stepStatus(st.Status)}
 			v.Count++
 		}
 	}
 	focus := -1
-	for _, want := range []core.StepStatus{core.StepFailed, core.StepRunning} {
-		for i := 0; i < len(steps) && focus < 0; i++ {
-			if steps[i].Status == want {
-				focus = i
-			}
+	for i, st := range steps {
+		if st.Status == core.StepFailed {
+			focus = i
+			break
 		}
 	}
 	v.Focus = focus
@@ -209,7 +176,7 @@ func (d *deck) showSteps(kind view.StripKind, title string, steps []core.Step, r
 		// A focus step after the steps that show takes the last place,
 		// so its name and its reason show.
 		v.Focus = view.MaxStripSteps - 1
-		v.Steps[v.Focus] = view.StripStep{Name: steps[focus].Name, Status: view.StepStatus(steps[focus].Status)}
+		v.Steps[v.Focus] = view.StripStep{Name: steps[focus].Name, Status: stepStatus(steps[focus].Status)}
 	}
 	d.showStrip(v)
 }
@@ -223,6 +190,16 @@ func (d *deck) showStrip(v view.Strip) {
 		s.timer = nil
 	}
 	s.on, s.v = true, v
+	d.drawSteps()
+	d.syncLaps()
+}
+
+// drawSteps draws the strip view, with the ring round the entries that run.
+func (d *deck) drawSteps() {
+	v := d.strip.v
+	if v.Runs() {
+		v.Lap = d.e.work.lap()
+	}
 	var f view.Frame
 	for i := range view.Panels {
 		p := v
@@ -245,26 +222,29 @@ func (d *deck) hideStrip() {
 	}
 	s.on = false
 	d.drawStrip()
+	d.syncLaps()
 }
 
 // stripInput closes the strip view at a touch of the strip, a dial push
-// or a dial turn. It tells if the event did only that: a touch and a
-// push do nothing else.
+// or a dial turn. The work queue of a press that runs comes back: see
+// stepsAway. It tells if the event did only that: a touch and a push do
+// nothing else.
 func (d *deck) stripInput(kind int) bool {
-	if !d.strip.on || d.mode != nil {
+	s, w := &d.strip, &d.e.work
+	if kind == stripOther || d.mode != nil {
 		return false
 	}
-	switch kind {
-	case stripTouch, stripPush:
-		// A touch closes the work queue: it does not come back.
-		d.strip.closed = d.e.work.run
-		d.hideStrip()
-		return true
-	case stripTurn:
-		d.strip.closed = d.e.work.run
-		d.hideStrip()
+	if !s.on {
+		if s.away != nil && s.away == w.run {
+			d.stepsAway()
+		}
+		return false
 	}
-	return false
+	d.hideStrip()
+	if s.v.Queue && !w.ended {
+		d.stepsAway()
+	}
+	return kind != stripTurn
 }
 
 // stripKind gives what an input does to the strip view.

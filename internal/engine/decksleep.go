@@ -72,8 +72,9 @@ func (d *deck) follow(name string) {
 		d.stopGestures(true)
 		s.asleep, s.quiet = true, false
 		d.surface.SetAsleep(true)
-		// The blink stops, so that no timer runs while the deck sleeps.
+		// The blink and the rings stop, so that no timer runs while the deck sleeps.
 		d.syncBlink()
+		d.syncLaps()
 		d.e.log("deck sleeps: " + why)
 		return
 	}
@@ -84,6 +85,7 @@ func (d *deck) follow(name string) {
 	s.asleep = false
 	d.surface.SetAsleep(false)
 	d.syncBlink()
+	d.syncLaps()
 	d.e.log("deck wakes: " + why)
 }
 
@@ -101,6 +103,7 @@ func (d *deck) swallow(ev input.Event) bool {
 		s.mark(ev)
 		d.surface.SetAsleep(false)
 		d.syncBlink()
+		d.syncLaps()
 		d.e.log("deck wakes: " + cause(ev))
 		return true
 	}

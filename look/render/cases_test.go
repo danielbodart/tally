@@ -66,9 +66,13 @@ func goldenCases(t testing.TB) []svgCase {
 	var cs []svgCase
 	key := func(name string, f view.Face, a view.KeyArea) { cs = append(cs, keyCase(name, f, a)) }
 	for _, tone := range theme.ToneNames() {
+		name := tone
+		if tone == theme.RunningTone {
+			name = "pending" // its name in the TypeScript tally
+		}
 		// The icons of the TS tally: the first 13.
 		for _, ic := range theme.IconNames()[:13] {
-			key("tone-"+tone+"-"+ic, view.Face{Icon: icon(ic), Label: "Label", Sub: "Sub", Tone: tone}, zeroArea)
+			key("tone-"+name+"-"+ic, view.Face{Icon: icon(ic), Label: "Label", Sub: "Sub", Tone: tone}, zeroArea)
 		}
 	}
 	key("blank", view.Face{Tone: "idle"}, zeroArea)
@@ -150,7 +154,7 @@ func goldenCases(t testing.TB) []svgCase {
 		}
 		key("media-"+mk.name+"-none", view.Face{Icon: icon("play"), Label: "Media", Sub: "No player", Tone: "dim"}, danArea)
 	}
-	for _, s := range [][3]string{{"live", "Live", "idle"}, {"black", "Black", "alert"}, {"transition", "Fading", "pending"}, {"offline", "Offline", "dim"}} {
+	for _, s := range [][3]string{{"live", "Live", "idle"}, {"black", "Black", "alert"}, {"transition", "Fading", theme.RunningTone}, {"offline", "Offline", "dim"}} {
 		key("atem-"+s[0], view.Face{Icon: icon("fade-to-black"), Label: "Fade to black", Sub: s[1], Tone: s[2]}, danArea)
 	}
 

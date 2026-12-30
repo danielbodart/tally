@@ -45,8 +45,8 @@ type Item struct {
 	Step *StepRow
 	// Hold tells that a long touch acts. The ring grows round the item then.
 	Hold bool
-	// Waiting tells that tally waits for the device: a ring in the
-	// colour of the tone "pending" goes round the item.
+	// Waiting tells that the item runs: the ring of theme.RunningTone goes
+	// round it.
 	Waiting bool
 }
 
@@ -55,6 +55,9 @@ type Item struct {
 type StepRow struct {
 	StripStep
 	Title string
+	// More, when it is not 0, is the number of entries that do not fit: the
+	// row shows only "+N".
+	More int
 }
 
 // HardKey is the use of one key beside the screen. A key that is not in

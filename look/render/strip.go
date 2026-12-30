@@ -13,9 +13,10 @@ import (
 // path for it. The sizes are fixed, as the configuration mode's are: the
 // text must stay easy to read.
 //
-// Three lines: the caption (the title, and the place of the step or how
-// to close), the steps in a row with a mark for each status, and the
-// bottom line: the step that failed and why, or the step that runs.
+// It shows the work queue (queue.go), or the steps of a press that failed.
+// These are three lines: the caption (the title, and how to close), the
+// steps in a row with a mark for each status, and the bottom line: the step
+// that failed and why.
 
 var strip = struct {
 	padX, captionBase       float64
@@ -32,19 +33,18 @@ var strip = struct {
 // stripPart is the panel Part of a strip view: the whole strip, moved
 // left by the panels before it.
 func (r Renderer) stripPart(s view.Strip) string {
-	body := `<g transform="translate(` + jsfmt.String(-float64(s.Part)*panelW) + ` 0)">` + r.stripBody(s) + `</g>`
-	return svg(jsfmt.String(panelW), jsfmt.String(panelH), body)
+	return r.part(s.Part, r.stripBody(s, units{s.Part * view.TileUnits, (s.Part + 1) * view.TileUnits}))
 }
 
 // Strip gives a strip view as one 800 x 100 image, for a review.
 func (r Renderer) Strip(s view.Strip) string {
 	w := float64(theme.LCD().Width)
-	return svg(jsfmt.String(w), jsfmt.String(panelH), r.stripBody(s))
+	return svg(jsfmt.String(w), jsfmt.String(panelH), r.stripBody(s, all))
 }
 
-func (r Renderer) stripBody(s view.Strip) string {
+func (r Renderer) stripBody(s view.Strip, u units) string {
 	if s.Queue {
-		return r.queueBody(s)
+		return r.queueBody(s, u)
 	}
 	lcd := r.lcd()
 	warn := r.layout().Colors.WarnColor()
@@ -60,21 +60,8 @@ func (r Renderer) stripBody(s view.Strip) string {
 		b.WriteString(r.editorCaption(title, x, strip.captionBase, lcd.Text, false))
 		x += r.M.Width(title, editor.captionSize, 600, captionSpacing) + 10
 	}
-	hint := ""
-	switch s.Kind {
-	case view.StripError:
-		b.WriteString(r.editorCaption("failed", x, strip.captionBase, warn, false))
-		hint = "touch to close"
-	case view.StripProgress:
-		done := 0
-		for _, st := range s.Steps[:s.Count] {
-			if st.Status == view.StepDone {
-				done++
-			}
-		}
-		hint = jsfmt.String(float64(done)) + "/" + jsfmt.String(float64(s.Total)) + " done"
-	}
-	b.WriteString(r.editorCaption(hint, right, strip.captionBase, lcd.Muted, true))
+	b.WriteString(r.editorCaption(view.FailedWord, x, strip.captionBase, warn, false))
+	b.WriteString(r.editorCaption("touch to close", right, strip.captionBase, lcd.Muted, true))
 
 	// The steps in a row.
 	more := ""
@@ -111,15 +98,10 @@ func (r Renderer) stripBody(s view.Strip) string {
 		return b.String()
 	}
 	name := s.Steps[s.Focus].Name
-	switch s.Kind {
-	case view.StripError:
-		nameW := min(r.M.Width(name, strip.focusSize, 700, 0), (right-strip.padX)/2)
-		b.WriteString(r.plainText(ellipsize(r.M, name, strip.focusSize, 700, nameW, 0), strip.padX, strip.focusBase, strip.focusSize, 700, lcd.Text, false))
-		rx := strip.padX + nameW + 14
-		b.WriteString(r.plainText(ellipsize(r.M, s.Reason, strip.reasonSize, 600, right-rx, 0), rx, strip.focusBase, strip.reasonSize, 600, warn, false))
-	case view.StripProgress:
-		b.WriteString(r.plainText(ellipsize(r.M, name, strip.focusSize, 700, right-strip.padX, 0), strip.padX, strip.focusBase, strip.focusSize, 700, lcd.Text, false))
-	}
+	nameW := min(r.M.Width(name, strip.focusSize, 700, 0), (right-strip.padX)/2)
+	b.WriteString(r.plainText(ellipsize(r.M, name, strip.focusSize, 700, nameW, 0), strip.padX, strip.focusBase, strip.focusSize, 700, lcd.Text, false))
+	rx := strip.padX + nameW + 14
+	b.WriteString(r.plainText(ellipsize(r.M, s.Reason, strip.reasonSize, 600, right-rx, 0), rx, strip.focusBase, strip.reasonSize, 600, warn, false))
 	return b.String()
 }
 
@@ -140,8 +122,6 @@ func (r Renderer) stepMark(s view.StepStatus, cx, cy float64) (string, string) {
 		return circle(lcd.Level, ""), lcd.Text
 	case view.StepFailed:
 		return circle(r.layout().Colors.WarnColor(), ""), r.layout().Colors.WarnColor()
-	case view.StepRunning:
-		return circle(lcd.BG, lcd.Left) + `<circle cx="` + jsfmt.N(cx) + `" cy="` + jsfmt.N(cy) + `" r="2" fill="` + lcd.Left + `"/>`, lcd.Text
 	case view.StepSkipped:
 		return circle(lcd.BG, dim) + `<rect x="` + jsfmt.N(cx-3) + `" y="` + jsfmt.N(cy-1) + `" width="6" height="2" fill="` + dim + `"/>`, dim
 	}

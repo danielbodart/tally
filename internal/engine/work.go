@@ -11,7 +11,14 @@ import (
 
 // work is the work queue: the composite press that runs, or the last one
 // that ran. The equipment is shared, so the queue has one press for all
-// surfaces, and each surface can show it.
+// surfaces. It also has one life: which entries show, in which order, and
+// when they go. A surface only lays them out: the deck side by side over
+// its strip, a player as the rows of a page.
+//
+// An entry shows from the start of the press. One that ended well goes
+// theme.strip.holdMs after its end, while the others stay. A failure stays
+// until an input, or for theme.strip.failMs. When no entry is left, the
+// queue forgets the press. A new press takes the queue at once.
 type work struct {
 	e *Engine
 	// run is the press, or nil for none. steps are its steps, with their
@@ -20,10 +27,16 @@ type work struct {
 	steps []core.Step
 	// ended tells that the press ended, and failed that it did not go well.
 	ended, failed bool
+	// lapFrom is when the ring of the entries that run starts: with the ring
+	// of the key.
+	lapFrom time.Time
 	// finished gives the time when each entry ended well, by its key.
 	finished map[string]time.Time
-	// failTimer forgets a press that failed after theme.strip.failMs.
-	failTimer clock.Timer
+	// failTimer forgets a press that failed after theme.strip.failMs, and
+	// goTimer takes the next entry away.
+	failTimer, goTimer clock.Timer
+	// gen drops a goTimer of an older change.
+	gen int
 	// viewers run after each change.
 	viewers []func()
 }
@@ -33,20 +46,24 @@ type work struct {
 type workEntry struct {
 	key, label, hint string
 	status           view.StepStatus
-	detail           string
-	// finished is when it ended well.
-	finished time.Time
+	// detail is why it failed.
+	detail string
 }
+
+// workPlaces is how many entries a surface shows at once: the strip has room
+// for so many blocks, and the screen of a player for so many rows.
+const workPlaces = view.BigTiles
 
 // take gives the queue to a press.
 func (w *work) take(p *press) {
 	w.stop()
 	w.run, w.steps, w.ended, w.failed, w.finished = p, slices.Clone(p.steps), false, false, map[string]time.Time{}
+	w.lapFrom = w.e.now().Add(busyFrom)
 	w.changed()
 }
 
-// stepped takes the new status of a step of a press. A step that checks
-// tells what it sees in r.Notice.
+// stepped takes the new status of a step of a press. What a step that checks
+// sees goes only to the log.
 func (w *work) stepped(p *press, path string, st core.StepStatus, r core.Result) {
 	if w.run != p {
 		return
@@ -56,18 +73,14 @@ func (w *work) stepped(p *press, path string, st core.StepStatus, r core.Result)
 			continue
 		}
 		w.steps[i].Status, w.steps[i].Reason = st, ""
-		switch st {
-		case core.StepChecking:
-			w.steps[i].Reason = r.Notice
-		case core.StepFailed:
+		if st == core.StepFailed {
 			w.steps[i].Reason = core.Reason(r)
 		}
 	}
 	w.changed()
 }
 
-// end tells the result of a press. A failure stays until an input, or for
-// theme.strip.failMs.
+// end tells the result of a press.
 func (w *work) end(p *press, r core.Result) {
 	if w.run != p {
 		return
@@ -79,15 +92,18 @@ func (w *work) end(p *press, r core.Result) {
 	w.changed()
 }
 
-// clearEnded forgets a press that ended: a key press on any surface does
-// it, as it clears the failure marks.
+// clearEnded forgets a press that ended: an input on any surface does it, as
+// it clears the failure marks.
 func (w *work) clearEnded() {
-	if !w.ended {
-		return
+	if w.ended {
+		w.forget()
+		w.changed()
 	}
+}
+
+func (w *work) forget() {
 	w.stop()
 	w.run, w.steps, w.ended, w.failed, w.finished = nil, nil, false, false, nil
-	w.changed()
 }
 
 func (w *work) stop() {
@@ -95,20 +111,125 @@ func (w *work) stop() {
 		w.failTimer.Stop()
 		w.failTimer = nil
 	}
+	w.stopGo()
 }
 
+func (w *work) stopGo() {
+	w.gen++
+	if w.goTimer != nil {
+		w.goTimer.Stop()
+		w.goTimer = nil
+	}
+}
+
+// gone tells that an entry ended well so long ago that it does not show. It
+// notes the time of an entry that just ended. at is when the entry goes, or
+// zero for one that stays.
+func (w *work) gone(en workEntry) (at time.Time, gone bool) {
+	if !endedWell(en.status) {
+		return time.Time{}, false
+	}
+	now := w.e.now()
+	if _, ok := w.finished[en.key]; !ok {
+		w.finished[en.key] = now
+	}
+	at = w.finished[en.key].Add(w.e.holdFor())
+	return at, !now.Before(at)
+}
+
+// changed shows the queue again, now and when the next entry goes.
 func (w *work) changed() {
+	w.stopGo()
+	var next time.Time
+	left := 0
 	for _, en := range w.entries() {
-		if _, ok := w.finished[en.key]; !ok && endedWell(en.status) {
-			w.finished[en.key] = w.e.now()
+		at, gone := w.gone(en)
+		if gone {
+			continue
 		}
+		left++
+		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	if w.ended && left == 0 {
+		w.forget()
+	}
+	if !next.IsZero() {
+		g := w.gen
+		w.goTimer = w.e.after(next.Sub(w.e.now()), func() {
+			if g == w.gen {
+				w.changed()
+			}
+		})
 	}
 	for _, f := range w.viewers {
 		f()
 	}
 }
 
-// entries gives the entries in the order of the steps: a task is one entry,
+// shownWork is what a surface shows of the queue.
+type shownWork struct {
+	// entries are workPlaces at most, in the order of the steps. more counts
+	// the ones that do not fit: they need the last place.
+	entries []workEntry
+	more    int
+	// done counts the entries of total that ended well.
+	done, total int
+	// reason is why the first one failed.
+	reason string
+}
+
+// shown gives the entries to show, none for no queue. When not all fit, the
+// failures, then the work that runs, then the work that waits have a place
+// before the work that ended well.
+func (w *work) shown() shownWork {
+	all := w.entries()
+	out := shownWork{total: len(all)}
+	for _, en := range all {
+		if endedWell(en.status) {
+			out.done++
+		}
+		if _, gone := w.gone(en); gone {
+			continue
+		}
+		if out.reason == "" {
+			out.reason = en.detail
+		}
+		out.entries = append(out.entries, en)
+	}
+	if n := len(out.entries); n > workPlaces {
+		keep := make([]int, n)
+		for i := range keep {
+			keep[i] = i
+		}
+		slices.SortStableFunc(keep, func(a, b int) int { return workRank(out.entries[a].status) - workRank(out.entries[b].status) })
+		keep = keep[:workPlaces-1]
+		slices.Sort(keep)
+		picked := make([]workEntry, len(keep))
+		for k, i := range keep {
+			picked[k] = out.entries[i]
+		}
+		out.entries, out.more = picked, n-len(keep)
+	}
+	return out
+}
+
+// step gives an entry as a surface shows it.
+func (en workEntry) step() view.StripStep {
+	return view.StripStep{Name: en.label, Status: en.status, Detail: en.detail, Hint: en.hint}
+}
+
+// lap gives the ring of the entries that run.
+func (w *work) lap() float64 {
+	d := w.e.now().Sub(w.lapFrom)
+	if d < 0 {
+		return 0
+	}
+	return lapAt(d)
+}
+
+// entries gives all entries in the order of the steps: a task is one entry,
 // and a step in no task is one entry. An entry with no work is not there.
 func (w *work) entries() []workEntry {
 	var keys []string
@@ -128,7 +249,7 @@ func (w *work) entries() []workEntry {
 	var out []workEntry
 	for _, k := range keys {
 		if status, detail, hidden := entryStatus(groups[k]); !hidden {
-			out = append(out, workEntry{key: k, label: labels[k], hint: hints[k], status: status, detail: detail, finished: w.finished[k]})
+			out = append(out, workEntry{key: k, label: labels[k], hint: hints[k], status: status, detail: detail})
 		}
 	}
 	return out
@@ -144,7 +265,6 @@ func entryStatus(steps []core.Step) (view.StepStatus, string, bool) {
 	work, ran := 0, 0
 	finished := true
 	has := map[core.StepStatus]bool{}
-	detail := ""
 	for _, st := range steps {
 		if st.Status == core.StepFailed {
 			return view.StepFailed, st.Reason, false
@@ -161,9 +281,6 @@ func entryStatus(steps []core.Step) (view.StepStatus, string, bool) {
 			ran++
 		}
 		has[st.Status] = true
-		if st.Status == core.StepChecking && detail == "" {
-			detail = st.Reason
-		}
 	}
 	switch {
 	case work == 0 || finished && ran == 0:
@@ -172,14 +289,27 @@ func entryStatus(steps []core.Step) (view.StepStatus, string, bool) {
 		return view.StepDone, "", false
 	case finished:
 		return view.StepUnchecked, "", false
-	case has[core.StepChecking]:
-		return view.StepChecking, detail, false
-	case has[core.StepSent], has[core.StepUnchecked]:
-		return view.StepSent, "", false
-	case has[core.StepRunning], has[core.StepDone]:
+	case has[core.StepRunning], has[core.StepSent], has[core.StepChecking], has[core.StepDone], has[core.StepUnchecked]:
 		return view.StepRunning, "", false
 	}
 	return view.StepPending, "", false
+}
+
+// stepStatus gives the status of one step.
+func stepStatus(s core.StepStatus) view.StepStatus {
+	switch s {
+	case core.StepPending:
+		return view.StepPending
+	case core.StepDone:
+		return view.StepDone
+	case core.StepFailed:
+		return view.StepFailed
+	case core.StepSkipped:
+		return view.StepSkipped
+	case core.StepUnchecked:
+		return view.StepUnchecked
+	}
+	return view.StepRunning
 }
 
 // endedWell tells if the status of an entry is the end of a task that
@@ -193,7 +323,7 @@ func workRank(s view.StepStatus) int {
 	switch s {
 	case view.StepFailed:
 		return 0
-	case view.StepRunning, view.StepSent, view.StepChecking:
+	case view.StepRunning:
 		return 1
 	case view.StepPending:
 		return 2

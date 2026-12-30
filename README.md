@@ -359,7 +359,7 @@ A task gives a name to a group of steps, such as "Sky on". The work queue on the
 | `imageOverlay` | The opacity of the black layer on the image, from 0 to 1. The default is `0.55`. |
 | `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See [Triggers](#triggers). |
-| `title` | The heading of the progress on the strip. The default is the label or the id. The state `running` shows while the action runs. The state `failed` shows after the action failed, until the next input. See [`docs/modules/strip.md`](docs/modules/strip.md). |
+| `title` | The heading of the progress on the strip. The default is the label or the id. While the action runs, the key shows its state `running`. See [What runs](#what-runs). The state `failed` shows after the action failed, until the next input. See [`docs/modules/strip.md`](docs/modules/strip.md). |
 
 The [`audio` section](#the-audio-section) names a key by its `id`. It uses the key to show the program that records, and NO MIC.
 
@@ -413,7 +413,7 @@ Set `icon` to the `file://` URL of an SVG or a PNG file. Use it for a logo:
 | `live` | dark grey, green state word | a mic that is live |
 | `alert` | red `#D61F26` | black, muted |
 | `dim` | faded grey | not there: no player, offline |
-| `pending` | dark grey, red state word | a change that is not complete |
+| `running` | dark grey, amber state word | what runs: a press, or a device that warms up |
 
 The table gives the colours of the `native` preset. The other [presets](#presets) give other colours to the same tones.
 
@@ -447,24 +447,38 @@ The ring on the edge of a key has three meanings:
 | It fills after you release the key. | The fade runs. See [the camera key](#the-camera-key). |
 | It laps: it goes round once a second, then starts again at the top. | tally waits. |
 
-The rule for a transition: the key shows the dark `idle` face, with a ring in the colour of the next state. The fade to black has a red ring. STARTING has the amber ring of READY.
+The rule for a fade: the key shows the dark `idle` face, with a ring in the colour of the next state. The fade to black has a red ring. A ring that laps always has the colour `running`.
 
 The FAILED border has the width of the ring. Set the width with `theme.key.borderWidth`.
 
 tally waits in these conditions:
 
-- A command of a key (`press`, `longPress` or `doubleTap`) still runs 200 ms after it starts. The ring laps until the command ends. A command that ends in less than 200 ms shows no ring, so a fast command does not flicker. A command that fails shows FAILED, as usual.
+- A command of a key (`press`, `longPress` or `doubleTap`) still runs 200 ms after it starts. The ring laps until the command ends. The key also shows the word RUNNING: see [What runs](#what-runs). A command that ends in less than 200 ms shows no ring, so a fast command does not flicker. A command that fails shows FAILED, as usual.
 - The `atem.fade` action of a key waits for the ATEM for more than 200 ms.
-- The camera key is STARTING: the power is on, and the ATEM is not connected yet. The ring has the colour of READY.
+- The camera key is STARTING: the power is on, and the ATEM is not connected yet.
 
 A command does not tell its next state. Thus the wait ring of a command has these rules:
 
-- It shows on the face of the key itself, in the colour of a hold: amber on a dark face, or else the colour of the label.
-- It has no power mark and no words.
+- It has the colour `running`, or else the colour of the label if that colour does not read on the face.
+- It has no power mark.
 - A hold or a fade has priority over it.
 - The key draws it at most once in 40 ms.
 - The press of a setup key, such as `audio-switch`, has the same rule. But it is almost instant, so it shows no ring.
 - The switch that the headset power starts (`autoSwitch`) has no key, so it shows no ring.
+
+### What runs
+
+All that runs looks the same, on each surface:
+
+- The word is RUNNING.
+- The colour is `running` in `theme.colors`.
+- A dot is before the word, if `theme.key.liveDot` is on.
+- A ring laps round the edge.
+
+A key shows this when its press runs for more than 200 ms, and when its state is `warming`.
+A step of the work queue shows the same word, colour and ring. See [The strip](#the-strip).
+
+These states need no entry in `states`. An entry for `running` or `warming` replaces the face. With another tone, a `warming` key has no ring.
 
 ### The camera key
 
@@ -552,7 +566,7 @@ The `states` of the key give the faces. A state that the key does not name has t
 |---|---|---|
 | `off` | The power status says off. | dim, OFF |
 | `unknown` | tally does not know the power, and the ATEM is not connected. | dim, UNKNOWN |
-| `starting` | The power is on, and the ATEM is not connected yet. | dark (`idle`), STARTING, a [wait ring](#the-rings) in the colour of READY |
+| `starting` | The power is on, and the ATEM is not connected yet. | dark (`idle`), STARTING, a [wait ring](#the-rings) |
 | `ready` | The ATEM is connected, and no program uses the camera. | amber (`on`), READY |
 | `live` | A program uses the camera. | green (`active`), the name of the program |
 | `ftb` | The output of the ATEM is black. | red (`alert`), camera with a line through it, FTB, blinks |
@@ -654,7 +668,7 @@ A fade-to-black key:
     "offline": { "sub": "Offline", "tone": "dim" },
     "live": { "sub": "Live", "tone": "idle" },
     "black": { "sub": "Black", "tone": "alert" },
-    "fading": { "sub": "Fading", "tone": "pending" }
+    "fading": { "sub": "Fading", "tone": "running" }
   }
 }
 ```
@@ -938,7 +952,7 @@ While the configuration mode shows, the mode controls the brightness. The action
 The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more, or an `if`. A single action that fails shows the warn face of its key, as before.
 
 - **Error.** After a composite press fails, the strip shows each step of the action with its status. The bottom line shows the step that failed and why: the last line of its error output. A touch on the strip or a push of a dial removes the view, and does nothing else. A turn of a dial removes the view and turns the dial. Else the view goes after `theme.strip.errorMs`.
-- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`. A failure stays until the next input, or for `theme.strip.failMs`. A key press, a touch, a push or a turn of a dial removes the view. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
+- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`. A failure stays until the next input, or for `theme.strip.failMs`. A touch, a push or a turn of a dial removes the view. If the press still runs, the view comes back after `theme.strip.holdMs`. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
 
 The marks of the steps: a green dot is done, an amber dot failed, a blue ring runs, a grey ring waits, and a grey ring with a line did not run because a step before it failed.
 
@@ -994,7 +1008,7 @@ The `colours` preset uses the `accent` of each key:
 
 - A lit key (`active`) fills with its accent.
 - A key that is on (`on`, `live`) shows a bar of its accent along its top edge. Its icon and its state word are in the accent.
-- An idle key (`idle`, `pending`) shows its icon in its accent.
+- An idle key (`idle`, `running`) shows its icon in its accent.
 - A faded key (`dim`) shows a small quantity of its accent in its icon.
 - A key with no accent keeps the colours of its tone.
 
@@ -1026,7 +1040,8 @@ This theme gives the sizes of the first design (`theme.Original()`). To see the 
   "panel": {
     "padTop": 18, "padX": 18, "padBottom": 14, "captionSize": 13, "barHeight": 6,
     "nowPlaying": { "padTop": 16, "padX": 16, "padBottom": 14, "artistSize": 15, "barHeight": 3 }
-  }
+  },
+  "colors": { "running": "#FF5A5F" }
 }
 ```
 
@@ -1054,7 +1069,7 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 | `borderWidth` | 5 | 1 to 10 | The width of the ring, of the FAILED border, of an outline and of the accent bar. The theme of the first design sets 3. |
 | `liveStyle` | the preset's | `"fill"` or `"outline"` | How the lit tones show. See [Presets](#presets). |
 | `onStyle` | the preset's | `"tone"` or `"corners"` | How the `on` tone shows in the outline style. See [Presets](#presets). |
-| `liveDot` | `false` | `true` or `false` | Draws a small dot before the state word of a key in the `active` tone, in the outline style. The dot has the `level` colour of the strip. The dot and the word are centred as one group. The size of the dot follows `subSize`. A key with no state word gets no dot. |
+| `liveDot` | `false` | `true` or `false` | Draws a small dot before the state word of a key. A key in the `active` tone, in the outline style, has a dot in the `level` colour of the strip. A key in the `running` tone has a dot in the colour of its word. The dot and the word are centred as one group. The size of the dot follows `subSize`. A key with no state word gets no dot. |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 
@@ -1151,13 +1166,13 @@ With Nix: `theme.colors.active = "#14C8B4";` in `services.tally.settings`.
 
 | Field | Default | What it is |
 |---|---|---|
-| `idle` | #26282C | The background of the `idle` tone. `live` and `pending` also use it. |
+| `idle` | #26282C | The background of the `idle` tone. `live` and `running` also use it. |
 | `active` | #2BD46A | The background of the `active` tone. |
 | `on` | #FFB000 | The background of the `on` tone. |
 | `live` | #4BE08A | The state word of the `live` tone. |
 | `alert` | #D61F26 | The background of the `alert` tone. |
 | `dim` | #1B1C1F | The background of the `dim` tone. |
-| `pending` | #FF5A5F | The state word of the `pending` tone. |
+| `running` | #F0962E | What runs: the state word, the dot and the ring of a key, and the word, the mark and the ring of a step. |
 | `bluetooth` | #4DA3FF | The background of the headset key on its Bluetooth link, when its setup is active. |
 | `bluetoothIdle` | #183A63 | The background of the headset key on its Bluetooth link, when a different setup is active. |
 | `level` | #2BD46A | The level bar and the LIVE badge. |

@@ -7,6 +7,8 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/state"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // keyOf makes a command key from a face and states, through the config
@@ -85,5 +87,22 @@ func TestFirstTone(t *testing.T) {
 	}
 	if got := face.FirstTone("", ""); got != "idle" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// All that runs looks the same with no entry in the config. An entry wins.
+func TestTheBuiltInStates(t *testing.T) {
+	k := keyOf(t, nil, map[string]any{"default": map[string]any{"sub": "Ready"}})
+	for _, name := range []string{face.RunningState, face.WarmingState} {
+		if f := face.Select(k.Face, k.States, state.New(name)); f.Sub != view.RunningWord || f.Tone != theme.RunningTone {
+			t.Errorf("%s: %+v", name, f)
+		}
+		o := keyOf(t, nil, map[string]any{name: map[string]any{"sub": "On"}})
+		if f := face.Select(o.Face, o.States, state.New(name)); f.Sub != "On" || f.Tone != "idle" {
+			t.Errorf("%s with an entry: %+v", name, f)
+		}
+	}
+	if f := face.Select(k.Face, nil, state.State{}); f.Sub != "" || f.Tone != "idle" {
+		t.Errorf("no state: %+v", f)
 	}
 }

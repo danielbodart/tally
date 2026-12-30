@@ -226,13 +226,27 @@ func (r Renderer) toneColour(tone, accent string) (string, bool) {
 	return t.BG, true
 }
 
-// The live dot before the state word, in em of the state word: its
+// The dot before the state word, in em of the state word: its
 // radius, and the space from the dot to the word. At a state word of
 // 17 px, the dot is 3.6 px in radius and the space is 4.75 px.
 const (
 	liveDotR   = 3.6 / 17
 	liveDotGap = 4.75 / 17
 )
+
+// dot gives the colour of the dot before the state word, or "" for none:
+// a key that is live, in the outline style, has a dot in the level colour,
+// and a key that runs has one in the colour of its word.
+func (r Renderer) dot(face view.Face, outline string) string {
+	switch {
+	case !r.layout().Key.LiveDot || face.Warn:
+	case face.Tone == "active" && outline != "":
+		return r.lcd().Level
+	case face.Tone == theme.RunningTone:
+		return r.layout().Colors.RunningColor()
+	}
+	return ""
+}
 
 // design is a face on the 120 px key, or on a key that is wider: width is
 // 120 px or more. The edge follows the width, and all that is inside
@@ -262,7 +276,7 @@ func (r Renderer) design(face view.Face, width float64) string {
 	sub := jsfmt.Upper(face.Sub)
 	subColor := tone.Sub
 	if face.Warn {
-		sub, subColor = "FAILED", warn
+		sub, subColor = jsfmt.Upper(view.FailedWord), warn
 		if face.Reason != "" {
 			sub = jsfmt.Upper(face.Reason)
 		}
@@ -397,13 +411,13 @@ func (r Renderer) design(face view.Face, width float64) string {
 		} else {
 			w = r.M.Width(sub, subSize, subWeight, k.LetterSpacing)
 		}
-		// The live dot and the word are one group in the centre.
+		// The dot and the word are one group in the centre.
 		x := (size - w) / 2
-		if k.LiveDot && face.Tone == "active" && outline != "" {
+		if dot := r.dot(face, outline); dot != "" {
 			dotR, dotGap := liveDotR*subSize, liveDotGap*subSize
 			x = (size - (2*dotR + dotGap + w)) / 2
 			b.WriteString(`<circle cx="` + jsfmt.N(x+dotR) + `" cy="` + jsfmt.N(y+subCap/2) + `" r="` + jsfmt.N(dotR) +
-				`" fill="` + r.lcd().Level + `"/>`)
+				`" fill="` + dot + `"/>`)
 			x += 2*dotR + dotGap
 		}
 		if battery {
@@ -423,11 +437,13 @@ func (r Renderer) design(face view.Face, width float64) string {
 	}
 	if !face.Warn {
 		if face.Hold > 0 {
-			ring := RingColor(tone, colors)
-			if c, ok := r.toneColour(face.RingTone, face.Accent); ok {
+			ring := RingColor(tone, colors.WarnColor())
+			if face.RingTone == theme.RunningTone {
+				ring = RingColor(tone, colors.RunningColor())
+			} else if c, ok := r.toneColour(face.RingTone, face.Accent); ok {
 				ring = c
 			}
-			b.WriteString(ringSVG(face.Hold, width, k.Radius, k.Border, tone, ring))
+			b.WriteString(ringSVG(face.Hold, width, size, k.Radius, k.Border, tone.Label, ring))
 		}
 	}
 	return svg(wide, sz, b.String())

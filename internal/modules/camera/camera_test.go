@@ -396,7 +396,7 @@ func TestOverlay(t *testing.T) {
 		t.Errorf("live %+v", f)
 	}
 	starting := state.New("starting", "base", "starting")
-	if f := overlay(face(starting), x(starting, 0)); f.RingTone != "on" {
+	if f := overlay(face(starting), x(starting, 0)); f.RingTone != "" {
 		t.Errorf("starting %+v", f)
 	}
 	failed := state.New("ready", "base", "ready", "failed", "true")

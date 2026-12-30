@@ -3,7 +3,6 @@ package engine
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
@@ -41,9 +40,6 @@ type playerItem struct {
 	model *keyModel
 	app   *module.App
 
-	// waits counts the presses of the key that run for longer than the
-	// delay of keyViewer.wait.
-	waits int
 	// now is the state of the status of the block.
 	now state.State
 	has bool
@@ -181,39 +177,12 @@ func (i *playerItem) start() {
 
 func (i *playerItem) draw() { i.p.show() }
 
-func (i *playerItem) wait(delay time.Duration) (end func()) {
-	waits, ended := false, false
-	t := i.p.e.after(delay, func() {
-		if !ended {
-			waits = true
-			i.waits++
-			i.p.show()
-		}
-	})
-	return func() {
-		if ended {
-			return
-		}
-		ended = true
-		t.Stop()
-		if waits {
-			i.waits--
-			i.p.show()
-		}
-	}
-}
-
 func (i *playerItem) view() view.Item {
 	switch {
 	case i.model != nil:
 		f := i.model.face(0)
 		long, _ := i.model.gestures()
-		// The deck shows a ring while a press of the key runs and while its
-		// state is busy. A state in the tone "pending", such as a source
-		// that warms, is on the deck a word in another colour: here it has
-		// the ring too, because the person looks at this screen and waits.
-		waiting := i.waits > 0 || i.model.now.Busy || f.Tone == "pending"
-		return view.Item{Face: f, Hold: long, Waiting: waiting && !f.Warn}
+		return view.Item{Face: f, Hold: long, Waiting: i.model.waits(f)}
 	case i.app != nil:
 		return view.Item{Face: i.blockFace(i.cfg.Label, view.Face{Icon: i.cfg.Icon})}
 	case i.cfg.Block.Kind == view.BlockCycle:

@@ -61,25 +61,41 @@ func (d *drawer) centred(s string, x, y, size float64, weight int, color string)
 	return text(s, x-d.r.M.Width(s, size, weight, 0)/2, y, size, 0, weight, color)
 }
 
+// ring tells which whole ring a picture has. The player shows the part of it
+// that it needs.
+type ring int
+
+const (
+	noRing   ring = iota
+	holdRing      // it grows while a finger holds the item
+	lapRing       // it goes round what runs
+)
+
 // key draws a face as the deck does, on w x h px. It can be wider than it is
-// high. ring is the colour of a whole ring, or "" for none.
-func (d *drawer) key(f view.Face, w, h int, ring string) drawing {
-	r := d.r
-	if ring != "" {
-		f.Hold, f.RingTone, r.Layout.Colors.Warn = 1, "", ring
+// high.
+func (d *drawer) key(f view.Face, w, h int, ring ring) drawing {
+	switch ring {
+	case holdRing:
+		f.Hold, f.RingTone = 1, ""
+	case lapRing:
+		f.Hold, f.RingTone = 1, theme.RunningTone
 	}
 	fw, fh := max(1, w-2*inset), max(1, min(w, h)-2*inset)
-	return drawing{svg: r.WideFace(f, fw, fh), w: w, h: h, x: (w - fw) * raster.VectorUnit / 2, y: (h - fh) * raster.VectorUnit / 2}
+	return drawing{svg: d.r.WideFace(f, fw, fh), w: w, h: h, x: (w - fw) * raster.VectorUnit / 2, y: (h - fh) * raster.VectorUnit / 2}
 }
 
 // step draws a row of the work queue.
-func (d *drawer) step(s view.StepRow, w, h int) drawing {
+func (d *drawer) step(s view.StepRow, w, h int, ring ring) drawing {
 	const at = inset * raster.VectorUnit
-	return drawing{svg: d.r.Step(s, max(1, w-2*inset), max(1, h-2*inset)), w: w, h: h, x: at, y: at}
+	lap := 0.0
+	if ring == lapRing {
+		lap = 1
+	}
+	return drawing{svg: d.r.Step(s, max(1, w-2*inset), max(1, h-2*inset), lap), w: w, h: h, x: at, y: at}
 }
 
 // cap draws a small key with a text.
-func (d *drawer) cap(v view.Item, ring string) drawing {
+func (d *drawer) cap(v view.Item, ring ring) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
 	bg, ink := idle.BG, idle.Label
 	w, h := float64(v.W), float64(v.H)
@@ -94,9 +110,9 @@ func (d *drawer) cap(v view.Item, ring string) drawing {
 	}
 	body := rect(capGap, capGap, w-2*capGap, h-2*capGap, capRadius, fill(bg)) +
 		d.centred(v.Cap, w/2, h/2+size*0.35, size, weight, ink)
-	if ring != "" {
+	if ring == holdRing {
 		in := capGap + capRing/2
-		body += rect(in, in, w-2*in, h-2*in, capRadius-capRing/2, `fill="none" stroke="`+ring+`" stroke-width="`+n(capRing)+`"`)
+		body += rect(in, in, w-2*in, h-2*in, capRadius-capRing/2, `fill="none" stroke="`+d.r.Layout.Colors.WarnColor()+`" stroke-width="`+n(capRing)+`"`)
 	}
 	return svg(v.W, v.H, body)
 }

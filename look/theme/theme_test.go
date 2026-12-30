@@ -64,7 +64,10 @@ func TestEveryIconPathIsInTheTSFaces(t *testing.T) {
 
 func TestEveryToneColourIsInTheTSFaces(t *testing.T) {
 	for _, name := range ToneNames() {
-		tone, _ := ToneOf(name)
+		tone, _ := Original().Colors.Tone(name)
+		if name == RunningTone {
+			name = "pending" // its name in the TS tally
+		}
 		svg := golden.SVG(t, "keys/tone-"+name+"-speaker")
 		for _, c := range []string{tone.BG, tone.Icon, tone.Label, tone.Sub} {
 			if !strings.Contains(svg, c) {

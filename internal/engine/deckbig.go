@@ -42,11 +42,10 @@ type bigState struct {
 	gen   int
 }
 
-// holdFor is the one hold time of the strip (theme.strip.holdMs): of a
-// big view with no holdMs of its own, and of a finished task of the work
-// queue.
-func (d *deck) holdFor() time.Duration {
-	return time.Duration(d.e.look.Theme.Strip.HoldFor * float64(time.Millisecond))
+// holdFor is the one hold time (theme.strip.holdMs): of a big view with no
+// holdMs of its own, and of a task of the work queue that ended well.
+func (e *Engine) holdFor() time.Duration {
+	return time.Duration(e.look.Theme.Strip.HoldFor * float64(time.Millisecond))
 }
 
 // bigOpen tells if the big view of the dial shows.
@@ -64,7 +63,7 @@ func (d *deck) openBig(c *dialControl) {
 	b.on, b.dial = true, c.i
 	b.hold = time.Duration(c.d.Big.Hold) * time.Millisecond
 	if c.d.Big.Hold == 0 {
-		b.hold = d.holdFor()
+		b.hold = d.e.holdFor()
 	}
 	b.until = d.e.now().Add(b.hold)
 	d.tickBig()
@@ -97,6 +96,7 @@ func (d *deck) tickBig() {
 // endBig ends the view at the end of its hold time: a list dial selects
 // the item under the highlight, if it is not the item now.
 func (d *deck) endBig() {
+	defer d.stepsBack()
 	c := d.dials[d.big.dial]
 	if c != nil && c.d.List != nil {
 		l := c.d.Panel.List

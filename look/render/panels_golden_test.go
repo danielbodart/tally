@@ -88,22 +88,19 @@ func stripCases() []goldenPanel {
 	st := func(name string, s view.StepStatus) view.StripStep { return view.StripStep{Name: name, Status: s} }
 	errSteps, errN := stripSteps(st("denon.power on", view.StepDone), st("denon.input SAT/CBL", view.StepFailed),
 		st("cec.on projector", view.StepSkipped), st("ir.send sky power", view.StepSkipped))
-	runSteps, runN := stripSteps(st("denon.power on", view.StepDone), st("denon.input SAT/CBL", view.StepDone),
-		st("cec.on projector", view.StepRunning), st("ir.send sky power", view.StepPending))
 	oneSteps, oneN := stripSteps(st("denon.volume +1", view.StepFailed))
 	var many [view.MaxStripSteps]view.StripStep
 	for i := range many {
 		many[i] = st("step number "+string(rune('1'+i)), view.StepDone)
 	}
-	many[5].Status, many[6].Status, many[7].Status = view.StepRunning, view.StepPending, view.StepPending
+	many[5].Status, many[6].Status, many[7].Status = view.StepFailed, view.StepSkipped, view.StepSkipped
 	strip := func(s view.Strip) view.Panel { return view.Panel{Kind: view.PanelStrip, Strip: s} }
 	return []goldenPanel{
 		{"error", strip(view.Strip{Kind: view.StripError, Title: "Sky", Steps: errSteps, Count: errN, Total: errN, Focus: 1,
 			Reason: "denon playroom is offline"})},
 		{"error-one-step", strip(view.Strip{Kind: view.StripError, Title: "Volume", Steps: oneSteps, Count: oneN, Total: oneN, Focus: 0,
 			Reason: "a very long reason that the receiver gave, much too long for the rest of the strip to hold in one line"})},
-		{"progress", strip(view.Strip{Kind: view.StripProgress, Title: "Sky", Steps: runSteps, Count: runN, Total: runN, Focus: 2})},
-		{"progress-many", strip(view.Strip{Kind: view.StripProgress, Title: "Movie night", Steps: many, Count: 8, Total: 11, Focus: 5})},
+		{"error-many", strip(view.Strip{Kind: view.StripError, Title: "Movie night", Steps: many, Count: 8, Total: 11, Focus: 5, Reason: "no reply"})},
 	}
 }
 

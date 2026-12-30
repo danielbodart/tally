@@ -650,6 +650,9 @@ func faceSpec(o *jsonx.Object, path string) face.Spec {
 	f.Sub = template(o.Get("sub"), path+".sub")
 	if t := o.Get("tone"); jsonx.Defined(t) {
 		s := jsonx.Str(t, path+".tone")
+		if s == "pending" {
+			jsonx.Fail(path+".tone", `the tone "pending" moved; use "`+theme.RunningTone+`"`)
+		}
 		if _, ok := theme.ToneOf(s); !ok {
 			jsonx.Fail(path+".tone", `unknown tone "`+s+`"; known: `+strings.Join(theme.ToneNames(), ", "))
 		}
@@ -769,7 +772,7 @@ func (c *checker) key(v any, path string) Key {
 	k.States = states(o.Get("states"), path+".states")
 	k.Refresh = c.triggers(o.Get("refresh"), path+".refresh")
 	if !k.Status.IsSet() && slices.ContainsFunc(k.States, func(s face.State) bool {
-		return s.Name != RunningState && s.Name != FailedState
+		return s.Name != face.RunningState && s.Name != FailedState
 	}) {
 		// The states of a press, "running" and "failed", need no status.
 		jsonx.Fail(path+".states", "needs a status to choose between them")

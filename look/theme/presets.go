@@ -170,7 +170,7 @@ func night() Preset {
 			"live":           withSub(idle, gold),
 			"alert":          InkedTone("alert", red),
 			"dim":            {BG: base, Icon: "#4A4C51", Label: "#6A6D73", Sub: "#55585E"},
-			"pending":        withSub(idle, amber),
+			RunningTone:      withSub(idle, amber),
 			"bluetooth":      InkedTone("bluetooth", "#D9A066"),
 			"bluetooth-idle": {BG: "#1A140C", Icon: "#C9A27A", Label: "#D9C6AE", Sub: "#A08060"},
 		},
@@ -186,7 +186,7 @@ func colours() Preset {
 	p := native()
 	p.Name, p.Label = "colours", "Colours"
 	p.accent = map[string]AccentUse{
-		"idle": AccentIcon, "pending": AccentIcon,
+		"idle": AccentIcon, RunningTone: AccentIcon,
 		"active": AccentFill, "on": AccentBar, "live": AccentBar, "dim": AccentTint,
 	}
 	return p

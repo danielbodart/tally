@@ -1,16 +1,9 @@
 package engine
 
-import (
-	"slices"
-	"time"
+import "github.com/danielbodart/tally/look/view"
 
-	"github.com/danielbodart/tally/clock"
-	"github.com/danielbodart/tally/look/view"
-)
-
-// The page "Progress" of a player: the work queue, one row for each entry.
-// It is there while a press runs, for a short time after a good end, and
-// after a failure as long as the work queue has it. The press of a source on
+// The page "Progress" of a player: the work queue (work.go), one row for
+// each entry. It is there while the queue shows. The press of a source on
 // the player opens it, and its end shows the page before it again.
 //
 // The player does not tell when a person swipes to another page. It does not
@@ -21,10 +14,8 @@ import (
 const (
 	// progressPage is the name of the page: see appPage.
 	progressPage = appPage - 1
-	// rowSize is the height of a row: four rows are one screen.
-	rowSize = 73
-	// doneFor is how long the page stays after a good end.
-	doneFor = 1500 * time.Millisecond
+	// rowSize is the height of a row: workPlaces rows are one screen.
+	rowSize = screenH / workPlaces
 )
 
 // progress is the page "Progress" of one player.
@@ -32,40 +23,13 @@ type progress struct {
 	on bool
 	// back is the name of the page to show at the end, when the player
 	// opened the page by itself.
-	back  byte
-	timer clock.Timer
+	back byte
 }
 
 // followWork shows each change of the work queue.
 func (p *player) followWork() {
-	p.stopProgress()
-	w := &p.e.work
-	p.progress.on = w.run != nil
-	if w.ended && !w.failed {
-		run := w.run
-		p.progress.timer = p.e.after(doneFor, func() {
-			if w.run == run {
-				p.endProgress()
-			}
-		})
-	}
-	if !p.progress.on {
-		p.endProgress()
-	}
-	p.show()
-}
-
-func (p *player) stopProgress() {
-	if p.progress.timer != nil {
-		p.progress.timer.Stop()
-		p.progress.timer = nil
-	}
-}
-
-// endProgress takes the page away.
-func (p *player) endProgress() {
-	p.progress.on = false
-	if p.open == progressPage {
+	p.progress.on = len(p.e.work.shown().entries) > 0
+	if !p.progress.on && p.open == progressPage {
 		p.open = p.progress.back
 	}
 	p.show()
@@ -81,26 +45,28 @@ func (p *player) openProgress(from byte) {
 	p.show()
 }
 
-// progressView gives the page. The entry that runs is always on the first
-// screen: when not all entries fit, the ones that ended well come last, and
-// the ones that wait before them.
+// progressView gives the page.
 func (p *player) progressView() view.Page {
 	w := &p.e.work
+	shown := w.shown()
 	pg := view.Page{Name: progressPage, Title: "Progress"}
-	entries := w.entries()
-	if len(entries)*rowSize > screenH {
-		slices.SortStableFunc(entries, func(a, b workEntry) int { return workRank(a.status) - workRank(b.status) })
-	}
-	for i, en := range entries {
-		it := view.Item{Y: i * rowSize, W: view.BookWidth, H: rowSize,
-			Step: &view.StepRow{StripStep: view.StripStep{Name: en.label, Status: en.status, Detail: en.detail, Hint: en.hint}}}
-		if i == 0 {
-			it.Step.Title = w.run.title
-		}
+	row := func(s view.StepRow, runs bool) {
+		n := len(pg.Items)
+		it := view.Item{Y: n * rowSize, W: view.BookWidth, H: rowSize, Step: &s, Waiting: runs}
 		if w.ended {
-			it.ID = byte(i + 1) // a tap closes the page
+			it.ID = byte(n + 1) // a tap closes the page
 		}
 		pg.Items = append(pg.Items, it)
+	}
+	for i, en := range shown.entries {
+		s := view.StepRow{StripStep: en.step()}
+		if i == 0 {
+			s.Title = w.run.title
+		}
+		row(s, en.status == view.StepRunning)
+	}
+	if shown.more > 0 {
+		row(view.StepRow{More: shown.more}, false)
 	}
 	return pg
 }

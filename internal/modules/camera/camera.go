@@ -733,7 +733,6 @@ const minRing = 0.0001
 //   - a fade: the face of "fading", with the icon of the target state
 //     when "fading" has none of its own, and a ring to the progress in
 //     the tone of the target state.
-//   - "starting": the waiting ring has the tone of "ready".
 //   - "live": the state word is the name of the program, with the
 //     state's word when it is too wide or not known.
 //   - a failed fade: the failure face.
@@ -762,8 +761,6 @@ func overlay(f view.Face, x module.Ctx) view.Face {
 		}
 		f.Hold = max(p, minRing)
 		f.RingTone = t.Tone
-	case s.Name == "starting":
-		f.RingTone = x.Face(state.New("ready")).Tone
 	case s.Name == "live":
 		if app := jsfmt.Trim(s.Values["app"]); app != "" {
 			f.Sub, f.SubFallback = app, f.Sub

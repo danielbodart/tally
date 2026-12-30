@@ -106,7 +106,6 @@ func (p *player) start() {
 func (p *player) stop() {
 	p.closeApp()
 	p.nav.stop()
-	p.stopProgress()
 	for _, i := range p.items() {
 		i.warn.stop()
 	}
@@ -181,13 +180,11 @@ func (p *player) input(ev any) {
 		}
 	case module.Key:
 		if ev.Kind == module.KeyPress || ev.Kind == module.KeyHold {
-			p.e.clearMarks()
-			p.e.work.clearEnded()
+			p.e.clearFailures()
 		}
 		p.key(ev)
 	case module.Touch:
-		p.e.clearMarks()
-		p.e.work.clearEnded()
+		p.e.clearFailures()
 		p.touch(ev)
 	}
 }

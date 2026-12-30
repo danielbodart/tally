@@ -5,6 +5,16 @@ package view
 
 import "github.com/danielbodart/tally/look/theme"
 
+// The words of the work: a small closed set, for the keys and for the
+// steps. Each place sets the case of the letters.
+const (
+	WaitingWord = "waiting"
+	RunningWord = "running"
+	DoneWord    = "done"
+	SkippedWord = "skipped"
+	FailedWord  = "failed"
+)
+
 // KeyArea is where the face goes in the key's 120 x 120 image. The face
 // is Inset smaller on each side and then moved by X and Y. All else is
 // black. The zero KeyArea is the full key.
@@ -56,8 +66,8 @@ type Face struct {
 	// Reason, on a Warn face, is the word in place of FAILED: why a press
 	// did nothing. A Warn face with a Reason keeps its badge.
 	Reason string
-	// RingTone, when it is not "", is the tone whose background colours
-	// the ring: the target of a fade. Else the ring has the colour of a
+	// RingTone, when it is not "", is the tone that colours the ring: the
+	// target of a fade, or the tone of all that runs. Else the ring has the colour of a
 	// hold (see render.RingColor).
 	RingTone string
 	// Accent, when it is not "", is the key's own colour ("#RRGGBB").
@@ -68,6 +78,9 @@ type Face struct {
 	// ("#RRGGBB"), over the colour of the tone.
 	IconColor string
 }
+
+// Blinks tells that the face swaps its tone with idle. A failure does not.
+func (f Face) Blinks() bool { return f.Blink && !f.Warn }
 
 // BadgeKind tells which mark a face has in its top-right corner.
 type BadgeKind int
@@ -305,11 +318,7 @@ const (
 	StepDone
 	StepFailed
 	StepSkipped
-	// StepSent: the command went out, and the check of its effect waits.
-	StepSent
-	// StepChecking: the step checks its effect; Detail is what it sees.
-	StepChecking
-	// StepUnchecked: the command went out, and it has no check.
+	// StepUnchecked is done, but no check can prove it.
 	StepUnchecked
 )
 
@@ -317,11 +326,10 @@ const (
 type StripStep struct {
 	Name   string
 	Status StepStatus
-	// Detail is what a step that checks sees now, such as "warming".
+	// Detail is why a step failed.
 	Detail string
 	// Hint, of a task of the work queue, tells the user what to do while
-	// the task runs, such as "Press its power button". It shows in place
-	// of Detail until the task ends.
+	// the task runs, such as "Press its power button".
 	Hint string
 }
 
@@ -338,21 +346,31 @@ type Strip struct {
 	// the number of all steps.
 	Steps        [MaxStripSteps]StripStep
 	Count, Total int
-	// Focus is the step of the bottom line: the failed step, or the
-	// step that runs. -1 is none.
+	// Focus is the step of the bottom line: the failed step. -1 is none.
 	Focus int
 	// Reason is why the focus step failed.
 	Reason string
-	// Queue draws the steps as the work queue: a chip for each step,
-	// in two rows, with the state of its check. Done counts the steps
-	// that ended well, of Total.
+	// Queue draws the steps as the work queue: a block for each step. Done
+	// counts the steps that ended well, of Total.
 	Queue bool
 	Done  int
 	// More is the number of entries of the work queue that do not fit:
 	// the last place shows "+N".
 	More int
+	// Lap is the ring round the entries of the work queue that run, 0 to 1.
+	Lap float64
 	// Part is the panel, 0 to 3, that this view draws.
 	Part int
+}
+
+// Runs tells that an entry of the work queue runs.
+func (s Strip) Runs() bool {
+	for _, st := range s.Steps[:s.Count] {
+		if s.Queue && st.Status == StepRunning {
+			return true
+		}
+	}
+	return false
 }
 
 // Panel is one 200 x 100 segment of the LCD strip. Only the field of the

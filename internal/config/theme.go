@@ -380,6 +380,9 @@ func colors(v any, path string, c *theme.Colors) {
 	for i, f := range fields {
 		all[i] = f.Name
 	}
+	if o, ok := v.(*jsonx.Object); ok && o.Has("pending") {
+		jsonx.Fail(path+".pending", `moved; use "`+theme.RunningTone+`"`)
+	}
 	o := jsonx.Obj(v, path, all...)
 	for _, f := range fields {
 		if cv := o.Get(f.Name); jsonx.Defined(cv) {

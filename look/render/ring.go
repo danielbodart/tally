@@ -8,42 +8,48 @@ import (
 	"github.com/danielbodart/tally/look/theme"
 )
 
-// The ring of a hold: a line along the edge of the face that grows
-// clockwise from the top centre while a key is held for its long press.
-// Under it, the whole ring shows faintly, so the end is clear.
+// The ring: a line along the edge that grows clockwise from the top centre,
+// round a key or a step of the work queue. It grows once for a hold or a
+// fade, and goes round again and again for what runs. Under it, the whole
+// ring shows faintly, so the end is clear.
 
 // The ring has the width of the theme's key border (Key.Border), with
-// its centre line half of that from the edge of the face. ringTrack is
+// its centre line half of that from the edge. ringTrack is
 // the opacity of the faint ring.
 const (
 	ringTrack = 0.18
-	// ringContrast is the least contrast of the warn colour on the
-	// face for the ring to use it.
+	// ringContrast is the least contrast of a colour on the face for the
+	// ring to use it.
 	ringContrast = 3.0
 )
 
-// RingColor gives the colour of the ring on a tone: the warn colour
-// (amber) where it reads, as on the dark faces; else the label colour of
-// the tone, as white on red and dark on amber or green.
-func RingColor(tone theme.Tone, c theme.Colors) string {
-	if w := c.WarnColor(); theme.Contrast(w, tone.BG) >= ringContrast {
-		return w
+// RingColor gives the colour of the ring on a tone: color (the warn colour
+// for a hold, the running colour for a wait) where it reads, as on the dark
+// faces; else the label colour of the tone, as white on red and dark on
+// amber or green.
+func RingColor(tone theme.Tone, color string) string {
+	if theme.Contrast(color, tone.BG) >= ringContrast {
+		return color
 	}
 	return tone.Label
 }
 
 // ringSVG draws the faint ring and the ring to progress p (0 to 1) of
-// the way round, in colour ring, on a face with corners of radius.
-func ringSVG(p, faceWidth, radius, width float64, tone theme.Tone, ring string) string {
+// the way round, in colour ring, on a picture of w x h px with corners of
+// radius. track is the colour of the faint ring.
+func ringSVG(p, w, h, radius, width float64, track, ring string) string {
 	inset := width / 2
 	r := math.Max(0, radius-inset)
-	full := ringPath(1, faceWidth, r, inset)
+	full := ringPath(1, w, h, r, inset)
 	var b strings.Builder
-	b.WriteString(`<path d="` + full + `" fill="none" stroke="` + tone.Label + `" stroke-opacity="` + jsfmt.String(ringTrack) +
+	b.WriteString(`<path d="` + full + `" fill="none" stroke="` + track + `" stroke-opacity="` + jsfmt.String(ringTrack) +
 		`" stroke-width="` + jsfmt.String(width) + `"/>`)
+	if p <= 0 {
+		return b.String()
+	}
 	d := full
 	if p < 1 {
-		d = ringPath(p, faceWidth, r, inset)
+		d = ringPath(p, w, h, r, inset)
 	}
 	b.WriteString(`<path d="` + d + `" fill="none" stroke="` + ring + `" stroke-width="` + jsfmt.String(width) +
 		`" stroke-linecap="round" stroke-linejoin="round"/>`)
@@ -51,11 +57,11 @@ func ringSVG(p, faceWidth, radius, width float64, tone theme.Tone, ring string) 
 }
 
 // ringPath gives the path of the ring from the top centre, clockwise, to
-// p of the way round: a rounded rectangle inset in from the face, which is
-// width x 120 px, with corners of radius r. At p >= 1 it is closed.
-func ringPath(p, width, r, inset float64) string {
-	mid := width / 2
-	lo, hi, right := inset, 120-inset, width-inset
+// p of the way round: a rounded rectangle inset in from the picture,
+// which is w x h px, with corners of radius r. At p >= 1 it is closed.
+func ringPath(p, w, h, r, inset float64) string {
+	mid := w / 2
+	lo, hi, right := inset, h-inset, w-inset
 	side, top := hi-lo-2*r, right-lo-2*r
 	arc := math.Pi * r / 2
 	// The parts in order: a line, or a quarter arc round a centre from

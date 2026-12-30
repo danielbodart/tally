@@ -193,11 +193,10 @@ Each block shows the state of its task, a mark and its name. The first block als
 | State of a task | What it means |
 |---|---|
 | waiting | No step of the task started. |
-| sending | A command of the task goes to the device. |
-| sent | A command went. tally checks the effect next. |
-| checking | tally reads the device until it shows the effect. The block shows what it sees, such as "warming". |
+| running | A step runs, or tally reads the device until it shows the effect. The ring of a key that runs goes round the block. The journal tells what tally sees, such as "warming". |
 | done (tick) | All steps ended well, and a step checked the effect. |
-| sent, no check | All steps ended well, but no step can check the effect. |
+| done, "no check" | All steps ended well, but no step can check the effect. |
+| skipped | The task did not run. |
 | failed (cross) | A step failed. The block gives the reason. |
 
 - These steps check their effect: `denon.power`, `denon.input`, `cec.on`, `cec.standby`, `cec.standbyAll` and `wait`.
@@ -207,14 +206,16 @@ Each block shows the state of its task, a mark and its name. The first block als
   The big views use the same hold time.
 - When no block is left, the strip shows the controls again.
 - A failure stays on the strip until the next input, or for `theme.strip.failMs` (120 s).
-  A key press closes the queue, and the key does its work too.
-  A touch, a push or a turn of a dial closes the queue. A turn also turns the dial.
+  A key press or a turn of a dial closes the queue, and does its work too. A touch or a push only closes the queue.
+- While the press runs, a touch, a push or a turn of a dial also closes the queue. A turn also turns the dial.
+  The queue comes back after `theme.strip.holdMs`, or when the big view closes.
+- Each surface shows the same queue: the same tasks, in the same order, for the same time. A remote shows it as rows.
 - The queue shows one press. A new press with a queue stops the press of the old queue, if it still runs.
   So a second press of a key starts its steps again, and a press of another key stops a press that waits.
   The journal tells it: `Switch: stopped: a new press (Sky) took the work queue`.
 - With more than 4 tasks, the strip shows 3 tasks and a block "+N" for the others.
   The failures show first, then the tasks that run, then the tasks that wait, then the tasks that are done. The 3 keep their order.
-- The key shows its state `running` until all the steps end.
+- The key shows RUNNING until all the steps end.
 - When a step fails, the key shows its state `failed`. See "A failed press" below.
 
 To make sure that a state holds at the end of a press, end the press with an `if`:
@@ -232,7 +233,6 @@ The word of the state replaces FAILED. Give a short word.
 
 ```json
 "states": {
-  "running": {"sub": "…", "blink": true},
   "failed": {"sub": "FAILED"}
 }
 ```
@@ -245,7 +245,7 @@ The mark does not stop the deck. Each input does its usual work:
 
 A failed work queue follows the same rules.
 A key with no `failed` state shows the short failure face, for 1.5 s.
-The states `running` and `failed` need no `status`.
+The states `running` and `failed` need no `status`. The state `running` also needs no entry.
 
 A wait can give the reason for its failure, for the strip and the journal:
 
@@ -278,7 +278,7 @@ A failure has its own line, with the reason.
 ## Key fields for the strip
 
 - `title`: the heading of the progress on the strip, such as `"All off · Pi stays on"`. The default is the label or the id.
-- The state `running`: the key shows it while its action runs, such as `{"sub": "…", "blink": true}`.
+- The state `running`: the key shows it while its action runs. With no entry, it is the word RUNNING in the colour `running`.
 - The state `failed`: the key shows it after its action failed. See "A failed press".
 
 ## Changes of the controls

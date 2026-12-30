@@ -33,7 +33,7 @@ What is built:
   `examples/avdeck/layout.json` has the input keys, All off, Lights, and four dials: controls, volume, inputs and brightness.
   The keys do not change. The deck has no pages now.
   An input key with CEC shows the real state of its device. It shows LIVE only when the Denon is on, has its input, and the device is on.
-  When the device is not on, its CEC state wins: WARMING (it pulses), ASLEEP or OFFLINE. Thus "selected but asleep" shows ASLEEP.
+  When the device is not on, its CEC state wins: RUNNING while it warms up, ASLEEP or OFFLINE. Thus "selected but asleep" shows ASLEEP.
   When the device is on and the Denon has another input, the key shows ON. OFFLINE shows when tally has no CEC adapter.
   The input keys show a large logo and no label. The state word stays.
   The PC key (icon `steam`) shows LIVE when the Denon is on with AUX2. Else it shows READY. The PC is the Pi, so it is never off.
@@ -62,7 +62,7 @@ What is built:
   Each task is a block 2 units wide. A task that ends well goes after 2 s. A failure stays until a touch.
   See [`modules/strip.md`](modules/strip.md), "The work queue".
   "Sky on" holds the IR power code (no check) and the wait for CEC "on" (the check).
-  The key shows "…" until all tasks end. The Sky key waits up to 120 s for the puck to tell "on" by CEC.
+  The key shows RUNNING until all tasks end. The Sky key waits up to 120 s for the puck to tell "on" by CEC.
   - **Switch on**: CEC cannot wake the Switch OLED from dock sleep (see "Nintendo Switch OLED").
     The task sends `cec.on` only if the Switch is in standby on the bus. Then it waits up to 120 s for CEC "on".
     While it waits, the block shows "Press its power button". When Dan presses it, the Switch joins the bus, and the task is done.
@@ -78,7 +78,7 @@ What is built:
   | Step | Check |
   |---|---|
   | `denon.power`, `denon.input` | The Denon tells the new state. |
-  | `cec.on` | A power poll each 2 s says "on", 120 s at most. The chip shows "warming". |
+  | `cec.on` | A power poll each 2 s says "on", 120 s at most. The journal shows "warming". |
   | `cec.standby`, `cec.standbyAll` | A power poll says "standby" or the device is gone, 30 s at most. |
   | `wait` | The source has the state. |
   | `ir.send`, `ir.raw` | No check. |
@@ -87,11 +87,12 @@ What is built:
 
 - **Key colours**: a live source shows its logo in its brand colour. Google TV is white. The PC shows the Steam logo: READY in grey, and Steam grey (`#C7D5E0`) when live.
   A live key has a white border and the word LIVE in white, with a small green dot before it (`theme.key.liveDot`). The dot is the same as the live dot in the input view.
+  A key that runs has the word RUNNING, an amber dot before it, and an amber ring that goes round.
 - **All off**: a hold puts the devices in standby. The key shows ON while the Denon, the projector, Sky, Google TV, the Blu-ray player or the Switch is on. It shows OFF when they are all off.
-  The PC does not count, because the Pi never turns off. While the hold runs, the key shows "…" and the strip shows "ALL OFF · PI STAYS ON".
+  The PC does not count, because the Pi never turns off. While the hold runs, the key shows RUNNING and the strip shows "ALL OFF · PI STAYS ON".
 - **Lights**: a key with the word OFFLINE. It has no action yet.
 - `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error on the strip, All off that runs, the Sky puck that wakes, all asleep, Quick access, the Sky navigation, the big volume view over the navigation, and the work queue (`queue-tasks.png`, `queue-overflow.png`).
-  `source-keys.png` shows each source key idle, asleep, busy and live.
+  `source-keys.png` shows each source key idle, asleep, running and live.
   `switch-waiting.png` shows "Switch on" with its hint, and `switch-failed.png` shows the failed task and the FAILED Switch key.
 - **Not tested yet**: the CEC keys to Blu-ray, Google TV and the Switch, and the `MS` sound mode commands. The config marks them with `note`.
 - **First trial on the Pi** (29 December 2026). These problems came out, and are now fixed:
@@ -554,7 +555,7 @@ The CEC active source is not reliable on this bus, because the Pi does not claim
 | Live | The Denon is on, its input is this device, and CEC says on (a device with no CEC: the Denon only) | Bright, full colour |
 | On | CEC says on, and the device is not live | Normal |
 | Waking | A press started the device, and CEC does not say on yet | Pulse or a "waking" face |
-| Warming | The projector is in its warm-up, so it is not on the CEC bus | Pulse or a "warming" face |
+| Warming | The projector is in its warm-up, so it is not on the CEC bus | RUNNING |
 | Asleep | CEC says standby, or the device is not on the bus. This state wins over the Denon input | Dim |
 | Unknown | No reply from the Denon | Grey, with the word OFFLINE |
 

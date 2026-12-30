@@ -195,6 +195,7 @@ func (d *deck) leave(save bool, why string) {
 	d.surface.SetBrightness(int(d.e.look.Brightness))
 	d.leftMode(save && m.edit.Brightness != m.entry.Brightness)
 	d.drawAll()
+	d.showWork()
 }
 
 func (m *mode) stop() {

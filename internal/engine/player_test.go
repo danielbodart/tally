@@ -23,7 +23,7 @@ const playerConfig = `{"sleep": {"source": "display", "state": "off"},
 "theme": {"strip": {"progress": true}},
 "keys": [
 	{"id": "TV", "status": {"source": "display"}, "press": ["watch", "tv"],
-		"states": {"tv": {"sub": "LIVE"}, "warm": {"sub": "WARMING", "tone": "pending"}, "default": {"sub": "ON"}}},
+		"states": {"tv": {"sub": "LIVE"}, "warm": {"sub": "WARM", "tone": "running"}, "default": {"sub": "ON"}}},
 	{"id": "PC", "press": ["watch", "pc"]},
 	{"id": "All-off", "longPress": ["off"]},
 	{"id": "Bad", "press": ["bad"], "states": {"failed": {"sub": "NO"}}}],

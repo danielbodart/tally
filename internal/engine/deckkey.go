@@ -12,8 +12,9 @@ type deckKey struct {
 	model *keyModel
 	deck  *deck
 	i     int
-	// endBusy ends the waiting ring of a busy state, or is nil.
-	endBusy func()
+	// from is when the ring that laps round the key started, or zero for
+	// none.
+	from time.Time
 }
 
 var _ keyViewer = (*deckKey)(nil)
@@ -37,25 +38,8 @@ func (k *deckKey) draw() {
 	if !k.shown() {
 		return
 	}
-	k.followBusy()
-	k.deck.drawKey(k.i, view.Key{Kind: view.KeyFace, Face: k.model.face(k.deck.holdOf(k.i))})
-}
-
-func (k *deckKey) wait(delay time.Duration) (end func()) {
-	if !k.shown() {
-		return func() {}
-	}
-	return k.deck.beginBusy(k.i, delay)
-}
-
-// followBusy laps the waiting ring while the state is busy, such as a
-// camera that starts.
-func (k *deckKey) followBusy() {
-	switch busy := k.model.now.Busy; {
-	case busy && k.endBusy == nil:
-		k.endBusy = k.deck.beginBusy(k.i, 0)
-	case !busy && k.endBusy != nil:
-		k.endBusy()
-		k.endBusy = nil
-	}
+	f := k.model.face(k.deck.holdOf(k.i))
+	k.followLap(f)
+	k.deck.drawKey(k.i, view.Key{Kind: view.KeyFace, Face: f})
+	k.deck.syncLaps()
 }

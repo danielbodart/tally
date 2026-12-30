@@ -161,16 +161,16 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 // item draws an item. Its Face is 0 if tally cannot draw it.
 func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
-	draw := func(ring string) drawing { return d.cap(v, ring) }
+	draw := func(ring ring) drawing { return d.cap(v, ring) }
 	switch {
 	case v.Step != nil:
-		draw = func(string) drawing { return d.step(*v.Step, v.W, v.H) }
+		draw = func(ring ring) drawing { return d.step(*v.Step, v.W, v.H, ring) }
 	case v.Cap == "":
 		f := d.plain(where, v)
-		draw = func(ring string) drawing { return d.key(f, v.W, v.H, ring) }
+		draw = func(ring ring) drawing { return d.key(f, v.W, v.H, ring) }
 		v.Face = f
 	}
-	out.Face = d.face(where, draw(""), blocks)
+	out.Face = d.face(where, draw(noRing), blocks)
 	if out.Face == 0 {
 		return out
 	}
@@ -182,17 +182,17 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 		}
 	}
 	if v.Waiting {
-		alt(draw(d.pending()), wire.Lap)
+		alt(draw(lapRing), wire.Lap)
 	}
 	if v.Hold {
-		alt(draw(d.r.Layout.Colors.WarnColor()), 0)
+		alt(draw(holdRing), 0)
 		out.Motion |= wire.Holdable // also with the ring of Waiting
 	}
-	if v.Cap == "" && v.Step == nil && v.Face.Blink && !v.Face.Warn {
+	if v.Cap == "" && v.Step == nil && v.Face.Blinks() {
 		// The off phase of internal/engine/blink.go.
 		f := v.Face
 		f.Tone = "idle"
-		alt(d.key(f, v.W, v.H, ""), wire.Blink)
+		alt(d.key(f, v.W, v.H, noRing), wire.Blink)
 	}
 	return out
 }
@@ -210,19 +210,12 @@ func (d *drawer) plain(where string, v view.Item) view.Face {
 		}
 	}
 	if f.Accent != "" {
-		if err := d.draw(d.key(f, v.W, v.H, "")).err; err != nil {
+		if err := d.draw(d.key(f, v.W, v.H, noRing)).err; err != nil {
 			d.once("%s has no accent: %v", where, err)
 			f.Accent = ""
 		}
 	}
 	return f
-}
-
-// pending gives the colour of the ring that goes round: the one of the
-// tone "pending", for the whole time that tally waits.
-func (d *drawer) pending() string {
-	t, _ := d.r.Layout.Colors.Tone("pending")
-	return t.Sub
 }
 
 // face draws a face into the blocks of a book. It gives 0 and logs once if

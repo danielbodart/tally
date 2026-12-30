@@ -9,13 +9,12 @@ import (
 
 // The work queue: an entry for each task of a press, as blocks 2 units
 // wide (the size of a tile of a big list), left to right. Each block
-// shows the state of its task (waiting, sending, sent, checking with
-// what the check sees, done, no check or failed) on top, a mark and the
-// name of the task, and a detail below: what the check sees, or why the
-// task failed. While a task with a hint runs, the hint takes the place
-// of the detail. The first block names the press at the right of its top
-// line. A last block "+N" counts the entries that do not fit. A surface
-// with pages shows the same blocks as rows: see Step.
+// shows the state of its task (waiting, running, done, skipped or failed)
+// on top, a mark and the name of the task, and a line below: why the task
+// failed, that it has no check, or while it runs its hint. The ring laps
+// round a block that runs, as round a key. The first block names the press
+// at the right of its top line. A last block "+N" counts the entries that
+// do not fit. A surface with pages shows the same blocks as rows: see Step.
 
 var queue = struct {
 	wordBase, nameBase, nameSize, wordSize, detailSize, markR float64
@@ -23,29 +22,40 @@ var queue = struct {
 	wordBase: 20, nameBase: 54, nameSize: 24, wordSize: 12, detailSize: 14, markR: 7,
 }
 
-func (r Renderer) queueBody(s view.Strip) string {
+func (r Renderer) queueBody(s view.Strip, u units) string {
 	var b strings.Builder
 	b.WriteString(r.background())
 	for i, st := range s.Steps[:s.Count] {
+		if !u.has(i*view.TileUnits, view.TileUnits) {
+			continue
+		}
 		title := ""
 		if i == 0 {
 			title = s.Title
 		}
 		x, h := float64(i*view.TileUnits*view.UnitWidth)+blockPadX, panelH-2*blockPadY
 		b.WriteString(r.stepBlock(stepBox{x: x, y: blockPadY, w: float64(view.TileUnits*view.UnitWidth) - 2*blockPadX, h: h,
-			word: queue.wordBase, name: queue.nameBase, detail: h - 11}, st, title))
+			word: queue.wordBase, name: queue.nameBase, detail: h - 11}, st, title, s.Lap))
 	}
 	if s.More > 0 && s.Count < view.BigTiles {
-		b.WriteString(r.moreBlock(float64(s.Count*view.TileUnits*view.UnitWidth), s.More))
+		x, h := float64(s.Count*view.TileUnits*view.UnitWidth)+blockPadX, panelH-2*blockPadY
+		b.WriteString(r.moreBlock(stepBox{x: x, y: blockPadY, w: float64(view.TileUnits*view.UnitWidth) - 2*blockPadX, h: h,
+			word: queue.wordBase, name: queue.nameBase + 8}, s.More))
 	}
 	return b.String()
 }
 
 // Step gives one entry of the work queue as a row of width x height px. It
-// is less high than a block of the strip, so its lines are nearer.
-func (r Renderer) Step(st view.StepRow, width, height int) string {
+// is less high than a block of the strip, so its lines are nearer. lap is
+// the ring of an entry that runs, 0 to 1.
+func (r Renderer) Step(st view.StepRow, width, height int, lap float64) string {
 	h := float64(height)
-	return svg(num(width), num(height), r.stepBlock(stepBox{w: float64(width), h: h, word: 17, name: 41, detail: h - 10}, st.StripStep, st.Title))
+	at := stepBox{w: float64(width), h: h, word: 17, name: 41, detail: h - 10}
+	if st.More > 0 {
+		at.name += 8
+		return svg(num(width), num(height), r.moreBlock(at, st.More))
+	}
+	return svg(num(width), num(height), r.stepBlock(at, st.StripStep, st.Title, lap))
 }
 
 // stepBox is the place of a block, and the baselines of its three lines
@@ -53,43 +63,39 @@ func (r Renderer) Step(st view.StepRow, width, height int) string {
 type stepBox struct{ x, y, w, h, word, name, detail float64 }
 
 // stepBlock draws one entry.
-func (r Renderer) stepBlock(at stepBox, st view.StripStep, title string) string {
+func (r Renderer) stepBlock(at stepBox, st view.StripStep, title string, lap float64) string {
 	lcd := r.lcd()
 	warn := r.layout().Colors.WarnColor()
+	running := r.layout().Colors.RunningColor()
 	bx, by, w, h := at.x, at.y, at.w, at.h
 	fill, edge := tileFill, ""
 	name, word, wordFill := lcd.Text, "", lcd.Muted
 	detail, detailFill := st.Detail, lcd.Muted
 	switch st.Status {
 	case view.StepPending:
-		name, word = lcd.Muted, "waiting"
+		name, word = lcd.Muted, view.WaitingWord
 	case view.StepRunning:
-		fill, word, edge = blockFill, "sending", lcd.Left
-	case view.StepSent:
-		fill, word, edge = blockFill, "sent", lcd.Left
-	case view.StepChecking:
-		fill, word, wordFill, edge = blockFill, "checking", lcd.Left, lcd.Left
-	case view.StepDone:
-		word, wordFill, edge = "done", lcd.Level, lcd.Level
-	case view.StepUnchecked:
-		word, detail = "sent", "no check"
-	case view.StepFailed:
-		fill, edge, word, wordFill, detailFill = blockFill, warn, "failed", warn, warn
-	case view.StepSkipped:
-		name, word = stripGrey, "skipped"
-	}
-	switch st.Status {
-	case view.StepRunning, view.StepSent, view.StepChecking:
 		// A hint tells the user what to do while the task runs: it is
 		// the main line below the name, in the colour of the name.
-		if st.Hint != "" {
-			detail, detailFill = st.Hint, lcd.Text
-		}
+		fill, word, wordFill = blockFill, view.RunningWord, running
+		detail, detailFill = st.Hint, lcd.Text
+	case view.StepDone:
+		word, wordFill, edge = view.DoneWord, lcd.Level, lcd.Level
+	case view.StepUnchecked:
+		word, detail = view.DoneWord, "no check"
+	case view.StepFailed:
+		fill, edge, word, wordFill, detailFill = blockFill, warn, view.FailedWord, warn, warn
+	case view.StepSkipped:
+		name, word = stripGrey, view.SkippedWord
 	}
 	var b strings.Builder
 	b.WriteString(rect(bx, by, w, h, 10, fill))
 	if edge != "" {
 		b.WriteString(outline(bx+1, by+1, w-2, h-2, 9, 2, edge))
+	}
+	if st.Status == view.StepRunning {
+		b.WriteString(`<g transform="translate(` + jsfmt.N(bx) + " " + jsfmt.N(by) + `)">` +
+			ringSVG(lap, w, h, 10, r.layout().Key.Border, lcd.Text, running) + `</g>`)
 	}
 	b.WriteString(r.caps(word, bx+12, by+at.word, queue.wordSize, wordFill, false))
 	if title != "" {
@@ -108,21 +114,18 @@ func (r Renderer) stepBlock(at stepBox, st view.StripStep, title string) string 
 	return b.String()
 }
 
-// moreBlock draws "+N" for the entries that do not fit, in the 2 units
-// that start at x.
-func (r Renderer) moreBlock(x float64, n int) string {
+// moreBlock draws "+N" for the entries that do not fit.
+func (r Renderer) moreBlock(at stepBox, n int) string {
 	lcd := r.lcd()
-	bx, by := x+blockPadX, blockPadY
-	w, h := float64(view.TileUnits*view.UnitWidth)-2*blockPadX, panelH-2*blockPadY
 	var b strings.Builder
-	b.WriteString(rect(bx, by, w, h, 10, tileFill))
-	b.WriteString(r.caps("more", bx+12, by+queue.wordBase, queue.wordSize, lcd.Muted, false))
-	b.WriteString(r.plainText("+"+jsfmt.String(float64(n)), bx+12, by+queue.nameBase+8, 32, 700, lcd.Text, false))
+	b.WriteString(rect(at.x, at.y, at.w, at.h, 10, tileFill))
+	b.WriteString(r.caps("more", at.x+12, at.y+at.word, queue.wordSize, lcd.Muted, false))
+	b.WriteString(r.plainText("+"+jsfmt.String(float64(n)), at.x+12, at.y+at.name, 32, 700, lcd.Text, false))
 	return b.String()
 }
 
 // queueMark draws the mark of a status, centred at cx, cy: a ring that
-// waits, a ring with a dot that sends or checks, a tick, a cross, a
+// waits, a ring with a dot that runs, a tick, a cross, a
 // dash for no check or skipped.
 func (r Renderer) queueMark(s view.StepStatus, cx, cy float64) string {
 	lcd := r.lcd()
@@ -144,8 +147,9 @@ func (r Renderer) queueMark(s view.StepStatus, cx, cy float64) string {
 		return circle(lcd.Level, "") + path("M"+p(-3, 0)+"L"+p(-1, 2.5)+"L"+p(3.2, -2.5), lcd.BG)
 	case view.StepFailed:
 		return circle(warn, "") + path("M"+p(-2.5, -2.5)+"L"+p(2.5, 2.5)+"M"+p(2.5, -2.5)+"L"+p(-2.5, 2.5), lcd.BG)
-	case view.StepRunning, view.StepSent, view.StepChecking:
-		return circle("none", lcd.Left) + `<circle cx="` + jsfmt.N(cx) + `" cy="` + jsfmt.N(cy) + `" r="2.5" fill="` + lcd.Left + `"/>`
+	case view.StepRunning:
+		running := r.layout().Colors.RunningColor()
+		return circle("none", running) + `<circle cx="` + jsfmt.N(cx) + `" cy="` + jsfmt.N(cy) + `" r="2.5" fill="` + running + `"/>`
 	case view.StepUnchecked:
 		return circle("none", lcd.Muted) + rect(cx-3, cy-1, 6, 2, 0, lcd.Muted)
 	case view.StepSkipped:

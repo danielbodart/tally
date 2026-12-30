@@ -58,7 +58,25 @@ type State struct {
 // JavaScript's JSON.parse does.
 type States []State
 
-// Lookup gives the face of a state.
+// Two states have a face with no entry in the config, so that all that
+// runs looks the same: the word RUNNING in the tone of all that runs.
+const (
+	// RunningState is the state of a key while its own press runs.
+	RunningState = "running"
+	// WarmingState is the state of a device on its way to on, such as a
+	// projector.
+	WarmingState = "warming"
+)
+
+func builtIn(name string) (Spec, bool) {
+	if name != RunningState && name != WarmingState {
+		return Spec{}, false
+	}
+	word := view.RunningWord
+	return Spec{Sub: &word, Tone: theme.RunningTone}, true
+}
+
+// Lookup gives the face that the config has for a state.
 func (s States) Lookup(name string) (Spec, bool) {
 	for _, st := range s {
 		if st.Name == name {
@@ -133,7 +151,11 @@ func fill(template *string, s state.State) *string {
 // label. A state's sub does not fall back: when it is empty, the face
 // has no sub. The image is not in the face: see Image.
 func Select(base Spec, states States, s state.State) view.Face {
-	st, _ := states.Lookup(SelectState(states, s))
+	name := SelectState(states, s)
+	st, ok := states.Lookup(name)
+	if !ok {
+		st, _ = builtIn(name)
+	}
 	label := fill(st.Label, s)
 	if label == nil {
 		label = fill(base.Label, s)
@@ -175,10 +197,14 @@ func Image(base Spec, s state.State) string {
 }
 
 // SelectState gives the name of the state that a state picks: its name,
-// or else "default". It gives "" when the key has no such state.
+// or else "default". It gives "" when the key has no such state. A
+// built-in state wins over "default".
 func SelectState(states States, s state.State) string {
 	if s.Name != "" {
 		if _, ok := states.Lookup(s.Name); ok {
+			return s.Name
+		}
+		if _, ok := builtIn(s.Name); ok {
 			return s.Name
 		}
 	}

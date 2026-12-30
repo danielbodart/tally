@@ -28,8 +28,13 @@ type Tone struct {
 	BG, Icon, Label, Sub string
 }
 
+// RunningTone is the tone of all that runs: a press, a device that warms
+// up, a step of the work queue. Its one colour is the state word, the dot,
+// the ring that goes round, and the mark of a step.
+const RunningTone = "running"
+
 // toneNames is the order of the tones in error messages.
-var toneNames = []string{"idle", "active", "on", "live", "alert", "dim", "pending"}
+var toneNames = []string{"idle", "active", "on", "live", "alert", "dim", RunningTone}
 
 var tones = map[string]Tone{
 	"idle":   {BG: "#26282C", Icon: "#E9EAEC", Label: "#F4F4F5", Sub: "#A5A8AE"},
@@ -39,8 +44,8 @@ var tones = map[string]Tone{
 	"alert":  {BG: "#D61F26", Icon: "#FFFFFF", Label: "#FFFFFF", Sub: "#FFFFFF"},
 	// Not in the mockup. "Closed" and "offline": the idle key, faded.
 	"dim": {BG: "#1B1C1F", Icon: "#5C5F66", Label: "#7A7D84", Sub: "#5C5F66"},
-	// Not in the mockup. A transition in progress: the idle key, red word.
-	"pending": {BG: "#26282C", Icon: "#E9EAEC", Label: "#F4F4F5", Sub: "#FF5A5F"},
+	// Not in the mockup. The idle key, with an amber word.
+	RunningTone: {BG: "#26282C", Icon: "#E9EAEC", Label: "#F4F4F5", Sub: "#F0962E"},
 }
 
 // faceTones are tones that only tally sets, for the headset key. A
@@ -373,6 +378,8 @@ func Defaults() Layout {
 // a config theme.
 func Original() Layout {
 	return Layout{
+		// The red word of the tone that is now RunningTone.
+		Colors: Colors{Running: "#FF5A5F"},
 		Key: KeyLayout{
 			Icon: 40, MinIcon: 24, IconAlone: 40, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
 			PadX: 8, PadY: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 7, Border: 3,

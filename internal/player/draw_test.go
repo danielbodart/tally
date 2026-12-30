@@ -32,7 +32,7 @@ func newRig(t *testing.T) *rig {
 	}
 	l := theme.Defaults()
 	l.Key.LiveStyle, l.Key.LiveDot = theme.LiveOutline, true
-	l.Colors.Active, l.Colors.Pending = "#FFFFFF", "#F0962E"
+	l.Colors.Active, l.Colors.Running = "#FFFFFF", "#F0962E"
 	r := &rig{t: t}
 	r.drawer = newDrawer(render.Renderer{M: m, Layout: l}, ras, func(s string) { r.lines = append(r.lines, s) })
 	return r
@@ -69,13 +69,12 @@ func key(f view.Face) view.Item { return view.Item{ID: 1, W: 120, H: 120, Face: 
 
 func TestMotions(t *testing.T) {
 	sky, _ := theme.IconOf("sky")
-	pending := view.Face{Icon: &sky, Sub: "WARMING", Tone: "pending"}
-	blink := pending
+	runs := view.Face{Icon: &sky, Sub: view.RunningWord, Tone: theme.RunningTone}
+	blink := runs
 	blink.Blink = true
 	failed := blink
 	failed.Warn = true
-	running, live := pending, pending // a press runs, before and after its device warms
-	running.Sub, running.Tone, running.Blink = "…", "idle", true
+	live := runs // a press runs on after its device is live
 	live.Sub, live.Tone = "LIVE", "active"
 	amber := rgb("#F0962E")
 	for _, c := range []struct {
@@ -84,11 +83,10 @@ func TestMotions(t *testing.T) {
 		want wire.Motion
 		ring uint16 // the colour of the last shape of Alt, or 0
 	}{
-		{"still", key(pending), 0, 0},
-		{"waiting", view.Item{W: 120, H: 120, Face: pending, Waiting: true}, wire.Lap, amber},
-		{"waiting before it warms", view.Item{W: 120, H: 120, Face: running, Waiting: true}, wire.Lap, amber},
+		{"still", key(runs), 0, 0},
+		{"waiting", view.Item{W: 120, H: 120, Face: runs, Waiting: true}, wire.Lap, amber},
 		{"waiting while it is live", view.Item{W: 120, H: 120, Face: live, Waiting: true}, wire.Lap, amber},
-		{"hold", view.Item{W: 120, H: 120, Face: pending, Hold: true}, wire.Holdable, rgb(theme.Warn)},
+		{"hold", view.Item{W: 120, H: 120, Face: runs, Hold: true}, wire.Holdable, rgb(theme.Warn)},
 		{"blink", key(blink), wire.Blink, 0},
 		{"a failure does not blink", key(failed), 0, 0},
 		{"waiting before hold", view.Item{W: 120, H: 120, Face: blink, Waiting: true, Hold: true}, wire.Lap | wire.Holdable, amber},

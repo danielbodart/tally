@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
@@ -133,7 +134,7 @@ func (d *deck) followed() int {
 }
 
 // showPage shows page n: its controls draw and take input. A key hold
-// ends without its action, and the waiting rings go.
+// ends without its action, and each ring that laps starts again.
 func (d *deck) showPage(n int, why string) {
 	p := &d.pages
 	if p.active == n {
@@ -141,13 +142,9 @@ func (d *deck) showPage(n int, why string) {
 	}
 	p.active = n
 	d.stopGestures(true)
-	d.stopBusy()
 	d.keys, d.dials = p.sets[n].keys, p.sets[n].dials
 	for _, k := range p.keys {
-		k.endBusy = nil
-		if k.shown() {
-			k.followBusy()
-		}
+		k.from = time.Time{}
 	}
 	d.e.log("page: " + p.ids[n] + " (" + why + ")")
 	d.drawAll()

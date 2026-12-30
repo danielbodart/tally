@@ -42,7 +42,7 @@ type deck struct {
 	// gest is the state of the gestures of each key.
 	gest [config.KeyCount]keyGesture
 	// waits are the waiting rings of the keys.
-	waits [config.KeyCount]keyBusy
+	laps laps
 	// strip is the view over the strip: see deckstrip.go.
 	strip stripState
 	// bright is the built-in brightness: see deckbrightness.go.
@@ -100,7 +100,10 @@ func (d *deck) stop() {
 		d.big.timer.Stop()
 	}
 	d.stopGestures(false)
-	d.stopBusy()
+	d.laps.gen++
+	if d.laps.timer != nil {
+		d.laps.timer.Stop()
+	}
 	d.blink.gen++
 	if d.blink.timer != nil {
 		d.blink.timer.Stop()
@@ -144,7 +147,7 @@ func (d *deck) drawKey(i int, k view.Key) {
 }
 
 func (d *deck) showKey(i int) {
-	k := d.withBusy(i, d.withHold(i, d.blinkTone(d.keyViews[i])))
+	k := d.withLap(i, d.withHold(i, d.blinkTone(d.keyViews[i])))
 	area, pattern := d.e.look.KeyArea, false
 	if d.mode != nil {
 		var l config.Look
@@ -200,8 +203,12 @@ func (d *deck) input(ev input.Event) {
 	if d.swallow(ev) {
 		return
 	}
-	d.clearFailures(ev.Kind)
-	if d.stripInput(stripKind(ev.Kind)) {
+	kind := stripKind(ev.Kind)
+	closed := d.stripInput(kind)
+	if ev.Kind == input.KeyDown || kind != stripOther {
+		d.e.clearFailures()
+	}
+	if closed {
 		if ev.Kind == input.DialDown && isChordDial(ev.Index) {
 			// The push closed the strip view. It can still be the first
 			// push of the chord.
@@ -281,22 +288,5 @@ func (d *deck) press(i int) {
 	}
 	if d.dials[i] != nil {
 		d.dials[i].press()
-	}
-}
-
-// clearFailures clears the failure marks at an input: a key down, a
-// dial down or turn, or a strip tap. A key down also closes a work
-// queue that ended: the strip shows its controls again. A touch, a push
-// and a turn close the queue by the rules of the strip view (see
-// stripInput).
-func (d *deck) clearFailures(k input.Kind) {
-	switch k {
-	case input.KeyDown, input.DialDown, input.DialTurn, input.StripTap:
-	default:
-		return
-	}
-	d.e.clearMarks()
-	if k == input.KeyDown {
-		d.e.work.clearEnded()
 	}
 }

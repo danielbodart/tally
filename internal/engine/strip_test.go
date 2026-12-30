@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -122,7 +123,7 @@ func TestStripProgress(t *testing.T) {
 	if g.s.panel(1).Kind != view.PanelStrip || s.Kind != view.StripProgress || !s.Queue || s.Count != 3 || s.Done != 1 {
 		t.Fatalf("while it waits %+v", s)
 	}
-	want := []view.StepStatus{view.StepDone, view.StepChecking, view.StepPending}
+	want := []view.StepStatus{view.StepDone, view.StepRunning, view.StepPending}
 	for i, w := range want {
 		if s.Steps[i].Status != w {
 			t.Errorf("step %d %v, want %v", i, s.Steps[i].Status, w)
@@ -323,7 +324,7 @@ func TestWorkQueueTasks(t *testing.T) {
 	g.screen.set("off")
 	g.settle()
 	s := g.s.panel(0).Strip
-	if s.Count != 2 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepChecking || s.Steps[1].Name != "Denon on" || s.Steps[1].Status != view.StepDone {
+	if s.Count != 2 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepRunning || s.Steps[1].Name != "Denon on" || s.Steps[1].Status != view.StepDone {
 		t.Fatalf("while Sky wakes %+v", s.Steps[:s.Count])
 	}
 	g.advance(1900 * time.Millisecond)
@@ -331,7 +332,7 @@ func TestWorkQueueTasks(t *testing.T) {
 		t.Fatalf("Denon on went before its hold time: %+v", s.Steps[:s.Count])
 	}
 	g.advance(100 * time.Millisecond)
-	if s := g.s.panel(0).Strip; s.Count != 1 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepChecking {
+	if s := g.s.panel(0).Strip; s.Count != 1 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepRunning {
 		t.Fatalf("after the hold time of Denon on: %+v", s.Steps[:s.Count])
 	}
 	g.screen.set("on")
@@ -368,5 +369,67 @@ func TestWorkQueueOverflow(t *testing.T) {
 	}
 	if want := []string{"input sat", "wait display on", "wait display on"}; !slices.Equal(names, want) || s.More != 4 {
 		t.Fatalf("shown %q, more %d", names, s.More)
+	}
+}
+
+// The volume takes the strip from the steps of a press for its hold time.
+// Then the steps come back, if the press still runs. A touch does the same.
+func TestTheStepsComeBack(t *testing.T) {
+	turn := input.Event{Kind: input.DialTurn, Index: 0, Ticks: 1}
+	for name, dial := range map[string]string{"big": `, "big": {}`, "panel": ""} {
+		t.Run(name, func(t *testing.T) {
+			g := newRig(t, strings.TrimSuffix(taskConfig, "}")+`, "dials": [{"turn": ["vol"], "panel": {"kind": "level", "label": "Volume"}`+dial+`}]}`,
+				map[string]func([]string) command.Output{"*": out("")})
+			g.e.Start()
+			g.settle()
+			g.screen.set("off")
+			pressKey(g, 0)
+			steps := func(when string, want bool) {
+				t.Helper()
+				if got := g.s.panel(0).Kind == view.PanelStrip; got != want {
+					t.Errorf("%s: the steps show: %t", when, got)
+				}
+			}
+			steps("the press runs", true)
+			g.feed(turn)
+			steps("after a turn", false)
+			g.advance(1500 * time.Millisecond)
+			g.feed(turn)
+			g.advance(1900 * time.Millisecond)
+			steps("1.9 s after the last turn", false)
+			g.advance(100 * time.Millisecond)
+			steps("2 s after the last turn", true)
+			g.feed(input.Event{Kind: input.StripTap, Index: 1})
+			steps("after a touch", false)
+			g.advance(2 * time.Second)
+			steps("2 s after the touch", true)
+			g.feed(turn)
+			g.screen.set("on")
+			g.settle()
+			g.advance(5 * time.Second)
+			steps("the press ended well", false)
+		})
+	}
+}
+
+// The ring of a step that runs is at the same place as the ring of the key.
+func TestTheRingsGoTogether(t *testing.T) {
+	g := newRig(t, taskConfig, map[string]func([]string) command.Output{"*": out("")})
+	g.e.Start()
+	g.settle()
+	g.screen.set("off")
+	pressKey(g, 0)
+	for _, d := range []int{200, 400, 700} {
+		g.advance(ms(d))
+		if key, step := g.face(0).Hold, g.s.panel(0).Strip.Lap; key == 0 || !near(key, step) {
+			t.Errorf("after %d ms more: the ring of the key %v, of the step %v", d, key, step)
+		}
+	}
+	g.screen.set("on")
+	g.settle()
+	draws := g.s.keyDraws[0]
+	g.advance(ms(400))
+	if g.s.keyDraws[0] != draws {
+		t.Error("the ring ticks after the end")
 	}
 }

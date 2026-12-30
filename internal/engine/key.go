@@ -1,8 +1,7 @@
 package engine
 
 import (
-	"time"
-
+	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
@@ -38,9 +37,12 @@ type keyModel struct {
 	// WarnFor; see Engine.refused.
 	refusal     warner
 	refusalFace func(view.Face, module.Ctx) view.Face
-	// running counts the presses of the key that run: the state
-	// config.RunningState then shows, if the key has it.
-	running int
+	// running counts the presses of the key that run. runs tells that they
+	// show: the key has the state face.RunningState. See running.go.
+	running  int
+	runs     bool
+	runTimer clock.Timer
+	runGen   int
 	// presses counts the presses of the key: only the newest one sets
 	// the failure mark.
 	presses int
@@ -53,10 +55,6 @@ type keyViewer interface {
 	// draw tells that the face of the key can have changed: see
 	// keyModel.face.
 	draw()
-	// wait tells that a press of the key runs, until end: the surface
-	// shows that it waits if the press still runs after delay. It does
-	// not draw. A busy state (state.State.Busy) comes with draw.
-	wait(delay time.Duration) (end func())
 }
 
 func newKeyModel(e *Engine, name string, k *config.CommandKey) *keyModel {
@@ -101,19 +99,6 @@ func (c *keyModel) draw() {
 	}
 }
 
-// wait makes each viewer show a wait: see keyViewer.
-func (c *keyModel) wait(delay time.Duration) (end func()) {
-	var ends []func()
-	for _, v := range c.viewers {
-		ends = append(ends, v.wait(delay))
-	}
-	return func() {
-		for _, f := range ends {
-			f()
-		}
-	}
-}
-
 // took takes a new state of the status. A failed status gives the
 // default state. A face with an image loads it; the face without it
 // shows until then.
@@ -144,25 +129,15 @@ func (c *keyModel) takeLater() {
 // the face of a refused press over them. hold is the progress of a hold
 // on the surface that shows it, 0 to 1. A failure is a Warn face.
 func (c *keyModel) face(hold float64) view.Face {
+	failed := c.fail.on && c.running == 0
 	now := c.now
-	failed := false
-	switch {
-	case c.running > 0:
-		if _, ok := c.k.States.Lookup(config.RunningState); ok {
-			now = state.State{Name: config.RunningState, Values: c.now.Values}
-		}
-	case c.fail.on:
-		now, failed = state.State{Name: config.FailedState, Values: c.now.Values}, true
+	if failed {
+		now.Name = config.FailedState
 	}
-	selected := face.SelectState(c.k.States, now)
-	f := face.Select(c.k.Face, c.k.States, now)
-	if os := c.e.overlays[c.name]; len(os) > 0 {
-		x := c.ctx(now, selected, hold)
-		for _, o := range os {
-			if o.Key != nil {
-				f = o.Key(f, x)
-			}
-		}
+	f, selected := c.stateFace(now, hold)
+	if c.runs && f.Hold == 0 {
+		now.Name = face.RunningState
+		f, selected = c.stateFace(now, hold)
 	}
 	warn := c.w.on
 	if failed {
@@ -184,6 +159,22 @@ func (c *keyModel) face(hold float64) view.Face {
 	// A face that is a Warn face already (a refused press) stays one.
 	f.Warn = f.Warn || warn
 	return f
+}
+
+// stateFace gives the face of a state, with the overlays, and the
+// configured state that it uses.
+func (c *keyModel) stateFace(s state.State, hold float64) (f view.Face, selected string) {
+	selected = face.SelectState(c.k.States, s)
+	f = face.Select(c.k.Face, c.k.States, s)
+	if os := c.e.overlays[c.name]; len(os) > 0 {
+		x := c.ctx(s, selected, hold)
+		for _, o := range os {
+			if o.Key != nil {
+				f = o.Key(f, x)
+			}
+		}
+	}
+	return f, selected
 }
 
 // ctx is what the overlays and the refusals of the key see. selected is
@@ -228,6 +219,10 @@ func (c *keyModel) warnNow()          { c.w.warn() }
 func (c *keyModel) stop() {
 	c.w.stop()
 	c.refusal.stop()
+	c.runGen++
+	if c.runTimer != nil {
+		c.runTimer.Stop()
+	}
 	c.fail.gen++
 	if c.fail.timer != nil {
 		c.fail.timer.Stop()
@@ -275,25 +270,18 @@ func (c *keyModel) pressThenRefresh(by reporter, press config.Action) {
 	}
 	c.presses++
 	n := c.presses
-	end := c.wait(busyFrom)
 	name := title(c.k.Face.Label, c.name)
 	if c.k.Title != "" {
 		name = c.k.Title
 	}
-	// Only a key with the running state draws at the start and the end.
-	_, running := c.k.States.Lookup(config.RunningState)
-	c.running++
+	c.begin()
 	e.live.switchTo(c)
-	if running {
-		c.draw()
+	if c.fail.on {
+		c.draw() // the mark of the last press goes
 	}
 	e.runPress(by, name, *press, nil, func(r core.Result, stopped bool) {
-		end()
-		c.running--
+		c.end()
 		e.live.pressEnded(c)
-		if running {
-			c.draw()
-		}
 		if r.Failed() && !stopped {
 			e.logFailures(c.name+" press", r)
 			_, mark := c.k.States.Lookup(config.FailedState)

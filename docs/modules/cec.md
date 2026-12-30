@@ -47,7 +47,7 @@ On other systems, each source is `none` and each action fails.
 |---|---|
 | `on` | The device is on. |
 | `standby` | The device is in light standby. It is still on the bus. |
-| `warming` | The device tells "standby to on". Or the device is not on the bus, and its `absent` is `warming`. |
+| `warming` | The device tells "standby to on". Or the device is not on the bus, and its `absent` is `warming`. A key shows RUNNING for it, with no entry in `states`. |
 | `cooling` | The device tells "on to standby". |
 | `absent` | The device is not on the bus. For the Sky puck and the Switch, this is deep standby. |
 | `offline` | tally has no adapter, or the first scan did not end yet. |
@@ -106,7 +106,6 @@ An example key:
   "longPress": {"action": "cec.standby", "args": ["projector"]},
   "states": {
     "on": {"sub": "On"},
-    "warming": {"sub": "Warming"},
     "standby": {"sub": "Standby", "tone": "dim"},
     "offline": {"sub": "OFFLINE", "tone": "dim"}
   }

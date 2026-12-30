@@ -5,6 +5,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/modules/atem"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -23,8 +24,8 @@ func slowRig(t *testing.T, code int) (*rig, chan struct{}) {
 	return g, hold
 }
 
-// A press that still runs after 200 ms shows the lapping ring until it
-// ends. Before 200 ms, nothing shows.
+// A press that still runs after 200 ms shows the word RUNNING and the
+// lapping ring until it ends. Before 200 ms, nothing shows.
 func TestSlowCommandRing(t *testing.T) {
 	g, hold := slowRig(t, 0)
 	g.keyDown(0)
@@ -35,7 +36,7 @@ func TestSlowCommandRing(t *testing.T) {
 		t.Fatalf("ring before 200 ms: %+v", f)
 	}
 	g.advance(ms(40))
-	if f := g.face(0); !near(f.Hold, minRing) || f.Badge != view.BadgeNone || f.Sub != "" || f.RingTone != "" {
+	if f := g.face(0); !near(f.Hold, minRing) || f.Badge != view.BadgeNone || f.Sub != view.RunningWord || f.Tone != theme.RunningTone || f.RingTone != theme.RunningTone {
 		t.Errorf("at 200 ms %+v", f)
 	}
 	g.advance(ms(400))
@@ -92,11 +93,11 @@ func TestSlowCommandFails(t *testing.T) {
 	}
 }
 
-// STARTING laps the ring, in the colour of READY, until the ATEM
+// STARTING laps the ring, in the colour of all that runs, until the ATEM
 // connects.
 func TestStartingRing(t *testing.T) {
 	g, _ := newCameraRig(t, true)
-	if f := g.face(0); f.Sub != "Starting" || !near(f.Hold, minRing) || f.RingTone != "on" || f.Badge != view.BadgeNone {
+	if f := g.face(0); f.Sub != "Starting" || !near(f.Hold, minRing) || f.RingTone != theme.RunningTone || f.Badge != view.BadgeNone {
 		t.Errorf("starting %+v", f)
 	}
 	g.advance(ms(1320))

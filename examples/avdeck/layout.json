@@ -109,11 +109,9 @@
         ]
       },
       "states": {
-        "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active", "iconColor": "#0A84FF"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -166,11 +164,9 @@
         ]
       },
       "states": {
-        "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -223,11 +219,9 @@
         ]
       },
       "states": {
-        "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -257,7 +251,6 @@
         ]
       },
       "states": {
-        "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
         "on": {"sub": "ON"},
         "warming": {"sub": "ON"},
@@ -329,11 +322,9 @@
         ]
       },
       "states": {
-        "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active", "iconColor": "#E60012"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -375,7 +366,6 @@
         ]
       },
       "states": {
-        "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active", "iconColor": "#C7D5E0"},
         "default": {"sub": "READY", "tone": "dim"}
@@ -415,7 +405,6 @@
         ]
       },
       "states": {
-        "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active", "iconColor": "#0070D1"},
         "idle": {"sub": "OFF", "tone": "dim"},
@@ -796,7 +785,6 @@
                     "status": {"source": "cec.power", "args": ["projector"]},
                     "states": {
                       "on": {"sub": "ON"},
-                      "warming": {"sub": "WARMING"},
                       "standby": {"sub": "OFF", "tone": "dim"},
                       "absent": {"sub": "OFF", "tone": "dim"},
                       "default": {"sub": "OFFLINE", "tone": "dim"}
@@ -808,7 +796,6 @@
                     "states": {
                       "live": {"sub": "LIVE", "tone": "active"},
                       "on": {"sub": "ON"},
-                      "warming": {"sub": "WARMING"},
                       "offline": {"sub": "OFFLINE", "tone": "dim"},
                       "none": {"sub": "OFFLINE", "tone": "dim"},
                       "default": {"sub": "ASLEEP", "tone": "dim"}
@@ -914,5 +901,5 @@
       }
     }
   },
-  "theme": {"key": {"liveStyle": "outline", "liveDot": true}, "colors": {"active": "#FFFFFF", "pending": "#F0962E"}, "strip": {"progress": true}}
+  "theme": {"key": {"liveStyle": "outline", "liveDot": true}, "colors": {"active": "#FFFFFF"}, "strip": {"progress": true}}
 }

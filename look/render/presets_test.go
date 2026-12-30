@@ -12,7 +12,7 @@ import (
 // preset with no accent draws as native: byte for byte.
 func TestNativeIgnoresTheAccent(t *testing.T) {
 	m := measurer(t)
-	for _, tone := range []string{"idle", "active", "on", "live", "alert", "dim", "pending"} {
+	for _, tone := range []string{"idle", "active", "on", "live", "alert", "dim", theme.RunningTone} {
 		face := view.Face{Label: "Sky", Sub: "Live", Tone: tone}
 		plain := Renderer{M: m}.Face(face, 120)
 		colours := Renderer{M: m, Layout: withColors(theme.Colors{Preset: "colours"})}.Face(face, 120)
@@ -80,7 +80,7 @@ func TestColoursPresetAccent(t *testing.T) {
 			t.Errorf("%s: %s", tone, on)
 		}
 	}
-	for _, tone := range []string{"idle", "pending"} {
+	for _, tone := range []string{"idle", theme.RunningTone} {
 		plain := r.Face(view.Face{Icon: &icon, Label: "Sky", Sub: "Ready", Tone: tone}, 120)
 		idle := r.Face(view.Face{Icon: &icon, Label: "Sky", Sub: "Ready", Tone: tone, Accent: blue}, 120)
 		if !strings.Contains(idle, `stroke="`+blue+`"`) || strings.Contains(idle, `fill="`+blue+`"`) ||

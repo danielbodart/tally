@@ -347,6 +347,9 @@ func press(i int) []input.Event {
 	return []input.Event{{Kind: input.KeyDown, Index: i}, {Kind: input.KeyUp, Index: i}}
 }
 
+// lap is where the ring of all that runs is in the pictures.
+const lap = 0.3
+
 // check draws the deck and compares it with testdata/<name>.svg.
 func (d *deck) check(name string) {
 	d.t.Helper()
@@ -359,9 +362,15 @@ func (d *deck) check(name string) {
 	var keys [config.KeyCount]string
 	var panels [config.DialCount]string
 	for i, k := range d.rec.keys {
+		if k.Face.RingTone == theme.RunningTone {
+			k.Face.Hold = lap
+		}
 		keys[i] = r.Key(k)
 	}
 	for i, p := range d.rec.panels {
+		if p.Strip.Runs() {
+			p.Strip.Lap = lap
+		}
 		panels[i] = r.Panel(p)
 	}
 	d.rec.mu.Unlock()
@@ -409,7 +418,7 @@ func golden(t *testing.T, name, got string) {
 }
 
 // The source keys on one sheet: a row for each source, and a column for
-// each state: idle, asleep, busy and live. A live logo takes the brand
+// each state: idle, asleep, running and live. A live logo takes the brand
 // colour of its state's "iconColor"; the PC is grey when READY, as
 // asleep, and has no asleep state.
 func TestSourceKeySheet(t *testing.T) {
@@ -419,7 +428,7 @@ func TestSourceKeySheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := render.Renderer{M: m, Layout: cfg.Theme}
-	cols := []struct{ head, state string }{{"IDLE", "on"}, {"ASLEEP", "standby"}, {"BUSY", "running"}, {"LIVE", "live"}}
+	cols := []struct{ head, state string }{{"IDLE", "on"}, {"ASLEEP", "standby"}, {"RUNNING", "running"}, {"LIVE", "live"}}
 	const cell, gap, left, top = 120, 16, 150, 40
 	var b strings.Builder
 	rows := 0
@@ -441,10 +450,13 @@ func TestSourceKeySheet(t *testing.T) {
 			case ck.ID == "PlayStation" && name == "on":
 				name = "idle"
 			}
-			if _, has := ck.States.Lookup(name); name != "" && !has || ck.ID == "PC" && name == "standby" {
+			if _, has := ck.States.Lookup(name); name != "" && name != face.RunningState && !has || ck.ID == "PC" && name == "standby" {
 				continue
 			}
 			f := face.Select(ck.Face, ck.States, state.State{Name: name})
+			if name == face.RunningState {
+				f.Hold, f.RingTone = lap, theme.RunningTone
+			}
 			b.WriteString(`<g transform="translate(` + strconv.Itoa(left+c*(cell+gap)) + ` ` + strconv.Itoa(y) + `)">` + innerSVG(r.Face(f, cell)) + `</g>`)
 		}
 		rows++
@@ -874,7 +886,7 @@ func TestStateQueueOverflow(t *testing.T) {
 	d.e.Settle()
 }
 
-// A hold of All off runs its steps: the key shows "…" and the strip
+// A hold of All off runs its steps: the key shows RUNNING and the strip
 // shows the progress, with the title "All off · Pi stays on".
 func TestStateAllOffRunning(t *testing.T) {
 	d := newDeck(t, true, evening)
@@ -894,7 +906,7 @@ func TestStateAllOffRunning(t *testing.T) {
 		d.rec.mu.Unlock()
 		last := ps[3].Strip
 		last.Part = 0
-		if q, ok := d.queue(); k.Sub == "…" && ok && entries(q) == "Devices standby=2 Denon standby=1" && last == q {
+		if q, ok := d.queue(); k.Sub == view.RunningWord && ok && entries(q) == "Devices standby=2 Denon standby=1" && last == q {
 			break
 		}
 		// The clock moves only when the deck drew nothing for a time, so
@@ -1115,18 +1127,19 @@ func (d *deck) queueIs(want string) func(*recorder) bool {
 
 // A press of Switch while the Switch sleeps: CEC cannot wake it, so the
 // task "Switch on" waits for its proof and tells what to do: "Press its
-// power button". The key shows "…".
+// power button". The key shows RUNNING.
 func TestStateSwitchWaiting(t *testing.T) {
 	d := newDeck(t, true, switchWaits)
 	d.set(room("MPLAY"))
 	d.feed(press(4)...)
-	// No move of the clock: the key shows no waiting ring yet.
-	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
+	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=1"))
+	d.clk.Advance(200 * time.Millisecond)
+	d.await(func(r *recorder) bool { return r.keys[4].Face.Sub == view.RunningWord })
 	d.rec.mu.Lock()
-	hint, sub := d.rec.panels[0].Strip.Steps[3].Hint, d.rec.keys[4].Face.Sub
+	hint := d.rec.panels[0].Strip.Steps[3].Hint
 	d.rec.mu.Unlock()
-	if hint != "Press its power button" || sub != "…" {
-		t.Errorf("hint %q, key %q", hint, sub)
+	if hint != "Press its power button" {
+		t.Errorf("hint %q", hint)
 	}
 	d.check("switch-waiting")
 }
@@ -1167,7 +1180,7 @@ func TestSwitchComesOnInTime(t *testing.T) {
 	d := newDeck(t, true, switchWaits)
 	d.set(room("MPLAY"))
 	d.feed(press(4)...)
-	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
+	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=1"))
 	d.clk.Advance(30 * time.Second)
 	sw := devices[4]
 	c := sw.d

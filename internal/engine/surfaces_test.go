@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/modules/command"
@@ -15,12 +14,10 @@ import (
 type second struct {
 	key    *keyModel
 	subs   []string
-	waits  int
 	events []string
 }
 
 func (s *second) draw()                         { s.subs = append(s.subs, s.key.face(0).Sub) }
-func (s *second) wait(time.Duration) func()     { s.waits++; return func() { s.waits-- } }
 func (s *second) ended(p *press, _ core.Result) { s.events = append(s.events, "ended "+p.title) }
 
 // Two surfaces share the state of a key and the work queue. A press of
@@ -38,8 +35,9 @@ func TestTwoSurfacesShareTheKeysAndTheWorkQueue(t *testing.T) {
 
 	// The deck presses key 0: the second surface shows that it runs.
 	pressKey(g, 0)
-	if two.waits != 1 || !slices.Contains(two.subs, "…") || shown != "Switch" {
-		t.Fatalf("second surface: %d waits, subs %q, work %q", two.waits, two.subs, shown)
+	g.advance(busyFrom)
+	if !slices.Contains(two.subs, "…") || shown != "Switch" {
+		t.Fatalf("second surface: subs %q, work %q", two.subs, shown)
 	}
 	first := g.e.work.run
 	if s := g.s.panel(0).Strip; g.s.panel(0).Kind != view.PanelStrip || s.Title != "Switch" {

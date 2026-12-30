@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,8 +28,12 @@ func (p *playerRig) steps() string {
 	for _, pg := range p.book().Pages {
 		if pg.Name == progressPage {
 			for _, i := range pg.Items {
-				out = append(out, i.Step.Name+" "+map[view.StepStatus]string{view.StepPending: "waits", view.StepRunning: "runs", view.StepSent: "sent",
-					view.StepChecking: "checks", view.StepDone: "done", view.StepUnchecked: "unchecked", view.StepFailed: "failed"}[i.Step.Status])
+				if i.Step.More > 0 {
+					out = append(out, "+"+strconv.Itoa(i.Step.More))
+					continue
+				}
+				out = append(out, i.Step.Name+" "+map[view.StepStatus]string{view.StepPending: "waits", view.StepRunning: "runs",
+					view.StepDone: "done", view.StepUnchecked: "unchecked", view.StepFailed: "failed"}[i.Step.Status])
 			}
 		}
 	}
@@ -41,14 +46,14 @@ func (p *playerRig) open() string { return p.book().Pages[p.book().Open].Title }
 func TestProgressOpensAndGoesBack(t *testing.T) {
 	p := newPlayerRig(t, workConfig)
 	p.touch(0, 0, false)
-	if b := p.book(); p.steps() != "Screen on done, TV on checks" || p.open() != "Progress" || b.Turn != 1 || b.Pages[1].Items[0].Step.Title != "TV" {
+	if b := p.book(); p.steps() != "Screen on done, TV on runs" || p.open() != "Progress" || b.Turn != 1 || b.Pages[1].Items[0].Step.Title != "TV" {
 		t.Fatalf("a press of a source: %q, %+v", p.steps(), b)
 	}
 	p.at("tv")
 	if p.steps() != "Screen on done, TV on done" || p.open() != "Progress" {
 		t.Errorf("at the end: %q, open %q", p.steps(), p.open())
 	}
-	p.advance(doneFor - time.Millisecond)
+	p.advance(p.e.holdFor() - time.Millisecond)
 	if p.steps() == "" {
 		t.Error("the page goes too early")
 	}
@@ -70,7 +75,7 @@ func TestProgressAfterAFailure(t *testing.T) {
 		p.touch(0, 0, false)
 		p.advance(9 * time.Second)
 		p.advance(time.Minute)
-		if p.steps() != "Screen on done, TV on failed" || p.open() != "Progress" {
+		if p.steps() != "TV on failed" || p.open() != "Progress" {
 			t.Errorf("%s: before it: %q, open %q", name, p.steps(), p.open())
 		}
 		if s := p.s.panel(0); s.Kind != view.PanelStrip || s.Strip.Reason == "" {
@@ -108,7 +113,7 @@ func TestProgressShowsTheWorkThatRuns(t *testing.T) {
 	quick := strings.Repeat(`["x"], `, 6)
 	p := newPlayerRig(t, strings.Replace(workConfig, `{"all": [{"task": "Screen on"`, `{"then": [`+quick+`{"task": "Screen on"`, 1))
 	p.touch(0, 0, false)
-	if s := p.steps(); !strings.HasPrefix(s, "TV on checks, ") || strings.Count(s, "done") != 7 {
+	if s := p.steps(); s != "x done, x done, TV on runs, +5" {
 		t.Errorf("rows %q", s)
 	}
 }
@@ -130,8 +135,84 @@ func TestProgressAndAnApp(t *testing.T) {
 		t.Errorf("after the app: %q, open %q", p.titles(), p.open())
 	}
 	p.advance(3 * time.Second)
-	p.advance(doneFor)
+	p.advance(p.e.holdFor())
 	if !slices.Equal(p.titles(), []string{"Sources", "PC"}) || p.open() != "PC" {
 		t.Errorf("after the press: %q, open %q", p.titles(), p.open())
+	}
+}
+
+// The deck and the player show the same steps at each change of a press: the
+// same names, states and order, and a step goes from both at the same time.
+func TestTheSurfacesShowTheSameSteps(t *testing.T) {
+	long := strings.Replace(workConfig, `{"all": [{"task": "Screen on"`, `{"then": [`+strings.Repeat(`["x"], `, 6)+`{"task": "Screen on"`, 1)
+	failing := func(p *playerRig) { p.advance(9 * time.Second) }
+	good := func(p *playerRig) { p.at("tv") }
+	for _, c := range []struct {
+		name, cfg string
+		end       func(*playerRig)
+		want      []string // the last steps, and the end with none
+	}{
+		{"a good end", workConfig, good, []string{"TV on 1", "TV on 2", ""}},
+		{"a failure", workConfig, failing, []string{"TV on 1", "TV on 3", ""}},
+		{"more steps than fit", long, good, []string{"TV on 1", "TV on 2", ""}},
+	} {
+		for _, from := range []string{"the deck", "the player"} {
+			t.Run(c.name+", from "+from, func(t *testing.T) {
+				p := newPlayerRig(t, c.cfg)
+				var changes []string
+				p.e.post(func() {
+					p.e.work.viewers = append(p.e.work.viewers, func() {
+						var deck, player []string
+						text := func(s view.StripStep) string {
+							return strings.TrimSpace(s.Name + " " + strconv.Itoa(int(s.Status)) + " " + s.Detail + s.Hint)
+						}
+						more := func(n int) string { return "+" + strconv.Itoa(n) }
+						if s := p.s.panel(0); s.Kind == view.PanelStrip {
+							for _, st := range s.Strip.Steps[:s.Strip.Count] {
+								deck = append(deck, text(st))
+							}
+							if s.Strip.More > 0 {
+								deck = append(deck, more(s.Strip.More))
+							}
+						}
+						for _, pg := range p.e.players[0].book().Pages {
+							for n, i := range pg.Items {
+								switch {
+								case i.Step == nil:
+								case i.Y != n*rowSize:
+									t.Errorf("row %d is at %d px", n, i.Y)
+								case i.Step.More > 0:
+									player = append(player, more(i.Step.More))
+								default:
+									player = append(player, text(i.Step.StripStep))
+								}
+							}
+						}
+						if !slices.Equal(deck, player) {
+							t.Errorf("change %d: the deck shows %q, the player %q", len(changes), deck, player)
+						}
+						if s := strings.Join(deck, ", "); len(changes) == 0 || changes[len(changes)-1] != s {
+							changes = append(changes, s)
+						}
+					})
+				})
+				if from == "the deck" {
+					pressKey(p.rig, 0)
+				} else {
+					p.touch(0, 0, false)
+				}
+				p.advance(p.e.holdFor())
+				c.end(p)
+				p.advance(p.e.holdFor())
+				p.advance(p.e.failFor())
+				var got []string
+				for _, s := range changes[max(0, len(changes)-3):] {
+					got = append(got, strings.TrimSuffix(strings.SplitAfter(s+" ", " 3 ")[0], " "))
+				}
+				if !slices.Equal(got, c.want) {
+					t.Errorf("the last changes %q, want %q; all: %q", got, c.want, changes)
+				}
+			})
+		}
 	}
 }

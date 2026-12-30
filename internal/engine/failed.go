@@ -10,8 +10,7 @@ import (
 // shows that state after its press failed, with the failure look of the
 // theme. It does not block: any input clears it and also does its usual
 // work. A key press, a dial push or turn and a strip touch clear the
-// mark of every key, and a key press also closes a work queue that
-// ended. A new press of the key itself starts again. With no input, the
+// mark of every key, and close a work queue that ended. A new press of the key itself starts again. With no input, the
 // mark goes after theme.strip.failMs. A key with no "failed" state
 // shows the short failure face instead (see warner).
 //
@@ -76,12 +75,13 @@ func containsKey(l []*keyModel, c *keyModel) bool {
 	return false
 }
 
-// clearMarks clears the failure mark of every key. A surface calls it at
-// an input.
-func (e *Engine) clearMarks() {
+// clearFailures clears the failure mark of every key, and a work queue
+// whose press ended. A surface calls it at an input.
+func (e *Engine) clearFailures() {
 	marks := e.failed
 	e.failed = nil
 	for _, c := range marks {
 		c.clearFailed()
 	}
+	e.work.clearEnded()
 }

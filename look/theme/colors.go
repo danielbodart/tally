@@ -12,7 +12,7 @@ import (
 // as "".
 //
 // A key tone has one main colour: its background, or for a tone that is
-// the idle key with a coloured state word (live, pending), that word.
+// the idle key with a coloured state word (live, running), that word.
 // tally sets the ink (the icon, the label and the state word) of a
 // background for the best contrast. With the preset's colour, the tone
 // keeps the inks of the preset exactly.
@@ -21,7 +21,7 @@ type Colors struct {
 	// default preset, native: the config stores native as "".
 	Preset string
 
-	Idle, Active, On, Live, Alert, Dim, Pending, Bluetooth, BluetoothIdle         string
+	Idle, Active, On, Live, Alert, Dim, Running, Bluetooth, BluetoothIdle         string
 	Level, Muted, Left, Right, Progress, Track, Warn, BatteryLow, BatteryCritical string
 }
 
@@ -109,7 +109,7 @@ var colorFields = []ColorField{
 	toneField("live", "Live", "live", RoleAccent, func(c *Colors) *string { return &c.Live }),
 	toneField("alert", "Alert", "alert", RoleBackground, func(c *Colors) *string { return &c.Alert }),
 	toneField("dim", "Dim", "dim", RoleBackground, func(c *Colors) *string { return &c.Dim }),
-	toneField("pending", "Pending", "pending", RoleAccent, func(c *Colors) *string { return &c.Pending }),
+	toneField("running", "Running", RunningTone, RoleAccent, func(c *Colors) *string { return &c.Running }),
 	toneField("bluetooth", "Bluetooth", "bluetooth", RoleBackground, func(c *Colors) *string { return &c.Bluetooth }),
 	toneField("bluetoothIdle", "Bluetooth idle", "bluetooth-idle", RoleBackground, func(c *Colors) *string { return &c.BluetoothIdle }),
 	stripField("level", "Level", func(p Preset) string { return p.LCD.Level }, func(c *Colors) *string { return &c.Level }),
@@ -170,7 +170,7 @@ func (c Colors) Tone(name string) (Tone, bool) {
 		return t, false
 	}
 	switch name {
-	case "live", "pending":
+	case "live", RunningTone:
 		// The idle key, with its own state word.
 		f, _ := ColorFieldOf(name)
 		if c.Idle == "" && f.Get(&c) == "" {
@@ -218,6 +218,9 @@ func (c Colors) LCD() LCDTokens {
 
 // ProgressColor is the colour of the now-playing bar while it plays.
 func (c Colors) ProgressColor() string { return c.of("progress") }
+
+// RunningColor is the one colour of all that runs: see RunningTone.
+func (c Colors) RunningColor() string { return c.of("running") }
 
 // WarnColor is the colour of the failure marks.
 func (c Colors) WarnColor() string { return c.of("warn") }

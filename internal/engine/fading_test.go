@@ -209,14 +209,14 @@ func TestFadeTapWhileFading(t *testing.T) {
 // keeps it.
 func TestFadeFaceFromTheConfig(t *testing.T) {
 	g := newRig(t, `{"keys": [{"id": "cam", "icon": "fade-to-black", "status": {"source": "camera", "args": ["cam"]},
-		"states": {"fading": {"sub": "Wait", "icon": "camera", "tone": "dim"}, "ftb": {"tone": "pending"}, "ready": {"sub": "Ready"}}}], `+cameraSections+`}`,
+		"states": {"fading": {"sub": "Wait", "icon": "camera", "tone": "dim"}, "ftb": {"tone": "running"}, "ready": {"sub": "Ready"}}}], `+cameraSections+`}`,
 		(&plug{on: true}).answers())
 	g.e.Start()
 	g.settle()
 	g.fadeTo(t, atem.Live, "Ready")
 	g.fade.send(atem.Status{State: atem.Transition, Remaining: 25, Rate: 25})
 	g.waitFor(t, "fading", func() bool { return g.face(0).Sub == "Wait" })
-	if f := g.face(0); f.Tone != "dim" || f.RingTone != "pending" || f.Icon != config.BuiltinIcon("camera") {
+	if f := g.face(0); f.Tone != "dim" || f.RingTone != "running" || f.Icon != config.BuiltinIcon("camera") {
 		t.Errorf("%+v", f)
 	}
 }

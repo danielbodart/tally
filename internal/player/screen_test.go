@@ -47,27 +47,27 @@ func TestOnTheScreen(t *testing.T) {
 			if i == 0 {
 				row.Title = title
 			}
-			pg.Items = append(pg.Items, view.Item{Y: i * 73, W: 240, H: 73, Step: row})
+			pg.Items = append(pg.Items, view.Item{Y: i * 73, W: 240, H: 73, Step: row, Waiting: s.Status == view.StepRunning})
 		}
 		return pg
 	}
 	on := view.StripStep{Name: "Denon on", Status: view.StepDone}
 	input := view.StripStep{Name: "Input SAT/CBL", Status: view.StepDone}
-	projector := view.StripStep{Name: "Projector on", Status: view.StepChecking, Detail: "warming"}
-	sky := view.StripStep{Name: "Sky on", Status: view.StepSent}
+	projector := view.StripStep{Name: "Projector on", Status: view.StepRunning}
+	sky := view.StripStep{Name: "Sky on", Status: view.StepRunning}
 	off := view.StripStep{Name: "Google TV standby", Status: view.StepPending}
 	failed := projector
 	failed.Status, failed.Detail = view.StepFailed, "did not turn on in 120 s"
-	hint := view.StripStep{Name: "Switch on", Status: view.StepChecking, Detail: "standby", Hint: "Press its power button"}
+	hint := view.StripStep{Name: "Switch on", Status: view.StepRunning, Hint: "Press its power button"}
 	ended := func(s view.StripStep) view.StripStep { s.Status, s.Detail = view.StepDone, ""; return s }
 	b := view.Book{Pages: []view.Page{
 		wide(1, view.Item{Face: view.Face{Icon: &bulb, Sub: "OFFLINE", Tone: "dim"}}, view.Item{Face: view.Face{Icon: &pc, Sub: "LIVE", Tone: "active", IconColor: "#C7D5E0"}}),
-		wide(2, view.Item{Face: view.Face{Icon: &pc, Sub: "…", Tone: "idle", Blink: true}, Waiting: true}, view.Item{Face: view.Face{Icon: &pc, Sub: "READY", Tone: "dim", Warn: true}}),
+		wide(2, view.Item{Face: view.Face{Icon: &pc, Sub: view.RunningWord, Tone: theme.RunningTone}, Waiting: true}, view.Item{Face: view.Face{Icon: &pc, Sub: "READY", Tone: "dim", Warn: true}}),
 		wide(3, view.Item{Face: view.Face{Label: "Movie", Sub: "SOUND", Tone: "idle"}}, view.Item{Face: view.Face{Icon: &pc, Sub: "ON", Tone: "idle"}, Hold: true}),
 		rows(4, "Sky", on, input, projector, sky),
 		rows(5, "PlayStation", ended(on), ended(input), ended(projector)),
 		rows(6, "All off · Pi stays on", on, input, failed, sky),
-		rows(7, "Switch", hint, sky, off, off, on, input),
+		rows(7, "Switch", hint, sky, off),
 	}}
 	p.Show(b)
 	until := func(what string, ok func() bool) {

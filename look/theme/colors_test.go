@@ -34,7 +34,7 @@ func TestZeroColorsAreTheDesign(t *testing.T) {
 
 func TestColorFieldsHaveTheirDefaults(t *testing.T) {
 	want := map[string]string{"idle": "#26282C", "active": "#2BD46A", "on": "#FFB000", "live": "#4BE08A", "alert": "#D61F26",
-		"dim": "#1B1C1F", "pending": "#FF5A5F", "bluetooth": "#4DA3FF", "bluetoothIdle": "#183A63", "level": "#2BD46A",
+		"dim": "#1B1C1F", "running": "#F0962E", "bluetooth": "#4DA3FF", "bluetoothIdle": "#183A63", "level": "#2BD46A",
 		"muted": "#D61F26", "left": "#4DA3FF", "right": "#FFB000", "progress": "#4DA3FF", "track": "#26282C", "warn": "#FFB000",
 		"batteryLow": "#FFB000", "batteryCritical": "#FF5A5F"}
 	if len(ColorFields()) != len(want) {
@@ -136,15 +136,15 @@ func TestCustomTones(t *testing.T) {
 	if idle.BG != "#183A63" || idle.Label == idle.Sub || Contrast(idle.BG, idle.Label) < 4.5 {
 		t.Errorf("idle %+v", idle)
 	}
-	// Live is the idle key with its own state word; pending keeps its
+	// Live is the idle key with its own state word; running keeps its
 	// word on the new idle key.
 	live, _ := c.Tone("live")
 	if live != (Tone{BG: idle.BG, Icon: idle.Icon, Label: idle.Label, Sub: "#FF7A1A"}) {
 		t.Errorf("live %+v", live)
 	}
-	pending, _ := c.Tone("pending")
-	if pending.BG != "#183A63" || pending.Sub != "#FF5A5F" {
-		t.Errorf("pending %+v", pending)
+	running, _ := c.Tone(RunningTone)
+	if running.BG != "#183A63" || running.Sub != "#F0962E" {
+		t.Errorf("running %+v", running)
 	}
 	// Other tones keep the design.
 	on, _ := c.Tone("on")
