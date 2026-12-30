@@ -170,7 +170,7 @@ func TestLostHandshake(t *testing.T) {
 			case 1:
 				r.startTally()
 			case 2: // both, and the flash is empty
-				*r.flash = playertest.Flash{}
+				r.flash = &playertest.Flash{}
 				r.startTally()
 				r.startPlayer()
 			}
@@ -184,7 +184,7 @@ func TestWrongKey(t *testing.T) {
 		r := newRig(t, good)
 		r.mustTalk("the cable")
 		r.pairs = false
-		*r.flash = playertest.Flash{Key: key}
+		r.flash = &playertest.Flash{Key: key}
 		kept := *r.store.Key
 		r.startTally()
 		r.startPlayer()
