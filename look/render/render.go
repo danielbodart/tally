@@ -79,6 +79,10 @@ func (r Renderer) Panel(p view.Panel) string {
 		return r.testPattern()
 	case view.PanelStrip:
 		return r.stripPart(p.Strip)
+	case view.PanelControls:
+		return r.ControlsPart(p.Controls)
+	case view.PanelBig:
+		return r.BigPart(p.Big)
 	}
 	s := r.panel(p)
 	if p.Warn {

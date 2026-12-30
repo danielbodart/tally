@@ -1,0 +1,130 @@
+package view
+
+import "github.com/danielbodart/tally/look/theme"
+
+// The views over the whole strip: the controls (blocks on a grid of 8
+// units) and the big view of a dial. Each panel draws its Part of the
+// view, as for Strip. The views are values, so two equal views are
+// equal with ==.
+
+// Units is the number of grid units of the strip: one unit is 100 px.
+const Units = 8
+
+// UnitWidth is the width of one grid unit in px.
+const UnitWidth = 100
+
+// MaxParts is the most parts of a cycle, a choice or a status block.
+const MaxParts = 6
+
+// BlockKind tells what a block of the controls shows.
+type BlockKind int
+
+const (
+	BlockNone BlockKind = iota
+	// BlockControls shows the source, the name of the controls and their
+	// place, such as "Sound 2/5". A tap shows the next controls.
+	BlockControls
+	// BlockButton is one action, with an icon or a label.
+	BlockButton
+	// BlockCycle shows the value now, and the values. A tap sends the
+	// next value.
+	BlockCycle
+	// BlockChoice splits its span into equal parts. A tap sends the
+	// value of its part.
+	BlockChoice
+	// BlockText is a caption and a large text.
+	BlockText
+	// BlockStatus is a list of short state lines, each with a dot.
+	BlockStatus
+)
+
+// Block is one block of the controls.
+type Block struct {
+	Kind BlockKind
+	// Start and Span are the first unit and the number of units.
+	Start, Span int
+	Icon        *theme.Icon
+	// Label is the text of a button, the caption of a cycle or a choice,
+	// the name of the controls, or the large text of a text block.
+	Label string
+	// Caption is the source of a controls block, or the caption of a
+	// text block.
+	Caption string
+	// Pos is the place of the controls, such as "2/5".
+	Pos string
+	// Value is the value now of a cycle.
+	Value string
+	// Parts are the values of a cycle, the parts of a choice, or the
+	// lines of a status block; Count of them are set. Colors are the
+	// swatches of a choice, or the dots of a status block.
+	Parts  [MaxParts]string
+	Colors [MaxParts]string
+	Count  int
+	// On is the part of the value now, or -1.
+	On int
+	// Pressed shows a tap: -1 none, else the part (0 for a block with no
+	// parts).
+	Pressed int
+	// Warn draws the amber failure border.
+	Warn bool
+}
+
+// Row is the blocks of one controls, left to right.
+type Row struct {
+	Blocks [Units]Block
+	Count  int
+}
+
+// Controls is the controls view. Row shows. During a change, Next comes
+// in: Shift (0 to 1) is how far it came. Dir 1 brings Next from below
+// and moves Row up; -1 brings it from above.
+type Controls struct {
+	Row, Next Row
+	Shift     float64
+	Dir       int
+	Part      int
+}
+
+// BigKind tells what a big view shows.
+type BigKind int
+
+const (
+	// BigLevel is a level: a large number, a bar and two captions.
+	BigLevel BigKind = iota
+	// BigList is a row of 8 tiles over a list that wraps round.
+	BigList
+)
+
+// Tile is one item of a big list.
+type Tile struct {
+	// Caption is small on top (the value), Name large.
+	Caption, Name string
+	// Now marks the item now (a white bar and NOW), Live an item that is
+	// live (a green dot and LIVE), Selected the highlight.
+	Now, Live, Selected bool
+	// Seam marks the place where the last item joins the first: a grey
+	// line at the left of this tile.
+	Seam bool
+}
+
+// Big is the big view of a dial.
+type Big struct {
+	Kind    BigKind
+	Caption string
+	// Value is the large number, Unit after it ("%").
+	Value, Unit string
+	// Fraction is the bar, 0 to 1.
+	Fraction float64
+	Muted    bool
+	// Detail and Hint are the captions below the bar, at the left and
+	// the right.
+	Detail, Hint string
+	Icon         *theme.Icon
+	// Tiles are the tiles of a list; Count of them are set.
+	Tiles [Units]Tile
+	Count int
+	// Left is the part of the hold time that is left, 0 to 1: a thin bar
+	// at the bottom. 0 is no bar.
+	Left float64
+	Part int
+}

@@ -141,6 +141,12 @@ const (
 	PanelStrip
 	// PanelText is a panel of fixed text: a caption, a text and a hint.
 	PanelText
+	// PanelControls is a part of the controls view: the blocks of the
+	// controls over the whole strip. See Controls.
+	PanelControls
+	// PanelBig is a part of the big view of a dial over the whole strip.
+	// See Big.
+	PanelBig
 )
 
 // Text is a panel of fixed text, such as the name of what a push does.
@@ -344,4 +350,6 @@ type Panel struct {
 	List        List
 	Strip       Strip
 	Text        Text
+	Controls    Controls
+	Big         Big
 }
