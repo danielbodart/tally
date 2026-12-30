@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/jsfmt"
-	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
 	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
@@ -17,7 +16,6 @@ import (
 const (
 	capGap    = 1.5
 	capRadius = 7.0
-	capRing   = 3.0
 	// capText is the size of the text of a small key to its height. dimText
 	// is how much smaller it is on a dim key.
 	capText, dimText = 0.48, 0.7
@@ -94,7 +92,7 @@ func (d *drawer) step(s view.StepRow, w, h int, ring ring) drawing {
 }
 
 // cap draws a small key with a text.
-func (d *drawer) cap(v view.Item, ring ring) drawing {
+func (d *drawer) cap(v view.Item) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
 	bg, ink := idle.BG, idle.Label
 	w, h := float64(v.W), float64(v.H)
@@ -109,16 +107,6 @@ func (d *drawer) cap(v view.Item, ring ring) drawing {
 	}
 	body := rect(capGap, capGap, w-2*capGap, h-2*capGap, capRadius, fill(bg)) +
 		d.centred(v.Cap, w/2, h/2+size*0.35, size, weight, ink)
-	if ring.part > 0 {
-		line := func(paint string) string {
-			in := capGap + capRing/2
-			return rect(in, in, w-2*in, h-2*in, capRadius-capRing/2, `fill="none" stroke-width="`+n(capRing)+`" `+paint)
-		}
-		body += line(`stroke="` + ink + `" stroke-opacity="` + n(render.RingTrack) + `"`)
-		if ring.part == 1 {
-			body += line(`stroke="` + d.r.Layout.Colors.WarnColor() + `"`)
-		}
-	}
 	return svg(v.W, v.H, body)
 }
 

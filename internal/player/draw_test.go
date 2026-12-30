@@ -91,7 +91,6 @@ func TestMotions(t *testing.T) {
 		{"a failure does not blink", key(failed), 0, 0},
 		{"running before hold", view.Item{W: 120, H: 120, Face: blink, Running: true, Hold: true}, wire.Lap | wire.Holdable, amber},
 		{"hold before blink", view.Item{W: 120, H: 120, Face: blink, Hold: true}, wire.Holdable, rgb(theme.Amber)},
-		{"a small key with a hold", view.Item{W: 60, H: 58, Cap: "A", Hold: true}, wire.Holdable, rgb(theme.Amber)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRig(t)

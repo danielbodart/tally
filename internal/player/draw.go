@@ -164,14 +164,16 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 // item draws an item. Its Face is 0 if tally cannot draw it.
 func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
-	draw := func(ring ring) drawing { return d.cap(v, ring) }
-	switch {
-	case v.Step != nil:
+	if v.Cap != "" {
+		out.Face = d.face(where, d.cap(v), blocks)
+		return out // no motion
+	}
+	var draw func(ring) drawing
+	if v.Step != nil {
 		draw = func(ring ring) drawing { return d.step(*v.Step, v.W, v.H, ring) }
-	case v.Cap == "":
-		f := d.plain(where, v)
-		draw = func(ring ring) drawing { return d.key(f, v.W, v.H, ring) }
-		v.Face = f
+	} else {
+		v.Face = d.plain(where, v)
+		draw = func(ring ring) drawing { return d.key(v.Face, v.W, v.H, ring) }
 	}
 	out.Face = d.face(where, draw(noRing), blocks)
 	if out.Face == 0 {
@@ -198,7 +200,7 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 		grows(holdRing, 0)
 		out.Motion |= wire.Holdable // also with the ring of Running
 	}
-	if v.Cap == "" && v.Step == nil && v.Face.Blinks() {
+	if v.Step == nil && v.Face.Blinks() {
 		alt(d.key(v.Face.BlinkOff(), v.W, v.H, noRing), wire.Blink)
 	}
 	return out

@@ -95,7 +95,7 @@ func (r Renderer) level(p view.Level) string {
 	case p.Muted:
 		badge = "MUTED"
 	case p.Badge:
-		badge = "LIVE"
+		badge = strings.ToUpper(view.LiveWord)
 	}
 	color := lcd.Level
 	switch {

@@ -69,13 +69,15 @@ type stripCtl struct {
 		timer clock.Timer
 		gen   int
 	}
-	// tap is the block that shows a tap; warn the block with a failure.
-	tap, warn       blockPlace
-	tapPart         int
-	tapOn, warnOn   bool
-	tapTimer        clock.Timer
-	warnTimer       clock.Timer
-	tapGen, warnGen int
+	// tap is the block that shows a tap.
+	tap      blockPlace
+	tapPart  int
+	tapOn    bool
+	tapTimer clock.Timer
+	tapGen   int
+	// warn shows a failure on the block failed.
+	warn   warner
+	failed blockPlace
 }
 
 // blockPlace is a block: the source, the controls and the block. item
@@ -86,6 +88,7 @@ type blockPlace struct{ src, ctl, block, item int }
 func (d *deck) initStrip() {
 	s := &d.ctl
 	s.values = map[blockPlace]state.State{}
+	s.warn = warner{e: d.e, redraw: d.drawStrip}
 	d.e.actions[core.ControlsNext] = controlsAction{deck: d}
 	d.e.actions[core.ControlsFirst] = controlsAction{deck: d, first: true}
 	if d.e.cfg.Strip == nil {
@@ -235,7 +238,7 @@ func (d *deck) controlsRow(n, at int) view.Row {
 		if s.tapOn && s.tap == place {
 			v.Pressed = s.tapPart
 		}
-		v.Warn = s.warnOn && s.warn == place
+		v.Warn = s.warn.on && s.failed == place
 		now, has := s.values[place]
 		switch b.Kind {
 		case view.BlockControls:
@@ -251,16 +254,11 @@ func (d *deck) controlsRow(n, at int) view.Row {
 		case view.BlockCycle, view.BlockChoice:
 			for i, c := range b.Values {
 				v.Parts[i], v.Colors[i] = c.Label, c.Color
-				if has && c.Value == now.Name {
-					v.On = i
-				}
 			}
 			v.Count = len(b.Values)
-			if b.Kind == view.BlockCycle {
-				v.Value = now.Name
-				if v.On >= 0 {
-					v.Value = b.Values[v.On].Label
-				}
+			var label string
+			if v.On, label = blockValue(&b, now, has); b.Kind == view.BlockCycle {
+				v.Value = label
 			}
 		case view.BlockText:
 			v.Caption, v.Label = b.Caption, b.Text
@@ -319,20 +317,8 @@ func (d *deck) runBlock(place blockPlace, part int) {
 	now, has := d.ctl.values[place]
 	d.showTap(place, part)
 	d.e.pressBlock(d, b, now, has, part, "strip "+src.ID, src.Label, func() {
-		s := &d.ctl
-		s.warn, s.warnOn = place, true
-		s.warnGen++
-		g := s.warnGen
-		if s.warnTimer != nil {
-			s.warnTimer.Stop()
-		}
-		s.warnTimer = d.e.after(WarnFor*time.Millisecond, func() {
-			if g == s.warnGen {
-				s.warnOn = false
-				d.drawStrip()
-			}
-		})
-		d.drawStrip()
+		d.ctl.failed = place
+		d.ctl.warn.warn()
 	})
 }
 
@@ -360,12 +346,10 @@ func (d *deck) stopStrip() {
 	d.stopSlide()
 	d.nav.stop()
 	s.tapGen++
-	s.warnGen++
-	for _, t := range []clock.Timer{s.tapTimer, s.warnTimer} {
-		if t != nil {
-			t.Stop()
-		}
+	if s.tapTimer != nil {
+		s.tapTimer.Stop()
 	}
+	s.warn.stop()
 }
 
 // drawStrip draws what the strip shows below the configuration mode

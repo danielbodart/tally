@@ -184,12 +184,7 @@ func (i *playerItem) view() view.Item {
 	case i.app != nil:
 		return view.Item{Face: i.blockFace(i.cfg.Label, view.Face{Icon: i.cfg.Icon})}
 	case i.cfg.Block.Kind == view.BlockCycle:
-		value := i.now.Name
-		for _, c := range i.cfg.Block.Values {
-			if i.has && c.Value == value {
-				value = c.Label
-			}
-		}
+		_, value := blockValue(i.cfg.Block, i.now, i.has)
 		return view.Item{Face: i.blockFace(i.cfg.Block.Label, view.Face{Label: value})}
 	}
 	return view.Item{Face: i.blockFace(i.cfg.Block.Label, view.Face{Icon: i.cfg.Block.Icon})}

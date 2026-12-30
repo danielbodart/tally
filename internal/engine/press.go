@@ -147,15 +147,24 @@ func (e *Engine) pressBlock(by reporter, b *config.Block, now state.State, has b
 	})
 }
 
+// blockValue gives the place and the label of the value of a block now. The place
+// is -1 if the block does not have the value: the label is then the value.
+func blockValue(b *config.Block, now state.State, has bool) (int, string) {
+	if has {
+		for i, c := range b.Values {
+			if c.Value == now.Name {
+				return i, c.Label
+			}
+		}
+	}
+	return -1, now.Name
+}
+
 // nextValue gives the value of a cycle after the value now, or the first
 // one if the value now is not known.
 func nextValue(b *config.Block, now state.State, has bool) string {
-	for i, c := range b.Values {
-		if has && c.Value == now.Name {
-			return b.Values[(i+1)%len(b.Values)].Value
-		}
-	}
-	return b.Values[0].Value
+	i, _ := blockValue(b, now, has)
+	return b.Values[(i+1)%len(b.Values)].Value
 }
 
 // stepLog is the action log of one press: when each step started and
