@@ -93,8 +93,10 @@ func (s Status) Progress() (p float64, ok bool) {
 // connects again by itself.
 type Conn interface {
 	// States sends each change of the status: of the state, and of the
-	// frames of a fade that runs. The first value is Offline. Values
-	// that the reader did not take yet merge into the newest.
+	// frames of a fade that runs. It has a value at once: Offline until
+	// the first connection. Values that the reader did not take yet
+	// merge into the newest, so a reader that comes late can get the
+	// first online value first.
 	States() <-chan Status
 	// Toggle starts an auto fade on mix effect 1, and waits until the
 	// switcher has it. Offline, it fails with "atem <host> is offline".

@@ -139,9 +139,10 @@ func (s Status) Label(code string) string {
 // Conn is the connection to one receiver: the driver. It connects and
 // connects again by itself.
 type Conn interface {
-	// States sends each change of the status. The first value is
-	// offline. Values that the reader did not take yet merge into the
-	// newest.
+	// States sends each change of the status. It has a value at once:
+	// offline until the first connection. Values that the reader did
+	// not take yet merge into the newest, so a reader that comes late
+	// can get the first online value first.
 	States() <-chan Status
 	// Send writes one command, with no CR. Offline, it fails with
 	// "denon <host> is offline".
