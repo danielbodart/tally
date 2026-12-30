@@ -84,7 +84,7 @@ At the start, all devices are off: the Denon is in standby on `AUX2` (the PC), a
 |---|---|---|
 | Denon | Telnet on `127.0.0.1`, for the real Denon driver. Power, input, volume, mute and sound mode, with the input list of the play room. It pushes each change. In standby, it ignores each command but power. | It ignores commands for 3 s after it turns on. |
 | HDMI link of the Pi | The CEC adapter goes offline when the Denon turns on. | 3 s |
-| Projector | CEC TV at address 0. Image View On: it leaves the bus while it warms up, then it is on. Standby: it reports `cooling`, then `standby`. | Warm-up 75 s, cool-down 5 s |
+| Projector | CEC TV at address 0. Image View On: it leaves the bus while it warms up, then it is on. Standby: it reports `cooling`, then `standby`. | Warm-up 38 s (half of what CEC reports: the network control can tell "on" sooner), cool-down 5 s |
 | Sky puck | No CEC power-on: it ignores all CEC keys. The IR power code (RC6-6-28 `0x0081A0C`) wakes it from any standby. From deep standby, it joins the bus, then it reports `on`. The IR power code is a toggle: when the puck is on, it goes to light standby. CEC Standby also puts it in light standby. After a time in light standby, it goes to deep standby and leaves the bus. It reports `standby` while it wakes. | Joins after 10 s, on after 15 s, deep standby after `--deep` |
 | Blu-ray, Google TV, Switch | CEC playback devices. The power-on key turns them on; Standby turns them off. When they are on, they take the CEC keys. The Switch claims the active source when it turns on. | On after 15 s, off after 1 s |
 | PC | Always on: it is the Pi. | none |

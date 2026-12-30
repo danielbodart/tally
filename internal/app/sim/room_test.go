@@ -364,7 +364,7 @@ func TestControl(t *testing.T) {
 
 func TestFaster(t *testing.T) {
 	got := DefaultTimings().Faster(4)
-	if got.ProjectorWarm != 18750*time.Millisecond || got.SkyOn != 3750*time.Millisecond || got.SkyDeep != 82500*time.Millisecond {
+	if got.ProjectorWarm != 9500*time.Millisecond || got.SkyOn != 3750*time.Millisecond || got.SkyDeep != 82500*time.Millisecond {
 		t.Errorf("Faster(4): %+v", got)
 	}
 }

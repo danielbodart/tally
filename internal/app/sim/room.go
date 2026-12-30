@@ -57,11 +57,14 @@ type Timings struct {
 // measured them: the projector warmed up in 76 s, the Blu-ray player
 // turned on in 17 s and the Google TV in 12 s, the Sky puck answered
 // in about 10 s, and it went to deep standby 331 s after a Standby.
+// The projector warm-up is half of the 76 s that CEC reported: the
+// picture shows much sooner, and the network control of the projector
+// (ESC/VP.net, with the ELPAP10 Wi-Fi unit) can tell "on" sooner.
 func DefaultTimings() Timings {
 	return Timings{
 		DenonDeaf:     3 * time.Second,
 		Hotplug:       3 * time.Second,
-		ProjectorWarm: 75 * time.Second,
+		ProjectorWarm: 38 * time.Second,
 		ProjectorCool: 5 * time.Second,
 		SkyJoin:       10 * time.Second,
 		SkyOn:         15 * time.Second,
