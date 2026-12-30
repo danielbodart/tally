@@ -39,8 +39,10 @@ type Bus struct {
 	// held Send as parked, so a Settle does not wait for it.
 	hold chan struct{}
 	park func() func()
-	// held are the messages that wait for the hold now.
-	held []string
+	// held are the messages that wait for the hold now, and unparks
+	// the unparks of their Sends.
+	held    []string
+	unparks []func()
 	// late holds the answers to the power polls until Flush, as a real
 	// bus gives them after the poll.
 	late    bool
@@ -204,7 +206,12 @@ func (b *Bus) Hold(park func() func()) (release func()) {
 		once.Do(func() {
 			b.mu.Lock()
 			b.hold = nil
+			unparks := b.unparks
+			b.unparks = nil
 			b.mu.Unlock()
+			for _, unpark := range unparks {
+				unpark()
+			}
 			close(ch)
 		})
 	}
@@ -255,15 +262,18 @@ func (b *Bus) Send(_ context.Context, c cec.Command) (bool, error) {
 		line = "raw " + c.Raw
 	}
 	b.mu.Lock()
-	hold, park := b.hold, b.park
+	hold := b.hold
+	if hold != nil {
+		// In one lock with the read of the hold: the release that
+		// closes this hold unparks this Send.
+		b.held = append(b.held, line)
+		b.unparks = append(b.unparks, b.park())
+	}
 	b.mu.Unlock()
 	if hold != nil {
-		b.mu.Lock()
-		b.held = append(b.held, line)
-		b.mu.Unlock()
-		unpark := park()
+		// The release unparks this Send before it frees it, so a Settle
+		// after the release waits for this Send to end.
 		<-hold
-		unpark()
 		b.mu.Lock()
 		if i := slices.Index(b.held, line); i >= 0 {
 			b.held = slices.Delete(b.held, i, i+1)

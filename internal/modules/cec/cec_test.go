@@ -358,7 +358,7 @@ func TestAnActionWaitsForTheLink(t *testing.T) {
 	// The link comes back: the scan runs, then the commands go out.
 	g.bus.Up(1)
 	for range 2 {
-		if r := <-res; r.Failed() {
+		if r := advanceUntil(g, res); r.Failed() {
 			t.Errorf("%+v", r)
 		}
 	}
@@ -431,13 +431,12 @@ func TestTheLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := make(chan core.Result, 1)
+	// The command waits for the device lane: that counts as parked.
 	g.h.Do(core.ActionRef{Name: cec.Standby, Args: []string{"sky"}}, func(r core.Result) { res <- r })
-	unpark := g.h.Park()
 	g.h.Advance(10 * time.Second)
 	if sent := g.bus.Sent(); slices.Contains(sent, "standby 4") || !slices.Contains(sent, "power? 4") {
 		t.Errorf("sent while the lane is held: %q", sent)
 	}
-	unpark()
 	release()
 	if r := <-res; r.Failed() {
 		t.Errorf("standby %+v", r)
@@ -536,8 +535,7 @@ func TestCommandsTakeTurnsOnTheBus(t *testing.T) {
 	free := g.bus.Hold(g.h.Park)
 	res := make(chan core.Result, 3)
 	g.h.Do(core.ActionRef{Name: cec.Key, Args: []string{"sky", "play"}}, func(r core.Result) { res <- r })
-	// The first command holds the bus. The two others wait for a lane:
-	// they are not parked, so the test does not settle.
+	// The first command holds the bus. The two others wait for a lane.
 	g.h.Settle()
 	g.h.Do(core.ActionRef{Name: cec.Key, Args: []string{"sky", "pause"}}, func(r core.Result) { res <- r })
 	g.h.Do(core.ActionRef{Name: cec.Key, Args: []string{"bluray", "stop"}}, func(r core.Result) { res <- r })
@@ -781,17 +779,20 @@ func TestASendThatLosesTheLinkSendsAgain(t *testing.T) {
 	default:
 	}
 	g.bus.Up(1)
-	if r := <-res; r.Failed() {
+	// cec.on then polls the power until the projector says on: the
+	// clock moves for the polls.
+	if r := advanceUntil(g, res); r.Failed() {
 		t.Errorf("%+v", r)
 	}
 	g.h.Settle()
 	n := 0
-	for _, s := range g.bus.Sent() {
+	sent := g.bus.Sent()
+	for _, s := range sent {
 		if s == "image-view-on 0" {
 			n++
 		}
 	}
 	if n != 2 {
-		t.Errorf("sent image-view-on %d times, want 2", n)
+		t.Errorf("sent image-view-on %d times, want 2: %q", n, sent)
 	}
 }
