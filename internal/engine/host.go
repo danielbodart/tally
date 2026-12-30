@@ -30,7 +30,7 @@ func (e *Engine) initHost() {
 	e.polls = map[int]*clock.Ticker{}
 	e.overlays = map[string][]module.Overlay{}
 	e.guards = map[string][]module.Guard{}
-	e.lanes = core.NewLanes()
+	e.lanes = core.NewLanes(e.park)
 	e.initBrightness()
 	e.exec = &core.Executor{
 		Lookup: func(name string) (core.Action, bool) {

@@ -117,7 +117,7 @@ func (s *sendLog) get() []string {
 // Two commands to one device are ordered, also on two transports: the
 // second starts only after the first ends.
 func TestDeviceLaneOrdersCommandsToOneDevice(t *testing.T) {
-	lanes := NewLanes()
+	lanes := NewLanes(nil)
 	if lanes.Device("sky") != lanes.Device("sky") || lanes.Device("sky") == lanes.Device("screen") {
 		t.Fatal("Device must give one lane per name")
 	}
@@ -156,7 +156,7 @@ func TestDeviceLaneOrdersCommandsToOneDevice(t *testing.T) {
 // Two devices on one transport take turns: the transport lane holds the
 // second.
 func TestTwoDevicesOnOneTransportTakeTurns(t *testing.T) {
-	lanes := NewLanes()
+	lanes := NewLanes(nil)
 	ir := NewLane()
 	first, err := AcquireBoth(context.Background(), lanes.Device("sky"), ir)
 	if err != nil {
@@ -185,7 +185,7 @@ func TestTwoDevicesOnOneTransportTakeTurns(t *testing.T) {
 
 // Two devices on two transports overlap: both hold their lanes at once.
 func TestTwoDevicesOnTwoTransportsOverlap(t *testing.T) {
-	lanes := NewLanes()
+	lanes := NewLanes(nil)
 	a, err := AcquireBoth(context.Background(), lanes.Device("sky"), NewLane())
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestTwoDevicesOnTwoTransportsOverlap(t *testing.T) {
 // A command whose ctx ends while it waits for the transport gives back
 // its device lane.
 func TestAcquireBothGivesBackTheDeviceLane(t *testing.T) {
-	lanes := NewLanes()
+	lanes := NewLanes(nil)
 	ir := NewLane()
 	held, _ := ir.Acquire(context.Background())
 	ctx, cancel := context.WithCancel(context.Background())

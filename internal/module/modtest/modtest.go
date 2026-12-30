@@ -75,7 +75,7 @@ func New(t0 time.Time) *Host {
 		actions: map[string]core.Action{}, sources: map[string]core.Source{}, open: map[string]*opened{},
 		topics: map[string][]*func(){}, followers: map[string][]string{}, overlays: map[string][]module.Overlay{}, guards: map[string][]module.Guard{}}
 	h.cond = sync.NewCond(&h.mu)
-	h.lanes = core.NewLanes()
+	h.lanes = core.NewLanes(h.Park)
 	h.exec = &core.Executor{
 		Lookup: func(name string) (core.Action, bool) {
 			h.mu.Lock()

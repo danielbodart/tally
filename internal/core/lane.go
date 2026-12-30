@@ -13,7 +13,17 @@ import (
 type Lane struct {
 	mu    sync.Mutex
 	held  bool
-	queue []chan struct{}
+	queue []waiter
+	// park, if it is not nil, counts a caller that waits as parked (see
+	// Executor.Park): it waits for the caller that holds the lane, and
+	// that one counts as work, or is parked itself.
+	park func() (unpark func())
+}
+
+// waiter is a caller that waits for its turn.
+type waiter struct {
+	turn   chan struct{}
+	unpark func()
 }
 
 // NewLane gives a free lane.
@@ -30,7 +40,11 @@ func (l *Lane) Acquire(ctx context.Context) (release func(), err error) {
 		return l.releaser(), nil
 	}
 	turn := make(chan struct{})
-	l.queue = append(l.queue, turn)
+	w := waiter{turn: turn, unpark: func() {}}
+	if l.park != nil {
+		w.unpark = l.park()
+	}
+	l.queue = append(l.queue, w)
 	l.mu.Unlock()
 	select {
 	case <-turn:
@@ -38,9 +52,10 @@ func (l *Lane) Acquire(ctx context.Context) (release func(), err error) {
 	case <-ctx.Done():
 		l.mu.Lock()
 		for i, c := range l.queue {
-			if c == turn {
+			if c.turn == turn {
 				l.queue = append(l.queue[:i], l.queue[i+1:]...)
 				l.mu.Unlock()
+				w.unpark()
 				return nil, ctx.Err()
 			}
 		}
@@ -64,7 +79,10 @@ func (l *Lane) releaser() func() {
 			}
 			next := l.queue[0]
 			l.queue = l.queue[1:]
-			close(next)
+			// Unpark on the goroutine that gives the turn, before its
+			// work can end, so a Settle waits for the next caller.
+			next.unpark()
+			close(next.turn)
 		})
 	}
 }
@@ -79,10 +97,14 @@ func (l *Lane) releaser() func() {
 type Lanes struct {
 	mu     sync.Mutex
 	byName map[string]*Lane
+	park   func() (unpark func())
 }
 
-// NewLanes gives an empty set of device lanes.
-func NewLanes() *Lanes { return &Lanes{byName: map[string]*Lane{}} }
+// NewLanes gives an empty set of device lanes. park (it may be nil)
+// counts a caller that waits for a lane as parked.
+func NewLanes(park func() (unpark func())) *Lanes {
+	return &Lanes{byName: map[string]*Lane{}, park: park}
+}
 
 // Device gives the lane of a device, the same one for each call with
 // the same name.
@@ -92,7 +114,7 @@ func (l *Lanes) Device(name string) *Lane {
 	if d := l.byName[name]; d != nil {
 		return d
 	}
-	d := NewLane()
+	d := &Lane{park: l.park}
 	l.byName[name] = d
 	return d
 }
