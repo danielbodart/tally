@@ -72,7 +72,7 @@ build() {
 }
 
 # What a GitHub release carries: a binary per architecture, the systemd user
-# unit that runs it, and their checksums. The names are what the README's
+# unit that runs it, the program for the Harmony remote, and their checksums. The names are what the README's
 # install snippet and every releases/latest/download link point at, so they
 # stay put; x64 is Go's amd64.
 release() {
@@ -83,7 +83,9 @@ release() {
   compile "$v" amd64 "$dir/tally-linux-x64"
   compile "$v" arm64 "$dir/tally-linux-arm64"
   cp systemd/tally.service "$dir/"
-  (cd "$dir" && sha256sum tally-linux-x64 tally-linux-arm64 tally.service > SHA256SUMS)
+  (cd remote && zig build)
+  cp remote/zig-out/bin/tally-remote "$dir/tally-remote-harmony"
+  (cd "$dir" && sha256sum tally-linux-x64 tally-linux-arm64 tally-remote-harmony tally.service > SHA256SUMS)
   echo "built $dir $v"
 }
 
