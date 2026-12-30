@@ -62,7 +62,7 @@ THE SOFTWARE.
 
 - Parts, all in the program for the Harmony remote ([`remote/`](remote/)):
   - the points of the battery curve, in `remote/src/info.zig`,
-  - the settings of the vibration chip, in `remote/src/info.zig`,
+  - the settings of the vibration chip, in `remote/src/motor.zig`,
   - the search for the clock of the IR carrier, in `remote/src/ir.zig`.
 - Source: <https://github.com/Harmony-NG/harmony-ng>.
 - Licence: MIT. The text follows.
