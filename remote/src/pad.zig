@@ -239,11 +239,11 @@ pub const Pad = struct {
         text.fill(page, 0, 0, text.W, 40, if (on) 0x2ecd else 0xfd80);
         text.write(page, 8, 6, if (on) "Trackpad" else "No computer", 0);
         const lines = [_][]const u8{ "Tap    left", "Hold   right", "2 taps right", "2 fing scroll" };
-        for (lines, 0..) |s, n| text.write(page, 36, 90 + n * 32, s, grey);
+        for (lines, 0..) |s, n| text.write(page, 26, 74 + n * 32, s, grey);
         const names = [_][]const u8{ "No delay", "10 ms", "50 ms, losses" };
         const colors = [_]u16{ 0x2ecd, 0xffe0, 0xf9a6 };
-        text.fill(page, 0, 280, text.W, 40, colors[p.mode]);
-        text.write(page, 8, 286, names[p.mode], 0);
+        text.fill(page, 0, 250, text.W, 40, colors[p.mode]);
+        text.write(page, 8, 256, names[p.mode], 0);
     }
 };
 

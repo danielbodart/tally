@@ -1,15 +1,16 @@
-//! A Sky remote for the Harmony Ultimate One. The hard keys send the infrared codes of the Sky Stream
-//! remote. The screen shows Tally's keys two across with Sky live: another key shows FAILED, then the
-//! screen returns to Sky. Runs from RAM and writes nothing to flash.
+//! The remote of tally, as a prototype. The hard keys send the infrared codes of the Sky Stream remote while
+//! Sky is live. The screen shows the pages of ui.zig, and switches no real device. Runs from RAM and writes
+//! nothing to flash.
 //! The display goes off after 30 seconds without use. A key wakes it and also works; a touch only wakes it.
 //! Arguments, all optional: milliseconds to run (0: no limit), screen, keys, touch, infrared, milliseconds
 //! until the display goes off, another place for the power files (tests), the port of the trackpad.
-//! PC opens the trackpad, which moves the pointer of a computer (tools/trackpad.py). Exit closes it.
+//! The trackpad page moves the pointer of a computer (tools/trackpad.py). Exit, or a swipe along the bottom, leaves it.
 //! Menu held for a second opens the info screen; Menu, Back or a tap closes it. A tap gives a short vibration.
 //! On battery, deep sleep follows 2 seconds after the display goes off. A key or motion ends it.
 const std = @import("std");
 const sys = @import("sys.zig");
-const Scroll = @import("scroll.zig").Scroll;
+const ui_ = @import("ui.zig");
+const Ui = ui_.Ui;
 const ir = @import("ir.zig");
 const power_ = @import("power.zig");
 const text = @import("text.zig");
@@ -31,13 +32,8 @@ pub const std_options: std.Options = .{ .enable_segfault_handler = false };
 
 const W = text.W;
 const H = text.H;
-const K = 120;
-const rows = 4;
 const bar = 44;
-const images = std.mem.bytesAsSlice(u16, @as([]align(2) const u8, &img_bytes));
-const img_bytes align(2) = @embedFile("assets/keys.rgb565").*;
 const GW = text.GW;
-const names = [_][]const u8{ "Sky", "Google TV", "Blu-ray", "All off", "Switch", "PC", "PlayStation", "Lights" };
 
 const Page = text.Page;
 
@@ -102,75 +98,16 @@ fn action(key: u16) ?Action {
     };
 }
 
-/// The try of a key that is not Sky: live for a moment, then FAILED with a short shake.
-const Try = struct {
-    key: usize,
-    start: i64,
-    const trying = 350_000;
-    const shake = 400_000;
-    const end = trying + 1_500_000; // Tally shows a failure for 1.5 s
-
-    fn failed(a: Try, t: i64) bool { return t - a.start >= trying; }
-    fn done(a: Try, t: i64) bool { return t - a.start >= end; }
-    fn offset(a: Try, t: i64) i32 {
-        const e = t - a.start - trying;
-        if (e < 0 or e >= shake) return 0;
-        const swing = [_]i32{ 0, 7, 10, 7, 0, -7, -10, -7 };
-        const amount: i32 = @intCast(shake - e);
-        return @divTrunc(swing[@intCast(@divTrunc(e, 12_000) & 7)] * @divTrunc(amount, 1000), shake / 1000);
-    }
-};
+/// What a hard key does while another source than Sky is live. The prototype only shows it.
+fn mapped(live: ?usize, key: u16) bool {
+    return switch (key) {
+        103, 108, 105, 106, 352, 28, 158, 412, 102, 174, 207, 119, 128, 168, 159, 139, 127, 358 => live == 1 or live == 2,
+        else => false,
+    };
+}
 
 const Label = struct { text: []const u8, until: i64, bad: bool = false };
 
-const Look = struct { scroll: i32, pressed: ?usize = null, label: ?Label = null, attempt: ?Try = null, now: i64 };
-
-const failed_faces = 8;
-const sky_on = 16;
-
-fn draw(p: Page, look: Look) void {
-    const top: usize = @intCast(look.scroll);
-    const list_h: usize = if (look.label != null) H - bar else H;
-    for (0..list_h) |y| {
-        const cy = y + top;
-        const row = cy / K;
-        const iy = cy % K;
-        for (0..2) |col| {
-            const k = row * 2 + col;
-            var face = k;
-            var dx: i32 = 0;
-            var ring: ?u16 = if (look.pressed == k) 0xffff else null;
-            if (look.attempt) |a| {
-                if (k == 0) face = sky_on;
-                if (k == a.key) {
-                    if (a.failed(look.now)) {
-                        face = failed_faces + k;
-                        dx = a.offset(look.now);
-                    } else ring = 0xffff;
-                }
-            }
-            const src = images[(face * K + iy) * K ..][0..K];
-            const dst = p[y * W + col * K ..][0..K];
-            if (dx == 0) @memcpy(dst, src) else {
-                const n: usize = @abs(dx);
-                if (dx > 0) {
-                    @memset(dst[0..n], 0);
-                    @memcpy(dst[n..], src[0 .. K - n]);
-                } else {
-                    @memcpy(dst[0 .. K - n], src[n..]);
-                    @memset(dst[K - n ..], 0);
-                }
-            }
-            if (ring) |c| {
-                if (iy < 4 or iy >= K - 4) @memset(dst, c) else {
-                    @memset(dst[0..4], c);
-                    @memset(dst[K - 4 ..], c);
-                }
-            }
-        }
-    }
-    if (look.label) |l| drawLabel(p, l);
-}
 fn drawLabel(p: Page, l: Label) void {
     @memset(p[(H - bar) * W ..], if (l.bad) 0xfd80 else 0x2ecd);
     const n: usize = @min(l.text.len, W / GW);
@@ -191,6 +128,9 @@ fn absMax(fd: i32, axis: usize, default: i32) i32 {
     var a: [6]i32 = @splat(0); // struct input_absinfo: value, minimum, maximum, ...
     return if (sys.ioctl(fd, 0x80184540 + axis, @intFromPtr(&a)) and a[2] > 0) a[2] else default;
 }
+
+/// The picture of the trackpad, for its page.
+var pad_picture: [W * H]u16 = undefined;
 
 /// The frame before it is copied to the screen, for a DRM display driver.
 var back: [W * H]u16 = undefined;
@@ -251,7 +191,10 @@ pub fn main(init: std.process.Init.Minimal) void {
     const power: power_.Power = .{ .root = args.next() orelse "" };
     var pad: Pad = .{};
     pad.open(std.fmt.parseInt(u16, args.next() orelse "5577", 10) catch 5577);
-    var pad_on = false;
+    ui_.load();
+    var ui: Ui = .{};
+    var pad_touch = false; // the trackpad has this touch
+    var pad_on = false; // the trackpad page shows
     const trace = power.open("/tmp/touch.log", 0o1101); // write, create, empty
     var pad_shown = false; // the state of the connection in the picture
     var raw = [2]i32{ 0, 0 };
@@ -275,19 +218,14 @@ pub fn main(init: std.process.Init.Minimal) void {
     const max_y = absMax(touch, 1, 1009);
     sys.print("start: pan={} drm={} touch 0-{d} x 0-{d}\n", .{ can_pan, drm, max_x, max_y });
 
-    var scroll: Scroll = .{ .max = rows * K - H };
     var fds = [_]sys.PollFd{ .{ .fd = keys }, .{ .fd = touch }, .{ .fd = power.openMotion() }, .{ .fd = pad.fd } };
     var page: usize = 0;
-    var pressed: ?usize = null;
     var label: ?Label = null;
-    var attempt: ?Try = null;
     var info: info_.Info = .{ .power = power };
     var info_on = false;
     var menu_at: ?i64 = null; // Menu is down: its function depends on how long
     var motor: info_.Motor = .{ .fd = power.open("/dev/drv2605", 1), .bus = power.open("/dev/i2c-1", 2) };
     motor.check("at the start");
-    var buzzes: u8 = 0; // of the two for a failure
-    var home = false; // the list glides back to Sky
     var held_key: u16 = 0;
     var touch_key_at: i64 = 0;
     var x: i32 = 0;
@@ -327,40 +265,40 @@ pub fn main(init: std.process.Init.Minimal) void {
             pad_shown = !pad_shown;
             dirty = true;
         }
-        if (scroll.moving()) {
-            scroll.step(t - last);
-            dirty = true;
+        if (ui.moving()) dirty = true;
+        switch (ui.step(t, t - last)) {
+            .live => {
+                sys.print("{s} is live\n", .{ui_.names[ui.live.?]});
+                motor.pulse(20);
+                dirty = true;
+            },
+            .all_off => {
+                sys.print("all off\n", .{});
+                motor.pulse(80);
+                dirty = true;
+            },
+            else => {},
         }
+        const on_pad = ui.page() == .trackpad and ui.off == 0;
+        if (pad_on and !on_pad) {
+            sys.print("trackpad left, {d} movements\n", .{pad.reports});
+            pad.release(t);
+        }
+        if (on_pad and !pad_on) dirty = true;
+        pad_on = on_pad;
         last = t;
         if (label) |l| if (t > l.until) {
             label = null;
             dirty = true;
         };
-        if (attempt) |a| {
-            if (buzzes < 2 and t - a.start >= Try.trying + @as(i64, buzzes) * 150_000) {
-                motor.pulse(60);
-                buzzes += 1;
-            }
-            if (a.done(t)) {
-                attempt = null;
-                home = true;
-            }
-            dirty = true;
-        }
-        if (home) {
-            scroll.pos -= @min(scroll.pos, @divTrunc(scroll.pos, 6) + 1);
-            home = scroll.pos > 0;
-            dirty = true;
-        }
         if (inhibit) |fd| if (t - touched > 2_000_000) {
             touched = t;
             if (contact) {
                 sys.print("touch: no signal for 2 s, cancelled\n", .{});
                 pad.cancel(t);
                 waking_touch = !pad_on; // the trackpad goes on with a finger that rests
-                scroll.down = false;
-                scroll.speed = 0;
-                pressed = null;
+                pad_touch = false;
+                ui.cancel();
                 dirty = true;
             }
             sys.write(fd, "1");
@@ -371,8 +309,6 @@ pub fn main(init: std.process.Init.Minimal) void {
             info_on = !info_on;
             sys.print("info screen {s}\n", .{if (info_on) "on" else "off"});
             if (info_on) info.open();
-            attempt = null;
-            pressed = null;
             motor.pulse(40);
             dirty = true;
         };
@@ -380,13 +316,11 @@ pub fn main(init: std.process.Init.Minimal) void {
             info.update(t, on_battery);
             dirty = true;
         }
-        if (display.on and t - used > idle_ms * 1000 and !sender.active() and !scroll.down and !scroll.moving() and attempt == null) {
+        if (display.on and t - used > idle_ms * 1000 and !sender.active() and !ui.busy()) {
             display.sleep();
             info_on = false;
             label = null;
-            pressed = null;
-            home = false;
-            scroll.pos = 0;
+            ui.reset();
             off_at = t;
             sys.print("display off\n", .{});
         }
@@ -433,10 +367,11 @@ pub fn main(init: std.process.Init.Minimal) void {
             if (info_on) {
                 info.draw(target, if (gaps > 0 and gap_us > 0) @intCast(@divTrunc(@as(i64, gaps) * 1_000_000 + @divTrunc(gap_us, 2), gap_us)) else 0);
                 if (label) |l| drawLabel(target, l);
-            } else if (pad_on) {
-                pad.draw(target, t);
+            } else {
+                if (ui.page() == .trackpad or ui.off != 0) pad.draw(&pad_picture, t);
+                ui.draw(target, &pad_picture, t);
                 if (label) |l| drawLabel(target, l);
-            } else draw(target, .{ .scroll = scroll.pos, .pressed = pressed, .label = label, .attempt = attempt, .now = t });
+            }
             const b = sys.now();
             if (can_pan) {
                 vinfo[5] = @intCast(page * H);
@@ -469,7 +404,7 @@ pub fn main(init: std.process.Init.Minimal) void {
         // 12 ms for one frame: the panel shows about 85 frames each second.
         const spent: i32 = @intCast(@min(@divTrunc(sys.now() - t, 1000), 12));
         // The wait for the refresh sets the pace on a DRM driver.
-        sys.poll(&fds, if (scroll.moving() or attempt != null or home) (if (drm) 0 else 12 - spent) else if (sender.active() or pad.busy()) 10 else if (info_on or menu_at != null) 50 else 100);
+        sys.poll(&fds, if (ui.moving()) (if (drm) 0 else 12 - spent) else if (sender.active() or pad.busy()) 10 else if (info_on or menu_at != null) 50 else 100);
         for (&fds, 0..) |*f, i| {
             if (f.revents & 1 == 0) continue;
             if (i == 3) {
@@ -498,11 +433,7 @@ pub fn main(init: std.process.Init.Minimal) void {
                     if (e.value == 0 and e.code == held_key) sender.release();
                     // The trackpad takes every key but Power, Volume and Mute.
                     if (pad_on and !info_on and !(e.code >= 113 and e.code <= 116)) {
-                        if (e.code == 174 and e.value == 1) {
-                            sys.print("trackpad closed, {d} movements\n", .{pad.reports});
-                            pad.release(et);
-                            pad_on = false;
-                        } else pad.key(e.code, e.value, et);
+                        if (e.code == 174 and e.value == 1) ui.home() else pad.key(e.code, e.value, et);
                         if (e.code >= 174) dirty = true;
                         continue;
                     }
@@ -529,7 +460,13 @@ pub fn main(init: std.process.Init.Minimal) void {
                     held_key = e.code;
                     sender.release();
                     dirty = true;
-                    if (action(e.code)) |a| {
+                    // Volume and Mute work with each source, and the rest follows the live one.
+                    if (ui.live != ui_.sky and !(e.code >= 113 and e.code <= 115)) {
+                        const known = mapped(ui.live, e.code);
+                        const live = if (ui.live) |k| ui_.names[k] else "nothing";
+                        sys.print("key {d} {s}: {s}{s}\n", .{ e.code, keyName(e.code), if (known) "would go to " else "no function for ", live });
+                        label = .{ .text = if (known) keyName(e.code) else if (ui.live == null) "Nothing is live" else "No function", .until = et + 700_000, .bad = !known };
+                    } else if (action(e.code)) |a| {
                         const r = sender.press(a.code, a.frames, a.repeat, et);
                         sys.print("key {d} {s}: {s}, {d} us\n", .{ e.code, keyName(e.code), @tagName(r), sys.now() - et });
                         label = .{ .text = if (r == .failed) "Infrared failed" else keyName(e.code), .until = et + 700_000, .bad = r == .failed };
@@ -562,35 +499,21 @@ pub fn main(init: std.process.Init.Minimal) void {
                                 motor.pulse(30);
                                 dirty = true;
                             }
-                        } else if (pad_on) {
+                        } else if (pad_touch or (contact and pad_on and ui.forPad(y))) {
+                            pad_touch = contact;
                             if (pad.touch(contact, contact and pad.second(motor.bus, trace, et), raw[0], raw[1], et)) motor.pulse(20);
-                        } else if (contact and !scroll.down) {
-                            home = false;
-                            scroll.press(y, et);
-                            pressed = @intCast(@divTrunc(y + scroll.pos, K) * 2 + @divTrunc(x, K));
-                            dirty = true;
-                        } else if (contact) {
-                            const before = scroll.pos;
-                            scroll.move(y, et);
-                            if (scroll.moved and pressed != null) {
-                                pressed = null;
-                                dirty = true;
-                            }
-                            if (scroll.pos != before) dirty = true;
-                        } else if (scroll.down) {
-                            if (scroll.release(et)) {
-                                const k = pressed.?;
-                                sys.print("tap {s} at {d},{d}\n", .{ names[k], x, y });
+                        } else {
+                            const page_before = ui.at;
+                            const was_down = ui.down;
+                            const event = ui.touch(contact, x, y, et);
+                            if (contact or was_down) dirty = true;
+                            if (event == .tap) {
+                                sys.print("tap at {d},{d} on {s}\n", .{ x, y, @tagName(ui.page()) });
                                 motor.pulse(30);
-                                buzzes = 0;
-                                if (k == 5) {
-                                    pad_on = true;
-                                    pad_shown = pad.connected(et);
-                                } else if (k > 0) attempt = .{ .key = k, .start = et } else home = true;
-                            } else sys.print("scroll to {d}, speed {d}; {d} frames, draw {d} us, show {d} us, worst {d} us, copy {d} us, a frame each {d} us\n", .{
-                                scroll.pos, scroll.speed, frames, @divTrunc(draw_us, frames), @divTrunc(pan_us, frames), worst, @divTrunc(copy_us, frames), @divTrunc(gap_us, @max(gaps, 1)) });
-                            pressed = null;
-                            dirty = true;
+                            }
+                            if (ui.at != page_before) sys.print("page {s}\n", .{@tagName(ui.page())});
+                            if (was_down and !contact and frames > 0) sys.print("speed: {d} frames, draw {d} us, show {d} us, worst {d} us, copy {d} us, a frame each {d} us\n", .{
+                                frames, @divTrunc(draw_us, frames), @divTrunc(pan_us, frames), worst, @divTrunc(copy_us, frames), @divTrunc(gap_us, @max(gaps, 1)) });
                         }
                     },
                     else => {},
@@ -608,7 +531,7 @@ pub fn main(init: std.process.Init.Minimal) void {
                 sys.print("display on, {d} ms\n", .{@divTrunc(used - w, 1000)});
             }
         }
-        if (fds[0].fd < 0 and fds[1].fd < 0 and !scroll.moving() and !dirty and attempt == null and !home and !sender.active() and menu_at == null) break;
+        if (fds[0].fd < 0 and fds[1].fd < 0 and !ui.busy() and !dirty and !sender.active() and menu_at == null) break;
     }
     sys.print("end: {d} frames, draw {d} us, show {d} us, worst {d} us\n", .{ frames, @divTrunc(draw_us, @max(frames, 1)), @divTrunc(pan_us, @max(frames, 1)), worst });
 }

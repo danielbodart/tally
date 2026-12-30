@@ -26,7 +26,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
 
     const step = b.step("test", "Run the unit tests on this computer");
-    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad" }) |name| {
+    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "ui" }) |name| {
         const t = b.addTest(.{
             .name = name,
             .root_module = b.createModule(.{

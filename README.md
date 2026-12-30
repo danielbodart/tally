@@ -113,6 +113,8 @@ tally --version
 
 `tally sim` runs the deck with no Denon, CEC bus or IR unit. See [`docs/simulator.md`](docs/simulator.md).
 
+`remote/` has a second program, for a Logitech Harmony touchscreen remote. It does not talk to tally yet. See [`docs/harmony-remote.md`](docs/harmony-remote.md).
+
 Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the full deck. The files:
 
 - Each `key-*.png` is the 120 × 120 image that the deck gets, with the key area applied.
@@ -1564,7 +1566,7 @@ tally draws each face as SVG. Its own rasterizer in pure Go makes the pixels ([`
 
 ## Development
 
-The code of tally is in Go. [mise](https://mise.jdx.dev) pins the Go toolchain. [`./run`](run) holds every build command, so CI runs the same commands as you do.
+The code of tally is in Go. The program for the Harmony remote is in Zig. [mise](https://mise.jdx.dev) pins both toolchains. [`./run`](run) holds every build command, so CI runs the same commands as you do.
 
 ```sh
 mise install
@@ -1573,6 +1575,7 @@ mise install
 ./run render    # draw examples/desk.json to dist/render
 ./run build     # one binary for this machine, in dist/tally
 ./run release   # the release binaries, unit and checksums, in dist/release
+./run remote    # the program for the Harmony remote: its tests, its build and the simulated cases
 ```
 
 The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix shell nixpkgs#gcc`. The MPRIS and display tests start a private `dbus-daemon`. If there is no `dbus-daemon`, these tests skip.

@@ -5,8 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 # case: how long it runs in ms, then the patterns that its output must have. "!" is a pattern that must not come.
 CASES = {
-    "tap": (4000, r"tap Google TV", r"vibration: 03 1e 00 03 3c 00 03 3c 00\n", r"display off"),
-    "scroll": (4000, r"scroll to 160,", "!tap "),
+    "tap": (4000, r"tap at 180,60 on sources", r"Google TV is live", r"vibration: 03 1e 00 03 14 00\n", r"display off"),
+    "scroll": (4000, "!tap ", "!page ", r"speed: "),
     "key": (4000, r"key 207 Play: queued", r"key 128 Stop: no Sky code", r"infrared: 0081683 0081683 0081683 008163e 008163e 008163e"),
     "hold": (4000, r"key 108 Down", r"infrared: 0081659 0081659 0081659 0081659"),
     "sleep": (16000, r"sleep requests: \['mem'\]", r"woken by key", r"deep sleep: end[^\n]*\ndisplay on"),
@@ -15,7 +15,9 @@ CASES = {
     "glitch": (20000, r"power: battery\npower: external", r"sleep requests: \[\]"),
     "menu": (4000, r"infrared: 008162c 008162c 008162c", "!info screen"),
     "info": (4000, r"info screen on", r"infrared: \?", r"vibration: 03 28 00\n"),
-    "pad": (4600, r"moved 180 90 wheel -1 buttons \[\(272, 1\), \(272, 0\), \(272, 1\), \(272, 0\), \(273, 1\), \(273, 0\)\]"),
+    "swipe": (4000, r"page sound", "!tap "),
+    "alloff": (4000, r"all off", r"key 103 Up: no function for nothing", r"infrared: \?", "!tap "),
+    "pad": (6600, r"PC is live", r"moved 180 90 wheel -1 buttons \[\(272, 1\), \(272, 0\), \(272, 1\), \(272, 0\), \(273, 1\), \(273, 0\)\]"),
 }
 
 

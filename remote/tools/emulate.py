@@ -1,4 +1,4 @@
-"""Runs zig-out/bin/tally-remote in qemu-arm with recorded touches and keys, and saves the last screen: emulate.py QEMU OUT.png tap|scroll|key|hold|sleep|usb|alarm|glitch|menu|info|pad [ms]
+"""Runs zig-out/bin/tally-remote in qemu-arm with recorded touches and keys, and saves the last screen: emulate.py QEMU OUT.png tap|scroll|key|hold|sleep|usb|alarm|glitch|menu|info|swipe|alloff|pad [ms]
 It also reads the infrared pattern back into codes."""
 import os, struct, subprocess, sys, tempfile, threading, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +15,11 @@ if what == "scroll":
     touch = at(100, 300) + ev(3, 24, 50) + ev(0, 0, 0)
     for y in range(300, 80, -20):
         touch += at(100, y) + ev(0, 0, 0)
+    touch += ev(3, 24, 0) + ev(0, 0, 0)
+if what == "swipe":  # to the left: the next page
+    touch = at(200, 100) + ev(3, 24, 50) + ev(0, 0, 0)
+    for x in range(180, 60, -20):
+        touch += at(x, 100) + ev(0, 0, 0)
     touch += ev(3, 24, 0) + ev(0, 0, 0)
 if what == "key":
     for k in (412, 207, 103, 352, 158, 128, 115):
@@ -54,13 +59,16 @@ with tempfile.TemporaryDirectory() as d:
                  "sys/bus/i2c/devices/1-0034/time": "1000", "sys/bus/i2c/devices/1-0034/wakeup_event": "alarm" if what == "alarm" else "key"}.items():
         os.makedirs(os.path.dirname(p("root/" + f)), exist_ok=True)
         open(p("root/" + f), "w").write(v + ("\n" if v else ""))
-    if what in ("sleep", "usb", "alarm", "glitch", "info", "pad"):  # inputs that stay open and silent
+    if what in ("sleep", "usb", "alarm", "glitch", "info", "alloff", "pad"):  # inputs that stay open and silent
         for n in ("keys", "touch"):
             os.remove(p(n)); os.mkfifo(p(n))
             pipes.append(os.open(p(n), os.O_RDWR))
     if what == "info":  # Menu goes down, and up again after 2 seconds
         for after, v in ((0.5, 1), (2.5, 0)):
             threading.Timer(after, lambda v=v: os.write(pipes[0], ev(1, 139, v) + ev(0, 0, 0))).start()
+    if what == "alloff":  # a hold on All off, then a key with no source
+        for after, n, b in ((0.5, 1, at(180, 180) + ev(3, 24, 50) + ev(0, 0, 0)), (2.0, 1, ev(3, 24, 0) + ev(0, 0, 0)), (2.3, 0, ev(1, 103, 1) + ev(0, 0, 0))):
+            threading.Timer(after, lambda n=n, b=b: os.write(pipes[n], b)).start()
     port = 20000 + os.getpid() % 20000
     mouse = type("FakeMouse", (), {"seen": [], "emit": lambda m, e: m.seen.append(e)})()
     if what == "pad":
@@ -76,15 +84,15 @@ with tempfile.TemporaryDirectory() as d:
         plan += [(1.6 + n * .02, put(1, raw(200 + 20 * n, 200 + 10 * n) + ev(0, 0, 0))) for n in range(1, 12)]
         plan += [(2.0, put(1, up)), (2.2, put(1, raw(400, 400) + on)), (2.3, put(1, up)), (2.5, put(0, press(352))), (2.6, put(0, lift(352))),
                  (2.7, put(0, press(108))), (2.8, put(0, lift(108))), (3.0, put(0, press(400))), (3.1, put(1, on)), (3.75, put(1, up))]
-        for after, f in plan:
-            threading.Timer(after, f).start()
-        threading.Thread(target=trackpad.run, args=(mouse, "127.0.0.1", port, 4.3, 1), daemon=True).start()
+        for i, (after, f) in enumerate(plan):  # the PC needs 1.2 s to be live, and the page then slides in
+            threading.Timer(after + (2 if i > 1 else 0), f).start()
+        threading.Thread(target=trackpad.run, args=(mouse, "127.0.0.1", port, 6.3, 1), daemon=True).start()
     exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "zig-out", "bin", "tally-remote")
     if what == "glitch":  # "battery" for 3 seconds while the cable is in
         src = p("root/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource")
         for after, v in ((3, "battery"), (6, "usb")):
             threading.Timer(after, lambda v=v: open(src, "w").write(v + "\n")).start()
-    r = subprocess.run([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, ms, p("fb"), p("keys"), p("touch"), p("ir"), "30000" if what in ("info", "pad") else "300", p("root"), str(port)], capture_output=True, text=True, timeout=40)
+    r = subprocess.run([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, ms, p("fb"), p("keys"), p("touch"), p("ir"), "30000" if what in ("info", "alloff", "pad") else "300", p("root"), str(port)], capture_output=True, text=True, timeout=40)
     print(r.stdout + r.stderr, "exit", r.returncode)
     print("sleep requests:", open(p("root/sys/power/state")).read().split())
     print("vibration:", open(p("root/dev/drv2605"), "rb").read().hex(" "))

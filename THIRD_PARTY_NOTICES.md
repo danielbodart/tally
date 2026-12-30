@@ -1,6 +1,6 @@
 # Third-party notices
 
-Some built-in icons of tally come from other icon sets. The files are in [`look/theme/icons/`](look/theme/icons/). Each file keeps its source and its licence in a comment. tally keeps only the paths of a file when it draws a key. Thus the comment does not go into a face.
+Some built-in icons of tally come from other icon sets, and some parts of the program for the Harmony remote come from Harmony-NG. The icon files are in [`look/theme/icons/`](look/theme/icons/). Each file keeps its source and its licence in a comment. tally keeps only the paths of a file when it draws a key. Thus the comment does not go into a face.
 
 ## Trademarks
 
@@ -57,6 +57,40 @@ THE SOFTWARE.
 - Licence: public domain. Wikimedia Commons marks the files as not copyrighted, but trademarked.
 - Changes: the `dvd` file has a viewBox 1.3 times smaller, with the same centre. The path does not change.
 - Blu-ray Disc is a trademark of the Blu-ray Disc Association. DVD is a trademark of DVD Format/Logo Licensing Corporation.
+
+## Harmony-NG
+
+- Parts, all in the program for the Harmony remote ([`remote/`](remote/)):
+  - the points of the battery curve, in `remote/src/info.zig`,
+  - the settings of the vibration chip, in `remote/src/info.zig`,
+  - the search for the clock of the IR carrier, in `remote/src/ir.zig`.
+- Source: <https://github.com/Harmony-NG/harmony-ng>.
+- Licence: MIT. The text follows.
+- Changes: written again in Zig.
+
+```text
+MIT License
+
+Copyright (c) 2026 iranl and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## tally
 
