@@ -436,6 +436,30 @@ This document calls it "the MCE unit".
 - tally writes pulses to `/dev/lirc0` with file writes and one ioctl for the carrier. This needs no new dependency.
 - The MCE unit is also an input device. moonlight-qt opens all input devices, so it can see the received keys.
 
+## Nintendo Switch OLED
+
+The console is a Switch 1 (OLED model). When it sleeps in the dock, it leaves the CEC bus. tally cannot wake it yet.
+
+### Wake methods (research, not tested)
+
+These results come from what the sources report. Nobody tested them in the play room.
+
+| Method | Result |
+|---|---|
+| CEC | No source shows a CEC message that wakes it. "Match TV Power State" works one way: a Switch that wakes turns the TV on, and TV off puts the Switch to sleep. |
+| Bluetooth from the Pi | Does not work. The wake is a special radio exchange that BlueZ cannot send ([joycontrol issue 8](https://github.com/Poohl/joycontrol/issues/8)). |
+| Wired USB pad in the dock | Does not work. HOME on a wired pad does not wake it ([HORI](https://hori.jp/support/nsw/homebutton)). |
+| Wake-on-LAN, IR, Nintendo apps | No source shows a wake. |
+| Dock power cycle | Can work. [SwitchWaker](https://github.com/BRUNOsys-UG/SwitchWaker) says that the console wakes for a short time when the dock power comes back. Needs a smart plug. |
+| ESP32 as a Pro Controller | Can work. [NS1-Wakeup-Demo](https://github.com/khatharr/NS1-Wakeup-Demo) wakes a Switch 1. It needs a classic ESP32, chip revision 3, on USB serial. Not confirmed by others. Licence CC BY-NC. |
+| Real Pro Controller, HOME wired to a Pi GPIO | Most dependable. A paired controller that sends HOME is the normal wake. Needs a transistor or an optocoupler and soldering. |
+
+Order to try:
+
+1. Unplug the dock power for some seconds. Plug it in again. Watch CEC: the Switch must claim the active source.
+2. If that fails, try the ESP32.
+3. If that fails, wire a Pro Controller to a GPIO pin.
+
 ## Lights and blinds (later)
 
 - Dan has IKEA lights on a **TRÅDFRI gateway**.
@@ -578,3 +602,4 @@ All off is at the end of the top row, away from the input keys.
 4. Turn off "Power Off Control" on the Denon. Make sure that the Denon does not follow the projector off now.
 5. Measure the maximum navigation step rate of each device, on each channel (IR and CEC).
 6. Compare CEC and IR for each key of each device: the delay, and how often a step is lost.
+7. Test the dock power cycle on the Switch: does it wake and claim the active source?
