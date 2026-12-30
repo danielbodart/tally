@@ -102,7 +102,7 @@ pub const Info = struct {
         if (i.charge()) |pct| {
             const end = look.text(p, .huge, 16, 58, std.fmt.bufPrint(&b, "{d}", .{pct}) catch "", look.white);
             _ = look.text(p, .percent, end + 4, 58, "%", look.dim);
-            const color: u16 = if (pct < 15) look.red else if (pct < 35) look.orange else look.green;
+            const color: u16 = if (pct < 15) look.red else if (pct < 35) look.amber else look.green;
             // At least the round end shows.
             const right = 16 + @max(7, @divTrunc(208 * @as(i32, pct), 100));
             look.drawCut(p, .battery, 16, 70, right - 3, color);
@@ -114,7 +114,7 @@ pub const Info = struct {
         line(p, 0, 88, switch (state) {
             .ok => "Connected",
             .waiting => "Waiting",
-            .gone => "No answer",
+            .gone => look.no_connection,
         });
         line(p, 120, 88, if (state != .ok) "Not in use" else if (round_trip) |us|
             (if (us < 1000) "Cable, < 1 ms" else std.fmt.bufPrint(&b, "Cable, {d} ms", .{@min(@divTrunc(us + 500, 1000), 9999)}) catch "")
@@ -125,7 +125,7 @@ pub const Info = struct {
         const hours = i.minutes / 60;
         line(p, 0, 192, if (hours < 48) std.fmt.bufPrint(&b, "{d} h {d} min", .{ hours, i.minutes % 60 }) catch "" else std.fmt.bufPrint(&b, "{d} d {d} h", .{ hours / 24, hours % 24 }) catch "");
         line(p, 120, 192, if (rate > 0) std.fmt.bufPrint(&b, "{d} per second", .{rate}) catch "" else "Not measured");
-        line(p, 0, 244, if (i.radio) |r| std.fmt.bufPrint(&b, "{d}.{d:0>2}", .{ r[0], r[1] }) catch "" else "No answer");
+        line(p, 0, 244, if (i.radio) |r| std.fmt.bufPrint(&b, "{d}.{d:0>2}", .{ r[0], r[1] }) catch "" else "No connection");
         // A spirit level: the dot is in the middle when the remote lies flat.
         const dx, const dy = bubble(i.xyz, 14);
         look.draw(p, .bubble, 175 + dx, 265 + dy, null);

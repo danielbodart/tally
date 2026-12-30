@@ -17,7 +17,7 @@ pub const white = rgb(0xF4F4F5);
 pub const dim = rgb(0xA5A8AE);
 pub const off_dot = rgb(0x4A4D54);
 pub const green = rgb(0x2BD46A);
-pub const orange = rgb(0xF0962E);
+pub const amber = rgb(0xF0962E);
 pub const red = rgb(0xFF453A);
 
 /// As Go does it: to the nearest step.
@@ -83,6 +83,9 @@ pub fn textMiddle(out: Screen, font: Font, x: i32, y: i32, s: []const u8, color:
     _ = text(out, font, x - (width(font, s) >> 4), y, s, color);
 }
 
+/// The words for a tally that does not answer, also on the info screen.
+pub const no_connection = "No connection";
+
 /// The bar at the bottom while tally does not answer. The last book stays above it.
 pub fn gone(out: Screen) void {
     const top = H - 26;
@@ -94,7 +97,7 @@ pub fn gone(out: Screen) void {
 pub fn nothing(out: Screen, is_gone: bool) void {
     pixels.fill(out, 0);
     draw(out, .panel, 0, 0, null);
-    textMiddle(out, .value, W / 2, 143, if (is_gone) "No connection" else "Waiting for tally", white);
+    textMiddle(out, .value, W / 2, 143, if (is_gone) no_connection else "Waiting for tally", white);
     textMiddle(out, .soft, W / 2, 166, if (is_gone) "tally does not answer" else "The pages come soon", dim);
     if (is_gone) gone(out);
 }
