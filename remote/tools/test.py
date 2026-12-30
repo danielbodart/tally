@@ -1,22 +1,23 @@
-"""Runs each simulated case of tools/emulate.py at the same time: test.py QEMU [OUT_DIR]
+"""Runs the simulated cases of tools/emulate.py, all at the same time, and beside them those of tools/starter.py,
+four at a time, because the first ones need the processor: test.py QEMU [OUT_DIR]
 OUT_DIR gets the screens of the cases as PNG files."""
 import os, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
-import emulate
+import emulate, starter
 
 
-def run(case, qemu, out):
-    r = subprocess.run([sys.executable, emulate.__file__, qemu, out, case], capture_output=True, text=True)
-    return case, r.returncode, r.stdout + r.stderr
+def run(tool, case, qemu, out):
+    r = subprocess.run([sys.executable, tool.__file__, qemu, out, case], capture_output=True, text=True)
+    return f"{case} ({os.path.basename(tool.__file__)})", r.returncode, r.stdout + r.stderr
 
 
 if __name__ == "__main__":
     qemu = sys.argv[1]
-    cases = [c.__name__ for c in emulate.CASES]
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(cases)) as pool:
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(emulate.CASES)) as many, ThreadPoolExecutor(4) as few:
         out = sys.argv[2] if len(sys.argv) > 2 else tmp
         os.makedirs(out, exist_ok=True)
-        results = list(pool.map(lambda c: run(c, qemu, out), cases))
+        results = [pool.submit(run, tool, c.__name__, qemu, out) for tool, pool in ((emulate, many), (starter, few)) for c in tool.CASES]
+        results = [r.result() for r in results]
     for case, bad, text in results:
         print("FAIL" if bad else "ok  ", case)
         if bad:

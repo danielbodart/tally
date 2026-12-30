@@ -1,6 +1,6 @@
 #!/bin/sh
 # The one place tally's build is defined, so CI runs the same commands a
-# developer does: ./run <version|check|test|build|release|render|remote> [args].
+# developer does: ./run <version|check|test|build|release|render|remote|harmony> [args].
 set -eu
 
 cd "$(dirname "$0")"
@@ -72,7 +72,7 @@ build() {
 }
 
 # What a GitHub release carries: a binary per architecture, the systemd user
-# unit that runs it, the program for the Harmony remote, and their checksums. The names are what the README's
+# unit that runs it, the program for the Harmony remote and its starter, and their checksums. The names are what the README's
 # install snippet and every releases/latest/download link point at, so they
 # stay put; x64 is Go's amd64.
 release() {
@@ -85,7 +85,8 @@ release() {
   cp systemd/tally.service "$dir/"
   (cd remote && zig build)
   cp remote/zig-out/bin/tally-remote "$dir/tally-remote-harmony"
-  (cd "$dir" && sha256sum tally-linux-x64 tally-linux-arm64 tally-remote-harmony tally.service > SHA256SUMS)
+  cp remote/zig-out/bin/tally-start "$dir/tally-start-harmony"
+  (cd "$dir" && sha256sum tally-linux-x64 tally-linux-arm64 tally-remote-harmony tally-start-harmony tally.service > SHA256SUMS)
   echo "built $dir $v"
 }
 
@@ -118,12 +119,19 @@ remote() (
   python3 tools/test.py "$qemu" "$@"
 )
 
+# The program on a real Harmony remote, over SSH (docs/harmony-remote.md):
+# ./run harmony <install|status|rollback|uninstall|restart> [--dry-run].
+harmony() {
+  (cd remote && zig build)
+  python3 remote/tools/install.py "$@"
+}
+
 command=${1:-build}
 [ $# -gt 0 ] && shift
 case $command in
-  version|check|test|build|release|render|remote) "$command" "$@" ;;
+  version|check|test|build|release|render|remote|harmony) "$command" "$@" ;;
   *)
-    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render, remote" >&2
+    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render, remote, harmony" >&2
     exit 2
     ;;
 esac
