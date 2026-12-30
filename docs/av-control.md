@@ -63,6 +63,17 @@ What is built:
   See [`modules/strip.md`](modules/strip.md), "The work queue".
   "Sky on" holds the IR power code (no check) and the wait for CEC "on" (the check).
   The key shows "…" until all tasks end. The Sky key waits up to 120 s for the puck to tell "on" by CEC.
+  - **Switch on**: CEC cannot wake the Switch OLED from dock sleep (see "Nintendo Switch OLED").
+    The task sends `cec.on` only if the Switch is in standby on the bus. Then it waits up to 120 s for CEC "on".
+    While it waits, the block shows "Press its power button". When Dan presses it, the Switch joins the bus, and the task is done.
+    Else the task fails: "did not turn on in 120 s".
+  - Each source key with a check waits for proof that its device is on: Sky and the Switch by a wait, Google TV and Blu-ray by `cec.on`.
+    The PlayStation has no CEC and no other check, so it has no "on" task.
+  - **A failed press**: the key shows FAILED with the amber border, and the failed task stays red on the strip.
+    The next input clears both: a key press, a dial push or turn, or a strip touch. The input also does its usual work.
+    With no input, they go after 120 s (`theme.strip.failMs`).
+  - **A second press** of an input key stops the press that runs and starts again. A press of another input key also stops it.
+    So the user can move away from a device that does not come on.
 
   | Step | Check |
   |---|---|
@@ -80,6 +91,7 @@ What is built:
 - **Lights**: a key with the word OFFLINE. It has no action yet.
 - `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error on the strip, All off that runs, the Sky puck that wakes, all asleep, Quick access, the Sky navigation, the big volume view over the navigation, and the work queue (`queue-tasks.png`, `queue-overflow.png`).
   `source-keys.png` shows each source key idle, asleep, busy and live.
+  `switch-waiting.png` shows "Switch on" with its hint, and `switch-failed.png` shows the failed task and the FAILED Switch key.
 - **Not tested yet**: the CEC keys to Blu-ray, Google TV and the Switch, and the `MS` sound mode commands. The config marks them with `note`.
 - **First trial on the Pi** (29 December 2026). These problems came out, and are now fixed:
   - When the Denon turns on, the HDMI link of the Pi drops for about 3 s (a hotplug). `cec.on projector` failed at once, and the press stopped. Now a CEC action waits for the link, 15 s at most.
@@ -439,6 +451,7 @@ This document calls it "the MCE unit".
 ## Nintendo Switch OLED
 
 The console is a Switch 1 (OLED model). When it sleeps in the dock, it leaves the CEC bus. tally cannot wake it yet.
+The Switch key tells Dan to press the power button, and waits 120 s for the Switch to come on. See "What is built".
 
 ### Wake methods (research, not tested)
 

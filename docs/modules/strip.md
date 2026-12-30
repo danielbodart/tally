@@ -183,6 +183,8 @@ The queue has a block for each task. A block is 2 units wide, the size of a tile
 The blocks go from left to right. 4 blocks fit on the strip.
 
 A task is a `task` group of steps (see "Tasks" in the README), such as "Sky on".
+A task can have a `hint`: what the user must do, such as "Press its power button".
+While the task runs, the block shows the hint on its bottom line.
 A step in no task is a task of its own, with the name of the step.
 The steps of a task need not be alike: "Sky on" sends an IR code with no check, then waits until CEC says "on".
 
@@ -204,16 +206,52 @@ Each block shows the state of its task, a mark and its name. The first block als
 - A task that ends well stays for the hold time, `theme.strip.holdMs` (2 s), then it goes. The tasks that wait stay.
   The big views use the same hold time.
 - When no block is left, the strip shows the controls again.
-- A failure stays on the strip until you touch it. A touch, a push or a turn of a dial closes the queue.
+- A failure stays on the strip until the next input, or for `theme.strip.failMs` (120 s).
+  A key press closes the queue, and the key does its work too.
+  A touch, a push or a turn of a dial closes the queue. A turn also turns the dial.
+- The queue shows one press. A new press with a queue stops the press of the old queue, if it still runs.
+  So a second press of a key starts its steps again, and a press of another key stops a press that waits.
+  The journal tells it: `Switch: stopped: a new press (Sky) took the work queue`.
 - With more than 4 tasks, the strip shows 3 tasks and a block "+N" for the others.
   The failures show first, then the tasks that run, then the tasks that wait, then the tasks that are done. The 3 keep their order.
 - The key shows its state `running` until all the steps end.
+- When a step fails, the key shows its state `failed`. See "A failed press" below.
 
 To make sure that a state holds at the end of a press, end the press with an `if`:
 
 ```json
 {"if": {"source": {"source": "denon.input"}, "not": "SAT/CBL"},
  "then": {"action": "denon.input", "args": ["SAT/CBL"]}}
+```
+
+## A failed press
+
+A key with the state `failed` shows it when its press fails.
+The face has the failure look of the theme: the amber border, and the state word in amber.
+The word of the state replaces FAILED. Give a short word.
+
+```json
+"states": {
+  "running": {"sub": "…", "blink": true},
+  "failed": {"sub": "FAILED"}
+}
+```
+
+The mark does not stop the deck. Each input does its usual work:
+
+- A key press, a dial push or turn, or a strip touch clears the mark of each key.
+- A new press of the key clears the mark and runs the steps again.
+- With no input, the mark goes after `theme.strip.failMs`. The default is 120000 (120 s).
+
+A failed work queue follows the same rules.
+A key with no `failed` state shows the short failure face, for 1.5 s.
+The states `running` and `failed` need no `status`.
+
+A wait can give the reason for its failure, for the strip and the journal:
+
+```json
+{"wait": {"source": {"source": "cec.power", "args": ["switch"]}, "state": "on",
+  "timeout": "120s", "every": "2s", "reason": "did not turn on in 120 s"}}
 ```
 
 ## The action log
@@ -241,6 +279,7 @@ A failure has its own line, with the reason.
 
 - `title`: the heading of the progress on the strip, such as `"All off · Pi stays on"`. The default is the label or the id.
 - The state `running`: the key shows it while its action runs, such as `{"sub": "…", "blink": true}`.
+- The state `failed`: the key shows it after its action failed. See "A failed press".
 
 ## Speed on the Pi
 

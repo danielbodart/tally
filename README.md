@@ -256,7 +256,7 @@ A failed status shows the default state, and tally writes the failure to the jou
 | `{"all": [action, ...]}` | Runs the actions at the same time, and waits for all of them. |
 | `{"then": [action, ...]}` | Runs the actions one after the other. It stops at the first action that fails. |
 | `{"wait": {"delay": "300ms"}}` | Waits for a time. |
-| `{"wait": {"source": "media", "state": "paused", "timeout": "2s"}}` | Waits until the source shows the state. At the timeout, the wait fails. |
+| `{"wait": {"source": "media", "state": "paused", "timeout": "2s"}}` | Waits until the source shows the state. At the timeout, the wait fails. An optional `reason` gives the text of that failure, such as `"did not turn on in 120 s"`. |
 | `{"wait": {"source": {"cmd": ["studio", "video", "status"]}, "state": "on", "every": "2s"}}` | The same, and runs the status again every 2 s during the wait. |
 | `{"if": {"source": ..., "state": "on"}, "then": action, "else": action}` | Runs `then` if the source shows the state now, else runs `else`. `else` is optional. See [Conditions](#conditions). |
 | `{"task": "Sky on", "do": [action, ...]}` | Runs the actions one after the other, as `then`. The work queue on the strip shows them as one task. See [Tasks](#tasks). |
@@ -320,6 +320,7 @@ A task gives a name to a group of steps, such as "Sky on". The work queue on the
 ```
 
 - `task` is the name. It can use the vars of the action, such as `{value}`.
+- `hint` is optional. It tells the user what to do while the task runs, such as `"Press its power button"`. The work queue shows it.
 - `do` is a list of actions. They run one after the other, as in `then`.
 - The steps need not be alike. Here the IR code has no check, and the wait checks it. The task is done when the wait is done.
 - A task cannot hold another task.
@@ -355,7 +356,7 @@ A task gives a name to a group of steps, such as "Sky on". The work queue on the
 | `imageOverlay` | The opacity of the black layer on the image, from 0 to 1. The default is `0.55`. |
 | `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See [Triggers](#triggers). |
-| `title` | The heading of the progress on the strip. The default is the label or the id. The state `running` shows while the action runs. See [`docs/modules/strip.md`](docs/modules/strip.md). |
+| `title` | The heading of the progress on the strip. The default is the label or the id. The state `running` shows while the action runs. The state `failed` shows after the action failed, until the next input. See [`docs/modules/strip.md`](docs/modules/strip.md). |
 
 The [`audio` section](#the-audio-section) names a key by its `id`. It uses the key to show the program that records, and NO MIC.
 
@@ -935,7 +936,7 @@ While the configuration mode shows, the mode controls the brightness. The action
 The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more, or an `if`. A single action that fails shows the warn face of its key, as before.
 
 - **Error.** After a composite press fails, the strip shows each step of the action with its status. The bottom line shows the step that failed and why: the last line of its error output. A touch on the strip or a push of a dial removes the view, and does nothing else. A turn of a dial removes the view and turns the dial. Else the view goes after `theme.strip.errorMs`.
-- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`. A failure stays until a touch. A touch, a push or a turn of a dial removes the view. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
+- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`. A failure stays until the next input, or for `theme.strip.failMs`. A key press, a touch, a push or a turn of a dial removes the view. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
 
 The marks of the steps: a green dot is done, an amber dot failed, a blue ring runs, a grey ring waits, and a grey ring with a line did not run because a step before it failed.
 
@@ -949,6 +950,7 @@ The marks of the steps: a green dot is done, an amber dot failed, a blue ring ru
 | `progress` | `false` | Shows the progress view while a press runs. |
 | `errorMs` | `10000` | The time of the error view, in milliseconds: 1000 to 120000. |
 | `holdMs` | `2000` | The hold time of the strip, in milliseconds: 500 to 60000. A big view closes this time after the last turn, if its dial gives no `holdMs`. A finished task of the work queue goes after this time. |
+| `failMs` | `120000` | The longest time that a failure stays, in milliseconds: 5000 to 600000. This is for the state `failed` of a key and a failed work queue. The next input clears them first. |
 
 The configuration mode removes the view. The chord works while the view shows: the first push removes the view and also starts the chord.
 
