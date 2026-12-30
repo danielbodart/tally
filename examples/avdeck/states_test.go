@@ -658,21 +658,16 @@ func TestTheWordsOfTheRoom(t *testing.T) {
 		{"standby", standby, view.ReadyWord, "Denon · OFF, Projector · OFF, PC · ready"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			var got string
-			end := time.Now().Add(3 * time.Second)
 			d.setUntil(c.st, func(r *recorder) bool {
-				got = r.keys[5].Face.Sub + ":"
+				got := r.keys[5].Face.Sub + ":"
 				row := r.frame.Panels[0].Controls.Row
 				for _, b := range row.Blocks[:row.Count] {
 					if b.Kind == view.BlockStatus {
 						got += strings.Join([]string{b.Parts[0], b.Parts[1], b.Parts[3]}, ", ")
 					}
 				}
-				return got == c.pc+":"+c.strip || time.Now().After(end)
+				return got == c.pc+":"+c.strip
 			})
-			if got != c.pc+":"+c.strip {
-				t.Errorf("%q", got)
-			}
 		})
 	}
 }
