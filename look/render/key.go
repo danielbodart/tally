@@ -171,10 +171,14 @@ func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline, corne
 	if face.IconColor != "" {
 		tone.Icon = face.IconColor
 	}
+	if face.SubColor != "" {
+		tone.Sub = face.SubColor
+	}
 	return tone, bar, outline, corners
 }
 
-// presetTone is faceTone before the icon colour of the face.
+// presetTone is faceTone before the icon colour and the sub colour of
+// the face.
 func (r Renderer) presetTone(face view.Face) (tone theme.Tone, bar, outline, corners string) {
 	l := r.layout()
 	colors := l.Colors

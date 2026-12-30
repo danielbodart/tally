@@ -29,6 +29,10 @@ type Spec struct {
 	// "#RRGGBB", over the colour of the tone: a brand colour of a logo
 	// when its source is live.
 	IconColor string
+	// SubColor is "" when absent, else the colour of the state word,
+	// "#RRGGBB", over the colour of the tone: such as white in place of
+	// the green of the live tone, next to a logo in its brand colour.
+	SubColor string
 	// Blink, only in a state, makes the key blink while it is in the
 	// state: it swaps between the state's tone and the idle tone, at the
 	// rate of the theme's blink object.
@@ -87,6 +91,9 @@ func Merge(a, b Spec) Spec {
 	}
 	if b.IconColor != "" {
 		a.IconColor = b.IconColor
+	}
+	if b.SubColor != "" {
+		a.SubColor = b.SubColor
 	}
 	if b.BlinkSet {
 		a.Blink = b.Blink
@@ -151,6 +158,10 @@ func Select(base Spec, states States, s state.State) view.Face {
 	f.IconColor = st.IconColor
 	if f.IconColor == "" {
 		f.IconColor = base.IconColor
+	}
+	f.SubColor = st.SubColor
+	if f.SubColor == "" {
+		f.SubColor = base.SubColor
 	}
 	f.Icon = st.Icon
 	if f.Icon == nil {

@@ -165,3 +165,18 @@ func TestIconColor(t *testing.T) {
 		t.Errorf("a bad colour is good")
 	}
 }
+
+// A state can give the state word its own colour.
+func TestSubColor(t *testing.T) {
+	c := mustParse(t, `{"keys": [{"label": "A", "status": ["s"], "subColor": "#112233", "states": {"live": {"subColor": "#ffffff"}, "off": {}}}]}`)
+	k := c.Keys[0].(*CommandKey)
+	if f := face.Select(k.Face, k.States, state.State{Name: "live"}); f.SubColor != "#FFFFFF" {
+		t.Errorf("live %q", f.SubColor)
+	}
+	if f := face.Select(k.Face, k.States, state.State{Name: "off"}); f.SubColor != "#112233" {
+		t.Errorf("off %q", f.SubColor)
+	}
+	if _, err := parseText(`{"keys": [{"label": "A", "subColor": "white"}]}`); err == nil {
+		t.Errorf("a bad colour is good")
+	}
+}

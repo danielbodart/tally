@@ -67,6 +67,9 @@ type Face struct {
 	// IconColor, when it is not "", is the colour of the icon
 	// ("#RRGGBB"), over the colour of the tone.
 	IconColor string
+	// SubColor, when it is not "", is the colour of the state word
+	// ("#RRGGBB"), over the colour of the tone.
+	SubColor string
 }
 
 // BadgeKind tells which mark a face has in its top-right corner.

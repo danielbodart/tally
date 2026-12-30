@@ -87,3 +87,21 @@ func TestTunePanel(t *testing.T) {
 		}
 	}
 }
+
+// A face's sub colour paints the state word only, over the colour of the
+// tone. A failure keeps its own colour.
+func TestSubColour(t *testing.T) {
+	m := measurer(t)
+	r := Renderer{M: m}
+	live := view.Face{Icon: icon("sky"), Sub: "Live", Tone: "live"}
+	plain := r.Face(live, 120)
+	live.SubColor = "#123456"
+	got := r.Face(live, 120)
+	if strings.Count(got, "#123456") != 1 || plain == got {
+		t.Errorf("live face with a sub colour: %s", got)
+	}
+	live.Warn = true
+	if warn := r.Face(live, 120); strings.Contains(warn, "#123456") {
+		t.Errorf("a failure takes the sub colour: %s", warn)
+	}
+}

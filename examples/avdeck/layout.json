@@ -104,7 +104,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0A84FF"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0A84FF", "subColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -216,7 +216,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0095D5"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0095D5", "subColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -300,7 +300,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#E60012"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#E60012", "subColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -345,7 +345,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#C7D5E0"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#C7D5E0", "subColor": "#FFFFFF"},
         "default": {"sub": "READY", "tone": "dim"}
       }
     },
@@ -384,7 +384,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0070D1"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0070D1", "subColor": "#FFFFFF"},
         "idle": {"sub": "OFF", "tone": "dim"},
         "standby": {"sub": "OFF", "tone": "dim"},
         "offline": {"sub": "OFFLINE", "tone": "dim"}

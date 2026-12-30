@@ -347,7 +347,7 @@ A task gives a name to a group of steps, such as "Sky on". The work queue on the
 | `longPress` | The action to run when you hold the key. See [Gestures](#gestures). |
 | `doubleTap` | The action to run when you tap the key two times. See [Gestures](#gestures). |
 | `status` | The [status](#states) that gives the state. |
-| `icon`, `label`, `sub`, `tone`, `accent`, `iconColor` | The face of the key itself. A state replaces these fields one by one. |
+| `icon`, `label`, `sub`, `tone`, `accent`, `iconColor`, `subColor` | The face of the key itself. A state replaces these fields one by one. |
 | `image` | An image behind the face: a URL, usually `"{art}"`. See [The media key](#the-media-key). A file is a `file://` URL, such as `"file:///home/dan/.config/tally/logos/sky.png"`: use it for a logo. |
 | `imageOverlay` | The opacity of the black layer on the image, from 0 to 1. The default is `0.55`. |
 | `states` | A map from a state name to a face. See below. |
@@ -366,6 +366,7 @@ The fields of a face:
 - `tone`: the colours.
 - `accent`: the colour of the key itself, as `#RRGGBB`. Only the `colours` [preset](#presets) uses it. The other presets ignore it.
 - `iconColor`: the colour of the icon, as `#RRGGBB`, in place of the colour of the tone. All presets use it. Put it on a state, such as the brand colour of a logo when its source is live.
+- `subColor`: the colour of the state word, as `#RRGGBB`, in place of the colour of the tone. All presets use it. A failure keeps its own colour. Put it on a state. For example, the AV deck shows a white LIVE word below a logo in its brand colour: a green word next to a blue logo looks wrong.
 
 #### Icons from a file
 
