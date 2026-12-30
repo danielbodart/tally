@@ -451,14 +451,14 @@ func (c *checker) actionRef(v any, path string) core.ActionRef {
 			case core.All, core.Then, core.WaitFor, core.If:
 				jsonx.Fail(path+".action", `"`+name+`" is a composite action: use {"`+name+`": ...}`)
 			}
+			var args []string
+			if a := o.Get("args"); jsonx.Defined(a) {
+				args = jsonx.Argv(a, path+".args")
+			}
 			if !c.hasAction(name) {
 				jsonx.Fail(path+".action", `unknown action "`+name+`"; no module of this tally gives it`)
 			}
-			ref := core.ActionRef{Name: name}
-			if a := o.Get("args"); jsonx.Defined(a) {
-				ref.Args = jsonx.Argv(a, path+".args")
-			}
-			return ref
+			return core.ActionRef{Name: name, Args: args}
 		case v.Has(core.If):
 			o := jsonx.Obj(v, path, core.If, "then", "else")
 			if !o.Has("then") {
@@ -486,6 +486,10 @@ func (c *checker) actionRef(v any, path string) core.ActionRef {
 				ref.Steps[i] = c.actionRef(s, p+"["+itoa(i)+"]")
 			}
 			return ref
+		case v.Has("task"):
+			return c.task(v, path)
+		case v.Has("each"):
+			return c.each(v, path)
 		case v.Has(core.WaitFor):
 			o := jsonx.Obj(v, path, core.WaitFor)
 			return core.ActionRef{Name: core.WaitFor, Wait: c.wait(o.Get(core.WaitFor), path+"."+core.WaitFor)}

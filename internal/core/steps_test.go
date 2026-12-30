@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -96,5 +97,32 @@ func TestPlain(t *testing.T) {
 		if got := Plain(in); got != want {
 			t.Errorf("Plain(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A task groups its steps: each step knows the label and the path of
+// its task. A step in no task has none. The test of an if is marked.
+func TestStepsKnowTheirTask(t *testing.T) {
+	ref := ActionRef{Name: All, Steps: []ActionRef{
+		{Name: "denon.power", Args: []string{"on"}},
+		{Name: Then, Task: "{who} on", Steps: []ActionRef{
+			{Name: If, Test: Test{Source: SourceRef{Name: "cec.power"}, States: []string{"on"}, Not: true},
+				Steps: []ActionRef{{Name: "ir.send", Args: []string{"sky", "power"}}}},
+			{Name: WaitFor, Wait: Wait{Source: SourceRef{Name: "cec.power"}, State: "on"}},
+		}},
+	}}
+	got := Steps(ref, Vars{"who": "Sky"})
+	want := []Step{
+		{Path: "all[0]", Name: "denon.power on"},
+		{Path: "all[1].then[0].if[0]", Name: "if cec.power not on", Task: "Sky on", TaskPath: "all[1]", Test: true},
+		{Path: "all[1].then[0].if[1]", Name: "ir.send sky power", Task: "Sky on", TaskPath: "all[1]"},
+		{Path: "all[1].then[1]", Name: "wait cec.power on", Task: "Sky on", TaskPath: "all[1]"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	top := Steps(ActionRef{Name: Then, Task: "One", Steps: []ActionRef{{Name: "a"}, {Name: "b"}}}, nil)
+	if top[0].TaskPath != "." || top[1].Task != "One" {
+		t.Errorf("a task at the top: %+v", top)
 	}
 }

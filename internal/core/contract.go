@@ -152,6 +152,11 @@ type ActionRef struct {
 	Wait Wait
 	// Test is the condition of If.
 	Test Test
+	// Task names a Then as one task that a person understands, such as
+	// "Sky on". The work queue shows the steps of a task as one entry,
+	// whatever the steps are: a command with no check and a wait that
+	// checks it make one task. "" is no task.
+	Task string
 }
 
 // Test is the condition of an If: the state of a source now is one of

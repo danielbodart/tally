@@ -43,6 +43,11 @@ type Step struct {
 	// output, else its code. For a step that checks, it is the detail of
 	// the check, such as "warming".
 	Reason string
+	// Task is the label of the task that holds the step, and TaskPath
+	// the path of that task; both are "" for a step in no task. Test
+	// tells that the step is the test of an if: it does no work.
+	Task, TaskPath string
+	Test           bool
 }
 
 // Finished tells if a step will not change again.
@@ -102,11 +107,12 @@ func (r ActionRef) Composite() bool {
 	return n > 1
 }
 
-// Steps gives the leaves of an action, pending, with the vars filled.
+// Steps gives the leaves of an action, pending, with the vars filled,
+// and the task of each.
 func Steps(ref ActionRef, vars Vars) []Step {
 	var out []Step
-	walkSteps(ref, vars, "", func(path string, leaf ActionRef) {
-		out = append(out, Step{Path: path, Name: leafStepName(leaf, vars)})
+	walkTasks(ref, vars, "", taskOf{}, func(path string, leaf ActionRef, t taskOf) {
+		out = append(out, Step{Path: path, Name: leafStepName(leaf, vars), Task: t.label, TaskPath: t.path, Test: leaf.Name == ifTest})
 	})
 	return out
 }
@@ -114,20 +120,37 @@ func Steps(ref ActionRef, vars Vars) []Step {
 // ifTest names the test of an If as a step of walkSteps.
 const ifTest = "if.test"
 
+// taskOf is the task that holds a step: its label and its path.
+type taskOf struct{ label, path string }
+
 func walkSteps(ref ActionRef, vars Vars, path string, leaf func(path string, ref ActionRef)) {
+	walkTasks(ref, vars, path, taskOf{}, func(p string, r ActionRef, _ taskOf) { leaf(p, r) })
+}
+
+// walkTasks calls leaf with each leaf of an action, its path and its
+// task. The outer task wins: the config has no task in a task.
+func walkTasks(ref ActionRef, vars Vars, path string, t taskOf, leaf func(path string, ref ActionRef, t taskOf)) {
+	if ref.Task != "" && t.path == "" {
+		t = taskOf{label: Plain(vars.Fill([]string{ref.Task})[0]), path: path}
+		if t.path == "" {
+			// The task at the top: its path must not be "", the path of
+			// no task.
+			t.path = "."
+		}
+	}
 	switch ref.Name {
 	case All, Then:
 		for i, s := range ref.Steps {
-			walkSteps(s, vars, childPath(path, ref.Name, i), leaf)
+			walkTasks(s, vars, childPath(path, ref.Name, i), t, leaf)
 		}
 	case If:
 		// The test is the first step; the steps follow it.
-		leaf(childPath(path, If, 0), ActionRef{Name: ifTest, Test: ref.Test})
+		leaf(childPath(path, If, 0), ActionRef{Name: ifTest, Test: ref.Test}, t)
 		for i, s := range ref.Steps {
-			walkSteps(s, vars, childPath(path, If, i+1), leaf)
+			walkTasks(s, vars, childPath(path, If, i+1), t, leaf)
 		}
 	default:
-		leaf(path, ref)
+		leaf(path, ref, t)
 	}
 }
 
