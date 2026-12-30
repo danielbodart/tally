@@ -25,7 +25,7 @@ These parts run on one remote, a Harmony Ultimate One:
 - Vibration for a tap, a hold and a source that is live.
 
 The remote can start the program by itself, with a fallback to the last good version. See [The start from flash](#the-start-from-flash).
-This start works in the simulation. It is not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
+This start works in the simulation, and the starter ran on the real remote from RAM. It is not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
 
 ### What is only planned
 
@@ -483,6 +483,7 @@ The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it
 - After three ends in less than 60 s, the good version starts. After 60 s with no picture or no answer of the touch chip, there is no other try.
 - The count of the tries goes to flash before each start. So a version that hangs the whole remote also has three tries.
 - After five short runs of the good version, the starter rests: the display is off, and SSH works. The next start of the remote tries again.
+- With no other version, a version on trial is never dropped. After three ends, or five restarts of the remote before the minute is over, the starter rests.
 - The starter checks the checksum of a version before each start. If the good version is damaged, the other one starts.
 - The starter writes to flash only when the remote or a trial starts, and when a version becomes good or fails.
 - It does not use the date.
@@ -498,9 +499,26 @@ A test cuts the power at each of these steps.
 - The hardware watchdog restarts the remote 60 s after the last feed. The driver cannot stop it, and cannot change the time.
 - The program gives a sign of life each second. After 20 s with none, the starter ends the program and starts it again.
 - If the kernel does not let the program end, the starter stops the feeds, and the watchdog restarts the remote.
-- In deep sleep the clock of the watchdog stops with the processor. This comes from the kernel source and from the hourly alarm of Harmony-NG, which is much longer than 60 s.
+- In deep sleep the clock of the watchdog stops with the processor. Measured: with the watchdog on, this remote slept 263 s and did not restart.
   So the starter does nothing special. A hang on the way in or out of deep sleep, with the clock on, also ends in a restart.
-- At rest, the remote does not go to deep sleep. It then empties its battery in one or two days (an estimate).
+
+#### At rest
+
+- On USB power, the remote stays on for SSH.
+- On battery, it goes to deep sleep after 10 minutes. A key ends the sleep, and the starter then tries the version one more time.
+- A movement or the hourly alarm also ends the sleep, but only for some seconds.
+- A cable with too little power counts as battery. The remote then also goes to deep sleep. Press a key, and SSH works again for 10 minutes.
+- If the starter itself is damaged, there is no deep sleep, and the battery empties in one or two days (an estimate).
+
+#### Measured on the remote
+
+The starter ran from RAM, with other folders and a plain file in place of the watchdog:
+
+- A new version loaded, was on trial, and became good after 60 s.
+- The starter found a frozen program after 20 s, and started it again.
+- A broken new version was gone after 4 s, and the good one ran again.
+- The starter refused a wrong checksum.
+- The dry run of the installer works over SSH.
 
 #### Install
 
@@ -509,14 +527,16 @@ Connect the remote with a cable that also gives power. The remote must have the 
 1. Read what the install would do: `./run harmony install --dry-run`. This writes nothing.
 2. Install: `./run harmony install`.
 3. Restart the remote and wait for the result: `./run harmony restart`.
-4. Make sure that a slot is `good`: `./run harmony status`.
+   It succeeds only if this version ran for a minute. If not, it says what runs, and the last failure.
+4. At any time, read the state: `./run harmony status`.
 
 - The first install keeps the old `init.sh` on the remote and in `~/.local/state/tally/harmony`. Keep that file for `uninstall`.
 - The last step of the install removes `/mnt/data/kernel6/ui-upgrade-pending`. Before that step, the remote starts nothing of tally.
 - The install stops if a checksum or a backup is wrong. Run it again after you find the cause.
 - For a new version, do step 2 again. It starts at once, with no restart.
 - The starter stays as it is. To replace it too, add `--starter`. It then works from the next restart.
-- For another SSH key, add `--ssh 'ssh -i KEY root@192.168.2.1'`.
+- The tool uses the SSH key `~/.ssh/harmony_owner_ed25519` if it is there. For another key, add `--key FILE`.
+- The SSH server of the remote has no post-quantum key exchange. The tool allows the older one for this connection only.
 - To install the programs of a release, rename them to `tally-remote` and `tally-start`, and give their folder with `--files`.
 
 #### Go back

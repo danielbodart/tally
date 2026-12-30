@@ -78,7 +78,7 @@ class Box:
     def boot(self):
         """What rcS does. /tmp is RAM."""
         self.off()
-        for name in ("calls", "tally/log", "tally/log.1", "tally/pid", "tally-start"):
+        for name in ("calls", "tally/log", "tally/log.1", "tally/pid", "tally/now", "tally-start"):
             if os.path.exists(self.path("tmp/" + name)):
                 os.remove(self.path("tmp/" + name))
         self.write("dev/watchdog", b"")
@@ -143,6 +143,16 @@ class Box:
         time.sleep(15 * SECOND / 1000)
         assert (len(self.read("dev/watchdog")) > n) == yes, "the watchdog"
 
+    def restart(self, program):
+        """The restart of the installer."""
+        i = self.installer()
+        remote = threading.Thread(target=lambda: (self.wait(lambda: b"reboot" in self.read("tmp/calls")), self.boot()))
+        remote.start()
+        try:
+            i.restart(program, 20, 0.1)
+        finally:
+            remote.join()
+
     def raises(self, action, text):
         try:
             action()
@@ -167,12 +177,8 @@ def start(b):
     ready(b, GOOD)
     assert b.state() == ("a", "-", 0)
     b.fed()
-    i = b.installer()
-    remote = threading.Thread(target=lambda: (b.wait(lambda: b"reboot" in b.read("tmp/calls")), b.boot()))
-    remote.start()
-    i.restart(20, 0.1)
-    remote.join()
-    assert "a: good" in b.said[1], b.said
+    b.restart(GOOD)
+    assert "Done." in b.said[1], b.said
     b.install(BETTER)
     b.wait("version two")
     assert b.state()[:2] == ("a", "b")
@@ -193,7 +199,7 @@ def crashes(b):
     b.wait(lambda: b.starts("one") == 2)
     assert b.starts("crash") == 3 and b.state()[:2] == ("a", "-")
     failure = b.read("data/tally/failure").decode()
-    assert "version b on trial" in failure and "status 200. crash: a test\n" in failure, failure
+    assert "version b on trial" in failure and "with exit code 2. crash: a test\n" in failure, failure
     b.fed()
 
 
@@ -397,7 +403,75 @@ def real(b):
         os.close(p)
 
 
-CASES = (hang, clock, real, start, bad, damaged, not_ready, crashes, refuses, restarts, full, cut)  # the longest first
+def result(b):
+    """A restart tells the truth about a version that fails, with and without another one."""
+    b.install(CRASH)
+    b.raises(lambda: b.restart(CRASH), "Nothing runs on the remote")
+    b.raises(lambda: b.installer().restart(GOOD), "does not have this program")
+    b.install(GOOD)
+    b.wait("is good")
+    b.off()
+    b.install(CRASH)
+    b.raises(lambda: b.restart(CRASH), "The remote runs a\n")
+
+
+def chatty(b):
+    """A program that writes without pause: the watchdog gets its food, and with no sign of life it ends."""
+    b.install(program("chatty", b"exec yes word\n"))
+    b.boot()
+    b.wait(lambda: "it hangs" in b.read("data/tally/failure").decode())
+    b.fed()
+    b.wait(lambda: b.read("tmp/tally/now") == b"rests\n")
+    assert len(b.log()) < 600000
+
+
+def early(b):
+    """The first version, and a person who restarts the remote before the minute is over: it still starts."""
+    b.install(GOOD)
+    for n in range(1, 6):
+        b.boot()
+        b.wait(lambda: b.state() == ("-", "a", n))
+    b.boot()
+    b.wait("only waits for SSH")
+    b.boot()
+    b.wait("version a is good")
+
+
+def battery(b):
+    """At rest on battery: deep sleep after 10 minutes. Only a key gives one more try. On USB it stays on."""
+    source, event = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource", "sys/bus/i2c/devices/1-0034/wakeup_event"
+    sleeps = lambda: b.log().count("deep sleep for")
+    b.env["TALLY_SECOND_MS"] = "10"
+    b.write("sys/power/state", b"")
+    b.write(source, b"usb\n")
+    b.write(event, b"touch\n")
+    b.install(CRASH)
+    b.boot()
+    b.wait("only waits for SSH")
+    time.sleep(7)
+    assert not sleeps(), "deep sleep on USB"
+    b.write(source, b"battery\n")
+    time.sleep(3)
+    assert not sleeps(), "deep sleep too soon"
+    b.wait(lambda: sleeps() > 2)
+    assert b.read("sys/power/state") == b"mem\n"
+    assert b.starts("crash") == 3, "motion is no key"
+    b.write(event, b"key\n")
+    b.wait(lambda: b.starts("crash") == 4)
+    b.wait(lambda: b.log().count("only waits for SSH") == 2)
+    time.sleep(0.5)
+    assert b.starts("crash") == 4
+
+
+def messages(b):
+    """What ssh says, in words that help."""
+    for text, hint in (("no matching key exchange method found. Their offer: curve25519-sha256", "KexAlgorithms"), ("Permission denied (publickey)", "--key FILE"), ("x", "does not answer")):
+        run = install.over_ssh(f"sh -c 'echo \"{text}\" >&2; exit 255'")
+        b.raises(lambda: run("true"), hint)
+    assert install.over_ssh("sh -c")("echo yes; exit 3") == (3, b"yes\n")
+
+
+CASES = (battery, chatty, early, result, messages, hang, clock, real, start, bad, damaged, not_ready, crashes, refuses, restarts, full, cut)  # the longest first
 
 if __name__ == "__main__":
     qemu, _, name = sys.argv[1:4]

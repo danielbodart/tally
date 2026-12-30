@@ -20,10 +20,34 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# The SSH server of the remote is old: it has no post-quantum key exchange, which a careful SSH configuration wants.
+OPTIONS = ("BatchMode=yes", "ConnectTimeout=5", "ServerAliveInterval=5", "ServerAliveCountMax=3", "KexAlgorithms=+curve25519-sha256",
+           "IgnoreUnknown=WarnWeakCrypto", "WarnWeakCrypto=no-pq-kex")
+SSH = " ".join(["ssh", *(f"-o {o}" for o in OPTIONS), "root@192.168.2.1"])
+KEY = os.path.expanduser("~/.ssh/harmony_owner_ed25519")  # the name that Harmony-NG gives it
+HINTS = {
+    "no matching key exchange": "SSH on this computer refuses the old key exchange of the remote. Allow it: -o KexAlgorithms=+curve25519-sha256",
+    "Permission denied": "the remote does not accept the key. Give the right one with --key FILE",
+    "not accessible": "the file of the key is not there. Give the right one with --key FILE",
+    "Host key verification failed": "this computer does not know the remote, or the remote changed. Connect one time with ssh, and check its host key",
+    "timed out": "the remote does not answer. Is its cable in, and does this computer have the address 192.168.2.2?",
+    "No route": "there is no way to the remote. Is its cable in, and does this computer have the address 192.168.2.2?",
+}
+
+
+def trouble(text):
+    """What to do about a message of ssh."""
+    return next((hint for part, hint in HINTS.items() if part in text), "the remote does not answer") + "\n" + text.strip()
+
+
 def over_ssh(command):
     """A function that runs a command on the remote: gives its exit code and its output."""
     def run(what, data=b""):
-        p = subprocess.run([*shlex.split(command), what], input=data, stdout=subprocess.PIPE)
+        p = subprocess.run([*shlex.split(command), what], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        text = p.stderr.decode(errors="replace")
+        if p.returncode == 255:  # of ssh itself
+            raise Wrong(trouble(text))
+        sys.stderr.write(text)
         return p.returncode, p.stdout
     return run
 
@@ -135,7 +159,7 @@ class Installer:
 
     def has(self, program):
         if digest(program) not in [s for word, s in self.slots().values() if word in ("good", "on trial")]:
-            raise Wrong("the remote does not have the program")
+            raise Wrong("the remote does not have this program, as good or on trial")
 
     def release(self, program, starter, init):
         """The last step. Only from here on, the remote starts tally."""
@@ -166,29 +190,41 @@ class Installer:
         self.put(INIT, old)
         self.change("remove /data/tally", f"rm -rf /data/tally {RAM} && sync")
 
+    def text(self):
+        return self.ask(f"{START} status").decode(errors="replace").strip()
+
     def status(self):
-        self.out(self.ask(f"{START} status").decode(errors="replace").strip() if self.there(START) else "tally is not on this remote")
+        self.out(self.text() if self.there(START) else "tally is not on this remote")
         self.out("the remote starts " + ("nothing by itself" if self.there(HOLD) or self.there(NO_UI) else "its program by itself"))
 
     def boot(self):
         return self.ask("cat /proc/sys/kernel/random/boot_id")
 
-    def restart(self, wait=240, pause=5):
+    def restart(self, program, wait=240, pause=5):
+        """Restarts the remote. Good only if this program then works for a minute."""
         if self.there(HOLD) or self.there(NO_UI) or not self.there(START):
             raise Wrong("tally is not installed, so it would not start")
+        self.has(program)
         before = self.boot()
         self.change("restart the remote", "sync; (sleep 1; reboot) >/dev/null 2>&1 &")
-        end = time.monotonic() + wait
+        end, text = time.monotonic() + wait, "the remote does not answer"
         while not self.dry:
             time.sleep(pause)
             try:
-                text = self.ask(f"{START} status")
-                if self.boot() != before and b"starter: runs" in text and b"on trial" not in text:
-                    return self.status()
+                if self.boot() != before:
+                    text = self.text()
             except Wrong:
                 pass
+            now = (re.search(r"^now: (.*)$", text, re.M) or ("", ""))[1]
+            mine = re.search(rf"^([ab]): (good|on trial), {digest(program)}$", text, re.M)
+            if mine and mine[2] == "good" and now == "runs " + mine[1] and "good work: 0" in text:
+                return self.out(text + "\nDone. The remote runs this version")
+            if now == "rests":
+                raise Wrong("the version does not work. Nothing runs on the remote\n" + text)
+            if now and not (mine and now == "runs " + mine[1]):
+                raise Wrong(f"this version does not run. The remote {now}\n{text}")
             if time.monotonic() > end:
-                raise Wrong("no good version after 4 minutes. See ./run harmony status")
+                raise Wrong(f"no good version after {wait // 60} minutes\n{text}")
 
 
 def main():
@@ -198,19 +234,27 @@ def main():
     a.add_argument("--dry-run", action="store_true", help="write nothing")
     a.add_argument("--starter", action="store_true", help="also replace the starter")
     a.add_argument("--backup", default=os.path.join(state, "tally", "harmony"), help="the folder for the files of the remote (%(default)s)")
-    a.add_argument("--ssh", default="ssh -o BatchMode=yes -o ConnectTimeout=5 root@192.168.2.1", help="how to run a command on the remote (%(default)s)")
+    a.add_argument("--ssh", default=SSH, help="how to run a command on the remote (%(default)s)")
+    a.add_argument("--key", help=f"the file of the SSH key for the remote. The default is {KEY}, if it is there")
     a.add_argument("--files", default=os.path.join(HERE, "..", "zig-out", "bin"), help="the folder of tally-remote and tally-start")
     a = a.parse_args()
 
     def local(*path):
         with open(os.path.join(*path), "rb") as f:
             return f.read()
+    if not a.key and a.ssh == SSH and os.path.exists(KEY):
+        a.key = KEY
+    if a.key:
+        program, _, rest = a.ssh.partition(" ")
+        a.ssh = f"{program} -i {shlex.quote(os.path.expanduser(a.key))} -o IdentitiesOnly=yes {rest}"
     i = Installer(over_ssh(a.ssh), a.backup, a.dry_run)
     try:
         if a.command == "install":
             i.install(local(a.files, "tally-remote"), local(a.files, "tally-start"), local(HERE, "..", "init.sh"), a.starter)
         elif a.command == "uninstall":
             i.uninstall(local(a.files, "tally-start"))
+        elif a.command == "restart":
+            i.restart(local(a.files, "tally-remote"))
         else:
             getattr(i, a.command)()
     except (Wrong, OSError) as e:

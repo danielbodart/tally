@@ -113,25 +113,43 @@ pub const Keeper = struct {
     /// What runs.
     slot: Slot = .a,
     trial: bool = false,
+    ends: u8 = 0, // of the version on trial, since the start of the remote
     fails: u8 = 0, // ends of the good version, with no minute of good work between them
     first: bool = true, // the good version did not start since the start of the remote
 
+    /// Null: nothing starts now.
     pub fn next(k: *Keeper, disk: anytype) ?Slot {
         k.trial = false;
         if (k.s.trial) |t| {
-            // The count goes to the flash before the start: the version can hang the remote. If the flash takes
-            // no count, a trial could go on without an end, so there is none.
-            const may = k.s.tries < max_tries and valid(disk, t);
-            if (may) k.s.tries += 1;
-            if (may and saveState(disk, k.s)) {
-                k.trial = true;
-                k.slot = t;
-                return t;
+            const failed = k.ends >= max_tries;
+            if (valid(disk, t) and !(failed or k.s.tries >= max_tries)) return k.tryIt(disk, t);
+            // The only version is never dropped. A person can restart the remote before the minute is over, and that
+            // looks like a version that hangs the remote. So it only rests, until the next start of the remote.
+            if (valid(disk, t) and (k.s.good == null or !valid(disk, k.s.good.?))) {
+                if (!failed and k.s.tries < max_fails) return k.tryIt(disk, t);
+                k.clear(disk);
+                return null;
             }
             k.s.trial = null;
             k.s.tries = 0;
-            if (!may) _ = saveState(disk, k.s);
+            _ = saveState(disk, k.s);
         }
+        return k.startGood(disk);
+    }
+    /// The count goes to the flash before the start: the version can hang the remote. If the flash takes no count, a
+    /// trial could go on without an end, so there is none.
+    fn tryIt(k: *Keeper, disk: anytype, t: Slot) ?Slot {
+        k.s.tries += 1;
+        if (saveState(disk, k.s)) {
+            k.trial = true;
+            k.slot = t;
+            return t;
+        }
+        k.s.trial = null;
+        k.s.tries = 0;
+        return k.startGood(disk);
+    }
+    fn startGood(k: *Keeper, disk: anytype) ?Slot {
         var g = k.s.good orelse return null;
         if (!valid(disk, g)) {
             g = g.other();
@@ -160,6 +178,7 @@ pub const Keeper = struct {
     /// It ran for a minute.
     pub fn good(k: *Keeper, disk: anytype) void {
         k.fails = 0;
+        k.ends = 0;
         if (!k.trial) return k.clear(disk);
         k.trial = false;
         k.first = false;
@@ -168,7 +187,12 @@ pub const Keeper = struct {
     }
     /// It ended. `hopeless`: a version on trial gets no other try.
     pub fn ended(k: *Keeper, hopeless: bool) void {
-        if (!k.trial) k.fails += 1 else if (hopeless) k.s.tries = max_tries;
+        if (!k.trial) k.fails +|= 1 else k.ends = if (hopeless) max_tries else k.ends +| 1;
+    }
+    /// After a rest: one more try.
+    pub fn once(k: *Keeper) void {
+        k.ends = max_tries - 1;
+        k.fails = max_fails - 1;
     }
 };
 
@@ -380,6 +404,38 @@ test "a trial that is not ready has no other try" {
     _ = k.next(&f);
     k.ended(true);
     try std.testing.expectEqual(.a, k.next(&f).?);
+}
+test "the only version is not dropped" {
+    var f: Fake = .init();
+    defer f.arena.deinit();
+    _ = load(&f, "one", sumOf("one"));
+    var k: Keeper = undefined;
+    // A person restarts the remote again and again, or the version hangs it: a rest ends that, for one start.
+    for (0..3) |_| {
+        for (0..max_fails) |_| {
+            k = .{ .s = read(&f) };
+            try std.testing.expectEqual(.a, k.next(&f).?);
+        }
+        k = .{ .s = read(&f) };
+        try expect(k.next(&f) == null);
+    }
+    // Its own ends give a rest after three, also with restarts before them.
+    for (0..3) |hopeless| {
+        k = .{ .s = read(&f) };
+        for (0..if (hopeless == 2) 1 else max_tries) |_| {
+            try expect(k.next(&f) != null);
+            k.ended(hopeless == 2);
+        }
+        try expect(k.next(&f) == null);
+        k.once();
+        try expect(k.next(&f) != null);
+        k.ended(false);
+        try expect(k.next(&f) == null);
+    }
+    k = .{ .s = read(&f) };
+    _ = k.next(&f);
+    k.good(&f);
+    try std.testing.expectEqual(State{ .good = .a }, read(&f));
 }
 test "the good version that fails again and again rests, and the next start of the remote tries again" {
     var f: Fake = .init();

@@ -32,6 +32,7 @@ const run_time = 60; // seconds until a version is good, and until a version on 
 const silence = 20; // seconds without a sign of life
 const feed_time = 5; // the watchdog restarts the remote after 60 s
 const log_max = 256 * 1024;
+const rest_time = 600; // seconds on battery at rest until deep sleep
 const max_records = 8; // writes of the last failure to flash, for each start of the remote
 
 var root: []const u8 = "";
@@ -222,7 +223,7 @@ const LastLine = struct {
     }
 };
 
-const End = struct { why: []const u8, code: u32 = 0, hopeless: bool = false };
+const End = struct { why: []const u8, code: ?u32 = null, hopeless: bool = false };
 
 const Child = struct {
     pid: i32,
@@ -263,9 +264,11 @@ const Child = struct {
         const t = sys.now();
         return .{ .pid = @intCast(rc), .out = .{.{ .fd = pipe[0] }}, .started = t, .life = t };
     }
-    /// The output: signs of life, and lines for the log.
+    /// The output: signs of life, and lines for the log. Not more than a full pipe (64 KB) for each call: a program
+    /// that writes without pause must not stop the starter.
     fn read(c: *Child) void {
-        while (c.out[0].revents & 0x11 != 0) {
+        for (0..17) |_| {
+            if (c.out[0].revents & 0x11 == 0) return;
             var b: [4096]u8 = undefined;
             const got = sys.read(c.out[0].fd, &b) orelse 0;
             if (got == 0) return c.close();
@@ -332,23 +335,53 @@ const Child = struct {
     }
 };
 
+/// The status of wait4 in words.
+fn codeText(status_: ?u32, buf: *[40]u8) []const u8 {
+    const s = status_ orelse return "";
+    const n = s & 0x7f;
+    if (n == 0) return std.fmt.bufPrint(buf, ", with exit code {d}", .{s >> 8 & 0xff}) catch "";
+    return std.fmt.bufPrint(buf, ", by signal {d} ({s})", .{ n, std.enums.tagName(linux.SIG, @enumFromInt(n)) orelse "?" }) catch "";
+}
+
 var records: u8 = 0;
 fn record(k: slots.Keeper, end: End, last: []const u8, seconds: i64) void {
     var b: [400]u8 = undefined;
-    const text = std.fmt.bufPrint(&b, "version {s}{s}, {d} s after the start of the remote: {s} after {d} s, status {x}. {s}\n", .{ @tagName(k.slot), if (k.trial) " on trial" else "", @divTrunc(sys.now(), 1_000_000), end.why, seconds, end.code, last }) catch return;
+    var c: [40]u8 = undefined;
+    const text = std.fmt.bufPrint(&b, "version {s}{s}, {d} s after the start of the remote: {s} after {d} s{s}. {s}\n", .{ @tagName(k.slot), if (k.trial) " on trial" else "", @divTrunc(sys.now(), 1_000_000), end.why, seconds, codeText(end.code, &c), last }) catch return;
     log.line("{s}", .{text[0 .. text.len - 1]});
     if (records >= max_records) return;
     records += 1;
     _ = slots.save(disk, "failure", text, 0o644);
 }
 
-/// Nothing runs any more. The remote stays on for SSH.
+/// What the starter does now, for `status`.
+fn tell(what: []const u8, slot: []const u8) void {
+    const fd = openAt(&.{"/tmp/tally/now"}, 1 | create | empty, 0o644) orelse return;
+    defer sys.close(fd);
+    var b: [32]u8 = undefined;
+    sys.write(fd, std.fmt.bufPrint(&b, "{s}{s}\n", .{ what, slot }) catch "");
+}
+
+/// Nothing runs. On USB power the remote stays on for SSH. On battery it goes to deep sleep after 10 minutes, and
+/// again soon after a wake by motion or by the alarm. The return is for one more try: a key ended the sleep.
 fn rest() void {
     log.line("no version works. The remote only waits for SSH", .{});
+    tell("rests", "");
     dark();
+    const power: Power = .{ .root = root };
+    var sleep_at = sys.now() + rest_time * second;
     while (!asked()) {
         watchdog.feed();
         wait(&.{}, second);
+        if (!power.onBattery()) {
+            sleep_at = sys.now() + rest_time * second;
+        } else if (sys.now() >= sleep_at) {
+            const slept = power.sleep();
+            log.line("deep sleep for {d} s, its end: {s}", .{ slept.seconds, @tagName(slept.wake) });
+            if (slept.wake == .key) return;
+            // The power source can say "battery" for a moment while the cable is in: not less than 10 s.
+            sleep_at = sys.now() + @as(i64, if (slept.wake == .failed) 60 else 10) * second;
+        }
     }
 }
 
@@ -376,9 +409,11 @@ fn run() u8 {
         watchdog.feed();
         const slot = keeper.next(disk) orelse {
             rest();
+            keeper.once();
             continue;
         };
         log.line("start of version {s}{s}", .{ @tagName(slot), if (keeper.trial) ", on trial" else "" });
+        tell("runs ", @tagName(slot));
         var child = Child.start(slot) orelse {
             keeper.ended(false);
             wait(&.{}, second);
@@ -388,7 +423,7 @@ fn run() u8 {
         const seconds = @divTrunc(sys.now() - child.started, second);
         // First the note, because a program that does not end can take the remote with it.
         if (end) |e| {
-            if (e.code == 0) child.last.kept = true;
+            if (e.code == null) child.last.kept = true;
             record(keeper, e, child.last.buf[0..child.last.len], seconds);
             keeper.ended(e.hopeless);
         }
@@ -470,11 +505,18 @@ fn put(path: []const u8, mode: []const u8, want: slots.Sum) u8 {
     if (!right or !std.mem.eql(u8, &(here.sum(name) orelse return 1), &want)) return say(1, "the flash did not take it");
     return say(0, "written");
 }
+fn readNow(buf: []u8) []const u8 {
+    const fd = openAt(&.{"/tmp/tally/now"}, 0, 0) orelse return "";
+    defer sys.close(fd);
+    return buf[0 .. sys.read(fd, buf) orelse 0];
+}
 fn status() u8 {
     var b: [80]u8 = undefined;
     const known = if (disk.read("state", &b)) |text| slots.State.parse(text) != null else false;
     const s = slots.read(disk);
     if (runner()) |pid| sys.print("starter: runs, process {d}\n", .{pid}) else sys.print("starter: does not run\n", .{});
+    var now: [32]u8 = undefined;
+    if (runner() != null) sys.print("now: {s}\n", .{std.mem.trimEnd(u8, readNow(&now), "\n")});
     if (!known) sys.print("state: not there, or damaged\n", .{});
     for ([_]slots.Slot{ .a, .b }) |slot| {
         const word = if (s.good == slot) "good" else if (s.trial == slot) "on trial" else "spare";
