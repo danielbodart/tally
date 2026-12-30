@@ -264,17 +264,37 @@ func TestSourcesObeyCEC(t *testing.T) {
 	g.wantLogs("room: cec <- standby all", "room: bluray: standby")
 }
 
-func TestSwitchJoinsAndClaimsTheSource(t *testing.T) {
+// The Switch OLED sleeps off the bus, as the real one does in its dock:
+// CEC cannot reach it. Only its own power button wakes it. It then joins
+// the bus and claims the active source. A Standby puts it to sleep, off
+// the bus again.
+func TestSwitchSleepsOffTheBus(t *testing.T) {
 	g := newRig(t)
-	g.room.Control("switch deep")
-	g.wantLogs("room: switch: deep standby (leaves the bus)")
+	if got := g.room.Control("status"); !strings.Contains(got, "switch: asleep, not on the bus") {
+		t.Fatalf("status at the start:\n%s", got)
+	}
+	if g.send(cec.Command{Op: cec.SendKey, To: 11, Key: "power-on"}) {
+		t.Error("the power-on key took: want no device at 11")
+	}
+	g.advance(30 * time.Second)
+	g.wantLogs("room: cec <- key power-on to logical address 11: no device takes it")
+	if got := g.takeReports(); len(got) != 0 {
+		t.Errorf("reports %v, want none", got)
+	}
 	// Sky takes 4, so the Switch at its wake takes its own 11.
 	g.room.Control("switch on")
 	g.advance(2 * time.Second)
-	g.wantLogs("room: switch: joins the bus at logical address 11", "room: switch: warms up", "room: switch: on")
+	g.wantLogs("room: switch: its power button wakes it", "room: switch: joins the bus at logical address 11",
+		"room: switch: warms up", "room: switch: on")
 	got := g.takeReports()
 	if len(got) != 2 || got[0].Kind != cec.PathReport || got[1].Kind != cec.ActiveReport {
 		t.Errorf("reports %v, want its path, then the active source", got)
+	}
+	g.send(cec.Command{Op: cec.SendStandby, To: 11})
+	g.advance(time.Second)
+	g.wantLogs("room: cec <- standby switch", "room: switch: sleeps (leaves the bus)")
+	if got := g.room.Control("status"); !strings.Contains(got, "switch: asleep, not on the bus") {
+		t.Errorf("status after Standby:\n%s", got)
 	}
 }
 
@@ -353,7 +373,7 @@ func TestControl(t *testing.T) {
 		"projector: standby, logical address 0",
 		"sky: deep standby, not on the bus",
 		"bluray: standby, logical address 8",
-		"switch: standby, logical address 11",
+		"switch: asleep, not on the bus",
 		"googletv: standby, logical address 12",
 		"pc: on (the Pi)",
 	}

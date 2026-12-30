@@ -120,6 +120,10 @@ type device struct {
 	waking bool
 	// active: the device claims the active source when it turns on.
 	active bool
+	// sleeps: the device has no light standby. It sleeps off the bus,
+	// and only its own power button wakes it (see Room.press). The
+	// Switch OLED in its dock is so.
+	sleeps bool
 	timer  clock.Timer
 	gen    int
 }
@@ -168,9 +172,9 @@ type Room struct {
 }
 
 // New gives the room with all devices off: the Denon in standby on the
-// input AUX2 (the PC), the projector in standby, the Blu-ray player,
-// the Google TV and the Switch in standby on the bus, the Sky puck in
-// deep standby.
+// input AUX2 (the PC), the projector in standby, the Blu-ray player and
+// the Google TV in standby on the bus, the Sky puck in deep standby,
+// and the Switch asleep off the bus.
 func New(o Options) *Room {
 	log := o.Log
 	if log == nil {
@@ -183,7 +187,7 @@ func New(o Options) *Room {
 		{name: "denon", path: "1.0.0.0", typ: "audio", osd: "AVR-X2300W", want: audioAddr, la: audioAddr, power: standby},
 		{name: "sky", path: "1.1.0.0", typ: "playback", osd: "Sky", want: 4, la: -1, power: standby, active: true},
 		{name: "bluray", path: "1.3.0.0", typ: "playback", osd: "BD", want: 8, la: 8, power: standby},
-		{name: "switch", path: "1.4.0.0", typ: "playback", osd: "NintendoSwitch", want: 11, la: 11, power: standby, active: true},
+		{name: "switch", path: "1.4.0.0", typ: "playback", osd: "NintendoSwitch", want: 11, la: -1, power: standby, active: true, sleeps: true},
 		{name: "googletv", path: "1.5.0.0", typ: "playback", osd: "Play Room TV", want: 12, la: 12, power: standby},
 	}
 	return r
@@ -371,10 +375,27 @@ func (r *Room) turnOff(d *device) {
 	case "denon":
 		r.denonStandby()
 	default:
-		if d.power == on || d.power == warming {
-			r.after(d, r.t.SourceOff, func() { r.setPower(d, standby, "standby") })
+		if d.power != on && d.power != warming {
+			return
 		}
+		r.after(d, r.t.SourceOff, func() {
+			if d.sleeps {
+				d.power = standby
+				r.leave(d, "sleeps")
+				return
+			}
+			r.setPower(d, standby, "standby")
+		})
 	}
+}
+
+// press is the own power button of a device, as a person presses it:
+// it turns the device on, also a device that sleeps. The caller has mu.
+func (r *Room) press(d *device) {
+	if d.sleeps && d.la < 0 && d.power != on {
+		r.log(d.name + ": its power button wakes it")
+	}
+	r.turnOn(d)
 }
 
 // deep puts a device in deep standby at once: it leaves the bus. The
@@ -477,6 +498,8 @@ func (r *Room) Status() []string {
 			s = "wakes up"
 		case d.name == "projector" && d.power == warming:
 			s = "warms up"
+		case d.power == standby && d.la < 0 && d.sleeps:
+			s = "asleep"
 		case d.power == standby && d.la < 0:
 			s = "deep standby"
 		case d.power == standby && d.name == "sky":
@@ -517,7 +540,10 @@ const Help = `commands:
   sky on | off | deep           the Sky remote's power key (on: from any
                                 standby; off: light standby); deep: deep
                                 standby now (it leaves the bus)
-  bluray | googletv | switch on | off | deep
+  bluray | googletv on | off | deep
+  switch on | off               the Switch's own power button (on: it
+                                wakes from sleep); off: it sleeps and
+                                leaves the bus. CEC does not wake it.
   hotplug                       drop the HDMI link of the Pi for a time
   help                          show this text`
 
@@ -555,7 +581,7 @@ func (r *Room) Control(line string) string {
 	defer r.unlock()
 	switch f[1] {
 	case "on":
-		r.turnOn(d)
+		r.press(d)
 	case "off", "standby":
 		r.turnOff(d)
 	case "deep":

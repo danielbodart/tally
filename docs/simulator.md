@@ -72,13 +72,15 @@ Type one command on each line. A command changes the room from outside tally, as
 | `sky on` | Press the power key of the Sky remote: the puck wakes from any standby. |
 | `sky off` | Put the Sky puck in light standby. |
 | `sky deep` | Put the Sky puck in deep standby now. It leaves the bus. |
-| `bluray`, `googletv` or `switch` with `on`, `off` or `deep` | The same for these devices. |
+| `bluray` or `googletv` with `on`, `off` or `deep` | The same for these devices. |
+| `switch on` | Press the power button of the Switch: it wakes from sleep. This is the only way to wake it. |
+| `switch off` | Put the Switch to sleep. It leaves the bus. |
 | `hotplug` | Drop the HDMI link of the Pi for the hotplug time. |
 | `help` | Show the commands. |
 
 ## What it models
 
-At the start, all devices are off: the Denon is in standby on `AUX2` (the PC), and the Sky puck is in deep standby.
+At the start, all devices are off: the Denon is in standby on `AUX2` (the PC), the Sky puck is in deep standby, and the Switch sleeps off the bus.
 
 | Device | Model | Delay (at `--speed 1`) |
 |---|---|---|
@@ -86,7 +88,8 @@ At the start, all devices are off: the Denon is in standby on `AUX2` (the PC), a
 | HDMI link of the Pi | The CEC adapter goes offline when the Denon turns on. | 3 s |
 | Projector | CEC TV at address 0. Image View On: it leaves the bus while it warms up, then it is on. Standby: it reports `cooling`, then `standby`. | Warm-up 38 s (half of what CEC reports: the network control can tell "on" sooner), cool-down 5 s |
 | Sky puck | No CEC power-on: it ignores all CEC keys. The IR power code (RC6-6-28 `0x0081A0C`) wakes it from any standby. From deep standby, it joins the bus, then it reports `on`. The IR power code is a toggle: when the puck is on, it goes to light standby. CEC Standby also puts it in light standby. After a time in light standby, it goes to deep standby and leaves the bus. It reports `standby` while it wakes. | Joins after 10 s, on after 15 s, deep standby after `--deep` |
-| Blu-ray, Google TV, Switch | CEC playback devices. The power-on key turns them on; Standby turns them off. When they are on, they take the CEC keys. The Switch claims the active source when it turns on. | On after 15 s, off after 1 s |
+| Blu-ray, Google TV | CEC playback devices. The power-on key turns them on; Standby turns them off. When they are on, they take the CEC keys. | On after 15 s, off after 1 s |
+| Switch | The Switch OLED in its dock. It sleeps off the bus, so it gets no CEC message: CEC cannot wake it. Only its power button (`switch on`) wakes it. Then it joins the bus and claims the active source. Standby puts it to sleep, and it leaves the bus. When it is on, it takes the CEC keys. | On after 15 s, asleep after 1 s |
 | PC | Always on: it is the Pi. | none |
 
 The room reads each IR frame with the RC6 decoder of `driver/ir`. Frames of one code within 300 ms are one press, as a real receiver sees a held key.
@@ -97,6 +100,7 @@ The room reads each IR frame with the RC6 decoder of `driver/ir`. Frames of one 
 - The bus and the network have no errors, lost messages or slow answers.
 - The Denon does not follow CEC Standby. tally turns it off over telnet.
 - The auto-off of the Sky puck, and Wake-on-LAN.
-- The Switch does not wake when the projector turns on (Match TV Power State).
+- The Switch does not wake when the projector turns on (Match TV Power State). The Switch does not sleep when the projector turns off.
+- The wake methods of the Switch that are not tested: the dock power cycle, an ESP32 and a wired Pro Controller. See "Nintendo Switch OLED" in docs/av-control.md.
 - The Epson picture modes and the projector's own controls.
 - The timings are from docs/av-control.md where it gives them. The other timings, and the "standby" state while the Sky puck wakes, are guesses.
