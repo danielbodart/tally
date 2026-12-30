@@ -25,8 +25,21 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(exe);
 
+    // First: go run ./remote/tools/assets remote/src/assets remote/src/bench.vec
+    const bench = b.addExecutable(.{
+        .name = "bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/bench.zig"),
+            .target = target,
+            .optimize = .ReleaseSafe,
+            .strip = true,
+            .single_threaded = true,
+        }),
+    });
+    b.step("bench", "Build the bench of the drawing, for the remote").dependOn(&b.addInstallArtifact(bench, .{}).step);
+
     const step = b.step("test", "Run the unit tests on this computer");
-    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "ui" }) |name| {
+    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "ui", "vector" }) |name| {
         const t = b.addTest(.{
             .name = name,
             .root_module = b.createModule(.{

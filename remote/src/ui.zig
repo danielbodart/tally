@@ -96,7 +96,7 @@ pub const Ui = struct {
     down_at: i64 = 0,
 
     const hold_us = 1_000_000;
-    const switch_us = 1_200_000;
+    const switch_us = 3_000_000;
     pub const Event = enum { none, tap, all_off, live };
 
     pub fn page(u: *const Ui) Page {
@@ -255,7 +255,7 @@ pub const Ui = struct {
     }
     /// The picture changes by itself.
     pub fn moving(u: *Ui) bool {
-        return (!u.down and u.off != 0) or u.scroll().moving() or u.holding();
+        return (!u.down and u.off != 0) or u.scroll().moving() or u.holding() or u.pending != null;
     }
     pub fn busy(u: *Ui) bool {
         return u.down or u.moving() or u.pending != null;
@@ -299,12 +299,17 @@ pub const Ui = struct {
             const cx: i32 = x + @as(i32, @intCast(k % 2 * K));
             const cy: i32 = @as(i32, @intCast(k / 2 * K)) - pos;
             var image = f;
+            const lap: i32 = if (p == .sources and u.states[k] == .warming)
+                @intCast(@divTrunc(@mod(t - (u.pending.?.at - switch_us), lap_us) * around, lap_us))
+            else
+                0;
             const mine = u.pressed == k and p == u.page();
             if (mine and u.holding()) {
                 const eighth = @divTrunc((t - u.down_at) * 9, hold_us);
                 if (eighth > 0) image = face("alloff-hold1") + @as(u8, @intCast(@min(eighth, 8) - 1));
             }
             blit(out, &faces[image], K, K, cx, cy);
+            if (lap > 0) reveal(out, &faces[image + 1], cx, cy, lap);
             if (mine and !u.holding()) ring(out, cx + 2, cy + 2, K - 4);
         }
     }
@@ -322,6 +327,37 @@ fn blit(out: text.Page, img: []const u16, w: i32, h: i32, x: i32, y: i32) void {
         @memcpy(out[@intCast(row * W + x0)..][0..n], img[from..][0..n]);
     }
 }
+/// The ring of a key that waits: it grows from the top centre, clockwise, once a second. The remote
+/// has the face with the whole ring, and copies the part of its edge that the ring reached.
+const around = 4 * K;
+const lap_us = 1_000_000;
+const band = 14; // the ring, with its round corners
+fn reveal(out: text.Page, full: *const [K * K]u16, x: i32, y: i32, to: i32) void {
+    var row: i32 = 0;
+    while (row < K) : (row += 1) {
+        const oy = y + row;
+        if (oy < 0 or oy >= view_h) continue;
+        var col: i32 = 0;
+        while (col < K) : (col += 1) {
+            if (col == band and row >= band and row < K - band) col = K - band;
+            if (x + col < 0 or x + col >= W or place(col, row) >= to) continue;
+            out[@intCast(oy * W + x + col)] = full[@intCast(row * K + col)];
+        }
+    }
+}
+/// How far a point is round the key, from the top centre and clockwise: 0 to `around`.
+fn place(col: i32, row: i32) i32 {
+    const l = col;
+    const r = K - 1 - col;
+    const up = row;
+    const dn = K - 1 - row;
+    const least = @min(@min(l, r), @min(up, dn));
+    if (least == up) return @mod(col - K / 2, around);
+    if (least == r) return K / 2 + row;
+    if (least == dn) return K / 2 + K + r;
+    return K / 2 + 2 * K + dn;
+}
+
 /// The line round a key under the finger, with cut corners.
 fn ring(out: text.Page, x: i32, y: i32, size: i32) void {
     var row: i32 = 0;
@@ -371,16 +407,23 @@ test "a short slow swipe goes back, and with no source there is one page" {
     try std.testing.expectEqual(.sources, u.page());
     try std.testing.expectEqual(0, u.off);
 }
+test "the ring starts at the top and goes round clockwise" {
+    try std.testing.expectEqual(0, place(60, 0));
+    try std.testing.expectEqual(120, place(119, 60));
+    try std.testing.expectEqual(239, place(60, 119));
+    try std.testing.expectEqual(359, place(0, 60));
+    try std.testing.expectEqual(479, place(59, 0));
+}
 test "a tap switches the source, and a PC opens the trackpad" {
     var u: Ui = .{};
     _ = u.touch(true, 180, 280, 0); // row 3, right
     try std.testing.expectEqual(.tap, u.touch(false, 180, 280, 50_000));
     try std.testing.expectEqual(.warming, u.states[pc]);
     try std.testing.expectEqual(sky, u.live.?);
-    try std.testing.expectEqual(.live, u.step(1_300_000, 14_000));
+    try std.testing.expectEqual(.live, u.step(3_100_000, 14_000));
     try std.testing.expectEqual(.trackpad, u.page());
     try std.testing.expectEqual(.asleep, u.states[sky]);
-    while (u.moving()) _ = u.step(2_000_000, 14_000);
+    while (u.moving()) _ = u.step(4_000_000, 14_000);
     try std.testing.expect(u.forPad(100));
     try std.testing.expect(!u.forPad(300)); // a swipe along the bottom leaves the trackpad
 }
@@ -407,19 +450,19 @@ test "the menus and the sound modes share the page of the Blu-ray player" {
     var u: Ui = .{};
     _ = u.touch(true, 60, 180, 0);
     _ = u.touch(false, 60, 180, 50_000);
-    _ = u.step(1_300_000, 14_000);
+    _ = u.step(3_100_000, 14_000);
     try std.testing.expectEqual(bluray, u.live.?);
-    swipe(&u, 200, 60, 1_400_000);
+    swipe(&u, 200, 60, 3_200_000);
     try std.testing.expectEqual(.controls, u.page());
     var buf: [8]u8 = undefined;
     try std.testing.expectEqual(7, u.cells(.controls, &buf).len);
-    _ = u.touch(true, 60, 180, 3_000_000); // the third key: Movie is on, so take the fourth
-    _ = u.touch(false, 60, 180, 3_050_000);
+    _ = u.touch(true, 60, 180, 5_000_000); // the third key: Movie is on, so take the fourth
+    _ = u.touch(false, 60, 180, 5_050_000);
     try std.testing.expectEqual(0, u.sound);
-    _ = u.touch(true, 180, 180, 3_100_000);
-    _ = u.touch(false, 180, 180, 3_150_000);
+    _ = u.touch(true, 180, 180, 5_100_000);
+    _ = u.touch(false, 180, 180, 5_150_000);
     try std.testing.expectEqual(1, u.sound);
-    _ = u.touch(true, 60, 60, 3_200_000); // Top menu
-    _ = u.touch(false, 60, 60, 3_250_000);
+    _ = u.touch(true, 60, 60, 5_200_000); // Top menu
+    _ = u.touch(false, 60, 60, 5_250_000);
     try std.testing.expectEqual(1, u.sound);
 }

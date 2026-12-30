@@ -10,6 +10,7 @@
 package main
 
 import (
+	"compress/flate"
 	"fmt"
 	"image"
 	"os"
@@ -54,6 +55,7 @@ func faces() []named {
 	} {
 		add(s.name+"-asleep", s.icon, view.Face{Sub: s.off, Tone: "dim"})
 		add(s.name+"-warming", s.icon, view.Face{Sub: "WARMING", Tone: "pending"})
+		add(s.name+"-ring", s.icon, view.Face{Sub: "WARMING", Tone: "pending", Hold: 1}) // the end of the ring that goes round
 		add(s.name+"-live", s.icon, view.Face{Sub: "LIVE", Tone: "active", IconColor: s.color})
 	}
 	add("alloff-on", "power", view.Face{Sub: "ON"})
@@ -79,7 +81,10 @@ func main() {
 	check(err)
 	l := theme.Defaults()
 	l.Key.LiveStyle = theme.LiveOutline
+	l.Key.LiveDot = true
 	l.Colors.Active, l.Colors.Pending = "#FFFFFF", "#F0962E"
+	waiting := l // the ring has the colour of the word
+	waiting.Colors.Warn = l.Colors.Pending
 	r := render.Renderer{M: m, Layout: l}
 
 	var names []string
@@ -97,15 +102,84 @@ func main() {
 		names, data = nil, nil
 	}
 	for _, f := range faces() {
+		r := r
+		if strings.HasSuffix(f.name, "-ring") {
+			r.Layout = waiting
+		}
 		draw(f.name, r.Key(view.Key{Kind: view.KeyFace, Face: f.face, Area: view.KeyArea{Inset: inset}}))
 	}
 	write("faces")
+	if len(os.Args) > 2 {
+		vectors(os.Args[2], r, ras)
+	}
 	for _, t := range []string{"Sources", "Trackpad", "Sky", "Google TV", "Blu-ray", "Switch", "PC", "PlayStation"} {
 		draw(strings.ToLower(t), `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="26" viewBox="0 0 240 26"><rect width="240" height="26" fill="#000000"/>`+
 			`<text x="8" y="19" font-family="`+theme.FontFamily+`" font-size="17" font-weight="600" letter-spacing="1" fill="#A6A8AE">`+strings.ToUpper(t)+`</text></svg>`)
 	}
 	write("titles")
 }
+
+// vectors writes the faces as shapes, for the bench of the drawing, and
+// prints what they cost on the way to the remote.
+func vectors(file string, r render.Renderer, ras *raster.Rasterizer) {
+	ids := map[raster.Shape]int{}
+	var shapes []raster.Shape
+	var places, list []byte
+	u16 := func(b []byte, v int) []byte { return append(b, byte(v), byte(v>>8)) }
+	perFace := map[int]int{}
+	alone, aloneDeflated, svgDeflated := 0, 0, 0
+	for _, f := range faces() {
+		svg := r.Face(f.face, theme.KeySize-2*inset)
+		ps, err := ras.Vectors(svg, 1)
+		check(err)
+		list = u16(list, len(ps))
+		perFace[len(ps)]++
+		var one []byte
+		for _, p := range ps {
+			id, ok := ids[p.Shape]
+			if !ok {
+				id = len(shapes)
+				ids[p.Shape] = id
+				shapes = append(shapes, p.Shape)
+			}
+			c := func(v uint8, top int) int { return (int(v)*top + 127) / 255 }
+			places = u16(u16(u16(u16(places, id), p.X+inset*raster.VectorUnit), p.Y+inset*raster.VectorUnit), c(p.R, 31)<<11|c(p.G, 63)<<5|c(p.B, 31))
+			places = append(places, p.Alpha, 0)
+			one = append(append(one, p.Shape...), 1, 2, 3, 4, 5)
+		}
+		alone += len(one)
+		aloneDeflated += deflated(one)
+		svgDeflated += deflated([]byte(svg))
+	}
+	all := 0
+	out := u16(u16(nil, len(shapes)), len(faces()))
+	var bytes []byte
+	for _, s := range shapes {
+		out = u16(out, len(s))
+		bytes = append(bytes, s...)
+		all += len(s)
+	}
+	n := len(faces())
+	fmt.Printf("%d faces, %d placed shapes, %d different shapes of %d bytes in all (%d deflated)\n", n, len(places)/10, len(shapes), all, deflated(bytes))
+	fmt.Printf("one face alone: %d bytes, %d deflated; its SVG deflated %d\n", alone/n, aloneDeflated/n, svgDeflated/n)
+	fmt.Println("shapes in a face -> faces:", perFace)
+	out = append(append(append(out, list...), places...), bytes...)
+	check(os.WriteFile(file, out, 0o644))
+}
+
+func deflated(b []byte) int {
+	var n count
+	w, err := flate.NewWriter(&n, 9)
+	check(err)
+	_, err = w.Write(b)
+	check(err)
+	check(w.Close())
+	return int(n)
+}
+
+type count int
+
+func (c *count) Write(b []byte) (int, error) { *c += count(len(b)); return len(b), nil }
 
 func runs(img *image.NRGBA) []byte {
 	var out []byte

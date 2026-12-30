@@ -14,7 +14,7 @@ This document gives the state, the hardware facts, the design rules, the message
 These parts run on one remote, a Harmony Ultimate One:
 
 - A prototype of the pages, in `remote/src/ui.zig`: the eight keys of the AV deck two across, and the pages of the live source.
-  A tap on a source makes it live after 1.2 s, on the screen only. **It switches no real device.**
+  A tap on a source makes it live after 3 s, on the screen only. **It switches no real device.**
 - While Sky is live, the hard keys send the IR codes of the Sky Stream remote, from the transmitter in the remote.
   While another source is live, a hard key only shows its name.
 - The display and the key lights go off after 30 s. A key wakes them and also works. A touch only wakes them.
@@ -167,6 +167,8 @@ These are Dan's decisions.
 7. **A small black gap** of 4 pixels is between two keys, as on the deck. Each key is thus 116 × 116.
 8. **The look is the look of the deck**: the same faces, colours, states and fonts.
 9. **A page that is too tall scrolls up and down.**
+10. **tally drives the screen.** The program on the remote only plays what tally sends.
+11. **Each surface is independent.** The deck and the remote share only the state of the devices.
 
 The keys of the deck give this list:
 
@@ -285,23 +287,61 @@ Nothing here exists yet.
 
 | Direction | Message | Data |
 |---|---|---|
-| Remote to tally | Hello | Version, session, battery, power source, the images that it has |
+| Remote to tally | Hello | Version, session, battery, power source. The remote asks for each shape that it does not have |
 | Remote to tally | Keys | The hard keys that are down, and a count for each press |
 | Remote to tally | Touch | The page, the control, and tap, hold or double tap |
 | Remote to tally | Pointer | The trackpad message |
-| tally to remote | Page | The number of controls, and the image of each one |
-| tally to remote | State | One control: its image, its tone, and if it blinks or runs |
-| tally to remote | Image | One part of an image: its id, its place and the bytes |
+| tally to remote | Page | The faces, their places, and the id for a touch on each one |
+| tally to remote | Face | The shapes, their places and colours, and a movement |
+| tally to remote | Shape | One part of a shape: its id, its place and the bytes |
 | tally to remote | Feedback | Vibration, a hint, or "find me" |
 
 Go and Zig must not drift apart. So both read the same file of example messages in their tests.
 
-### Images
+### The screen is a player
 
-- tally draws each face, because the remote is too slow to draw it from SVG. An emulator on a fast PC took 170 ms for one key.
-- The id of an image is a hash of its pixels. tally names an image by its id, and the remote asks only for an image that it does not have.
-- The remote keeps the images. Thus a change of state is one short message.
-- One typical key is 1.9 KB compressed. All 69 images of the desk example are about 130 KB.
+**tally decides everything that the screen shows. The program on the remote is a player that knows no source and no page.**
+So a new design, a new key or a new page needs no new program on the remote.
+
+The remote keeps these things, and tally names them by an id:
+
+| Thing | What it is | Its size |
+|---|---|---|
+| Shape | The outline of one filled area: an icon, a letter, the border of a key | 16 to 800 bytes, about 110 on average |
+| Face | A list of shapes, each with a place and a colour | About 60 bytes (an estimate) |
+| Page | A list of faces, each with a place, a scroll range, and an id for a touch | Some bytes for each face |
+
+- tally makes the shapes from its own SVG (`look/render/raster/vector.go`). The remote gets no SVG and no font.
+- The id of a shape comes from its bytes. The remote asks only for a shape that it does not have. Thus each letter goes over the radio once.
+- The remote draws a face one time, and keeps the picture. A scroll or a swipe only copies pictures.
+- **The remote does the movement by itself**, because the radio is too slow for each picture: the scroll, the swipe, the ring of a hold, the ring that goes round, a blink, the shake of a failure.
+  tally sends only what moves, from where, to where and how long.
+- A finger gets its answer on the remote at once: the line round the key, and the vibration. tally then gets the id of the touch, and decides what it does.
+- A new program is necessary only for a new sort of movement or touch.
+
+**Each surface has its own design.** The deck and the remote have other sizes and other shapes, so each has its own pages and its own place in them.
+They share only the state of the devices.
+
+#### Measured on the remote
+
+These are 41 faces of the prototype, 120 × 120, drawn 20 times each with `remote/src/bench.zig`.
+
+| What | Result |
+|---|---|
+| Draw one face from its shapes | 4.2 ms on average, 5.6 ms at worst |
+| All 41 faces | 61 different shapes, 6.5 KB in all, 3.4 KB if compressed |
+| The same faces as images | 195 KB with the simple compression of the prototype |
+
+- The drawing uses integers only. The pictures are the same as those of tally, except for small differences at the edges.
+- The largest cost was the lines. The stroker of tally makes thousands of small parts that lie over each other: 11 KB for one ring.
+  `strokeOutline` in `vector.go` makes one outline with few points. tally's own drawing can use it later, with new golden images.
+- Gradients, clips and pictures are not in the format. A face that needs one must go as an image.
+
+#### Other formats
+
+A study of TinyVG, IconVG, HVIF, Flutter, Pebble and others found no format that fits.
+TinyVG is near, but its Zig reader uses floating point, and we found no writer in Go. So this format is our own, and it is small.
+The idea of shapes that stay on the device comes from the glyph sets of X Render.
 
 ### Speeds
 
