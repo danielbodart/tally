@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,26 +57,41 @@ func TestKeyboard(t *testing.T) {
 	c := &fakeTarget{}
 	books := []view.Book{}
 	s := OpenKeyboard(c, func(b view.Book) { books = append(books, b) })
-	tap := func(cap string) {
+	tap := func(page byte, keys []button, cap string) {
 		t.Helper()
-		i := slices.IndexFunc(buttons, func(b button) bool { return b.cap == cap })
-		if !s.Input(module.Touch{Page: 1, Item: byte(i + 1)}) {
+		i := slices.IndexFunc(keys, func(b button) bool { return b.cap == cap })
+		if !s.Input(module.Touch{Page: page, Item: byte(i + 1)}) {
 			t.Errorf("%s ends the app", cap)
 		}
 	}
-	tap("Shift")
-	if len(books) != 2 || books[1].Pages[0].Items[shiftKey].Dim || !books[0].Pages[0].Items[shiftKey].Dim {
-		t.Errorf("Shift is not bright: %d books", len(books))
+	caps := func(b view.Book) string {
+		out := ""
+		for _, i := range b.Pages[0].Items[:4] {
+			out += i.Cap
+		}
+		return out
 	}
-	tap("1") // Shift waits for a letter
-	tap("A")
-	tap("A")
-	tap("?")
-	if len(books) != 3 {
+	tap(1, letters, "Shift")
+	const shift = 27
+	if len(books) != 2 || caps(books[0]) != "abcd" || caps(books[1]) != "ABCD" ||
+		!books[0].Pages[0].Items[shift].Dim || books[1].Pages[0].Items[shift].Dim {
+		t.Fatalf("Shift does not show: %+v", books)
+	}
+	if books[0].Turn != books[1].Turn || !slices.EqualFunc(books[0].Pages, books[1].Pages, func(a, b view.Page) bool { return a.Name == b.Name }) {
+		t.Error("Shift can change the page")
+	}
+	tap(2, numbers, "1") // Shift waits for a letter
+	tap(1, letters, "a")
+	tap(1, letters, "a")
+	tap(1, letters, "?")
+	if len(books) != 3 || caps(books[2]) != "abcd" {
 		t.Errorf("%d books, want 3", len(books))
 	}
-	s.Input(module.Touch{Page: 1, Item: 0})
-	s.Input(module.Touch{Page: 1, Item: 200})
+	for _, page := range []byte{1, 2} {
+		s.Input(module.Touch{Page: page, Item: 0})
+		s.Input(module.Touch{Page: page, Item: 200})
+	}
+	s.Input(module.Touch{Page: 2, Item: byte(len(numbers) + 1)})
 	c.check(t, "type 2 false", "type 30 true", "type 30 false", "type 53 true")
 	for _, k := range []module.KeyKind{module.KeyPress, module.KeyRepeat, module.KeyRelease} {
 		if !s.Input(module.Key{Code: core.KeyBack, Kind: k}) {
@@ -93,6 +109,30 @@ func TestKeyboard(t *testing.T) {
 	}
 	s.Close()
 	c.check(t)
+}
+
+// Each key types what it shows, on a UK keyboard.
+func TestKeysOfAUKKeyboard(t *testing.T) {
+	// The characters of the keys by their code, without and with Shift.
+	uk := map[uint16]string{2: "1!", 3: "2\"", 4: "3£", 5: "4$", 6: "5%", 7: "6^", 8: "7&", 9: "8*", 10: "9(", 11: "0)", 12: "-_", 13: "=+",
+		39: ";:", 40: "'@", 43: "#~", 51: ",<", 52: ".>", 53: "/?", codeSpace: "Space", codeShift: "Shift", codeBackspace: "Delete", codeEnter: "Enter"}
+	for i, row := range map[uint16]string{16: "qwertyuiop", 30: "asdfghjkl", 44: "zxcvbnm"} {
+		for n, l := range row {
+			uk[i+uint16(n)] = string(l) + strings.ToUpper(string(l))
+		}
+	}
+	for _, b := range slices.Concat(letters, numbers) {
+		want := uk[b.code]
+		if r := []rune(want); len(r) == 2 {
+			want = string(r[0])
+			if b.shift {
+				want = string(r[1])
+			}
+		}
+		if b.cap != want {
+			t.Errorf("the key %q types %q", b.cap, want)
+		}
+	}
 }
 
 // The target opens with the first app, once, and closes with the module.
@@ -149,11 +189,5 @@ func TestLogOnly(t *testing.T) {
 	want := []string{"hid: move 61 -40, wheel 0", "hid: move 1 0, wheel -1", "hid: button 0, down true", "hid: key 30, shift false"}
 	if !slices.Equal(logs, want) {
 		t.Errorf("%q, want %q", logs, want)
-	}
-}
-
-func TestCodes(t *testing.T) {
-	if slices.Contains(codes(), 0) {
-		t.Error("the Shift key has no code of its own")
 	}
 }

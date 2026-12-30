@@ -21,33 +21,60 @@ const (
 	relX, relY, relWheel, relWheelHiRes = 0, 1, 8, 11
 )
 
-// Device is an open virtual mouse and keyboard. It goes away when it
-// closes. One goroutine at a time can use it.
-type Device struct{ fd int }
+// device is an open virtual device. It goes away when it closes. One
+// goroutine at a time can use it.
+type device struct{ fd int }
 
-// Open makes a device with a name (at most 79 bytes). It can press only
-// the keys and the mouse buttons of keys, by their Linux codes.
-func Open(name string, keys []uint16) (*Device, error) {
+// Mouse is an open virtual mouse, with two buttons and a wheel.
+type Mouse struct{ device }
+
+// OpenMouse makes a mouse with a name (at most 79 bytes).
+func OpenMouse(name string) (*Mouse, error) {
+	d, err := open(name, []uint16{ButtonLeft, ButtonRight}, []uint16{relX, relY, relWheel, relWheelHiRes})
+	if err != nil {
+		return nil, err
+	}
+	return &Mouse{d}, nil
+}
+
+// Keyboard is an open virtual keyboard.
+type Keyboard struct{ device }
+
+// OpenKeyboard makes a keyboard with a name (at most 79 bytes). It can
+// press only the keys of keys, by their Linux codes.
+func OpenKeyboard(name string, keys []uint16) (*Keyboard, error) {
+	d, err := open(name, keys, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &Keyboard{d}, nil
+}
+
+func open(name string, keys, axes []uint16) (device, error) {
 	fd, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return device{}, fmt.Errorf("%s: %w", path, err)
 	}
-	d := &Device{fd}
-	if err := d.setup(name, keys); err != nil {
+	d := device{fd}
+	if err := d.setup(name, keys, axes); err != nil {
 		_ = syscall.Close(fd)
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return device{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return d, nil
 }
 
-func (d *Device) setup(name string, keys []uint16) error {
+func (d device) setup(name string, keys, axes []uint16) error {
+	types := []uint16{evKey}
+	if len(axes) > 0 {
+		types = append(types, evRel)
+	}
 	for _, s := range []struct {
 		request uintptr
 		values  []uint16
 	}{
-		{uiSetEvBit, []uint16{evKey, evRel}},
+		{uiSetEvBit, types},
 		{uiSetKeyBit, keys},
-		{uiSetRelBit, []uint16{relX, relY, relWheel, relWheelHiRes}},
+		{uiSetRelBit, axes},
 	} {
 		for _, v := range s.values {
 			if err := d.ioctl(s.request, uintptr(v)); err != nil {
@@ -68,7 +95,7 @@ func (d *Device) setup(name string, keys []uint16) error {
 	return d.ioctl(uiDevCreate, 0)
 }
 
-func (d *Device) ioctl(request, value uintptr) error {
+func (d device) ioctl(request, value uintptr) error {
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(d.fd), request, value); e != 0 {
 		return e
 	}
@@ -83,7 +110,7 @@ type event struct {
 }
 
 // emit sends events, and the event that ends them.
-func (d *Device) emit(events ...event) error {
+func (d device) emit(events ...event) error {
 	events = append(events, event{kind: evSyn})
 	size := int(unsafe.Sizeof(event{}))
 	b := unsafe.Slice((*byte)(unsafe.Pointer(&events[0])), size*len(events))
@@ -94,7 +121,7 @@ func (d *Device) emit(events ...event) error {
 }
 
 // Move moves the pointer, and turns the wheel by steps: up is above 0.
-func (d *Device) Move(x, y, wheel int) error {
+func (d *Mouse) Move(x, y, wheel int) error {
 	var out []event
 	for _, r := range []struct {
 		code  uint16
@@ -107,8 +134,13 @@ func (d *Device) Move(x, y, wheel int) error {
 	return d.emit(out...)
 }
 
-// Key presses or releases a key or a mouse button.
-func (d *Device) Key(code uint16, down bool) error {
+// Button presses or releases ButtonLeft or ButtonRight.
+func (d *Mouse) Button(code uint16, down bool) error { return d.key(code, down) }
+
+// Key presses or releases a key.
+func (d *Keyboard) Key(code uint16, down bool) error { return d.key(code, down) }
+
+func (d device) key(code uint16, down bool) error {
 	e := event{kind: evKey, code: code}
 	if down {
 		e.value = 1
@@ -117,7 +149,7 @@ func (d *Device) Key(code uint16, down bool) error {
 }
 
 // Close removes the device. The kernel releases its keys.
-func (d *Device) Close() error {
+func (d device) Close() error {
 	_ = d.ioctl(uiDevDestroy, 0)
 	return syscall.Close(d.fd)
 }

@@ -16,17 +16,17 @@ func TestEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = syscall.Close(p[0]), syscall.Close(p[1]) }()
-	d := &Device{p[1]}
+	mouse, keyboard := &Mouse{device{p[1]}}, &Keyboard{device{p[1]}}
 	for _, c := range []struct {
 		name string
 		do   func() error
 		want []event
 	}{
-		{"move", func() error { return d.Move(5, -2, 0) }, []event{{kind: evRel, code: relX, value: 5}, {kind: evRel, code: relY, value: -2}, {}}},
-		{"wheel", func() error { return d.Move(0, 0, -1) },
+		{"move", func() error { return mouse.Move(5, -2, 0) }, []event{{kind: evRel, code: relX, value: 5}, {kind: evRel, code: relY, value: -2}, {}}},
+		{"wheel", func() error { return mouse.Move(0, 0, -1) },
 			[]event{{kind: evRel, code: relWheel, value: -1}, {kind: evRel, code: relWheelHiRes, value: -120}, {}}},
-		{"down", func() error { return d.Key(ButtonRight, true) }, []event{{kind: evKey, code: 0x111, value: 1}, {}}},
-		{"up", func() error { return d.Key(30, false) }, []event{{kind: evKey, code: 30}, {}}},
+		{"down", func() error { return mouse.Button(ButtonRight, true) }, []event{{kind: evKey, code: 0x111, value: 1}, {}}},
+		{"up", func() error { return keyboard.Key(30, false) }, []event{{kind: evKey, code: 30}, {}}},
 	} {
 		if err := c.do(); err != nil {
 			t.Fatal(err)

@@ -1,6 +1,9 @@
 package hid
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/look/view"
@@ -14,37 +17,48 @@ const (
 
 // button is one key of the keyboard on the screen.
 type button struct {
-	cap    string
-	code   uint16
-	shift  bool // the character needs Shift
-	letter bool
-	dim    bool
+	cap   string // a letter is lower case here
+	code  uint16
+	shift bool // the character needs Shift
+	dim   bool
 }
 
-// buttons are the keys of the keyboard, from the top left. The codes are
-// those of a US keyboard. A UK one gives the same characters, but for @.
-var buttons = makeButtons()
+func (b button) letter() bool { return len(b.cap) == 1 && b.cap[0] >= 'a' && b.cap[0] <= 'z' }
 
-// shiftKey is the index of the Shift key in buttons.
-const shiftKey = 27
+// The codes below are those of a UK keyboard: the computer must have the
+// UK layout. They are key positions, not characters. On a US layout, @, ",
+// # and £ give other characters.
 
-func makeButtons() []button {
-	var out []button
-	for i, code := range []uint16{30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44} {
-		out = append(out, button{cap: string(rune('A' + i)), code: code, letter: true})
-	}
-	out = append(out, button{cap: "Space", code: codeSpace, dim: true}, button{cap: "Shift", dim: true},
-		button{cap: "Delete", code: codeBackspace, dim: true}, button{cap: "Enter", code: codeEnter, dim: true})
-	for i := range uint16(10) { // 1 to 9, then 0
-		out = append(out, button{cap: string(rune('0' + (i+1)%10)), code: 2 + i})
-	}
-	return append(out, []button{
-		{cap: ".", code: 52}, {cap: ",", code: 51}, {cap: "?", code: 53, shift: true}, {cap: "!", code: 2, shift: true},
-		{cap: "'", code: 40}, {cap: "-", code: 12}, {cap: "/", code: 53}, {cap: "@", code: 3, shift: true},
-		{cap: ":", code: 39, shift: true}, {cap: ";", code: 39}, {cap: "(", code: 10, shift: true}, {cap: ")", code: 11, shift: true},
-		{cap: "&", code: 8, shift: true}, {cap: "_", code: 12, shift: true}, {cap: "+", code: 13, shift: true}, {cap: "=", code: 13},
-	}...)
+// letters are the keys of the first page, from the top left.
+var letters = []button{
+	{cap: "a", code: 30}, {cap: "b", code: 48}, {cap: "c", code: 46}, {cap: "d", code: 32},
+	{cap: "e", code: 18}, {cap: "f", code: 33}, {cap: "g", code: 34}, {cap: "h", code: 35},
+	{cap: "i", code: 23}, {cap: "j", code: 36}, {cap: "k", code: 37}, {cap: "l", code: 38},
+	{cap: "m", code: 50}, {cap: "n", code: 49}, {cap: "o", code: 24}, {cap: "p", code: 25},
+	{cap: "q", code: 16}, {cap: "r", code: 19}, {cap: "s", code: 31}, {cap: "t", code: 20},
+	{cap: "u", code: 22}, {cap: "v", code: 47}, {cap: "w", code: 17}, {cap: "x", code: 45},
+	{cap: "y", code: 21}, {cap: "z", code: 44}, {cap: "Space", code: codeSpace, dim: true}, {cap: "Shift", code: codeShift, dim: true},
+	{cap: "Delete", code: codeBackspace, dim: true}, {cap: "Enter", code: codeEnter, dim: true}, {cap: ".", code: 52}, {cap: ",", code: 51},
+	{cap: "?", code: 53, shift: true}, {cap: "!", code: 2, shift: true}, {cap: "'", code: 40}, {cap: "-", code: 12},
+	{cap: "/", code: 53}, {cap: "@", code: 40, shift: true}, {cap: ":", code: 39, shift: true}, {cap: ";", code: 39},
+	{cap: "(", code: 10, shift: true}, {cap: ")", code: 11, shift: true}, {cap: "&", code: 8, shift: true}, {cap: "_", code: 12, shift: true},
+	{cap: "+", code: 13, shift: true}, {cap: "=", code: 13}, {cap: "\"", code: 3, shift: true}, {cap: "#", code: 43},
+	{cap: "£", code: 4, shift: true}, {cap: "%", code: 6, shift: true},
 }
+
+// numbers are the keys of the second page.
+var numbers = []button{
+	{cap: "1", code: 2}, {cap: "2", code: 3}, {cap: "3", code: 4},
+	{cap: "4", code: 5}, {cap: "5", code: 6}, {cap: "6", code: 7},
+	{cap: "7", code: 8}, {cap: "8", code: 9}, {cap: "9", code: 10},
+	{cap: ".", code: 52}, {cap: "0", code: 11}, {cap: "Delete", code: codeBackspace, dim: true},
+}
+
+// The names of the pages.
+const (
+	pageLetters byte = iota + 1
+	pageNumbers
+)
 
 // typed gives what the hard keys type while the keyboard is open.
 var typed = map[uint16]uint16{
@@ -73,21 +87,24 @@ func (s *keyboard) Input(in any) bool {
 			s.target.Type(code, false)
 		}
 	case module.Touch:
-		s.touch(int(in.Item) - 1)
+		keys := letters
+		if in.Page == pageNumbers {
+			keys = numbers
+		}
+		if i := int(in.Item) - 1; i >= 0 && i < len(keys) {
+			s.touch(keys[i])
+		}
 	}
 	return true
 }
 
-func (s *keyboard) touch(i int) {
-	if i < 0 || i >= len(buttons) {
-		return
-	}
+func (s *keyboard) touch(b button) {
 	was := s.shift
-	if b := buttons[i]; i == shiftKey {
+	if b.code == codeShift {
 		s.shift = !s.shift
 	} else {
-		s.target.Type(b.code, b.shift || b.letter && s.shift)
-		s.shift = s.shift && !b.letter
+		s.target.Type(b.code, b.shift || b.letter() && s.shift)
+		s.shift = s.shift && !b.letter()
 	}
 	if s.shift != was {
 		s.show(s.book())
@@ -97,29 +114,39 @@ func (s *keyboard) touch(i int) {
 // Close does nothing: each key goes up at once.
 func (s *keyboard) Close() {}
 
-// book gives four keys in a row, on one page that scrolls. The Shift key
-// is bright while it is on.
+// book gives the letters, four in a row on a page that scrolls, and the
+// numbers, which fill the screen. While Shift is on, its key is bright and
+// the letters are capitals.
 func (s *keyboard) book() view.Book {
-	const across, w, h = 4, 60, 58
-	p := view.Page{Name: 1, Title: "Keyboard"}
-	for i, b := range buttons {
-		p.Items = append(p.Items, view.Item{ID: byte(i + 1), X: i % across * w, Y: i / across * h, W: w, H: h,
-			Cap: b.cap, Dim: b.dim && !(i == shiftKey && s.shift)})
-	}
-	out := view.Book{Pages: []view.Page{p}, Keys: []view.HardKey{{Code: core.KeyOK, Short: true}, {Code: core.KeyPlay, Short: true}}}
+	out := view.Book{Pages: []view.Page{s.page(pageLetters, "Keyboard", letters, 4, 58), s.page(pageNumbers, "Numbers", numbers, 3, 73)},
+		Keys: []view.HardKey{{Code: core.KeyOK, Short: true}, {Code: core.KeyPlay, Short: true}}}
 	for _, c := range []uint16{core.KeyUp, core.KeyDown, core.KeyLeft, core.KeyRight, core.KeyBack} {
 		out.Keys = append(out.Keys, view.HardKey{Code: c, Short: true, Repeats: true})
 	}
 	return out
 }
 
+func (s *keyboard) page(name byte, title string, keys []button, across, h int) view.Page {
+	w := 240 / across
+	p := view.Page{Name: name, Title: title}
+	for i, b := range keys {
+		it := view.Item{ID: byte(i + 1), X: i % across * w, Y: i / across * h, W: w, H: h, Cap: b.cap, Dim: b.dim}
+		if s.shift && b.letter() {
+			it.Cap = strings.ToUpper(b.cap)
+		}
+		if s.shift && b.code == codeShift {
+			it.Dim = false
+		}
+		p.Items = append(p.Items, it)
+	}
+	return p
+}
+
 // codes gives the codes of all keys that the keyboard can type.
 func codes() []uint16 {
-	out := []uint16{codeShift}
-	for _, b := range buttons {
-		if b.code != 0 {
-			out = append(out, b.code)
-		}
+	var out []uint16
+	for _, b := range slices.Concat(letters, numbers) {
+		out = append(out, b.code)
 	}
 	for _, c := range typed {
 		out = append(out, c)

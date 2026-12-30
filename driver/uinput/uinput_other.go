@@ -4,12 +4,21 @@ package uinput
 
 import "errors"
 
-// Device is an open virtual mouse and keyboard. Only Linux has them.
-type Device struct{}
+// Mouse is an open virtual mouse. Only Linux has one.
+type Mouse struct{}
 
-// Open gives errors.ErrUnsupported.
-func Open(string, []uint16) (*Device, error) { return nil, errors.ErrUnsupported }
+// OpenMouse gives errors.ErrUnsupported.
+func OpenMouse(string) (*Mouse, error) { return nil, errors.ErrUnsupported }
 
-func (*Device) Move(int, int, int) error { return errors.ErrUnsupported }
-func (*Device) Key(uint16, bool) error   { return errors.ErrUnsupported }
-func (*Device) Close() error             { return nil }
+func (*Mouse) Move(int, int, int) error  { return errors.ErrUnsupported }
+func (*Mouse) Button(uint16, bool) error { return errors.ErrUnsupported }
+func (*Mouse) Close() error              { return nil }
+
+// Keyboard is an open virtual keyboard. Only Linux has one.
+type Keyboard struct{}
+
+// OpenKeyboard gives errors.ErrUnsupported.
+func OpenKeyboard(string, []uint16) (*Keyboard, error) { return nil, errors.ErrUnsupported }
+
+func (*Keyboard) Key(uint16, bool) error { return errors.ErrUnsupported }
+func (*Keyboard) Close() error           { return nil }
