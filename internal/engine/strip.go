@@ -25,7 +25,7 @@ import (
 //   - the work queue of a composite press: each step waiting,
 //     sending, sent, checking (with what the check sees), done, failed
 //     or "no check". A step is done when its effect is confirmed. It is
-//     off by default (theme.strip.progress). It stays doneFor after the
+//     off by default (theme.strip.progress). It stays for the hold time (holdFor) after the
 //     action ends well; after a failure it stays until a touch or a
 //     dial push. A touch or a push closes it at any time.
 //
@@ -51,10 +51,6 @@ type stripState struct {
 	gen       int
 }
 
-// doneFor is how long the work queue stays after its last step is
-// confirmed, so the last tick shows.
-const doneFor = 2 * time.Second
-
 // stepLog is the action log of one press: when each step started and
 // when its command went out, for the times of the log lines.
 type stepLog struct {
@@ -76,7 +72,7 @@ type stepLog struct {
 // With theme.strip.progress, a composite press shows its work queue:
 // each step, and the state of its check. A step is done when its
 // effect is confirmed, so the queue stays until the action ends. It
-// then stays for doneFor, or, after a failure, until a touch.
+// then stays for the hold time, or, after a failure, until a touch.
 func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then func(core.Result)) {
 	s := &e.strip
 	s.runs++
@@ -199,7 +195,7 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 		e.showQueue(view.StripProgress, title, "")
 		s.gen++
 		g := s.gen
-		s.timer = e.after(doneFor, func() {
+		s.timer = e.after(e.holdFor(), func() {
 			if g == s.gen {
 				e.hideStrip()
 			}

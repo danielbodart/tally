@@ -151,6 +151,7 @@ var listFields = section("list",
 // switches, errors and progress, are not numbers: see stripSwitches.
 var stripFields = section("strip",
 	size("errorMs", "Error time", 1000, 120000, 1000, "ms", func(l *theme.Layout) *float64 { return &l.Strip.ErrorFor }),
+	size("holdMs", "Hold time", 500, 60000, 500, "ms", func(l *theme.Layout) *float64 { return &l.Strip.HoldFor }),
 )
 
 // stripSwitches are the on and off values of the strip.

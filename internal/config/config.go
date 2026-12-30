@@ -165,16 +165,14 @@ type List struct {
 // Big is the big view of a dial.
 type Big struct {
 	// Hold is how long the view stays after the last turn or push, in
-	// milliseconds.
+	// milliseconds. 0 is the hold time of the theme (theme.strip.holdMs),
+	// which the work queue uses too.
 	Hold int
 	// Detail is the caption below the bar at the left: a template with
 	// {field}. Hint is the caption at the right.
 	Detail, Hint string
 	Icon         *theme.Icon
 }
-
-// DefaultHold is the hold time of a big view, in milliseconds.
-const DefaultHold = 2000
 
 // ListItem is one item of a list from the config.
 type ListItem struct {

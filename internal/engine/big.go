@@ -42,6 +42,13 @@ type bigState struct {
 	gen   int
 }
 
+// holdFor is the one hold time of the strip (theme.strip.holdMs): of a
+// big view with no holdMs of its own, and of a finished task of the work
+// queue.
+func (e *Engine) holdFor() time.Duration {
+	return time.Duration(e.look.Theme.Strip.HoldFor * float64(time.Millisecond))
+}
+
 // bigOpen tells if the big view of the dial shows.
 func (c *dialControl) bigOpen() bool { return c.e.big.on && c.e.big.dial == c.i }
 
@@ -56,6 +63,9 @@ func (e *Engine) openBig(c *dialControl) {
 	}
 	b.on, b.dial = true, c.i
 	b.hold = time.Duration(c.d.Big.Hold) * time.Millisecond
+	if c.d.Big.Hold == 0 {
+		b.hold = e.holdFor()
+	}
 	b.until = e.d.Clock.Now().Add(b.hold)
 	e.tickBig()
 	e.drawStrip()

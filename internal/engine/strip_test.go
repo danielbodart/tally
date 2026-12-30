@@ -110,7 +110,7 @@ func TestStripSkipsASingleAction(t *testing.T) {
 }
 
 // The work queue shows each step while the press runs: a wait on a
-// source checks. It stays doneFor after the press ends well.
+// source checks. It stays the hold time after the press ends well.
 func TestStripProgress(t *testing.T) {
 	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "Sky",
 		"press": {"then": [["power", "on"], {"wait": {"source": "display", "state": "on"}}, ["wake"]]}}]}`,
@@ -136,7 +136,7 @@ func TestStripProgress(t *testing.T) {
 	if p := g.s.panel(1); p.Kind != view.PanelStrip || p.Strip.Done != 3 {
 		t.Fatalf("at the end %+v", p.Strip)
 	}
-	g.advance(doneFor)
+	g.advance(2 * time.Second)
 	if p := g.s.panel(1); p.Kind != view.PanelBlank {
 		t.Fatalf("after the end %+v", p)
 	}
@@ -271,7 +271,7 @@ func TestStripProgressOfTwoPresses(t *testing.T) {
 		t.Fatalf("after the first ends %+v", p)
 	}
 	g.advance(5 * time.Second)
-	g.advance(doneFor)
+	g.advance(2 * time.Second)
 	if p := g.s.panel(0); p.Kind == view.PanelStrip {
 		t.Fatalf("after the second ends %+v", p)
 	}

@@ -79,7 +79,7 @@ func TestDialBigAndListItems(t *testing.T) {
 		t.Errorf("items %+v", it)
 	}
 	c = mustParse(t, `{"dials": [{"panel": {"kind": "level", "label": "Volume"}, "status": ["vol"], "turn": ["v"], "big": {}}]}`)
-	if c.Dials[0].Big.Hold != DefaultHold {
+	if c.Dials[0].Big.Hold != 0 {
 		t.Errorf("default hold %d", c.Dials[0].Big.Hold)
 	}
 	for _, text := range []string{

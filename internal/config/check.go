@@ -918,7 +918,7 @@ func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
 // "hint": ..., "icon": ...}.
 func big(v any, path string) *Big {
 	o := jsonx.Obj(v, path, "holdMs", "detail", "hint", "icon")
-	b := &Big{Hold: DefaultHold, Detail: jsonx.Str(orEmpty(o.Get("detail")), path+".detail"),
+	b := &Big{Detail: jsonx.Str(orEmpty(o.Get("detail")), path+".detail"),
 		Hint: jsonx.Str(orEmpty(o.Get("hint")), path+".hint")}
 	if h := o.Get("holdMs"); jsonx.Defined(h) {
 		b.Hold = millis(h, path+".holdMs", 500, 60000)

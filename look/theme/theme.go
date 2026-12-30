@@ -213,6 +213,10 @@ type StripLayout struct {
 	// ErrorFor is how long an error shows, in milliseconds, if no touch
 	// and no dial press closes it first.
 	ErrorFor float64
+	// HoldFor is the one hold time of the strip, in milliseconds: a big
+	// view closes this time after the last turn (unless the dial gives
+	// its own), and a finished task of the work queue goes after it.
+	HoldFor float64
 }
 
 // GestureLayout is the times of the key gestures, in milliseconds.
@@ -351,7 +355,7 @@ func Defaults() Layout {
 		Blink:    BlinkLayout{On: 500, Off: 500},
 		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
 		List:     ListLayout{Idle: 5000},
-		Strip:    StripLayout{Errors: true, ErrorFor: 10000},
+		Strip:    StripLayout{Errors: true, ErrorFor: 10000, HoldFor: 2000},
 	}
 }
 
@@ -381,7 +385,7 @@ func Original() Layout {
 		Blink:    BlinkLayout{On: 500, Off: 500},
 		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
 		List:     ListLayout{Idle: 5000},
-		Strip:    StripLayout{Errors: true, ErrorFor: 10000},
+		Strip:    StripLayout{Errors: true, ErrorFor: 10000, HoldFor: 2000},
 	}
 }
 

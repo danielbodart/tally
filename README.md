@@ -906,6 +906,7 @@ The marks of the steps: a green dot is done, an amber dot failed, a blue ring ru
 | `errors` | `true` | Shows the error view after a press fails. |
 | `progress` | `false` | Shows the progress view while a press runs. |
 | `errorMs` | `10000` | The time of the error view, in milliseconds: 1000 to 120000. |
+| `holdMs` | `2000` | The hold time of the strip, in milliseconds: 500 to 60000. A big view closes this time after the last turn, if its dial gives no `holdMs`. A finished task of the work queue goes after this time. |
 
 The configuration mode removes the view. The chord works while the view shows: the first push removes the view and also starts the chord.
 
