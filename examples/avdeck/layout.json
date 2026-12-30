@@ -113,7 +113,7 @@
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active", "iconColor": "#0A84FF"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
+        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -170,7 +170,7 @@
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
+        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -227,7 +227,7 @@
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
+        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -333,7 +333,7 @@
         "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "active", "iconColor": "#E60012"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
+        "warming": {"sub": "WARMING", "tone": "pending"},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
         "standby": {"sub": "ASLEEP", "tone": "dim"},
         "absent": {"sub": "ASLEEP", "tone": "dim"},
@@ -837,5 +837,5 @@
       }
     }
   },
-  "theme": {"key": {"liveStyle": "outline"}, "colors": {"active": "#FFFFFF"}, "strip": {"progress": true}}
+  "theme": {"key": {"liveStyle": "outline"}, "colors": {"active": "#FFFFFF", "pending": "#F0962E"}, "strip": {"progress": true}}
 }
