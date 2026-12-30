@@ -109,14 +109,9 @@
         ]
       },
       "states": {
-        "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#0A84FF"},
-        "on": {"sub": "ON"},
-        "cooling": {"sub": "ASLEEP", "tone": "dim"},
-        "standby": {"sub": "ASLEEP", "tone": "dim"},
-        "absent": {"sub": "ASLEEP", "tone": "dim"},
-        "offline": {"sub": "OFFLINE", "tone": "dim"},
-        "none": {"sub": "OFFLINE", "tone": "dim"}
+        "failed": {},
+        "live": {"iconColor": "#0A84FF"},
+        "ready": {"tone": "dim"}
       }
     },
     {
@@ -164,14 +159,8 @@
         ]
       },
       "states": {
-        "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "active"},
-        "on": {"sub": "ON"},
-        "cooling": {"sub": "ASLEEP", "tone": "dim"},
-        "standby": {"sub": "ASLEEP", "tone": "dim"},
-        "absent": {"sub": "ASLEEP", "tone": "dim"},
-        "offline": {"sub": "OFFLINE", "tone": "dim"},
-        "none": {"sub": "OFFLINE", "tone": "dim"}
+        "failed": {},
+        "ready": {"tone": "dim"}
       }
     },
     {
@@ -219,14 +208,8 @@
         ]
       },
       "states": {
-        "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "active"},
-        "on": {"sub": "ON"},
-        "cooling": {"sub": "ASLEEP", "tone": "dim"},
-        "standby": {"sub": "ASLEEP", "tone": "dim"},
-        "absent": {"sub": "ASLEEP", "tone": "dim"},
-        "offline": {"sub": "OFFLINE", "tone": "dim"},
-        "none": {"sub": "OFFLINE", "tone": "dim"}
+        "failed": {},
+        "ready": {"tone": "dim"}
       }
     },
     {
@@ -251,10 +234,8 @@
         ]
       },
       "states": {
-        "failed": {"sub": "FAILED"},
-        "on": {"sub": "ON"},
-        "standby": {"sub": "OFF", "tone": "dim"},
-        "offline": {"sub": "OFFLINE", "tone": "dim"}
+        "failed": {},
+        "on": {"sub": "ON"}
       }
     },
     {
@@ -321,14 +302,9 @@
         ]
       },
       "states": {
-        "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#E60012"},
-        "on": {"sub": "ON"},
-        "cooling": {"sub": "ASLEEP", "tone": "dim"},
-        "standby": {"sub": "ASLEEP", "tone": "dim"},
-        "absent": {"sub": "ASLEEP", "tone": "dim"},
-        "offline": {"sub": "OFFLINE", "tone": "dim"},
-        "none": {"sub": "OFFLINE", "tone": "dim"}
+        "failed": {},
+        "live": {"iconColor": "#E60012"},
+        "ready": {"tone": "dim"}
       }
     },
     {
@@ -365,9 +341,9 @@
         ]
       },
       "states": {
-        "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#C7D5E0"},
-        "default": {"sub": "READY", "tone": "dim"}
+        "failed": {},
+        "live": {"iconColor": "#C7D5E0"},
+        "default": {"sub": "ready", "tone": "dim"}
       }
     },
     {
@@ -404,11 +380,9 @@
         ]
       },
       "states": {
-        "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#0070D1"},
-        "idle": {"sub": "OFF", "tone": "dim"},
-        "standby": {"sub": "OFF", "tone": "dim"},
-        "offline": {"sub": "OFFLINE", "tone": "dim"}
+        "failed": {},
+        "live": {"iconColor": "#0070D1"},
+        "idle": {"sub": "standby", "tone": "dim"}
       }
     },
     {"id": "Lights", "icon": "bulb", "sub": "OFFLINE", "tone": "dim"}
@@ -792,18 +766,12 @@
                   {
                     "label": "Sky",
                     "status": {"source": "key", "args": ["Sky"]},
-                    "states": {
-                      "live": {"sub": "LIVE", "tone": "active"},
-                      "on": {"sub": "ON"},
-                      "offline": {"sub": "OFFLINE", "tone": "dim"},
-                      "none": {"sub": "OFFLINE", "tone": "dim"},
-                      "default": {"sub": "ASLEEP", "tone": "dim"}
-                    }
+                    "states": {"ready": {"tone": "dim"}}
                   },
                   {
                     "label": "PC",
                     "status": {"source": "key", "args": ["PC"]},
-                    "states": {"live": {"sub": "LIVE", "tone": "active"}, "default": {"sub": "READY"}}
+                    "states": {"live": {}, "default": {"sub": "ready", "tone": "dim"}}
                   }
                 ]
               }

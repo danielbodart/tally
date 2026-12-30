@@ -33,11 +33,12 @@ What is built:
   `examples/avdeck/layout.json` has the input keys, All off, Lights, and four dials: controls, volume, inputs and brightness.
   The keys do not change. The deck has no pages now.
   An input key with CEC shows the real state of its device. It shows LIVE only when the Denon is on, has its input, and the device is on.
-  When the device is not on, its CEC state wins: RUNNING while it warms up, ASLEEP or OFFLINE. Thus "selected but asleep" shows ASLEEP.
-  When the device is on and the Denon has another input, the key shows ON. OFFLINE shows when tally has no CEC adapter.
+  When the device is not on, its CEC state wins: RUNNING while it warms up, or STANDBY. Thus "selected but asleep" shows STANDBY.
+  When the device is on and the Denon has another input, the key shows READY. It looks like STANDBY: only the word differs. OFFLINE shows only when tally has no CEC adapter, or no connection to the Denon.
+  These are the words of each source: see "The words of a source" in the README.
   The input keys show a large logo and no label. The state word stays.
   The PC key (icon `steam`) shows LIVE when the Denon is on with AUX2. Else it shows READY. The PC is the Pi, so it is never off.
-  The PlayStation key shows LIVE when the Denon is on with its input. It is OFF with another input or when the Denon is in standby.
+  The PlayStation key shows LIVE when the Denon is on with its input. It shows STANDBY with another input or when the Denon is in standby.
   The other controls read the state of an input key with the source `key`. So the rule for "live" is in one place: the input key.
   An input key runs its steps in parallel branches: the Denon (power on, then the input), the projector (`cec.on`), and the device (`cec.on`, or the IR power of Sky). A failure in one branch does not stop the others.
   An input key also puts each other source that is on in standby: Sky, Google TV, Blu-ray and the Switch, by CEC Standby.
@@ -69,7 +70,7 @@ What is built:
     Else the task fails: "did not turn on in 120 s".
   - Each source key with a check waits for proof that its device is on: Sky and the Switch by a wait, Google TV and Blu-ray by `cec.on`.
     The PlayStation has no CEC and no other check, so it has no "on" task.
-  - **A failed press**: the key shows FAILED with the amber border, and the failed task stays red on the strip.
+  - **A failed press**: the key shows FAILED with the amber border, and the failed task stays amber on the strip.
     The next input clears both: a key press, a dial push or turn, or a strip touch. The input also does its usual work.
     With no input, they go after 120 s (`theme.strip.failMs`).
   - **A second press** of an input key stops the press that runs and starts again. A press of another input key also stops it.
@@ -88,11 +89,11 @@ What is built:
 - **Key colours**: a live source shows its logo in its brand colour. Google TV is white. The PC shows the Steam logo: READY in grey, and Steam grey (`#C7D5E0`) when live.
   A live key has a white border and the word LIVE in white, with a small green dot before it (`theme.key.liveDot`). The dot is the same as the live dot in the input view.
   A key that runs has the word RUNNING, an amber dot before it, and an amber ring that goes round.
-- **All off**: a hold puts the devices in standby. The key shows ON while the Denon, the projector, Sky, Google TV, the Blu-ray player or the Switch is on. It shows OFF when they are all off.
+- **All off**: a hold puts the devices in standby. The key shows ON while the Denon, the projector, Sky, Google TV, the Blu-ray player or the Switch is on. It shows STANDBY when they are all off.
   The PC does not count, because the Pi never turns off. While the hold runs, the key shows RUNNING and the strip shows "ALL OFF · PI STAYS ON".
 - **Lights**: a key with the word OFFLINE. It has no action yet.
 - `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error on the strip, All off that runs, the Sky puck that wakes, all asleep, Quick access, the Sky navigation, the big volume view over the navigation, and the work queue (`queue-tasks.png`, `queue-overflow.png`).
-  `source-keys.png` shows each source key idle, asleep, running and live.
+  `source-keys.png` shows each source key in standby, running, ready, live and failed.
   `switch-waiting.png` shows "Switch on" with its hint, and `switch-failed.png` shows the failed task and the FAILED Switch key.
 - **Not tested yet**: the CEC keys to Blu-ray, Google TV and the Switch, and the `MS` sound mode commands. The config marks them with `note`.
 - **First trial on the Pi** (29 December 2026). These problems came out, and are now fixed:
@@ -553,11 +554,10 @@ The CEC active source is not reliable on this bus, because the Pi does not claim
 | State | Signal | Look |
 |---|---|---|
 | Live | The Denon is on, its input is this device, and CEC says on (a device with no CEC: the Denon only) | Bright, full colour |
-| On | CEC says on, and the device is not live | Normal |
-| Waking | A press started the device, and CEC does not say on yet | Pulse or a "waking" face |
-| Warming | The projector is in its warm-up, so it is not on the CEC bus | RUNNING |
-| Asleep | CEC says standby, or the device is not on the bus. This state wins over the Denon input | Dim |
-| Unknown | No reply from the Denon | Grey, with the word OFFLINE |
+| Ready | CEC says on, and the device is not live | Dim, with the word READY |
+| Running | A press started the device, and CEC does not say on yet. Or the projector is in its warm-up | RUNNING |
+| Standby | CEC says standby, or the device is not on the bus. This state wins over the Denon input | Dim, with the word STANDBY |
+| Offline | tally has no CEC adapter, or no reply from the Denon | Dim, with the word OFFLINE |
 
 ### Layout (decided by Dan)
 
@@ -573,7 +573,7 @@ All off is at the end of the top row, away from the input keys.
   2. Turn on the projector over CEC. The 12 V trigger of the projector lowers the screen.
   3. Wake the device. For Sky, send the IR power code.
 
-  The key shows "Waking" until CEC says on. A press of an input key does not change the page.
+  The key shows RUNNING until CEC says on. A press of an input key does not change the page.
 - **Controls:** the touch strip shows the controls of the live source. See "What is built".
 - **All off:**
   1. Send a CEC Standby to each device, or send one broadcast.

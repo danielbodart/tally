@@ -230,11 +230,11 @@ To make sure that a state holds at the end of a press, end the press with an `if
 
 A key with the state `failed` shows it when its press fails.
 The face has the failure look of the theme: the amber border, and the state word in amber.
-The word of the state replaces FAILED. Give a short word.
+A `sub` in the entry replaces the word FAILED. Give a short word.
 
 ```json
 "states": {
-  "failed": {"sub": "FAILED"}
+  "failed": {}
 }
 ```
 

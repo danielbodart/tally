@@ -9,8 +9,16 @@ import (
 	"github.com/danielbodart/tally/look/theme"
 )
 
-// The words of the work: a small closed set, for the keys and for the
-// steps. Each place sets the case of the letters.
+// The words of the state of a source: a closed set. Each place sets the case of
+// the letters.
+const (
+	StandbyWord = "standby" // not on, but a press can start it
+	ReadyWord   = "ready"   // on, but not the live source
+	LiveWord    = "live"
+	OfflineWord = "offline" // tally cannot reach it, so a press cannot work
+)
+
+// The words of the work, for the keys and for the steps.
 const (
 	WaitingWord = "waiting"
 	RunningWord = "running"

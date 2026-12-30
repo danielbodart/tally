@@ -57,7 +57,7 @@
   log camera: the ATEM 10.0.0.227 starts; the tap does nothing
 # The ATEM connects.
 > fade 10.0.0.227 live
-  key 3: face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
+  key 3: face icon=camera label="Camera" sub="ready" tone="on" area=4,-4,-4
 # A program uses the camera.
 > camera "ATEM Mini Pro" on "zoom"
   key 3: face icon=camera label="Camera" sub="zoom" subFallback="Live" tone="active" area=4,-4,-4
@@ -88,15 +88,15 @@
 > fade 10.0.0.227 live
   key 3: face icon=camera label="Camera" sub="zoom" subFallback="Live" tone="active" area=4,-4,-4
 > camera "ATEM Mini Pro" off
-  key 3: face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
+  key 3: face icon=camera label="Camera" sub="ready" tone="on" area=4,-4,-4
 # A toggle that fails shows FAILED.
 > fade 10.0.0.227 fails "atem 10.0.0.227 is offline"
 > press key 3
   fade toggle 10.0.0.227
-  key 3 (x2): face icon=camera label="Camera" sub="Ready" tone="on" warn area=4,-4,-4
+  key 3 (x2): face icon=camera label="Camera" sub="ready" tone="on" warn area=4,-4,-4
   log camera: atem 10.0.0.227 is offline
 > advance 1500ms
-  key 3: face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
+  key 3: face icon=camera label="Camera" sub="ready" tone="on" area=4,-4,-4
   panel 3: now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.355802 last
 > fade 10.0.0.227 works
 # No fade starts after a tap: the key warns.
@@ -104,7 +104,7 @@
   fade toggle 10.0.0.227
   key 3: face icon=camera-off label="Camera" sub="Fading" tone="idle" hold=0.0001 ringTone="alert" area=4,-4,-4
 > advance 3s
-  key 3 (x26): face icon=camera label="Camera" sub="Ready" tone="on" area=4,-4,-4
+  key 3 (x26): face icon=camera label="Camera" sub="ready" tone="on" area=4,-4,-4
   log camera: the ATEM 10.0.0.227 did not start a fade
   panel 3 (x3): now-playing status="playing" source="Spotify" title="Anika Na O" artist="Kronan" progress=0.373019 last
   run /run/current-system/sw/bin/studio video status

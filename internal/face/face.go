@@ -58,10 +58,21 @@ type State struct {
 // JavaScript's JSON.parse does.
 type States []State
 
-// These states, and a state that is Busy, such as a camera that starts, have
-// a face with no entry in the config, so that all that runs looks the same:
-// the word RUNNING in the tone of all that runs.
+// These states have a face with no entry in the config, so that a source has
+// the same words on each key and each surface. An entry changes only the
+// fields that it gives. A state that is Busy, such as a camera that starts, has
+// the face of RunningState.
 const (
+	// StandbyState is a source that is not on, but a press can start it.
+	StandbyState = "standby"
+	// ReadyState is a source that is on, but not live.
+	ReadyState = "ready"
+	LiveState  = "live"
+	// OfflineState is a source that tally cannot reach.
+	OfflineState = "offline"
+	// FailedState is the state of a key after its press failed, if the key
+	// has an entry for it.
+	FailedState = "failed"
 	// RunningState is the state of a key while its own press runs.
 	RunningState = "running"
 	// WarmingState is the state of a device on its way to on, such as a
@@ -70,11 +81,26 @@ const (
 )
 
 func builtIn(s state.State) (Spec, bool) {
-	if s.Name != RunningState && s.Name != WarmingState && !s.Busy {
-		return Spec{}, false
+	give := func(word, tone string) (Spec, bool) { return Spec{Sub: &word, Tone: tone}, true }
+	switch {
+	case runs(s):
+		return give(view.RunningWord, theme.RunningTone)
+	case s.Name == StandbyState:
+		return give(view.StandbyWord, "dim")
+	case s.Name == ReadyState:
+		return give(view.ReadyWord, "")
+	case s.Name == LiveState:
+		return give(view.LiveWord, "active")
+	case s.Name == OfflineState:
+		return give(view.OfflineWord, "dim")
+	case s.Name == FailedState:
+		return give(view.FailedWord, "")
 	}
-	word := view.RunningWord
-	return Spec{Sub: &word, Tone: theme.RunningTone}, true
+	return Spec{}, false
+}
+
+func runs(s state.State) bool {
+	return s.Name == RunningState || s.Name == WarmingState || s.Busy
 }
 
 // Lookup gives the face that the config has for a state.
@@ -153,9 +179,12 @@ func fill(template *string, s state.State) *string {
 // has no sub. The image is not in the face: see Image.
 func Select(base Spec, states States, s state.State) view.Face {
 	name := SelectState(states, s)
-	st, ok := states.Lookup(name)
-	if !ok {
-		st, _ = builtIn(s)
+	var st Spec
+	if name != "default" {
+		st, _ = builtIn(state.State{Name: name, Busy: s.Busy})
+	}
+	if own, ok := states.Lookup(name); ok {
+		st = Merge(st, own)
 	}
 	label := fill(st.Label, s)
 	if label == nil {
@@ -197,20 +226,29 @@ func Image(base Spec, s state.State) string {
 	return Fill(base.Image, s)
 }
 
-// SelectState gives the name of the state that a state picks: its name,
-// or else "default". It gives "" when the key has no such state. A
-// built-in state wins over "default".
+// SelectState gives the name of the state that a state picks: its name, or
+// else the state that it means (As), or else "default". It gives "" when the
+// key has no such state. Of the built-in states, only those that run win over
+// "default".
 func SelectState(states States, s state.State) string {
 	if s.Name != "" {
 		if _, ok := states.Lookup(s.Name); ok {
 			return s.Name
 		}
-		if _, ok := builtIn(s); ok {
+		if _, ok := states.Lookup(s.As); ok {
+			return s.As
+		}
+		if runs(s) {
 			return s.Name
 		}
 	}
 	if _, ok := states.Lookup("default"); ok {
 		return "default"
+	}
+	for _, name := range []string{s.As, s.Name} {
+		if _, ok := builtIn(state.State{Name: name}); ok {
+			return name
+		}
 	}
 	return ""
 }

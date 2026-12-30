@@ -184,7 +184,7 @@ func parseNum(t *testing.T, s string) float64 {
 // does not read: white on red, dark on amber and green.
 func TestRingColor(t *testing.T) {
 	c := theme.Colors{}
-	for tone, want := range map[string]string{"idle": "#FFB000", "dim": "#FFB000", "alert": "#FFFFFF", "on": "#1A1200", "active": "#07130B"} {
+	for tone, want := range map[string]string{"idle": theme.Amber, "dim": theme.Amber, "alert": "#FFFFFF", "on": "#1A1200", "active": "#07130B"} {
 		tn, _ := theme.FaceToneOf(tone)
 		if got := RingColor(tn, c.WarnColor()); got != want {
 			t.Errorf("%s: %s, want %s", tone, got, want)

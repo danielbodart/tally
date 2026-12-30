@@ -50,7 +50,7 @@ func TestWheelChipsAndRefusal(t *testing.T) {
 	}
 	w.Refusal = "turn dial 4 to tune"
 	got = Renderer{M: m}.Panel(view.Panel{Kind: view.PanelWheel, Wheel: w})
-	if strings.Contains(got, ">Cyan<") || !strings.Contains(got, `fill="`+theme.Warn+`">turn dial 4 to tune<`) {
+	if strings.Contains(got, ">Cyan<") || !strings.Contains(got, `fill="`+theme.Amber+`">turn dial 4 to tune<`) {
 		t.Errorf("refusal: %s", got)
 	}
 }

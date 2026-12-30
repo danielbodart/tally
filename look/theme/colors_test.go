@@ -20,7 +20,7 @@ func TestZeroColorsAreTheDesign(t *testing.T) {
 	if c.LCD() != lcd {
 		t.Errorf("lcd %+v", c.LCD())
 	}
-	if c.ProgressColor() != now.Fill || c.WarnColor() != Warn || c.BatteryLowColor() != battery.Low || c.BatteryCriticalColor() != battery.Critical {
+	if c.ProgressColor() != now.Fill || c.WarnColor() != Amber || c.BatteryLowColor() != battery.Low || c.BatteryCriticalColor() != battery.Critical {
 		t.Error("other colours")
 	}
 	// The design's colour, set, is stored as none.
@@ -35,7 +35,7 @@ func TestZeroColorsAreTheDesign(t *testing.T) {
 func TestColorFieldsHaveTheirDefaults(t *testing.T) {
 	want := map[string]string{"idle": "#26282C", "active": "#2BD46A", "on": "#FFB000", "live": "#4BE08A", "alert": "#D61F26",
 		"dim": "#1B1C1F", "running": "#F0962E", "bluetooth": "#4DA3FF", "bluetoothIdle": "#183A63", "level": "#2BD46A",
-		"muted": "#D61F26", "left": "#4DA3FF", "right": "#FFB000", "progress": "#4DA3FF", "track": "#26282C", "warn": "#FFB000",
+		"muted": "#D61F26", "left": "#4DA3FF", "right": "#FFB000", "progress": "#4DA3FF", "track": "#26282C", "warn": "#F0962E",
 		"batteryLow": "#FFB000", "batteryCritical": "#FF5A5F"}
 	if len(ColorFields()) != len(want) {
 		t.Fatalf("%d fields", len(ColorFields()))
@@ -214,7 +214,7 @@ func TestNightIsWarm(t *testing.T) {
 		all = append(all, t.BG, t.Icon, t.Label, t.Sub)
 	}
 	l := p.LCD
-	all = append(all, l.BG, l.Separator, l.Text, l.Muted, l.Track, l.Level, l.Alert, l.Left, l.Right, p.Now.Dim, p.Now.Fill, p.Warn, p.Battery.Low, p.Battery.Critical)
+	all = append(all, l.BG, l.Separator, l.Text, l.Muted, l.Track, l.Level, l.Alert, l.Left, l.Right, p.Now.Dim, p.Now.Fill, p.Battery.Low, p.Battery.Critical)
 	for _, c := range all {
 		if h, s, _ := HSLOf(c); s > 12 && h > 50 && h < 345 {
 			t.Errorf("%s is not warm: hue %.0f", c, h)

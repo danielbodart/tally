@@ -273,7 +273,7 @@ func newDeck(t *testing.T, progress bool, power map[string]string) *deck {
 // emits all its sources in one post, so the other slots drew too. A
 // later status needs setUntil.
 func (d *deck) set(s denon.Status) {
-	d.setUntil(s, func(r *recorder) bool { return r.keys[6].Face.Sub != "OFFLINE" })
+	d.setUntil(s, func(r *recorder) bool { return r.keys[6].Face.Sub != view.OfflineWord })
 }
 
 // setUntil gives the receiver a status and waits until done holds for
@@ -417,10 +417,56 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
+// sourceStates are the words of a source, each with the state that gives it.
+var sourceStates = []struct{ word, name string }{
+	{view.StandbyWord, "absent"}, {view.RunningWord, "running"}, {view.ReadyWord, "on"}, {view.LiveWord, "live"}, {view.FailedWord, "failed"},
+}
+
+// sourceFace gives the face of a source key in a state. ok is false for a
+// state that the source cannot have: the PC is always on, and tally does not
+// know the power of the PlayStation.
+func sourceFace(ck *config.CommandKey, word, name string) (f view.Face, ok bool) {
+	s := state.State{Name: name, As: map[string]string{"absent": face.StandbyState, "on": face.ReadyState}[name]}
+	switch {
+	case ck.ID == "PC" && word == view.StandbyWord, ck.ID == "PlayStation" && word == view.ReadyWord:
+		return f, false
+	case ck.ID == "PC" && word == view.ReadyWord, ck.ID == "PlayStation" && word == view.StandbyWord:
+		s = state.New("idle")
+	}
+	f = face.Select(ck.Face, ck.States, s)
+	switch word {
+	case view.RunningWord:
+		f.Hold, f.RingTone = lap, theme.RunningTone
+	case view.FailedWord:
+		f.Warn, f.Reason = true, f.Sub
+	}
+	return f, true
+}
+
+func isSource(ck *config.CommandKey) bool { return ck.ID != "All-off" && ck.ID != "Lights" }
+
+// Each source has the same words. READY looks as STANDBY: only the word
+// differs, because the PC is always on and must not distract.
+func TestTheWordsOfTheSources(t *testing.T) {
+	for _, k := range newDeck(t, false, nil).cfg.Keys {
+		ck, ok := k.(*config.CommandKey)
+		if !ok || !isSource(ck) {
+			continue
+		}
+		for _, st := range sourceStates {
+			f, ok := sourceFace(ck, st.word, st.name)
+			if ok && f.Sub != st.word {
+				t.Errorf("%s %s: the word is %q", ck.ID, st.word, f.Sub)
+			}
+			if quiet := st.word == view.StandbyWord || st.word == view.ReadyWord; ok && quiet && (f.Tone != "dim" || f.IconColor != "") {
+				t.Errorf("%s %s: %+v", ck.ID, st.word, f)
+			}
+		}
+	}
+}
+
 // The source keys on one sheet: a row for each source, and a column for
-// each state: idle, asleep, running and live. A live logo takes the brand
-// colour of its state's "iconColor"; the PC is grey when READY, as
-// asleep, and has no asleep state.
+// each state. A live logo takes the brand colour of its state's "iconColor".
 func TestSourceKeySheet(t *testing.T) {
 	cfg := newDeck(t, false, nil).cfg
 	m, err := textwidth.New()
@@ -428,43 +474,29 @@ func TestSourceKeySheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := render.Renderer{M: m, Layout: cfg.Theme}
-	cols := []struct{ head, state string }{{"IDLE", "on"}, {"ASLEEP", "standby"}, {"RUNNING", "running"}, {"LIVE", "live"}}
 	const cell, gap, left, top = 120, 16, 150, 40
 	var b strings.Builder
 	rows := 0
 	for _, k := range cfg.Keys {
 		ck, ok := k.(*config.CommandKey)
-		if !ok {
-			continue
-		}
-		if _, live := ck.States.Lookup("live"); !live {
+		if !ok || !isSource(ck) {
 			continue
 		}
 		y := top + rows*(cell+gap)
 		b.WriteString(`<text x="16" y="` + strconv.Itoa(y+cell/2+6) + `" fill="#C8CCD4" font-family="` + theme.FontFamily + `" font-weight="600" font-size="20">` + ck.ID + `</text>`)
-		for c, col := range cols {
-			name := col.state
-			switch {
-			case ck.ID == "PC" && name == "on":
-				name = ""
-			case ck.ID == "PlayStation" && name == "on":
-				name = "idle"
-			}
-			if _, has := ck.States.Lookup(name); name != "" && name != face.RunningState && !has || ck.ID == "PC" && name == "standby" {
+		for c, st := range sourceStates {
+			f, ok := sourceFace(ck, st.word, st.name)
+			if !ok {
 				continue
-			}
-			f := face.Select(ck.Face, ck.States, state.State{Name: name})
-			if name == face.RunningState {
-				f.Hold, f.RingTone = lap, theme.RunningTone
 			}
 			b.WriteString(`<g transform="translate(` + strconv.Itoa(left+c*(cell+gap)) + ` ` + strconv.Itoa(y) + `)">` + innerSVG(r.Face(f, cell)) + `</g>`)
 		}
 		rows++
 	}
-	for c, col := range cols {
-		b.WriteString(`<text x="` + strconv.Itoa(left+c*(cell+gap)+cell/2) + `" y="26" text-anchor="middle" fill="#8A8F98" font-family="` + theme.FontFamily + `" font-weight="600" font-size="16" letter-spacing="1.5">` + col.head + `</text>`)
+	for c, st := range sourceStates {
+		b.WriteString(`<text x="` + strconv.Itoa(left+c*(cell+gap)+cell/2) + `" y="26" text-anchor="middle" fill="#8A8F98" font-family="` + theme.FontFamily + `" font-weight="600" font-size="16" letter-spacing="1.5">` + strings.ToUpper(st.word) + `</text>`)
 	}
-	w, h := left+len(cols)*(cell+gap), top+rows*(cell+gap)
+	w, h := left+len(sourceStates)*(cell+gap), top+rows*(cell+gap)
 	golden(t, "source-keys", `<svg xmlns="http://www.w3.org/2000/svg" width="`+strconv.Itoa(w)+`" height="`+strconv.Itoa(h)+`" viewBox="0 0 `+strconv.Itoa(w)+` `+strconv.Itoa(h)+`"><rect width="`+strconv.Itoa(w)+`" height="`+strconv.Itoa(h)+`" fill="#16181C"/>`+b.String()+`</svg>`)
 }
 
@@ -526,7 +558,7 @@ func TestStateSkyLive(t *testing.T) {
 	d.rec.mu.Lock()
 	k := d.rec.keys[0].Face
 	d.rec.mu.Unlock()
-	if k.Sub != "LIVE" {
+	if k.Sub != view.LiveWord {
 		t.Fatalf("key 0 %+v", k)
 	}
 	d.check("sky-live")
@@ -935,13 +967,13 @@ func TestAllOffIgnoresThePC(t *testing.T) {
 	d := newDeck(t, false, asleep)
 	s := room("AUX2")
 	s.Power = denon.Standby
-	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == "OFF" })
+	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == view.StandbyWord })
 	d.rec.mu.Lock()
 	defer d.rec.mu.Unlock()
-	if f := d.rec.keys[5].Face; f.Sub != "READY" {
+	if f := d.rec.keys[5].Face; f.Sub != view.ReadyWord {
 		t.Errorf("PC %+v", f)
 	}
-	if f := d.rec.keys[3].Face; f.Sub != "OFF" || f.Tone != "dim" {
+	if f := d.rec.keys[3].Face; f.Sub != view.StandbyWord || f.Tone != "dim" {
 		t.Errorf("All off %+v", f)
 	}
 }
@@ -959,7 +991,7 @@ func TestStateAllAsleep(t *testing.T) {
 	d := newDeck(t, false, asleep)
 	s := room("MPLAY")
 	s.Power = denon.Standby
-	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == "OFF" })
+	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == view.StandbyWord })
 	d.check("all-asleep")
 }
 
@@ -1005,7 +1037,7 @@ func TestBlurayPressWhileTheLinkDrops(t *testing.T) {
 	d := newDeck(t, false, asleep)
 	s := room("SAT/CBL")
 	s.Power = denon.Standby
-	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == "OFF" })
+	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == view.StandbyWord })
 	d.bus.Sent()
 	d.bus.Down("/dev/cec0 lost its HDMI link")
 	d.e.Settle()
@@ -1036,7 +1068,7 @@ func TestBlurayPressWhileTheLinkDrops(t *testing.T) {
 	if p := d.rec.panels[0]; p.Kind == view.PanelStrip {
 		t.Errorf("the press failed: %+v", p.Strip)
 	}
-	want := map[int]string{0: "ASLEEP", 2: "LIVE", 6: "OFF"}
+	want := map[int]string{0: view.StandbyWord, 2: view.LiveWord, 6: view.StandbyWord}
 	for i, sub := range want {
 		if f := d.rec.keys[i].Face; f.Sub != sub {
 			t.Errorf("key %d: %+v, want %q", i, f, sub)
@@ -1154,7 +1186,7 @@ func TestStateSwitchFailed(t *testing.T) {
 	d.feed(press(4)...)
 	d.step(3*time.Minute, func(r *recorder) bool {
 		f := r.keys[4].Face
-		return d.queueIs("Switch on=3")(r) && f.Warn && f.Reason == "FAILED"
+		return d.queueIs("Switch on=3")(r) && f.Warn && f.Reason == view.FailedWord
 	})
 	d.rec.mu.Lock()
 	reason := d.rec.panels[0].Strip.Steps[0].Detail
@@ -1190,7 +1222,7 @@ func TestSwitchComesOnInTime(t *testing.T) {
 		s := r.panels[0].Strip
 		return r.panels[0].Kind == view.PanelStrip && strings.Contains(entries(s), "Switch on=2")
 	})
-	d.step(10*time.Second, func(r *recorder) bool { return r.keys[4].Face.Sub == "LIVE" })
+	d.step(10*time.Second, func(r *recorder) bool { return r.keys[4].Face.Sub == view.LiveWord })
 	d.rec.mu.Lock()
 	defer d.rec.mu.Unlock()
 	if f := d.rec.keys[4].Face; f.Warn {
@@ -1209,7 +1241,7 @@ func TestACECSourceThatStaysOffFails(t *testing.T) {
 		d.set(room("AUX2"))
 		d.bus.Stubborn(true)
 		d.feed(press(k.key)...)
-		d.step(3*time.Minute, func(r *recorder) bool { f := r.keys[k.key].Face; return f.Warn && f.Reason == "FAILED" })
+		d.step(3*time.Minute, func(r *recorder) bool { f := r.keys[k.key].Face; return f.Warn && f.Reason == view.FailedWord })
 		d.rec.mu.Lock()
 		s := d.rec.panels[0].Strip
 		d.rec.mu.Unlock()

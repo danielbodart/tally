@@ -60,7 +60,7 @@ func TestOverlaysApplyInOrderAndFollowTheirSources(t *testing.T) {
 	cfg := `{"a": {}, "b": {}, "keys": [{"id": "k", "label": "K", "sub": "S", "status": ["st"]}, {"label": "Other"}],
 		"dials": [{"id": "d", "panel": {"kind": "level", "label": "D"}}]}`
 	var g *rig
-	g = newRig(t, cfg, map[string]func([]string) command.Output{"st": out("live\n")}, func(d *rigSetup) {
+	g = newRig(t, cfg, map[string]func([]string) command.Output{"st": out("up\n")}, func(d *rigSetup) {
 		mods, err := module.NewRegistry(command.New(command.Options{Run: func(argv []string) command.Output { return g.run(argv) }}),
 			tagModule{"a", []string{"k", "d"}, &emitA}, tagModule{"b", []string{"k"}, &emitB})
 		if err != nil {
@@ -70,7 +70,7 @@ func TestOverlaysApplyInOrderAndFollowTheirSources(t *testing.T) {
 	})
 	g.e.Start()
 	g.settle()
-	if f := g.face(0); f.Sub != "S a=/live b=/live" {
+	if f := g.face(0); f.Sub != "S a=/up b=/up" {
 		t.Errorf("face %q", f.Sub)
 	}
 	if p := g.s.panel(0); p.Level.Label != "D a=" {
@@ -79,7 +79,7 @@ func TestOverlaysApplyInOrderAndFollowTheirSources(t *testing.T) {
 	before := g.s.keyDrawsOf(0)
 	emitA(state.New("x"))
 	g.settle()
-	if f := g.face(0); f.Sub != "S a=x/live b=/live" {
+	if f := g.face(0); f.Sub != "S a=x/up b=/up" {
 		t.Errorf("face after a %q", f.Sub)
 	}
 	if n := g.s.keyDrawsOf(0) - before; n != 1 {

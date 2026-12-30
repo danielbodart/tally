@@ -51,20 +51,20 @@ func faces() []named {
 	}
 	// The states of examples/avdeck/layout.json.
 	for _, s := range []struct{ name, icon, color, off string }{
-		{"sky", "sky", "#0A84FF", "ASLEEP"}, {"googletv", "google", "", "ASLEEP"}, {"bluray", "dvd", "", "ASLEEP"},
-		{"switch", "nintendo-switch", "#E60012", "ASLEEP"}, {"pc", "steam", "#C7D5E0", "READY"}, {"playstation", "playstation", "#0070D1", "OFF"},
+		{"sky", "sky", "#0A84FF", view.StandbyWord}, {"googletv", "google", "", view.StandbyWord}, {"bluray", "dvd", "", view.StandbyWord},
+		{"switch", "nintendo-switch", "#E60012", view.StandbyWord}, {"pc", "steam", "#C7D5E0", view.ReadyWord}, {"playstation", "playstation", "#0070D1", view.StandbyWord},
 	} {
-		add(s.name+"-asleep", s.icon, view.Face{Sub: s.off, Tone: "dim"})
+		add(s.name+"-standby", s.icon, view.Face{Sub: s.off, Tone: "dim"})
 		add(s.name+"-warming", s.icon, view.Face{Sub: view.RunningWord, Tone: theme.RunningTone})
 		add(s.name+"-ring", s.icon, view.Face{Sub: view.RunningWord, Tone: theme.RunningTone, Hold: 1, RingTone: theme.RunningTone}) // the end of the ring that goes round
-		add(s.name+"-live", s.icon, view.Face{Sub: "LIVE", Tone: "active", IconColor: s.color})
+		add(s.name+"-live", s.icon, view.Face{Sub: view.LiveWord, Tone: "active", IconColor: s.color})
 	}
 	add("alloff-on", "power", view.Face{Sub: "ON"})
-	add("alloff-off", "power", view.Face{Sub: "OFF", Tone: "dim"})
+	add("alloff-off", "power", view.Face{Sub: view.StandbyWord, Tone: "dim"})
 	for i := 1; i <= 8; i++ {
 		add(fmt.Sprintf("alloff-hold%d", i), "power", view.Face{Sub: "ON", Hold: float64(i) / 8})
 	}
-	add("lights-off", "bulb", view.Face{Sub: "OFFLINE", Tone: "dim"})
+	add("lights-off", "bulb", view.Face{Sub: view.OfflineWord, Tone: "dim"})
 	add("top", "menu", view.Face{Sub: "TOP MENU"})
 	add("popup", "menu", view.Face{Sub: "POP-UP"})
 	for _, m := range []string{"Movie", "Music", "Stereo", "Game", "Direct"} {

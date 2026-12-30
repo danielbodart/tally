@@ -342,7 +342,7 @@ func contains(l []string, s string) bool {
 // Samples are sample states of the sources, for `tally render`.
 func (*mod) Samples(src string) []module.Sample {
 	at := func(name string, kv ...string) state.State {
-		return state.New(name, append([]string{"path", "1.1.0.0"}, kv...)...)
+		return power(name, append([]string{"path", "1.1.0.0"}, kv...)...)
 	}
 	switch src {
 	case PowerSource:

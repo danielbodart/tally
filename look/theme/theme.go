@@ -45,7 +45,7 @@ var tones = map[string]Tone{
 	// Not in the mockup. "Closed" and "offline": the idle key, faded.
 	"dim": {BG: "#1B1C1F", Icon: "#5C5F66", Label: "#7A7D84", Sub: "#5C5F66"},
 	// Not in the mockup. The idle key, with an amber word.
-	RunningTone: {BG: "#26282C", Icon: "#E9EAEC", Label: "#F4F4F5", Sub: "#F0962E"},
+	RunningTone: {BG: "#26282C", Icon: "#E9EAEC", Label: "#F4F4F5", Sub: Amber},
 }
 
 // faceTones are tones that only tally sets, for the headset key. A
@@ -96,8 +96,9 @@ func ToneOf(name string) (t Tone, ok bool) {
 // onImage is the colours of a key on a background image, such as a cover.
 var onImage = Tone{BG: "#000000", Icon: "#F4F4F5", Label: "#F4F4F5", Sub: "#D5D7DB"}
 
-// Warn is the colour of the short warning a failed command shows.
-const Warn = "#FFB000"
+// Amber is the colour of what runs and of what failed. The ring that goes
+// round tells the one from the other.
+const Amber = "#F0962E"
 
 // The fixed values of a key face, in the 120 px design space. The sizes
 // that a config can change are in Layout.
@@ -375,8 +376,8 @@ func Defaults() Layout {
 // a config theme.
 func Original() Layout {
 	return Layout{
-		// The red word of the tone that is now RunningTone.
-		Colors: Colors{Running: "#FF5A5F"},
+		// The red word of the tone that is now RunningTone, and the amber of a failure.
+		Colors: Colors{Running: "#FF5A5F", Warn: "#FFB000"},
 		Key: KeyLayout{
 			Icon: 40, MinIcon: 24, IconAlone: 40, Label: 17, MinLabel: 12, Sub: 13, StrokeWidth: 2.25,
 			PadX: 8, PadY: 8, IconToLabel: 11, LabelToSub: 8, LinePitch: 1.05, LetterSpacing: 0.04, Radius: 7, Border: 3,

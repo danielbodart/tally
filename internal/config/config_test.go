@@ -29,6 +29,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/headset"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/panel"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/jsfmt"
 	"github.com/danielbodart/tally/look/view"
 )
@@ -326,6 +327,26 @@ func mustParse(t *testing.T, text string) *Config {
 
 // desk is Dan's real desk config, the one example of the repository.
 var desk = filepath.Join(golden.Dir(), "..", "..", "examples", "desk.json")
+
+// The camera has the state and the word of each source that is on. Its amber is
+// a choice of the config: it reminds a person to switch the camera off.
+func TestTheCameraIsReadyInAmber(t *testing.T) {
+	data, err := os.ReadFile(desk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse(data, deskMods())
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := cfg.Keys[3].(*CommandKey)
+	if st, _ := k.States.Lookup(face.ReadyState); st.Sub != nil || st.Tone != "on" {
+		t.Errorf("the entry %+v", st)
+	}
+	if f := face.Select(k.Face, k.States, state.New(face.ReadyState)); f.Sub != view.ReadyWord || f.Tone != "on" {
+		t.Errorf("the face %+v", f)
+	}
+}
 
 func TestDanLayout(t *testing.T) {
 	data, err := os.ReadFile(desk)

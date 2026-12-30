@@ -317,7 +317,6 @@
           "tone": "dim"
         },
         "ready": {
-          "sub": "Ready",
           "tone": "on"
         },
         "unknown": {

@@ -81,7 +81,7 @@ class Tally(threading.Thread):
             elif s == warming:
                 faces.append((s + "-warming", LAP, s + "-ring"))
             else:
-                faces.append(s + ("-live" if s == live else "-asleep"))
+                faces.append(s + ("-live" if s == live else "-standby"))
         b = self.blocks
         self.sources = b.page(1, "title-sources", rows(faces))
         self.sounds = b.page(2, "title-sky", rows([SOUNDS[0] + "-live", *SOUNDS[1:]]))

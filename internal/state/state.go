@@ -12,6 +12,10 @@ import (
 type State struct {
 	// Name picks the face state. "" is the default face.
 	Name string
+	// As is the state of a source that Name means, or "": see package face. The
+	// power "absent" of a device means "standby". A key with no face for Name
+	// uses the one of As.
+	As string
 	// Values are the named fields. nil is no fields.
 	Values map[string]string
 	// Busy tells the core to show the waiting ring, for example while a
@@ -73,7 +77,7 @@ func (s State) Bool(k string) bool {
 // Equal tells if two states are the same. A nil and an empty Values are
 // equal.
 func (s State) Equal(o State) bool {
-	if s.Name != o.Name || s.Busy != o.Busy || s.Quick != o.Quick || len(s.Values) != len(o.Values) {
+	if s.Name != o.Name || s.As != o.As || s.Busy != o.Busy || s.Quick != o.Quick || len(s.Values) != len(o.Values) {
 		return false
 	}
 	for k, v := range s.Values {

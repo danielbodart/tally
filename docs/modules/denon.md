@@ -104,9 +104,7 @@ An input key and a volume dial:
     { "action": "denon.input", "args": ["SAT/CBL"] }
   ] },
   "states": {
-    "live": { "sub": "Live", "tone": "live" },
-    "standby": { "sub": "Standby", "tone": "dim" },
-    "offline": { "sub": "OFFLINE", "tone": "dim" }
+    "idle": { "sub": "Ready" }
   }
 }
 ```

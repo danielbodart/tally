@@ -90,11 +90,10 @@ type Preset struct {
 	// Name is the name in the config; Label is the name that the
 	// configuration mode shows.
 	Name, Label string
-	// LCD, Now, Warn and Battery are the colours of the strip and the
+	// LCD, Now and Battery are the colours of the strip and the
 	// marks. OnImage is the tone of a key on a picture.
 	LCD     LCDTokens
 	Now     NowTokens
-	Warn    string
 	Battery BatteryTokens
 	OnImage Tone
 	// Live is the live style of the lit tones: LiveFill or LiveOutline.
@@ -131,7 +130,7 @@ func nativeTones() map[string]Tone {
 func native() Preset {
 	return Preset{
 		Name: "native", Label: "Native",
-		LCD: lcd, Now: now, Warn: Warn, Battery: battery, OnImage: onImage,
+		LCD: lcd, Now: now, Battery: battery, OnImage: onImage,
 		Live: LiveFill, On: OnTone, tones: nativeTones(),
 	}
 }
@@ -141,12 +140,11 @@ func native() Preset {
 // is on has amber corners and words.
 func night() Preset {
 	const (
-		base  = "#0A0A0B"
-		amber = "#F0962E"
-		sand  = "#B98A52"
-		gold  = "#E0A15C"
-		red   = "#FF5A4A"
-		rust  = "#C9661F"
+		base = "#0A0A0B"
+		sand = "#B98A52"
+		gold = "#E0A15C"
+		red  = "#FF5A4A"
+		rust = "#C9661F"
 	)
 	idle := Tone{BG: base, Icon: "#8A8C92", Label: "#A5A8AE", Sub: "#6A6D73"}
 	withSub := func(t Tone, sub string) Tone { t.Sub = sub; return t }
@@ -158,19 +156,18 @@ func night() Preset {
 			Level: rust, Alert: red, Left: rust, Right: gold,
 		},
 		Now:     NowTokens{Dim: "#6B5A47", Fill: rust},
-		Warn:    amber,
-		Battery: BatteryTokens{Low: amber, Critical: red, Plate: "#0A0705"},
+		Battery: BatteryTokens{Low: Amber, Critical: red, Plate: "#0A0705"},
 		OnImage: Tone{BG: "#000000", Icon: "#E8DCCB", Label: "#E8DCCB", Sub: "#B9A58C"},
 		Live:    LiveOutline,
 		On:      OnCorners,
 		tones: map[string]Tone{
 			"idle":           idle,
-			"active":         InkedTone("active", amber),
+			"active":         InkedTone("active", Amber),
 			"on":             InkedTone("on", sand),
 			"live":           withSub(idle, gold),
 			"alert":          InkedTone("alert", red),
 			"dim":            {BG: base, Icon: "#4A4C51", Label: "#6A6D73", Sub: "#55585E"},
-			RunningTone:      withSub(idle, amber),
+			RunningTone:      withSub(idle, Amber),
 			"bluetooth":      InkedTone("bluetooth", "#D9A066"),
 			"bluetooth-idle": {BG: "#1A140C", Icon: "#C9A27A", Label: "#D9C6AE", Sub: "#A08060"},
 		},

@@ -84,7 +84,7 @@ func TestAGuardRefusesAPress(t *testing.T) {
 	if n := g.calls("p"); n != 0 {
 		t.Errorf("a refused press ran %d times", n)
 	}
-	if f := g.face(0); f.Reason != "Not now" || f.Label != "K" || flashed.Slot != "k" || flashed.Selected != "" || flashed.Base.Label != "K" {
+	if f := g.face(0); f.Reason != "Not now" || f.Label != "K" || flashed.Slot != "k" || flashed.Selected != "live" || flashed.Base.Label != "K" {
 		t.Errorf("the flash is %+v, ctx %+v", f, flashed)
 	}
 	g.advance(WarnFor * time.Millisecond)

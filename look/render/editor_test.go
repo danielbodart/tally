@@ -35,7 +35,7 @@ func TestValuePanelRefusalAndNix(t *testing.T) {
 	}
 	v.Refusal, v.Nix = "level: text hits bar", true
 	got := r.Panel(view.Panel{Kind: view.PanelValue, Value: v})
-	if !strings.Contains(got, `fill="`+theme.Warn+`">level: text hits bar<`) || strings.Contains(got, ">press: reset<") || !strings.Contains(got, ">NIX<") {
+	if !strings.Contains(got, `fill="`+theme.Amber+`">level: text hits bar<`) || strings.Contains(got, ">press: reset<") || !strings.Contains(got, ">NIX<") {
 		t.Errorf("refusal: %s", got)
 	}
 }

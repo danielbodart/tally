@@ -106,8 +106,8 @@ An example key:
   "longPress": {"action": "cec.standby", "args": ["projector"]},
   "states": {
     "on": {"sub": "On"},
-    "standby": {"sub": "Standby", "tone": "dim"},
-    "offline": {"sub": "OFFLINE", "tone": "dim"}
+    "standby": {"sub": "Off"},
+    "absent": {"sub": "Off", "tone": "dim"}
   }
 }
 ```

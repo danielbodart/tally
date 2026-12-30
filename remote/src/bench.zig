@@ -36,7 +36,7 @@ fn put(block: []const u8) wire.Id {
 }
 /// A book like the first one of tally: eight sources, and one of them warms up.
 fn showBook() void {
-    const wanted = [_][]const u8{ "sky-live", "googletv-warming", "bluray-asleep", "alloff-on", "switch-asleep", "pc-asleep", "playstation-asleep", "lights-off", "googletv-ring", "title-sources" };
+    const wanted = [_][]const u8{ "sky-live", "googletv-warming", "bluray-standby", "alloff-on", "switch-standby", "pc-standby", "playstation-standby", "lights-off", "googletv-ring", "title-sources" };
     var ids: [wanted.len]wire.Id = @splat(0);
     var b: [wire.max_block]u8 = undefined;
     var lines = std.mem.tokenizeAny(u8, @embedFile("faces.txt"), "\n");

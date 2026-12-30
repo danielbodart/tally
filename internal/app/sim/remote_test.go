@@ -275,7 +275,7 @@ func TestARemoteInTheRoom(t *testing.T) {
 		return img.Pix
 	}
 	r.until("the sources", r.pages(1))
-	r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == "READY" })
+	r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == view.ReadyWord })
 	before := picture()
 	power := wire.Key{Code: 116, Flags: wire.KeyShort, Hold: 25, Protocol: wire.IRSky, Frames: 5, Signal: 0x81A0C}
 	if keys := r.remote.Keys(); !slices.Contains(keys, power) {
@@ -283,7 +283,7 @@ func TestARemoteInTheRoom(t *testing.T) {
 	}
 
 	r.remote.Touch(wire.Tap, pcItem+1)
-	r.until("the PC is live in the room", func() bool { return r.logged("denon: input AUX2") && r.sofa.sub(pcItem) == "LIVE" })
+	r.until("the PC is live in the room", func() bool { return r.logged("denon: input AUX2") && r.sofa.sub(pcItem) == view.LiveWord })
 	r.until("the page of the PC", r.pages(2))
 	if bytes.Equal(picture(), before) {
 		t.Error("the remote draws the old state of the PC")
@@ -301,7 +301,7 @@ func TestARemoteInTheRoom(t *testing.T) {
 		return r.logged("hid: move")
 	})
 	r.remote.Key(wire.KeyPress, 116)
-	r.until("all is off", func() bool { return r.logged("denon: standby") && r.sofa.sub(pcItem) == "READY" })
+	r.until("all is off", func() bool { return r.logged("denon: standby") && r.sofa.sub(pcItem) == view.ReadyWord })
 	r.until("the sources again", func() bool { return r.pages(1)() && r.logged("the app is closed") })
 }
 
@@ -316,10 +316,10 @@ func TestNoSourceIsLiveOnTheWay(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newAVRoom(t, "AUX2")
 			r.until("the sources", r.pages(1))
-			r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == "READY" && r.deck.sub(pcKey) == "READY" })
+			r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == view.ReadyWord && r.deck.sub(pcKey) == view.ReadyWord })
 			flash := false
 			r.deck.mu.Lock()
-			r.deck.drew = func(i int, k view.Key) { flash = flash || i == pcKey && k.Face.Sub == "LIVE" }
+			r.deck.drew = func(i int, k view.Key) { flash = flash || i == pcKey && k.Face.Sub == view.LiveWord }
 			r.deck.mu.Unlock()
 			press(r)
 			between := false // the way really goes over the PC
@@ -329,8 +329,8 @@ func TestNoSourceIsLiveOnTheWay(t *testing.T) {
 				r.room.mu.Unlock()
 				r.deck.mu.Lock()
 				defer r.deck.mu.Unlock()
-				flash = flash || r.sofa.sub(pcItem) == "LIVE"
-				return r.deck.keys[blurayKey].Face.Sub == "LIVE" && r.sofa.sub(blurayItem) == "LIVE"
+				flash = flash || r.sofa.sub(pcItem) == view.LiveWord
+				return r.deck.keys[blurayKey].Face.Sub == view.LiveWord && r.sofa.sub(blurayItem) == view.LiveWord
 			})
 			if !between || flash {
 				t.Errorf("on with the input of the PC: %v; the PC showed LIVE: %v", between, flash)
@@ -354,7 +354,7 @@ func TestTheRemoteShowsTheWork(t *testing.T) {
 	r.until("the sources", r.pages(1))
 	r.remote.Touch(wire.Tap, blurayItem+1)
 	r.until("the progress", func() bool { return at() == "progress" })
-	r.until("the Blu-ray player is live", func() bool { return r.sofa.sub(blurayItem) == "LIVE" })
+	r.until("the Blu-ray player is live", func() bool { return r.sofa.sub(blurayItem) == view.LiveWord })
 	r.until("the sources again", func() bool { return at() == "sources" })
 	r.until("the end", func() bool { return r.deck.left().Kind != view.PanelStrip })
 
@@ -365,7 +365,7 @@ func TestTheRemoteShowsTheWork(t *testing.T) {
 		if s := at(); s != "sources" {
 			t.Fatalf("the remote goes to %q", s)
 		}
-		return r.sofa.sub(pcItem) == "LIVE" && r.deck.left().Kind != view.PanelStrip
+		return r.sofa.sub(pcItem) == view.LiveWord && r.deck.left().Kind != view.PanelStrip
 	})
 }
 
@@ -391,14 +391,14 @@ func TestTheDeckShowsTheWork(t *testing.T) {
 		{"right after another press", func(r *avRoom) { r.push(pcKey); r.until("the PC", work(r, "PC")) }, nil},
 		{"of a source that is live already", func(r *avRoom) {
 			r.push(blurayKey)
-			r.until("the Blu-ray player is live", func() bool { return r.deck.sub(blurayKey) == "LIVE" })
+			r.until("the Blu-ray player is live", func() bool { return r.deck.sub(blurayKey) == view.LiveWord })
 			r.until("the end of the steps", func() bool { return r.deck.left().Kind != view.PanelStrip })
 		}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newAVRoom(t, "AUX2")
 			r.until("the sources", r.pages(1))
-			r.until("the state of the room", func() bool { return r.deck.sub(pcKey) == "READY" })
+			r.until("the state of the room", func() bool { return r.deck.sub(pcKey) == view.ReadyWord })
 			if c.before != nil {
 				c.before(r)
 			}

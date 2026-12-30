@@ -422,17 +422,32 @@ func (s *scanner) find(path string) (int, *slot) {
 	return -1, nil
 }
 
+// power gives a state of the source "cec.power", with the state of a source
+// that it means.
+func power(name string, kv ...string) state.State {
+	s := state.New(name, kv...)
+	switch name {
+	case StateOn:
+		s.As = StateReady
+	case StateCooling, StateAbsent:
+		s.As = StateStandby
+	case StateNone:
+		s.As = StateOffline
+	}
+	return s
+}
+
 // powerState gives the state of the source "cec.power" of d.
 func (s *scanner) powerState(d *device) state.State {
 	switch {
 	case !s.driver:
-		return state.New(StateNone, "path", d.Path)
+		return power(StateNone, "path", d.Path)
 	case !s.up || !s.scanned:
-		return state.New(StateOffline, "path", d.Path)
+		return power(StateOffline, "path", d.Path)
 	}
 	la, sl := s.find(d.Path)
 	if sl == nil || sl.power == "" {
-		return state.New(d.Absent, "path", d.Path, "active", "false")
+		return power(d.Absent, "path", d.Path, "active", "false")
 	}
 	kv := []string{"path", d.Path, "address", strconv.FormatInt(int64(la), 16), "active", strconv.FormatBool(s.active == d.Path)}
 	for _, f := range [][2]string{{"name", sl.name}, {"vendor", sl.vendor}, {"type", sl.typ}} {
@@ -440,7 +455,7 @@ func (s *scanner) powerState(d *device) state.State {
 			kv = append(kv, f[0], f[1])
 		}
 	}
-	return state.New(sl.power, kv...)
+	return power(sl.power, kv...)
 }
 
 // activeState gives the state of the source "cec.active" of d.

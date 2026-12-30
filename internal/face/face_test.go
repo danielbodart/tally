@@ -90,19 +90,38 @@ func TestFirstTone(t *testing.T) {
 	}
 }
 
-// All that runs looks the same with no entry in the config. An entry wins.
+// The words of a source and of the work need no entry in the config. An entry
+// changes only what it gives.
 func TestTheBuiltInStates(t *testing.T) {
-	k := keyOf(t, nil, map[string]any{"default": map[string]any{"sub": "Ready"}})
-	for _, name := range []string{face.RunningState, face.WarmingState} {
-		if f := face.Select(k.Face, k.States, state.New(name)); f.Sub != view.RunningWord || f.Tone != theme.RunningTone {
-			t.Errorf("%s: %+v", name, f)
+	as := func(name, means string) state.State { return state.State{Name: name, As: means} }
+	ready := keyOf(t, nil, map[string]any{"ready": map[string]any{"tone": "dim"}})
+	idle := keyOf(t, nil, map[string]any{"default": map[string]any{"sub": "Idle"}})
+	named := keyOf(t, nil, map[string]any{"warming": map[string]any{"sub": "On"}, "absent": map[string]any{"sub": "Gone"}})
+	none := keyOf(t, nil, map[string]any{})
+	for _, c := range []struct {
+		name      string
+		key       *config.CommandKey
+		s         state.State
+		sub, tone string
+	}{
+		{"standby", none, as("standby", ""), view.StandbyWord, "dim"},
+		{"absent means standby", none, as("absent", "standby"), view.StandbyWord, "dim"},
+		{"ready", none, as("ready", ""), view.ReadyWord, "idle"},
+		{"on means ready", ready, as("on", "ready"), view.ReadyWord, "dim"},
+		{"a switch that is on", none, as("on", ""), "", "idle"},
+		{"live", none, as("live", ""), view.LiveWord, "active"},
+		{"offline", none, as("offline", ""), view.OfflineWord, "dim"},
+		{"failed", none, as("failed", ""), view.FailedWord, "idle"},
+		{"running", idle, as("running", ""), view.RunningWord, theme.RunningTone},
+		{"warming", idle, as("warming", ""), view.RunningWord, theme.RunningTone},
+		{"a camera that starts", idle, state.State{Name: "starting", Busy: true}, view.RunningWord, theme.RunningTone},
+		{"default before standby", idle, as("absent", "standby"), "Idle", "idle"},
+		{"an entry of a word", named, as("warming", ""), "On", theme.RunningTone},
+		{"an entry of its own", named, as("absent", "standby"), "Gone", "idle"},
+		{"no state", none, state.State{}, "", "idle"},
+	} {
+		if f := face.Select(c.key.Face, c.key.States, c.s); f.Sub != c.sub || f.Tone != c.tone {
+			t.Errorf("%s: %q in %q, want %q in %q", c.name, f.Sub, f.Tone, c.sub, c.tone)
 		}
-		o := keyOf(t, nil, map[string]any{name: map[string]any{"sub": "On"}})
-		if f := face.Select(o.Face, o.States, state.New(name)); f.Sub != "On" || f.Tone != "idle" {
-			t.Errorf("%s with an entry: %+v", name, f)
-		}
-	}
-	if f := face.Select(k.Face, nil, state.State{}); f.Sub != "" || f.Tone != "idle" {
-		t.Errorf("no state: %+v", f)
 	}
 }

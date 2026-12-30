@@ -59,11 +59,18 @@ type ColorField struct {
 	field   func(*Colors) *string
 	// base gives the colour in a preset.
 	base func(Preset) string
+	// follows is the field whose colour an empty value takes, or "".
+	follows string
 }
 
 // defaultOf gives the colour of the preset of c: the colour that an
 // empty value keeps.
-func (f ColorField) defaultOf(c Colors) string { return f.base(c.Base()) }
+func (f ColorField) defaultOf(c Colors) string {
+	if f.follows != "" {
+		return c.of(f.follows)
+	}
+	return f.base(c.Base())
+}
 
 // Get gives the stored value: "" for the design's colour.
 func (f ColorField) Get(c *Colors) string { return *f.field(c) }
@@ -118,7 +125,7 @@ var colorFields = []ColorField{
 	stripField("right", "Mix right", func(p Preset) string { return p.LCD.Right }, func(c *Colors) *string { return &c.Right }),
 	stripField("progress", "Progress", func(p Preset) string { return p.Now.Fill }, func(c *Colors) *string { return &c.Progress }),
 	stripField("track", "Track", func(p Preset) string { return p.LCD.Track }, func(c *Colors) *string { return &c.Track }),
-	stripField("warn", "Warning", func(p Preset) string { return p.Warn }, func(c *Colors) *string { return &c.Warn }),
+	{Name: "warn", Label: "Warning", Role: RoleStrip, Default: Amber, field: func(c *Colors) *string { return &c.Warn }, follows: RunningTone},
 	stripField("batteryLow", "Battery low", func(p Preset) string { return p.Battery.Low }, func(c *Colors) *string { return &c.BatteryLow }),
 	stripField("batteryCritical", "Battery critical", func(p Preset) string { return p.Battery.Critical }, func(c *Colors) *string { return &c.BatteryCritical }),
 }
@@ -222,7 +229,8 @@ func (c Colors) ProgressColor() string { return c.of("progress") }
 // RunningColor is the one colour of all that runs: see RunningTone.
 func (c Colors) RunningColor() string { return c.of("running") }
 
-// WarnColor is the colour of the failure marks.
+// WarnColor is the colour of the failure marks and of the ring of a hold: the
+// colour of what runs, if the theme gives no other.
 func (c Colors) WarnColor() string { return c.of("warn") }
 
 // BatteryLowColor and BatteryCriticalColor are the low battery colours.

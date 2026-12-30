@@ -20,7 +20,7 @@ const originalTheme = `{
     "padTop": 18, "padX": 18, "padBottom": 14, "captionSize": 13, "barHeight": 6,
     "nowPlaying": { "padTop": 16, "padX": 16, "padBottom": 14, "artistSize": 15, "barHeight": 3 }
   },
-  "colors": { "running": "#FF5A5F" }
+  "colors": { "running": "#FF5A5F", "warn": "#FFB000" }
 }`
 
 // withTheme gives a copy of the config at path, with the theme block

@@ -108,7 +108,7 @@ func (r Renderer) wheel(w view.Wheel) string {
 		b.WriteString(dot(panelW-12, editor.curBase-8))
 	}
 	if w.Refusal != "" {
-		b.WriteString(r.plainText(ellipsize(r.M, w.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.nextBase, 13, 600, theme.Warn, false))
+		b.WriteString(r.plainText(ellipsize(r.M, w.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.nextBase, 13, 600, theme.Amber, false))
 	} else {
 		row(w.Next, editor.nextBase, w.NextDot, w.NextChip)
 	}
@@ -163,7 +163,7 @@ func (r Renderer) value(v view.Value) string {
 		b.WriteString(`<rect x="` + jsfmt.N(x-1) + `" y="` + jsfmt.String(y-4) + `" width="2" height="` + jsfmt.String(h+8) + `" fill="` + lcd.Text + `"/>`)
 	}
 	if v.Refusal != "" {
-		b.WriteString(r.plainText(ellipsize(r.M, v.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.bottomBase, 13, 600, theme.Warn, false))
+		b.WriteString(r.plainText(ellipsize(r.M, v.Refusal, 13, 600, right-editor.padX, 0), editor.padX, editor.bottomBase, 13, 600, theme.Amber, false))
 	} else {
 		if v.Hint != "" {
 			b.WriteString(r.plainText(v.Hint, editor.padX, editor.bottomBase, editor.bottomSize, 500, theme.Now().Dim, false))

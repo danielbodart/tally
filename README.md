@@ -466,6 +466,24 @@ A command does not tell its next state. Thus the wait ring of a command has thes
 - The press of a setup key, such as `audio-switch`, has the same rule. But it is almost instant, so it shows no ring.
 - The switch that the headset power starts (`autoSwitch`) has no key, so it shows no ring.
 
+### The words of a source
+
+A source has the same words on each key and on each surface. These states need no entry in `states`:
+
+| State | Word | Tone | What it means |
+|---|---|---|---|
+| `standby` | STANDBY | `dim` | It is not on, but a press can start it. This is also so for a device in deep standby, which is not on the CEC bus. |
+| `running`, `warming` | RUNNING | `running` | A press runs, or the device starts. See [What runs](#what-runs). |
+| `ready` | READY | `idle` | It is on, but it is not the live source. |
+| `live` | LIVE | `active` | It is on, and it is the live source. |
+| `failed` | FAILED | the failure face | The last press failed. The key keeps this face if it has an entry for `failed`, also `{}`. |
+| `offline` | OFFLINE | `dim` | tally cannot reach it, so a press cannot work. |
+
+- An entry changes only the fields that it gives. `"ready": { "tone": "dim" }` makes READY look like STANDBY. `"ready": { "tone": "on" }` makes it amber, as a reminder to switch a camera off.
+- An entry for `default` wins over these states, but not over `running` and `warming`.
+- A state of a source can mean one of these. The states `on`, `absent`, `cooling` and `none` of `cec.power` mean `ready`, `standby`, `standby` and `offline`. An entry for the state itself wins.
+- A switch, such as a lamp, is not a source. Give it the words ON and OFF in `states`.
+
 ### What runs
 
 All that runs looks the same, on each surface:
@@ -478,7 +496,9 @@ All that runs looks the same, on each surface:
 A key shows this when its press runs for more than 200 ms, when its state is `warming`, and while a camera starts.
 A step of the work queue shows the same word, colour and ring. See [The strip](#the-strip).
 
-These states need no entry in `states`. An entry for `running`, `warming` or `starting` replaces the face. With another tone, a `warming` key has no ring.
+These states need no entry in `states`. An entry changes only the fields that it gives. With another tone, a `warming` key has no ring.
+
+A failure has the same amber. Its ring is closed and does not move.
 
 ### The camera key
 
@@ -497,7 +517,7 @@ The camera key controls a camera on a smart plug and the fade to black of its AT
       "states": {
         "off": { "sub": "Off", "tone": "dim" },
         "unknown": { "sub": "Unknown", "tone": "dim" },
-        "ready": { "sub": "Ready", "tone": "on" },
+        "ready": { "tone": "on" },
         "live": { "sub": "Live", "tone": "active" },
         "ftb": { "icon": "camera-off", "sub": "FTB", "tone": "alert", "blink": true },
         "fading": { "sub": "Fading", "tone": "idle" }
@@ -1041,7 +1061,7 @@ This theme gives the sizes of the first design (`theme.Original()`). To see the 
     "padTop": 18, "padX": 18, "padBottom": 14, "captionSize": 13, "barHeight": 6,
     "nowPlaying": { "padTop": 16, "padX": 16, "padBottom": 14, "artistSize": 15, "barHeight": 3 }
   },
-  "colors": { "running": "#FF5A5F" }
+  "colors": { "running": "#FF5A5F", "warn": "#FFB000" }
 }
 ```
 
@@ -1181,7 +1201,7 @@ With Nix: `theme.colors.active = "#14C8B4";` in `services.tally.settings`.
 | `right` | #FFB000 | The right side of the balance (Mix) panel. |
 | `progress` | #4DA3FF | The progress bar of the now-playing panel while the player plays. |
 | `track` | #26282C | The empty part of the bars. |
-| `warn` | #FFB000 | The border and the FAILED word of a failed command. |
+| `warn` | the colour `running` | A failure: the border and the word FAILED. It is also the ring of a hold and the word MUTED of a big view. |
 | `batteryLow` | #FFB000 | A low battery. |
 | `batteryCritical` | #FF5A5F | A very low battery. |
 
