@@ -729,8 +729,58 @@ func TestStateErrorOnTheStrip(t *testing.T) {
 	d.check("strip-error")
 }
 
-// A press of Sky shows its steps while the input command waits.
-func TestStateProgressOnTheStrip(t *testing.T) {
+// queue gives the work queue that the strip shows, or false.
+func (d *deck) queue() (view.Strip, bool) {
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	for _, p := range d.rec.panels {
+		if p.Kind != view.PanelStrip || !p.Strip.Queue {
+			return view.Strip{}, false
+		}
+	}
+	return d.rec.panels[0].Strip, true
+}
+
+// entries gives the name and the status of each entry of a queue.
+func entries(s view.Strip) string {
+	var out []string
+	for _, st := range s.Steps[:s.Count] {
+		out = append(out, st.Name+"="+strconv.Itoa(int(st.Status)))
+	}
+	if s.More > 0 {
+		out = append(out, "+"+strconv.Itoa(s.More))
+	}
+	return strings.Join(out, " ")
+}
+
+// A press of Sky while nothing plays: the input fails. The queue shows
+// a block for each task: Denon on and Projector on are done (the two
+// were on), the input failed, and the IR code to the puck goes out.
+func TestStateQueueTasks(t *testing.T) {
+	d := newDeck(t, true, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "standby"})
+	d.set(room("TV"))
+	d.rcv.mu.Lock()
+	d.rcv.fail = "SISAT/CBL"
+	d.rcv.mu.Unlock()
+	d.feed(press(0)...)
+	want := "Denon on=2 Input SAT/CBL=3 Projector on=2 Sky on=1"
+	var got string
+	deadline := time.Now().Add(3 * time.Second)
+	d.until(func() bool {
+		s, ok := d.queue()
+		got = entries(s)
+		if time.Now().After(deadline) {
+			t.Fatalf("queue %v %q", ok, got)
+		}
+		return ok && got == want
+	})
+	d.check("queue-tasks")
+}
+
+// A press of Sky shows its tasks while the input command waits. Five
+// tasks do not fit: the work that runs shows first, and "+N" counts the
+// others.
+func TestStateQueueOverflow(t *testing.T) {
 	d := newDeck(t, true, evening)
 	d.set(room("MPLAY"))
 	d.rcv.mu.Lock()
@@ -740,16 +790,21 @@ func TestStateProgressOnTheStrip(t *testing.T) {
 		d.e.Feed(ev)
 	}
 	<-d.rcv.blocked
+	// The receiver holds the input command, so the deck does not settle:
+	// wait for the draws.
+	want := "Denon on=2 Input SAT/CBL=1 Sky on=1 +2"
 	for {
-		d.rec.mu.Lock()
-		p := d.rec.panels[0]
-		d.rec.mu.Unlock()
-		if p.Kind == view.PanelStrip && p.Strip.Steps[1].Status == view.StepRunning && p.Strip.Steps[2].Status == view.StepDone {
+		s, ok := d.queue()
+		if ok && entries(s) == want {
 			break
 		}
-		<-d.rec.changed
+		select {
+		case <-d.rec.changed:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("queue %v %q", ok, entries(s))
+		}
 	}
-	d.check("strip-progress")
+	d.check("queue-overflow")
 	d.auto()
 	d.rcv.release <- struct{}{}
 	d.e.Settle()
@@ -911,5 +966,28 @@ func TestBlurayPressWhileTheLinkDrops(t *testing.T) {
 	}
 	if c := d.rec.panels[0].Controls.Row.Blocks[0]; c.Caption != "Blu-ray" {
 		t.Errorf("the strip shows %+v", c)
+	}
+}
+
+// A press of Google TV while Sky is live puts the Sky puck in standby,
+// and no other device: the Blu-ray player is in standby already, the
+// Switch is off the bus, and the projector and the Denon stay on.
+func TestInputKeyPutsTheOtherSourcesInStandby(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
+	d.set(room("SAT/CBL"))
+	d.auto()
+	d.bus.Sent()
+	d.feed(press(1)...)
+	var standby []string
+	d.until(func() bool {
+		for _, c := range d.bus.Sent() {
+			if strings.HasPrefix(c, "standby") {
+				standby = append(standby, c)
+			}
+		}
+		return slices.ContainsFunc(d.log.all(), func(s string) bool { return strings.HasPrefix(s, "GoogleTV: cec.standby sky: confirmed") })
+	})
+	if !slices.Equal(standby, []string{"standby 4"}) {
+		t.Errorf("standby went to %q; log %q", standby, d.log.all())
 	}
 }

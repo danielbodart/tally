@@ -62,10 +62,16 @@
       },
       "press": {
         "all": [
-          {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["SAT/CBL"]}]},
-          {"action": "cec.on", "args": ["projector"]},
           {
             "then": [
+              {"task": "Denon on", "do": [{"action": "denon.power", "args": ["on"]}]},
+              {"task": "Input SAT/CBL", "do": [{"action": "denon.input", "args": ["SAT/CBL"]}]}
+            ]
+          },
+          {"task": "Projector on", "do": [{"action": "cec.on", "args": ["projector"]}]},
+          {
+            "task": "Sky on",
+            "do": [
               {"wait": {"source": "cec.adapter", "state": "ready", "timeout": "15s"}},
               {
                 "if": {"source": {"source": "cec.power", "args": ["sky"]}, "not": ["on", "warming"]},
@@ -75,6 +81,24 @@
                 "wait": {"source": {"source": "cec.power", "args": ["sky"]}, "state": "on", "timeout": "120s", "every": "2s"}
               }
             ]
+          },
+          {
+            "each": [
+              {"item": "sky", "name": "Sky"},
+              {"item": "googletv", "name": "Google TV"},
+              {"item": "bluray", "name": "Blu-ray"},
+              {"item": "switch", "name": "Switch"}
+            ],
+            "except": "sky",
+            "do": {
+              "task": "{name} standby",
+              "do": [
+                {
+                  "if": {"source": {"source": "cec.power", "args": ["{item}"]}, "state": ["on", "warming"]},
+                  "then": {"action": "cec.standby", "args": ["{item}"]}
+                }
+              ]
+            }
           }
         ]
       },
@@ -106,9 +130,32 @@
       },
       "press": {
         "all": [
-          {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["MPLAY"]}]},
-          {"action": "cec.on", "args": ["projector"]},
-          {"action": "cec.on", "args": ["googletv"]}
+          {
+            "then": [
+              {"task": "Denon on", "do": [{"action": "denon.power", "args": ["on"]}]},
+              {"task": "Input MPLAY", "do": [{"action": "denon.input", "args": ["MPLAY"]}]}
+            ]
+          },
+          {"task": "Projector on", "do": [{"action": "cec.on", "args": ["projector"]}]},
+          {"task": "Google TV on", "do": [{"action": "cec.on", "args": ["googletv"]}]},
+          {
+            "each": [
+              {"item": "sky", "name": "Sky"},
+              {"item": "googletv", "name": "Google TV"},
+              {"item": "bluray", "name": "Blu-ray"},
+              {"item": "switch", "name": "Switch"}
+            ],
+            "except": "googletv",
+            "do": {
+              "task": "{name} standby",
+              "do": [
+                {
+                  "if": {"source": {"source": "cec.power", "args": ["{item}"]}, "state": ["on", "warming"]},
+                  "then": {"action": "cec.standby", "args": ["{item}"]}
+                }
+              ]
+            }
+          }
         ]
       },
       "states": {
@@ -139,9 +186,32 @@
       },
       "press": {
         "all": [
-          {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["BD"]}]},
-          {"action": "cec.on", "args": ["projector"]},
-          {"action": "cec.on", "args": ["bluray"]}
+          {
+            "then": [
+              {"task": "Denon on", "do": [{"action": "denon.power", "args": ["on"]}]},
+              {"task": "Input BD", "do": [{"action": "denon.input", "args": ["BD"]}]}
+            ]
+          },
+          {"task": "Projector on", "do": [{"action": "cec.on", "args": ["projector"]}]},
+          {"task": "Blu-ray on", "do": [{"action": "cec.on", "args": ["bluray"]}]},
+          {
+            "each": [
+              {"item": "sky", "name": "Sky"},
+              {"item": "googletv", "name": "Google TV"},
+              {"item": "bluray", "name": "Blu-ray"},
+              {"item": "switch", "name": "Switch"}
+            ],
+            "except": "bluray",
+            "do": {
+              "task": "{name} standby",
+              "do": [
+                {
+                  "if": {"source": {"source": "cec.power", "args": ["{item}"]}, "state": ["on", "warming"]},
+                  "then": {"action": "cec.standby", "args": ["{item}"]}
+                }
+              ]
+            }
+          }
         ]
       },
       "states": {
@@ -171,7 +241,12 @@
           {"source": "denon.power"}
         ]
       },
-      "longPress": {"all": [{"action": "cec.standbyAll"}, {"action": "denon.power", "args": ["standby"]}]},
+      "longPress": {
+        "all": [
+          {"task": "Devices standby", "do": [{"action": "cec.standbyAll"}]},
+          {"task": "Denon standby", "do": [{"action": "denon.power", "args": ["standby"]}]}
+        ]
+      },
       "states": {
         "running": {"sub": "…", "blink": true},
         "on": {"sub": "ON"},
@@ -196,8 +271,31 @@
       },
       "press": {
         "all": [
-          {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["GAME"]}]},
-          {"action": "cec.on", "args": ["projector"]}
+          {
+            "then": [
+              {"task": "Denon on", "do": [{"action": "denon.power", "args": ["on"]}]},
+              {"task": "Input GAME", "do": [{"action": "denon.input", "args": ["GAME"]}]}
+            ]
+          },
+          {"task": "Projector on", "do": [{"action": "cec.on", "args": ["projector"]}]},
+          {
+            "each": [
+              {"item": "sky", "name": "Sky"},
+              {"item": "googletv", "name": "Google TV"},
+              {"item": "bluray", "name": "Blu-ray"},
+              {"item": "switch", "name": "Switch"}
+            ],
+            "except": "switch",
+            "do": {
+              "task": "{name} standby",
+              "do": [
+                {
+                  "if": {"source": {"source": "cec.power", "args": ["{item}"]}, "state": ["on", "warming"]},
+                  "then": {"action": "cec.standby", "args": ["{item}"]}
+                }
+              ]
+            }
+          }
         ]
       },
       "states": {
@@ -218,8 +316,31 @@
       "status": {"source": "denon.live", "args": ["AUX2"]},
       "press": {
         "all": [
-          {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["AUX2"]}]},
-          {"action": "cec.on", "args": ["projector"]}
+          {
+            "then": [
+              {"task": "Denon on", "do": [{"action": "denon.power", "args": ["on"]}]},
+              {"task": "Input AUX2", "do": [{"action": "denon.input", "args": ["AUX2"]}]}
+            ]
+          },
+          {"task": "Projector on", "do": [{"action": "cec.on", "args": ["projector"]}]},
+          {
+            "each": [
+              {"item": "sky", "name": "Sky"},
+              {"item": "googletv", "name": "Google TV"},
+              {"item": "bluray", "name": "Blu-ray"},
+              {"item": "switch", "name": "Switch"}
+            ],
+            "except": "pc",
+            "do": {
+              "task": "{name} standby",
+              "do": [
+                {
+                  "if": {"source": {"source": "cec.power", "args": ["{item}"]}, "state": ["on", "warming"]},
+                  "then": {"action": "cec.standby", "args": ["{item}"]}
+                }
+              ]
+            }
+          }
         ]
       },
       "states": {
@@ -234,8 +355,31 @@
       "status": {"source": "denon.live", "args": ["DVD"]},
       "press": {
         "all": [
-          {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["DVD"]}]},
-          {"action": "cec.on", "args": ["projector"]}
+          {
+            "then": [
+              {"task": "Denon on", "do": [{"action": "denon.power", "args": ["on"]}]},
+              {"task": "Input DVD", "do": [{"action": "denon.input", "args": ["DVD"]}]}
+            ]
+          },
+          {"task": "Projector on", "do": [{"action": "cec.on", "args": ["projector"]}]},
+          {
+            "each": [
+              {"item": "sky", "name": "Sky"},
+              {"item": "googletv", "name": "Google TV"},
+              {"item": "bluray", "name": "Blu-ray"},
+              {"item": "switch", "name": "Switch"}
+            ],
+            "except": "playstation",
+            "do": {
+              "task": "{name} standby",
+              "do": [
+                {
+                  "if": {"source": {"source": "cec.power", "args": ["{item}"]}, "state": ["on", "warming"]},
+                  "then": {"action": "cec.standby", "args": ["{item}"]}
+                }
+              ]
+            }
+          }
         ]
       },
       "states": {
