@@ -8,6 +8,7 @@ package cectest
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -38,6 +39,8 @@ type Bus struct {
 	// held Send as parked, so a Settle does not wait for it.
 	hold chan struct{}
 	park func() func()
+	// held are the messages that wait for the hold now.
+	held []string
 	// late holds the answers to the power polls until Flush, as a real
 	// bus gives them after the poll.
 	late    bool
@@ -207,6 +210,13 @@ func (b *Bus) Hold(park func() func()) (release func()) {
 	}
 }
 
+// Holding tells if a Send of the message waits for the hold now.
+func (b *Bus) Holding(line string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Contains(b.held, line)
+}
+
 // Sent gives the messages that the module sent, in order, and forgets
 // them: "path? 4", "power? 4", "name? 4", "standby 0",
 // "image-view-on 0", "key 4 play", "raw 1f:36".
@@ -248,9 +258,17 @@ func (b *Bus) Send(_ context.Context, c cec.Command) (bool, error) {
 	hold, park := b.hold, b.park
 	b.mu.Unlock()
 	if hold != nil {
+		b.mu.Lock()
+		b.held = append(b.held, line)
+		b.mu.Unlock()
 		unpark := park()
 		<-hold
 		unpark()
+		b.mu.Lock()
+		if i := slices.Index(b.held, line); i >= 0 {
+			b.held = slices.Delete(b.held, i, i+1)
+		}
+		b.mu.Unlock()
 	}
 	b.mu.Lock()
 	b.sent = append(b.sent, line)

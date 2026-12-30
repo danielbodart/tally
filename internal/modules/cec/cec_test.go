@@ -463,12 +463,23 @@ func TestOnWaitsUntilTheDeviceSaysOn(t *testing.T) {
 		notes = append(notes, strconv.Itoa(int(st))+":"+d)
 		mu.Unlock()
 	}, func(r core.Result) { res <- r })
+	seen := func(note string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Contains(notes, note)
+	}
+	// The clock moves a poll at a time until the action saw each state.
 	g.h.Settle()
+	for !seen("6:standby") {
+		g.h.Advance(cec.ConfirmEvery)
+	}
 	g.bus.SetPower(0, "warming")
-	g.h.Advance(cec.ConfirmEvery)
+	for !seen("6:warming") {
+		g.h.Advance(cec.ConfirmEvery)
+	}
 	g.bus.SetPower(0, "on")
-	g.h.Advance(cec.ConfirmEvery)
-	if r := <-res; r.Failed() || r.Unchecked {
+	r := advanceUntil(g, res)
+	if r.Failed() || r.Unchecked {
 		t.Fatalf("%+v", r)
 	}
 	mu.Lock()
@@ -482,6 +493,20 @@ func TestOnWaitsUntilTheDeviceSaysOn(t *testing.T) {
 	}
 }
 
+// advanceUntil moves the clock a poll at a time until the action ends.
+// A move can come before the action waits for its next poll, so the
+// test does not count the moves.
+func advanceUntil(g *rig, res <-chan core.Result) core.Result {
+	for {
+		select {
+		case r := <-res:
+			return r
+		default:
+			g.h.Advance(cec.ConfirmEvery)
+		}
+	}
+}
+
 // A device that does not turn on fails cec.on after ConfirmOnFor, with
 // the state that it kept.
 func TestOnFailsWhenTheDeviceStaysOff(t *testing.T) {
@@ -492,10 +517,11 @@ func TestOnFailsWhenTheDeviceStaysOff(t *testing.T) {
 	res := make(chan core.Result, 1)
 	g.h.Do(core.ActionRef{Name: cec.On, Args: []string{"bluray"}}, func(r core.Result) { res <- r })
 	g.h.Settle()
-	for waited := time.Duration(0); waited <= cec.ConfirmOnFor; waited += cec.ConfirmEvery {
-		g.h.Advance(cec.ConfirmEvery)
+	start := g.h.FakeClock().Now()
+	r := advanceUntil(g, res)
+	if took := g.h.FakeClock().Now().Sub(start); took < cec.ConfirmOnFor {
+		t.Errorf("failed after %v", took)
 	}
-	r := <-res
 	if !r.Failed() || !strings.Contains(r.Stderr, "bluray is still standby after 2m0s") {
 		t.Errorf("%+v", r)
 	}
@@ -737,6 +763,15 @@ func TestASendThatLosesTheLinkSendsAgain(t *testing.T) {
 	res := make(chan core.Result, 1)
 	g.h.Do(core.ActionRef{Name: cec.On, Args: []string{"projector"}}, func(r core.Result) { res <- r })
 	g.h.Settle()
+	// The hold must catch the action's message. A poll of the scanner
+	// can take the adapter first: it then holds the adapter lane, and
+	// the action waits for the lane (parked). Let the poll go, and hold
+	// again.
+	for !g.bus.Holding("image-view-on 0") {
+		free()
+		free = g.bus.Hold(g.h.Park)
+		g.h.Settle()
+	}
 	g.bus.Down("/dev/cec0 lost its HDMI link")
 	free()
 	g.h.Settle()
