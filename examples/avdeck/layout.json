@@ -78,7 +78,13 @@
                 "then": {"action": "ir.send", "args": ["sky", "power"]}
               },
               {
-                "wait": {"source": {"source": "cec.power", "args": ["sky"]}, "state": "on", "timeout": "120s", "every": "2s"}
+                "wait": {
+                  "source": {"source": "cec.power", "args": ["sky"]},
+                  "state": "on",
+                  "timeout": "120s",
+                  "every": "2s",
+                  "reason": "did not turn on in 120 s"
+                }
               }
             ]
           },
@@ -104,6 +110,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
+        "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0A84FF", "subColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
@@ -160,6 +167,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
+        "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "live", "iconColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
@@ -216,6 +224,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
+        "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "live", "iconColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
@@ -249,6 +258,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
+        "failed": {"sub": "FAILED"},
         "on": {"sub": "ON"},
         "warming": {"sub": "ON"},
         "standby": {"sub": "OFF", "tone": "dim"},
@@ -279,6 +289,26 @@
           },
           {"task": "Projector on", "do": [{"action": "cec.on", "args": ["projector"]}]},
           {
+            "task": "Switch on",
+            "hint": "Press its power button",
+            "do": [
+              {"wait": {"source": "cec.adapter", "state": "ready", "timeout": "15s"}},
+              {
+                "if": {"source": {"source": "cec.power", "args": ["switch"]}, "state": "standby"},
+                "then": {"action": "cec.on", "args": ["switch"]}
+              },
+              {
+                "wait": {
+                  "source": {"source": "cec.power", "args": ["switch"]},
+                  "state": "on",
+                  "timeout": "120s",
+                  "every": "2s",
+                  "reason": "did not turn on in 120 s"
+                }
+              }
+            ]
+          },
+          {
             "each": [
               {"item": "sky", "name": "Sky"},
               {"item": "googletv", "name": "Google TV"},
@@ -300,6 +330,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
+        "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "live", "iconColor": "#E60012", "subColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
@@ -345,6 +376,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
+        "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "live", "iconColor": "#C7D5E0", "subColor": "#FFFFFF"},
         "default": {"sub": "READY", "tone": "dim"}
       }
@@ -384,6 +416,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
+        "failed": {"sub": "FAILED"},
         "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0070D1", "subColor": "#FFFFFF"},
         "idle": {"sub": "OFF", "tone": "dim"},
         "standby": {"sub": "OFF", "tone": "dim"},

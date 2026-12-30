@@ -1001,3 +1001,126 @@ func TestInputKeyPutsTheOtherSourcesInStandby(t *testing.T) {
 		t.Errorf("standby went to %q; log %q", standby, d.log.all())
 	}
 }
+
+// switchWaits is the room when Dan presses Switch: Google TV played,
+// the projector and the Denon are on, and the Switch sleeps off the bus.
+var switchWaits = map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "standby"}
+
+// step moves the clock a second at a time, at most limit times, until
+// done holds for what the deck drew.
+func (d *deck) step(limit time.Duration, done func(*recorder) bool) {
+	d.t.Helper()
+	for waited := time.Duration(0); ; waited += time.Second {
+		d.e.Settle()
+		d.rec.mu.Lock()
+		ok := done(d.rec)
+		d.rec.mu.Unlock()
+		if ok {
+			return
+		}
+		if waited > limit {
+			d.t.Fatalf("not in %s; log %q", limit, d.log.all())
+		}
+		d.clk.Advance(time.Second)
+	}
+}
+
+// queueIs tells if the strip shows the work queue with these entries.
+func (d *deck) queueIs(want string) func(*recorder) bool {
+	return func(r *recorder) bool {
+		s := r.panels[0].Strip
+		return r.panels[0].Kind == view.PanelStrip && s.Queue && entries(s) == want
+	}
+}
+
+// A press of Switch while the Switch sleeps: CEC cannot wake it, so the
+// task "Switch on" waits for its proof and tells what to do: "Press its
+// power button". The key shows "…".
+func TestStateSwitchWaiting(t *testing.T) {
+	d := newDeck(t, true, switchWaits)
+	d.set(room("MPLAY"))
+	d.feed(press(4)...)
+	d.step(time.Second, d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
+	d.rec.mu.Lock()
+	hint, sub := d.rec.panels[0].Strip.Steps[3].Hint, d.rec.keys[4].Face.Sub
+	d.rec.mu.Unlock()
+	if hint != "Press its power button" || sub != "…" {
+		t.Errorf("hint %q, key %q", hint, sub)
+	}
+	d.check("switch-waiting")
+}
+
+// Nobody presses the power button of the Switch: after 120 s the task
+// fails. The strip keeps the red entry with the reason, and the Switch
+// key shows FAILED with the failure border. A turn of the volume dial
+// clears both, and turns the volume.
+func TestStateSwitchFailed(t *testing.T) {
+	d := newDeck(t, true, switchWaits)
+	d.set(room("MPLAY"))
+	d.feed(press(4)...)
+	d.step(3*time.Minute, func(r *recorder) bool {
+		f := r.keys[4].Face
+		return d.queueIs("Switch on=3")(r) && f.Warn && f.Reason == "FAILED"
+	})
+	d.rec.mu.Lock()
+	reason := d.rec.panels[0].Strip.Reason
+	d.rec.mu.Unlock()
+	if reason != "did not turn on in 120 s" {
+		t.Errorf("reason %q", reason)
+	}
+	d.check("switch-failed")
+	d.feed(turn(1, 1))
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	if f := d.rec.keys[4].Face; f.Warn {
+		t.Errorf("Switch key after a turn %+v", f)
+	}
+	if s := d.rec.panels[0].Strip; s.Queue {
+		t.Errorf("the queue stays after a turn %+v", s)
+	}
+}
+
+// Dan presses the power button in time: the Switch joins the bus and
+// tells "on". The task is done, and the key shows no failure.
+func TestSwitchComesOnInTime(t *testing.T) {
+	d := newDeck(t, true, switchWaits)
+	d.set(room("MPLAY"))
+	d.feed(press(4)...)
+	d.step(time.Second, d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
+	d.clk.Advance(30 * time.Second)
+	sw := devices[4]
+	c := sw.d
+	c.Power = "on"
+	d.bus.Wake(sw.la, c)
+	d.step(10*time.Second, func(r *recorder) bool {
+		s := r.panels[0].Strip
+		return r.panels[0].Kind == view.PanelStrip && s.Queue && strings.Contains(entries(s), "Switch on=2")
+	})
+	d.step(10*time.Second, func(r *recorder) bool { return r.keys[4].Face.Sub == "LIVE" })
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	if f := d.rec.keys[4].Face; f.Warn {
+		t.Errorf("Switch key %+v", f)
+	}
+}
+
+// Google TV and Blu-ray turn on by CEC. When a player does not come on,
+// cec.on fails after 120 s, and its key shows FAILED too.
+func TestACECSourceThatStaysOffFails(t *testing.T) {
+	for _, k := range []struct {
+		key int
+		id  string
+	}{{1, "googletv"}, {2, "bluray"}} {
+		d := newDeck(t, true, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "standby"})
+		d.set(room("AUX2"))
+		d.bus.Stubborn(true)
+		d.feed(press(k.key)...)
+		d.step(3*time.Minute, func(r *recorder) bool { f := r.keys[k.key].Face; return f.Warn && f.Reason == "FAILED" })
+		d.rec.mu.Lock()
+		s := d.rec.panels[0].Strip
+		d.rec.mu.Unlock()
+		if !s.Queue || s.Kind != view.StripError || !strings.Contains(s.Reason, k.id+" is still standby") {
+			t.Errorf("%s: strip %+v", k.id, s)
+		}
+	}
+}
