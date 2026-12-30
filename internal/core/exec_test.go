@@ -488,3 +488,37 @@ func TestNestedWaitLetsSettleReturn(t *testing.T) {
 		})
 	}
 }
+
+// A wait with a timeout and a delay start their timer before they park.
+// A test that settles moves the clock at once after the park: a timer
+// started after the park would start too late, and end too late.
+func TestTheTimerStartsBeforeThePark(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		wait Wait
+	}{
+		{"timeout", Wait{Source: SourceRef{Name: "p"}, State: "on", Timeout: 30 * time.Second}},
+		{"delay", Wait{Delay: 30 * time.Second}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWork()
+			clk := clock.NewFake(t0)
+			x := executor(w, clk, nil)
+			x.Watch = (&fakeSource{}).watch
+			pending := make(chan int, 1)
+			x.Park = func() func() {
+				pending <- clk.Pending()
+				return w.park()
+			}
+			done := make(chan Result, 1)
+			w.goFn(func() { done <- x.Run(context.Background(), ActionRef{Name: WaitFor, Wait: c.wait}, nil) })
+			if n := <-pending; n != 1 {
+				t.Fatalf("%d timers at the park, want 1", n)
+			}
+			w.settle()
+			clk.Advance(30 * time.Second)
+			w.settle()
+			<-done
+		})
+	}
+}

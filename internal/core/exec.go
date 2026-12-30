@@ -295,21 +295,40 @@ func (x *Executor) sleep(ctx context.Context, d time.Duration) bool {
 // that settles does not wait for it, and moves the clock. It is false
 // when ctx ended first.
 func SleepParked(ctx context.Context, clk clock.Clock, park func() (unpark func()), d time.Duration) bool {
-	unpark := park()
-	done := make(chan struct{})
-	var once sync.Once
-	t := clk.AfterFunc(d, func() {
-		once.Do(func() {
+	// The timer starts before the park: a Settle returns at the park, and
+	// a timer set after it can start after the test moved the clock.
+	var mu sync.Mutex
+	ended := false
+	var unpark func()
+	end := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if ended {
+			return false
+		}
+		ended = true
+		if unpark != nil {
 			unpark()
+		}
+		return true
+	}
+	done := make(chan struct{})
+	t := clk.AfterFunc(d, func() {
+		if end() {
 			close(done)
-		})
+		}
 	})
+	mu.Lock()
+	if !ended {
+		unpark = park()
+	}
+	mu.Unlock()
 	select {
 	case <-done:
 		return true
 	case <-ctx.Done():
 		t.Stop()
-		once.Do(unpark)
+		end()
 		return false
 	}
 }
@@ -354,19 +373,21 @@ func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(stat
 		}
 	})
 	defer stop()
-	// Park only after the watch is asked for: its post counts as work, so
-	// a Settle cannot return before the source is watched.
-	mu.Lock()
-	if !finished {
-		unpark = x.park()
-	}
-	mu.Unlock()
 	if timeout > 0 {
 		t := x.clock().AfterFunc(timeout, func() {
 			finish(end{err: fmt.Errorf("%w after %s waiting for %s", errTimedOut, seconds(timeout), ref.String())})
 		})
 		defer t.Stop()
 	}
+	// Park only after the watch is asked for and the timeout is set: the
+	// post of the watch counts as work, and a Settle returns at the park.
+	// A timer set after the park can start after the test moved the
+	// clock, and then it ends too late.
+	mu.Lock()
+	if !finished {
+		unpark = x.park()
+	}
+	mu.Unlock()
 	select {
 	case e := <-ch:
 		return e.s, e.err
