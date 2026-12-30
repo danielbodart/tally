@@ -72,24 +72,14 @@ func (p *player) works() bool {
 func (p *player) progressView() view.Page {
 	w := &p.e.work
 	shown := w.shown()
-	pg := view.Page{Name: progressPage, Title: "Progress"}
-	row := func(s view.StepRow, runs bool) {
-		n := len(pg.Items)
-		it := view.Item{Y: n * rowSize, W: view.BookWidth, H: rowSize, Step: &s, Running: runs, Ring: workRing}
-		if w.failed {
-			it.ID = byte(n + 1) // a tap closes the page
+	pg := view.Page{Name: progressPage, Title: "Progress", Top: shown.top * rowSize}
+	for i, en := range shown.entries {
+		it := view.Item{Y: i * rowSize, W: view.BookWidth, H: rowSize, Step: &view.StepRow{StripStep: en.step()},
+			Running: en.status == view.StepRunning, Ring: workRing}
+		if i == shown.top {
+			it.Step.Title = w.run.title
 		}
 		pg.Items = append(pg.Items, it)
-	}
-	for i, en := range shown.entries {
-		s := view.StepRow{StripStep: en.step()}
-		if i == 0 {
-			s.Title = w.run.title
-		}
-		row(s, en.status == view.StepRunning)
-	}
-	if shown.more > 0 {
-		row(view.StepRow{More: shown.more}, false)
 	}
 	return pg
 }

@@ -43,7 +43,7 @@ func TestStripShowsTheFailedStep(t *testing.T) {
 	}
 	s := g.s.panel(0).Strip
 	// "wake" did no work, so it does not show.
-	want := []view.StripStep{{Name: "power on", Status: view.StepDone}, {Name: "input sat", Status: view.StepFailed, Detail: "the receiver is offline"}}
+	want := []view.StripStep{{Name: "input sat", Status: view.StepFailed, Detail: "the receiver is offline"}, {Name: "power on", Status: view.StepDone}}
 	if s.Title != "Sky" || s.Count != len(want) {
 		t.Fatalf("strip %+v", s)
 	}
@@ -63,27 +63,6 @@ func TestStripShowsTheFailedStep(t *testing.T) {
 		if c == "dial" {
 			t.Error("the push pressed the dial")
 		}
-	}
-}
-
-func TestStripFailureGoesAfterItsTimeAndAtATouch(t *testing.T) {
-	g := newRig(t, `{"theme": {"strip": {"failMs": 5000}}, `+stripKey+`}`, stripAnswers())
-	g.e.Start()
-	g.settle()
-	pressKey(g, 0)
-	g.advance(4999 * time.Millisecond)
-	if g.s.panel(2).Kind != view.PanelStrip {
-		t.Fatal("gone too soon")
-	}
-	g.advance(time.Millisecond)
-	if p := g.s.panel(2); p.Kind != view.PanelBlank {
-		t.Fatalf("after the time %+v", p)
-	}
-	pressKey(g, 0)
-	g.e.Feed(input.Event{Kind: input.StripTap, Index: 3})
-	g.settle()
-	if p := g.s.panel(0); p.Kind != view.PanelLevel {
-		t.Fatalf("after a touch %+v", p)
 	}
 }
 
@@ -124,7 +103,7 @@ func TestStripProgress(t *testing.T) {
 	if g.s.panel(1).Kind != view.PanelStrip || s.Count != 3 {
 		t.Fatalf("while it waits %+v", s)
 	}
-	want := []view.StepStatus{view.StepDone, view.StepRunning, view.StepPending}
+	want := []view.StepStatus{view.StepPending, view.StepRunning, view.StepDone}
 	for i, w := range want {
 		if s.Steps[i].Status != w {
 			t.Errorf("step %d %v, want %v", i, s.Steps[i].Status, w)
@@ -135,7 +114,7 @@ func TestStripProgress(t *testing.T) {
 	}
 	g.screen.set("on")
 	g.settle()
-	if p := g.s.panel(1); p.Kind != view.PanelStrip || p.Strip.Count != 3 || p.Strip.Steps[2].Status != view.StepDone {
+	if p := g.s.panel(1); p.Kind != view.PanelStrip || p.Strip.Count != 3 || p.Strip.Steps[0].Status != view.StepDone {
 		t.Fatalf("at the end %+v", p.Strip)
 	}
 	g.advance(2 * time.Second)
@@ -145,7 +124,7 @@ func TestStripProgress(t *testing.T) {
 }
 
 // A failed step stays on the work queue until a touch, with the
-// reason. The steps that landed go after the hold time.
+// reason, and so does the log of the steps that went well.
 func TestWorkQueueKeepsAFailure(t *testing.T) {
 	answers := stripAnswers()
 	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "Sky",
@@ -155,9 +134,8 @@ func TestWorkQueueKeepsAFailure(t *testing.T) {
 	pressKey(g, 0)
 	g.advance(time.Minute)
 	s := g.s.panel(0).Strip
-	// The step that went well went after the hold time; the failure
-	// stays.
-	if s.Count != 1 || s.Steps[0].Status != view.StepFailed || s.Steps[0].Detail != "the receiver is offline" {
+	i := slices.IndexFunc(s.Steps[:], func(st view.StripStep) bool { return st.Status == view.StepFailed })
+	if s.Count != 2 || i < 0 || s.Steps[i].Detail != "the receiver is offline" {
 		t.Fatalf("after a minute %+v", s)
 	}
 	g.feed(input.Event{Kind: input.StripTap, Index: 0})
@@ -209,7 +187,7 @@ func TestStripReasonIsPlain(t *testing.T) {
 	g.e.Start()
 	g.settle()
 	pressKey(g, 0)
-	if s := g.s.panel(0).Strip; s.Steps[1].Detail != "error: the receiver is offline" {
+	if s := g.s.panel(0).Strip; s.Steps[0].Detail != "error: the receiver is offline" {
 		t.Fatalf("steps %+v", s.Steps)
 	}
 }
@@ -222,7 +200,7 @@ func TestStripShowsAFailedStepAfterTheRow(t *testing.T) {
 	g.settle()
 	pressKey(g, 0)
 	s := g.s.panel(0).Strip
-	if st := s.Steps[2]; s.Count != 3 || s.More != 7 || st.Name != "input sat" || st.Status != view.StepFailed || st.Detail != "the receiver is offline" {
+	if st := s.Steps[0]; s.Count != 4 || st.Name != "input sat" || st.Status != view.StepFailed || st.Detail != "the receiver is offline" {
 		t.Fatalf("strip %+v", s)
 	}
 }
@@ -309,9 +287,9 @@ const taskConfig = `{"theme": {"strip": {"progress": true}}, "keys": [{"label": 
 	{"task": "Denon on", "do": [["power", "on"]]},
 	{"task": "TV standby", "do": [{"if": {"source": "display", "state": "standby"}, "then": ["standby", "tv"]}]}]}}]}`
 
-// A task is one entry of the work queue, whatever its steps are. Each
-// entry that ended well goes after the hold time, while the others
-// stay. When all have gone, the strip shows the panels again.
+// A task is one entry of the work queue, whatever its steps are. All entries
+// stay until the press ends, and then for the hold time. Then the strip shows
+// the panels again.
 func TestWorkQueueTasks(t *testing.T) {
 	g := newRig(t, taskConfig, map[string]func([]string) command.Output{"*": out("")})
 	g.e.Start()
@@ -323,22 +301,18 @@ func TestWorkQueueTasks(t *testing.T) {
 	if s.Count != 2 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepRunning || s.Steps[1].Name != "Denon on" || s.Steps[1].Status != view.StepDone {
 		t.Fatalf("while Sky wakes %+v", s.Steps[:s.Count])
 	}
-	g.advance(1900 * time.Millisecond)
+	g.advance(time.Minute)
 	if s := g.s.panel(0).Strip; s.Count != 2 {
-		t.Fatalf("Denon on went before its hold time: %+v", s.Steps[:s.Count])
-	}
-	g.advance(100 * time.Millisecond)
-	if s := g.s.panel(0).Strip; s.Count != 1 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepRunning {
-		t.Fatalf("after the hold time of Denon on: %+v", s.Steps[:s.Count])
+		t.Fatalf("Denon on went before the end of the press: %+v", s.Steps[:s.Count])
 	}
 	g.screen.set("on")
 	g.settle()
-	if s := g.s.panel(0).Strip; g.s.panel(0).Kind != view.PanelStrip || s.Count != 1 || s.Steps[0].Status != view.StepDone {
+	if s := g.s.panel(0).Strip; g.s.panel(0).Kind != view.PanelStrip || s.Count != 2 || s.Steps[0].Status != view.StepDone {
 		t.Fatalf("Sky on %+v", s.Steps[:s.Count])
 	}
 	g.advance(1900 * time.Millisecond)
 	if g.s.panel(0).Kind != view.PanelStrip {
-		t.Fatal("Sky on went before its hold time")
+		t.Fatal("the queue went before its hold time")
 	}
 	g.advance(100 * time.Millisecond)
 	if p := g.s.panel(0); p.Kind == view.PanelStrip {
@@ -346,9 +320,8 @@ func TestWorkQueueTasks(t *testing.T) {
 	}
 }
 
-// With more entries than fit, the failure, then the work that runs,
-// then the work that waits show first, in their order, and the last
-// place counts the others.
+// With more entries than fit, the work that runs, the failure and the next
+// step that waits show first.
 func TestWorkQueueOverflow(t *testing.T) {
 	answers := stripAnswers()
 	answers["*"] = out("")
@@ -363,8 +336,8 @@ func TestWorkQueueOverflow(t *testing.T) {
 	for _, st := range s.Steps[:s.Count] {
 		names = append(names, st.Name)
 	}
-	if want := []string{"input sat", "wait display on", "wait display on"}; !slices.Equal(names, want) || s.More != 4 {
-		t.Fatalf("shown %q, more %d", names, s.More)
+	if want := []string{"d", "wait display on", "wait display on", "input sat"}; !slices.Equal(names, want) {
+		t.Fatalf("shown %q", names)
 	}
 }
 

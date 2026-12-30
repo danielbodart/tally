@@ -167,14 +167,15 @@ pub const Page = struct {
     lap: u8,
     bar: u8,
     height: u16,
+    top: u16,
     title: Id,
     items: List(Item),
 
     pub fn parse(b: []const u8) ?Page {
-        const Head = struct { name: u8, hold: u8, hold_from: u8, blink_on: u8, blink_off: u8, lap: u8, bar: u8, count: u8, height: u16, title: Id };
+        const Head = struct { name: u8, hold: u8, hold_from: u8, blink_on: u8, blink_off: u8, lap: u8, bar: u8, count: u8, height: u16, top: u16, title: Id };
         if (b.len < sizeOf(Head)) return null;
         const h = get(Head, b);
-        return .{ .name = h.name, .hold = h.hold, .hold_from = h.hold_from, .blink_on = h.blink_on, .blink_off = h.blink_off, .lap = h.lap, .bar = h.bar, .height = h.height, .title = h.title, .items = list(Item, b, sizeOf(Head), h.count) orelse return null };
+        return .{ .name = h.name, .hold = h.hold, .hold_from = h.hold_from, .blink_on = h.blink_on, .blink_off = h.blink_off, .lap = h.lap, .bar = h.bar, .height = h.height, .top = h.top, .title = h.title, .items = list(Item, b, sizeOf(Head), h.count) orelse return null };
     }
 };
 
@@ -224,7 +225,7 @@ pub const make = struct {
         for (ids) |i| at += put(PageId{ .id = i }, buf[at..]);
         return buf[0..at];
     }
-    pub const PageHead = struct { name: u8 = 0, hold: u8 = 50, hold_from: u8 = 10, blink_on: u8 = 0, blink_off: u8 = 0, lap: u8 = 50, bar: u8 = 26, count: u8 = 0, height: u16 = 294, title: Id = 0 };
+    pub const PageHead = struct { name: u8 = 0, hold: u8 = 50, hold_from: u8 = 10, blink_on: u8 = 0, blink_off: u8 = 0, lap: u8 = 50, bar: u8 = 26, count: u8 = 0, height: u16 = 294, top: u16 = 0, title: Id = 0 };
     pub fn page(buf: []u8, head: PageHead, items: []const Item) []const u8 {
         var h = head;
         h.count = @intCast(items.len);
@@ -271,7 +272,7 @@ test "the examples of Go: each message and block, both ways" {
             const v = Page.parse(b).?;
             try std.testing.expectEqual(480, v.height);
             try std.testing.expectEqual(0x31323334, v.title);
-            try std.testing.expectEqualSlices(u8, b, make.page(&out, .{ .name = 2, .hold = 50, .hold_from = 10, .blink_on = 30, .blink_off = 20, .lap = 40, .bar = 26, .height = 480, .title = 0x31323334 }, &.{
+            try std.testing.expectEqualSlices(u8, b, make.page(&out, .{ .name = 2, .hold = 50, .hold_from = 10, .blink_on = 30, .blink_off = 20, .lap = 40, .bar = 26, .height = 480, .top = 160, .title = 0x31323334 }, &.{
                 .{ .face = 0x41424344, .x = 2, .y = 122, .touch = 1 },
                 .{ .face = 0x51525354, .alt = 0x61626364, .track = 0x65666768, .x = 122, .y = 362, .touch = 2, .motion = .{ .lap = true, .holdable = true }, .ring = 5 },
             }));

@@ -25,6 +25,9 @@ type Page struct {
 	Name  byte   // the same number for the same page when its content changes
 	Title string // the words at the bottom of the screen
 	Items []Item
+	// Top is the place in px to scroll to, while the person did not scroll the
+	// page.
+	Top int
 	// Pad makes the page a trackpad: a pad, with a short help under it. It
 	// has no Items.
 	Pad bool
@@ -55,14 +58,11 @@ type Item struct {
 	Ring byte
 }
 
-// StepRow is an entry of the work queue. Title, on the first row, names
+// StepRow is an entry of the work queue. Title, on the first row in view, names
 // what runs.
 type StepRow struct {
 	StripStep
 	Title string
-	// More, when it is not 0, is the number of entries that do not fit: the
-	// row shows only "+N".
-	More int
 }
 
 // HardKey is the use of one key beside the screen. A key that is not in

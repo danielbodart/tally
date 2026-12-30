@@ -189,7 +189,7 @@ type LiveItem struct {
 
 // FailedState is the state of a key after its press failed, if the key
 // has a state of that name. It shows with the failure look of the
-// theme until any input, or for theme.strip.failMs.
+// theme: see failed.go in package engine.
 const FailedState = face.FailedState
 
 // LiveState is the state name of a live item.

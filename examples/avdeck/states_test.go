@@ -855,9 +855,6 @@ func entries(s view.Strip) string {
 	for _, st := range s.Steps[:s.Count] {
 		out = append(out, st.Name+"="+strconv.Itoa(int(st.Status)))
 	}
-	if s.More > 0 {
-		out = append(out, "+"+strconv.Itoa(s.More))
-	}
 	return strings.Join(out, " ")
 }
 
@@ -871,7 +868,7 @@ func TestStateQueueTasks(t *testing.T) {
 	d.rcv.fail = "SISAT/CBL"
 	d.rcv.mu.Unlock()
 	d.feed(press(0)...)
-	want := "Denon on=2 Input SAT/CBL=3 Projector on=2 Sky on=1"
+	want := "Sky on=1 Projector on=2 Input SAT/CBL=3 Denon on=2"
 	var got string
 	deadline := time.Now().Add(3 * time.Second)
 	d.until(func() bool {
@@ -886,8 +883,8 @@ func TestStateQueueTasks(t *testing.T) {
 }
 
 // A press of Sky shows its tasks while the input command waits. Five
-// tasks do not fit: the work that runs shows first, and "+N" counts the
-// others.
+// tasks do not fit: the work that runs shows first, then the tasks that ended
+// last.
 func TestStateQueueOverflow(t *testing.T) {
 	d := newDeck(t, true, evening)
 	d.set(room("MPLAY"))
@@ -900,7 +897,7 @@ func TestStateQueueOverflow(t *testing.T) {
 	<-d.rcv.blocked
 	// The receiver holds the input command, so the deck does not settle:
 	// wait for the draws.
-	want := "Denon on=2 Input SAT/CBL=1 Sky on=1 +2"
+	want := "Sky on=1 Input SAT/CBL=1 Google TV standby=2 Projector on=2"
 	for {
 		s, ok := d.queue()
 		if ok && entries(s) == want {
@@ -938,11 +935,11 @@ func TestStateAllOffRunning(t *testing.T) {
 		d.rec.mu.Unlock()
 		last := ps[3].Strip
 		last.Part = 0
-		if q, ok := d.queue(); k.Sub == view.RunningWord && ok && entries(q) == "Devices standby=2 Denon standby=1" && last == q {
+		if q, ok := d.queue(); k.Sub == view.RunningWord && ok && entries(q) == "Denon standby=1 Devices standby=2" && last == q {
 			break
 		}
 		// The clock moves only when the deck drew nothing for a time, so
-		// it does not pass the hold time of Devices standby.
+		// it goes no further than it must.
 		select {
 		case <-d.rec.changed:
 		case <-time.After(20 * time.Millisecond):
@@ -1164,11 +1161,11 @@ func TestStateSwitchWaiting(t *testing.T) {
 	d := newDeck(t, true, switchWaits)
 	d.set(room("MPLAY"))
 	d.feed(press(4)...)
-	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=1"))
+	d.await(d.queueIs("Switch on=1 Projector on=2 Input GAME=2 Denon on=2"))
 	d.clk.Advance(200 * time.Millisecond)
 	d.await(func(r *recorder) bool { return r.keys[4].Face.Sub == view.RunningWord })
 	d.rec.mu.Lock()
-	hint := d.rec.panels[0].Strip.Steps[3].Hint
+	hint := d.rec.panels[0].Strip.Steps[0].Hint
 	d.rec.mu.Unlock()
 	if hint != "Press its power button" {
 		t.Errorf("hint %q", hint)
@@ -1177,16 +1174,16 @@ func TestStateSwitchWaiting(t *testing.T) {
 }
 
 // Nobody presses the power button of the Switch: after 120 s the task
-// fails. The strip keeps the red entry with the reason, and the Switch
-// key shows FAILED with the failure border. A turn of the volume dial
-// clears both, and turns the volume.
+// fails. The strip keeps the steps with the reason, and the Switch key shows
+// FAILED with the failure border. A turn of the volume dial keeps both. When the
+// Switch comes on after all, both go.
 func TestStateSwitchFailed(t *testing.T) {
 	d := newDeck(t, true, switchWaits)
 	d.set(room("MPLAY"))
 	d.feed(press(4)...)
 	d.step(3*time.Minute, func(r *recorder) bool {
 		f := r.keys[4].Face
-		return d.queueIs("Switch on=3")(r) && f.Warn && f.Reason == view.FailedWord
+		return d.queueIs("Switch on=3 Projector on=2 Input GAME=2 Denon on=2")(r) && f.Warn && f.Reason == view.FailedWord
 	})
 	d.rec.mu.Lock()
 	reason := d.rec.panels[0].Strip.Steps[0].Detail
@@ -1196,14 +1193,15 @@ func TestStateSwitchFailed(t *testing.T) {
 	}
 	d.check("switch-failed")
 	d.feed(turn(1, 1))
-	d.rec.mu.Lock()
-	defer d.rec.mu.Unlock()
-	if f := d.rec.keys[4].Face; f.Warn {
-		t.Errorf("Switch key after a turn %+v", f)
-	}
-	if p := d.rec.panels[0]; p.Kind == view.PanelStrip {
-		t.Errorf("the queue stays after a turn %+v", p.Strip)
-	}
+	d.step(time.Minute, d.queueIs("Switch on=3 Projector on=2 Input GAME=2 Denon on=2"))
+	sw := devices[4]
+	c := sw.d
+	c.Power = "on"
+	d.bus.Wake(sw.la, c)
+	d.step(10*time.Second, func(r *recorder) bool {
+		f := r.keys[4].Face
+		return f.Sub == view.LiveWord && !f.Warn && r.panels[0].Kind != view.PanelStrip
+	})
 }
 
 // Dan presses the power button in time: the Switch joins the bus and
@@ -1212,7 +1210,7 @@ func TestSwitchComesOnInTime(t *testing.T) {
 	d := newDeck(t, true, switchWaits)
 	d.set(room("MPLAY"))
 	d.feed(press(4)...)
-	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=1"))
+	d.await(d.queueIs("Switch on=1 Projector on=2 Input GAME=2 Denon on=2"))
 	d.clk.Advance(30 * time.Second)
 	sw := devices[4]
 	c := sw.d

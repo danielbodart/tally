@@ -37,11 +37,6 @@ func (r Renderer) queueBody(s view.Strip, u units) string {
 		b.WriteString(r.stepBlock(stepBox{x: x, y: blockPadY, w: float64(view.TileUnits*view.UnitWidth) - 2*blockPadX, h: h,
 			word: queue.wordBase, name: queue.nameBase, detail: h - 11}, st, title, s.Lap))
 	}
-	if s.More > 0 && s.Count < view.BigTiles {
-		x, h := float64(s.Count*view.TileUnits*view.UnitWidth)+blockPadX, panelH-2*blockPadY
-		b.WriteString(r.moreBlock(stepBox{x: x, y: blockPadY, w: float64(view.TileUnits*view.UnitWidth) - 2*blockPadX, h: h,
-			word: queue.wordBase, name: queue.nameBase + 8}, s.More))
-	}
 	return b.String()
 }
 
@@ -51,10 +46,6 @@ func (r Renderer) queueBody(s view.Strip, u units) string {
 func (r Renderer) Step(st view.StepRow, width, height int, lap float64) string {
 	h := float64(height)
 	at := stepBox{w: float64(width), h: h, word: 17, name: 41, detail: h - 10}
-	if st.More > 0 {
-		at.name += 8
-		return svg(num(width), num(height), r.moreBlock(at, st.More))
-	}
 	return svg(num(width), num(height), r.stepBlock(at, st.StripStep, st.Title, lap))
 }
 
@@ -111,16 +102,6 @@ func (r Renderer) stepBlock(at stepBox, st view.StripStep, title string, lap flo
 	if detail != "" {
 		b.WriteString(r.plainText(ellipsize(r.M, detail, queue.detailSize, 500, w-24, 0), bx+12, by+at.detail, queue.detailSize, 500, detailFill, false))
 	}
-	return b.String()
-}
-
-// moreBlock draws "+N" for the entries that do not fit.
-func (r Renderer) moreBlock(at stepBox, n int) string {
-	lcd := r.lcd()
-	var b strings.Builder
-	b.WriteString(rect(at.x, at.y, at.w, at.h, 10, tileFill))
-	b.WriteString(r.caps("more", at.x+12, at.y+at.word, queue.wordSize, lcd.Muted, false))
-	b.WriteString(r.plainText("+"+jsfmt.String(float64(n)), at.x+12, at.y+at.name, 32, 700, lcd.Text, false))
 	return b.String()
 }
 

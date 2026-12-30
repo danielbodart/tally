@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
@@ -29,10 +28,6 @@ func (p *playerRig) steps() string {
 	for _, pg := range p.book().Pages {
 		if pg.Name == progressPage {
 			for _, i := range pg.Items {
-				if i.Step.More > 0 {
-					out = append(out, "+"+strconv.Itoa(i.Step.More))
-					continue
-				}
 				out = append(out, i.Step.Name+" "+map[view.StepStatus]string{view.StepPending: "waits", view.StepRunning: "runs",
 					view.StepDone: "done", view.StepUnchecked: "unchecked", view.StepFailed: "failed"}[i.Step.Status])
 			}
@@ -47,11 +42,11 @@ func (p *playerRig) open() string { return p.book().Pages[p.book().Open].Title }
 func TestProgressOpensAndGoesBack(t *testing.T) {
 	p := newPlayerRig(t, workConfig)
 	p.touch(0, 0, false)
-	if b := p.book(); p.steps() != "Screen on done, TV on runs" || p.open() != "Progress" || b.Turn != 1 || b.Pages[1].Items[0].Step.Title != "TV" {
+	if b := p.book(); p.steps() != "TV on runs, Screen on done" || p.open() != "Progress" || b.Turn != 1 || b.Pages[1].Items[0].Step.Title != "TV" {
 		t.Fatalf("a press of a source: %q, %+v", p.steps(), b)
 	}
 	p.at("tv")
-	if p.steps() != "Screen on done, TV on done" || p.open() != "Progress" {
+	if p.steps() != "TV on done, Screen on done" || p.open() != "Progress" {
 		t.Errorf("at the end: %q, open %q", p.steps(), p.open())
 	}
 	p.advance(p.e.holdFor() - time.Millisecond)
@@ -65,27 +60,40 @@ func TestProgressOpensAndGoesBack(t *testing.T) {
 	}
 }
 
-func TestProgressAfterAFailure(t *testing.T) {
-	for name, close := range map[string]func(p *playerRig){
-		"a tap":              func(p *playerRig) { p.touch(1, 0, false) },
-		"a hard key":         func(p *playerRig) { p.key("info", module.KeyPress) },
-		"a key of the deck":  func(p *playerRig) { p.e.Feed(input.Event{Kind: input.KeyDown, Index: 3}); p.settle() },
-		"the time of a mark": func(p *playerRig) { p.advance(p.e.failFor()) },
+// A failure shows on both surfaces until a new press with steps starts, or its
+// source becomes live after all. Time and other inputs do not end it.
+func TestAFailureStays(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(p *playerRig)
+		left string // the steps after it, or "" for none
+		open string
+	}{
+		{"a long time", func(p *playerRig) { p.advance(24 * time.Hour) }, "TV on failed, Screen on done", "Progress"},
+		{"the volume", func(p *playerRig) { p.key("volumeUp", module.KeyPress) }, "TV on failed, Screen on done", "Progress"},
+		{"a tap on the page", func(p *playerRig) { p.touch(1, 0, false) }, "TV on failed, Screen on done", "Progress"},
+		{"a hard key", func(p *playerRig) { p.key("info", module.KeyPress) }, "TV on failed, Screen on done", "Progress"},
+		{"a key of the deck", func(p *playerRig) { pressKey(p.rig, 3) }, "TV on failed, Screen on done", "Progress"},
+		{"a new press on the player", func(p *playerRig) { p.touch(0, 1, false) }, "wait 3s runs, watch pc done", "Progress"},
+		{"a new press on the deck", func(p *playerRig) { pressKey(p.rig, 1) }, "wait 3s runs, watch pc done", "Progress"},
+		{"the source is live", func(p *playerRig) { p.at("tv") }, "", "Sources"},
 	} {
-		p := newPlayerRig(t, workConfig)
-		p.touch(0, 0, false)
-		p.advance(9 * time.Second)
-		p.advance(time.Minute)
-		if p.steps() != "TV on failed" || p.open() != "Progress" {
-			t.Errorf("%s: before it: %q, open %q", name, p.steps(), p.open())
-		}
-		if s := p.s.panel(0); s.Kind != view.PanelStrip || s.Strip.Steps[0].Detail == "" {
-			t.Errorf("%s: the deck shows no failure: %+v", name, s)
-		}
-		close(p)
-		if p.steps() != "" || p.open() != "Sources" || p.book().Turn != 1 {
-			t.Errorf("%s: after it: %q, open %q", name, p.steps(), p.open())
-		}
+		t.Run(c.name, func(t *testing.T) {
+			p := newPlayerRig(t, workConfig)
+			p.touch(0, 0, false)
+			p.advance(9 * time.Second)
+			if p.steps() != "TV on failed, Screen on done" || p.open() != "Progress" || p.book().Stay {
+				t.Fatalf("before it: %q, open %q", p.steps(), p.open())
+			}
+			c.do(p)
+			p.advance(p.e.holdFor())
+			if p.steps() != c.left || p.open() != c.open {
+				t.Errorf("the player: %q, open %q", p.steps(), p.open())
+			}
+			if s := p.s.panel(0); (s.Kind == view.PanelStrip) != (c.left != "") {
+				t.Errorf("the deck: %+v", s)
+			}
+		})
 	}
 }
 
@@ -154,7 +162,7 @@ func TestAFailureShowsWithNoProgress(t *testing.T) {
 		t.Errorf("while it runs: %q", p.steps())
 	}
 	p.advance(9 * time.Second)
-	if s := p.s.panel(0); p.steps() != "Screen on done, TV on failed" || p.open() != "Progress" || s.Kind != view.PanelStrip || s.Strip.Count != 2 {
+	if s := p.s.panel(0); p.steps() != "TV on failed, Screen on done" || p.open() != "Progress" || s.Kind != view.PanelStrip || s.Strip.Count != 2 {
 		t.Errorf("after the failure: %q, %+v", p.steps(), s)
 	}
 }
@@ -164,7 +172,7 @@ func TestProgressShowsTheWorkThatRuns(t *testing.T) {
 	quick := strings.Repeat(`["x"], `, 6)
 	p := newPlayerRig(t, strings.Replace(workConfig, `{"all": [{"task": "Screen on"`, `{"then": [`+quick+`{"task": "Screen on"`, 1))
 	p.touch(0, 0, false)
-	if s := p.steps(); s != "x done, x done, TV on runs, +5" {
+	if s := p.steps(); s != "TV on runs, Screen on done"+strings.Repeat(", x done", 6) {
 		t.Errorf("rows %q", s)
 	}
 }
@@ -224,10 +232,10 @@ func TestTheSurfacesShowTheSameSteps(t *testing.T) {
 	for _, c := range []struct {
 		name, cfg string
 		end       func(*playerRig)
-		want      []string // the last steps, and the end with none
+		want      []string // the first step in the last changes. A failure stays
 	}{
 		{"a good end", workConfig, good, []string{"TV on 1", "TV on 2", ""}},
-		{"a failure", workConfig, failing, []string{"TV on 1", "TV on 3", ""}},
+		{"a failure", workConfig, failing, []string{"TV on 1", "TV on 3"}},
 		{"more steps than fit", long, good, []string{"TV on 1", "TV on 2", ""}},
 	} {
 		for _, from := range []string{"the deck", "the player"} {
@@ -240,30 +248,26 @@ func TestTheSurfacesShowTheSameSteps(t *testing.T) {
 						text := func(s view.StripStep) string {
 							return strings.TrimSpace(s.Name + " " + strconv.Itoa(int(s.Status)) + " " + s.Detail + s.Hint)
 						}
-						more := func(n int) string { return "+" + strconv.Itoa(n) }
 						if s := p.s.panel(0); s.Kind == view.PanelStrip {
 							for _, st := range s.Strip.Steps[:s.Strip.Count] {
 								deck = append(deck, text(st))
 							}
-							if s.Strip.More > 0 {
-								deck = append(deck, more(s.Strip.More))
-							}
 						}
+						top := 0
 						for _, pg := range p.e.players[0].book().Pages {
 							for n, i := range pg.Items {
-								switch {
-								case i.Step == nil:
-								case i.Y != n*rowSize:
-									t.Errorf("row %d is at %d px", n, i.Y)
-								case i.Step.More > 0:
-									player = append(player, more(i.Step.More))
-								default:
-									player = append(player, text(i.Step.StripStep))
+								if i.Step == nil {
+									continue
 								}
+								if i.Y != n*rowSize {
+									t.Errorf("row %d is at %d px", n, i.Y)
+								}
+								player, top = append(player, text(i.Step.StripStep)), pg.Top/rowSize
 							}
 						}
-						if !slices.Equal(deck, player) {
-							t.Errorf("change %d: the deck shows %q, the player %q", len(changes), deck, player)
+						// The page has all the steps, and shows the ones of the deck.
+						if inView := player[top:min(len(player), top+workPlaces)]; !slices.Equal(deck, inView) {
+							t.Errorf("change %d: the deck shows %q, the player %q of %q", len(changes), deck, inView, player)
 						}
 						if s := strings.Join(deck, ", "); len(changes) == 0 || changes[len(changes)-1] != s {
 							changes = append(changes, s)
@@ -278,10 +282,11 @@ func TestTheSurfacesShowTheSameSteps(t *testing.T) {
 				p.advance(p.e.holdFor())
 				c.end(p)
 				p.advance(p.e.holdFor())
-				p.advance(p.e.failFor())
+				p.advance(time.Hour)
 				var got []string
-				for _, s := range changes[max(0, len(changes)-3):] {
-					got = append(got, strings.TrimSuffix(strings.SplitAfter(s+" ", " 3 ")[0], " "))
+				for _, s := range changes[max(0, len(changes)-len(c.want)):] {
+					first, _, _ := strings.Cut(s, ",")
+					got = append(got, first[:min(len(first), len("TV on 1"))])
 				}
 				if !slices.Equal(got, c.want) {
 					t.Errorf("the last changes %q, want %q; all: %q", got, c.want, changes)

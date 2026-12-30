@@ -43,13 +43,12 @@ func failed(g *rig, i int) bool {
 
 // The task shows its hint while it waits. When the time runs out, the
 // task fails with the reason of the wait, and the key keeps the failure
-// mark. With no input, the mark and the failed queue go after
-// theme.strip.failMs (120 s).
+// mark. The mark and the steps do not go by time.
 func TestAFailedPressMarksItsKey(t *testing.T) {
 	g := newFailRig(t)
 	pressKey(g, 0)
 	s := g.s.panel(0).Strip
-	if s.Count != 2 || s.Steps[1].Name != "Switch on" || s.Steps[1].Status != view.StepRunning || s.Steps[1].Hint != "Press its power button" {
+	if s.Count != 2 || s.Steps[0].Name != "Switch on" || s.Steps[0].Status != view.StepRunning || s.Steps[0].Hint != "Press its power button" {
 		t.Fatalf("while it waits %+v", s.Steps[:s.Count])
 	}
 	g.advance(busyFrom)
@@ -58,22 +57,15 @@ func TestAFailedPressMarksItsKey(t *testing.T) {
 	}
 	g.advance(120 * time.Second)
 	s = g.s.panel(0).Strip
-	if s.Count != 1 || s.Steps[0].Status != view.StepFailed || s.Steps[0].Detail != "did not turn on in 120 s" {
+	if s.Count != 2 || s.Steps[0].Status != view.StepFailed || s.Steps[0].Detail != "did not turn on in 120 s" {
 		t.Fatalf("after 120 s %+v", s)
 	}
 	if !failed(g, 0) {
 		t.Fatalf("key after 120 s %+v", g.face(0))
 	}
-	g.advance(119 * time.Second)
+	g.advance(24 * time.Hour)
 	if !failed(g, 0) || g.s.panel(0).Kind != view.PanelStrip {
-		t.Fatal("the failure went before theme.strip.failMs")
-	}
-	g.advance(time.Second)
-	if f := g.face(0); f.Warn || f.Sub == "…" {
-		t.Errorf("key after failMs %+v", f)
-	}
-	if p := g.s.panel(0); p.Kind == view.PanelStrip {
-		t.Errorf("queue after failMs %+v", p.Strip)
+		t.Fatal("the failure went by time")
 	}
 }
 
@@ -84,7 +76,7 @@ func TestAPressThatEndsWellLeavesNoMark(t *testing.T) {
 	g.advance(30 * time.Second)
 	g.screen.set("on")
 	g.settle()
-	if s := g.s.panel(0).Strip; s.Count != 1 || s.Steps[0].Status != view.StepDone || s.Steps[0].Name != "Switch on" {
+	if s := g.s.panel(0).Strip; s.Count != 2 || s.Steps[0].Status != view.StepDone || s.Steps[0].Name != "Switch on" {
 		t.Fatalf("queue %+v", s.Steps[:s.Count])
 	}
 	if f := g.face(0); f.Warn {
@@ -92,19 +84,21 @@ func TestAPressThatEndsWellLeavesNoMark(t *testing.T) {
 	}
 }
 
-// Any input clears the failure mark and the failed queue, and also does
-// its usual work: a press of another key runs its command, and a turn
-// turns the dial.
-func TestAnyInputClearsTheFailure(t *testing.T) {
+// An input that starts no steps does its usual work and keeps the failure. A
+// turn shows its own view first. A touch or a push closes the steps on the strip,
+// and they do not come back there: the mark of the key stays.
+func TestAnInputKeepsTheFailure(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		ev   []input.Event
 		cmd  string
+		back bool // the steps show again
 	}{
-		{"key", []input.Event{{Kind: input.KeyDown, Index: 1}, {Kind: input.KeyUp, Index: 1}}, "other"},
-		{"turn", []input.Event{{Kind: input.DialTurn, Index: 0, Ticks: 1}}, "turn +"},
-		{"touch", []input.Event{{Kind: input.StripTap, Index: 2}}, ""},
-		{"push", []input.Event{{Kind: input.DialDown, Index: 0}, {Kind: input.DialUp, Index: 0}}, ""},
+		{"key", []input.Event{{Kind: input.KeyDown, Index: 1}, {Kind: input.KeyUp, Index: 1}}, "other", true},
+		{"turn", []input.Event{{Kind: input.DialTurn, Index: 0, Ticks: 1}}, "turn +", true},
+		{"touch", []input.Event{{Kind: input.StripTap, Index: 2}}, "", false},
+		{"push", []input.Event{{Kind: input.DialDown, Index: 0}, {Kind: input.DialUp, Index: 0}}, "", false},
+		{"a touch, then a turn", []input.Event{{Kind: input.StripTap, Index: 2}, {Kind: input.DialTurn, Index: 0, Ticks: 1}}, "turn +", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			g := newFailRig(t)
@@ -115,16 +109,40 @@ func TestAnyInputClearsTheFailure(t *testing.T) {
 			}
 			g.feed(c.ev...)
 			g.settle()
-			if f := g.face(0); f.Warn {
-				t.Errorf("key after the input %+v", f)
+			g.advance(g.e.holdFor())
+			if !failed(g, 0) {
+				t.Errorf("key after the input %+v", g.face(0))
 			}
-			if p := g.s.panel(0); p.Kind == view.PanelStrip {
-				t.Errorf("queue after the input %+v", p.Strip)
+			if back := g.s.panel(0).Kind == view.PanelStrip; back != c.back {
+				t.Errorf("the steps show: %t", back)
 			}
 			if c.cmd != "" && !slices.Contains(g.r.took(), c.cmd) {
-				t.Errorf("ran %q, want %q too", g.r.took(), c.cmd)
+				t.Errorf("did not run %q", c.cmd)
 			}
 		})
+	}
+}
+
+// The mark of a press with no steps goes at any input, or after
+// theme.strip.failMs.
+func TestTheMarkOfASingleAction(t *testing.T) {
+	for name, end := range map[string]func(g *rig){
+		"an input": func(g *rig) { g.feed(input.Event{Kind: input.DialTurn, Index: 0, Ticks: 1}) },
+		"the time": func(g *rig) { g.advance(g.e.failFor()) },
+	} {
+		g := newRig(t, strings.Replace(failConfig, `"label": "Other", "press": ["other"]`, `"label": "Other", "press": ["bad"], "states": {"failed": {"sub": "NO RESPONSE"}}`, 1),
+			map[string]func([]string) command.Output{"*": out(""), "bad": func([]string) command.Output { return command.Output{Code: 1} }})
+		g.e.Start()
+		g.settle()
+		pressKey(g, 1)
+		g.advance(time.Minute)
+		if !failed(g, 1) {
+			t.Fatalf("%s: no mark: %+v", name, g.face(1))
+		}
+		end(g)
+		if f := g.face(1); f.Warn {
+			t.Errorf("%s: the mark stays: %+v", name, f)
+		}
 	}
 }
 

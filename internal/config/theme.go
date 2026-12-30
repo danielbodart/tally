@@ -324,7 +324,7 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 			extra[i] = w.name
 		}
 		if raw, ok := sv.(*jsonx.Object); ok && raw.Has("errorMs") {
-			jsonx.Fail(sp+".errorMs", `moved; use "failMs"`)
+			jsonx.Fail(sp+".errorMs", `removed; the steps of a failed press stay until a new press`)
 		}
 		so := jsonx.Obj(sv, sp, names(stripFields, nil, extra...)...)
 		for _, w := range stripSwitches {

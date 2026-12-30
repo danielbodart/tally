@@ -108,7 +108,11 @@ func (c *keyModel) took(s state.State) {
 		c.later = &s
 		return
 	}
+	came := c.e.live.isLive(c, s) && !c.e.live.isLive(c, c.now)
 	c.now, c.has = s, true
+	if came && c.e.work.failedOf(c) {
+		c.e.work.forget() // it works after all
+	}
 	c.feedKeySource()
 	c.draw()
 	c.e.loadImage(face.Image(c.k.Face, s), func(url string) {
@@ -279,7 +283,7 @@ func (c *keyModel) pressThenRefresh(by reporter, press config.Action) {
 	if c.fail.on {
 		c.draw() // the mark of the last press goes
 	}
-	e.runPress(by, name, *press, nil, func(r core.Result, stopped bool) {
+	p := e.runPress(by, name, *press, nil, func(r core.Result, stopped bool) {
 		c.end()
 		e.live.pressEnded(c)
 		if r.Failed() && !stopped {
@@ -294,4 +298,5 @@ func (c *keyModel) pressThenRefresh(by reporter, press config.Action) {
 		}
 		c.src.refresh(nil)
 	})
+	p.key = c
 }

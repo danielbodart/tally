@@ -15,10 +15,11 @@ import (
 // when they go. A surface only lays them out: the deck side by side over
 // its strip, a player as the rows of a page.
 //
-// An entry shows from the start of the press. One that ended well goes
-// theme.strip.holdMs after its end, while the others stay. A failure stays
-// until an input, or for theme.strip.failMs. When no entry is left, the
-// queue forgets the press. A new press takes the queue at once.
+// The queue is a log of the press: see shown. All entries stay until the
+// press ends. Then they stay together for theme.strip.holdMs. After a failure
+// they stay, with the mark of the key, until a new press with steps takes the
+// queue, or the source of the key becomes live after all: a person must be able
+// to read what happened. A new press takes the queue at once.
 type work struct {
 	e *Engine
 	// run is the press, or nil for none.
@@ -28,13 +29,8 @@ type work struct {
 	// lapFrom is when the ring of the entries that run starts: with the ring
 	// of the key.
 	lapFrom time.Time
-	// finished gives the time when each entry ended well, by its key.
-	finished map[string]time.Time
-	// failTimer forgets a press that failed after theme.strip.failMs, and
-	// goTimer takes the next entry away.
-	failTimer, goTimer clock.Timer
-	// gen drops a goTimer of an older change.
-	gen int
+	// goTimer forgets a press that ended.
+	goTimer clock.Timer
 	// viewers run after each change.
 	viewers []func()
 }
@@ -54,8 +50,8 @@ const workPlaces = view.BigTiles
 
 // take gives the queue to a press.
 func (w *work) take(p *press) {
-	w.stop()
-	w.run, w.ended, w.failed, w.finished = p, false, false, map[string]time.Time{}
+	w.drop()
+	w.run, w.ended, w.failed = p, false, false
 	w.lapFrom = w.e.now().Add(busyFrom)
 	w.changed()
 }
@@ -74,87 +70,40 @@ func (w *work) end(p *press, r core.Result) {
 		if !r.Failed() || !p.ref.Composite() || !w.e.look.Theme.Strip.Errors {
 			return
 		}
-		w.stop()
-		w.run, w.finished = p, map[string]time.Time{}
+		w.drop()
+		w.run = p
 	}
 	w.ended, w.failed = true, r.Failed()
-	if w.failed {
-		w.failTimer = w.e.after(w.e.failFor(), w.clearFailed)
+	if !w.failed {
+		w.goTimer = w.e.after(w.e.holdFor(), w.forget)
 	}
 	w.changed()
 }
 
-// clearFailed forgets a press that failed: an input on any surface does it, as
-// it clears the failure marks. The entries of a good end go by themselves.
-func (w *work) clearFailed() {
-	if w.failed {
-		w.forget()
-		w.changed()
-	}
-}
+// failedOf tells that the queue shows a failed press of a key.
+func (w *work) failedOf(c *keyModel) bool { return w.failed && w.run.key == c }
 
+// forget ends the queue: no press shows.
 func (w *work) forget() {
-	w.stop()
-	w.run, w.ended, w.failed, w.finished = nil, false, false, nil
+	w.drop()
+	w.changed()
 }
 
-func (w *work) stop() {
-	if w.failTimer != nil {
-		w.failTimer.Stop()
-		w.failTimer = nil
-	}
-	w.stopGo()
-}
-
-func (w *work) stopGo() {
-	w.gen++
+// drop lets the press go, with the failure mark of its key.
+func (w *work) drop() {
 	if w.goTimer != nil {
 		w.goTimer.Stop()
 		w.goTimer = nil
 	}
+	old := w.run
+	w.run, w.ended, w.failed = nil, false, false
+	if old != nil && old.key != nil {
+		old.key.clearFailed()
+	}
 }
 
-// gone tells that an entry ended well so long ago that it does not show. It
-// notes the time of an entry that just ended. at is when the entry goes, or
-// zero for one that stays.
-func (w *work) gone(en workEntry) (at time.Time, gone bool) {
-	if !endedWell(en.status) {
-		return time.Time{}, false
-	}
-	now := w.e.now()
-	if _, ok := w.finished[en.key]; !ok {
-		w.finished[en.key] = now
-	}
-	at = w.finished[en.key].Add(w.e.holdFor())
-	return at, !now.Before(at)
-}
-
-// changed shows the queue again, now and when the next entry goes.
+// changed shows the queue again.
 func (w *work) changed() {
-	w.stopGo()
-	var next time.Time
-	left := 0
-	for _, en := range w.entries() {
-		at, gone := w.gone(en)
-		if gone {
-			continue
-		}
-		left++
-		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
-			next = at
-		}
-	}
-	if w.ended && left == 0 {
-		w.forget()
-	}
-	if !next.IsZero() {
-		g := w.gen
-		w.goTimer = w.e.after(next.Sub(w.e.now()), func() {
-			if g == w.gen {
-				w.changed()
-			}
-		})
-	}
 	for _, f := range w.viewers {
 		f()
 	}
@@ -162,37 +111,91 @@ func (w *work) changed() {
 
 // shownWork is what a surface shows of the queue.
 type shownWork struct {
-	// entries are workPlaces at most, in the order of the steps. more counts
-	// the ones that do not fit: they need the last place.
+	// entries are all entries, and top is the first one in view for a surface
+	// that scrolls.
 	entries []workEntry
-	more    int
+	top     int
+	// view are the entries for a surface with only workPlaces places.
+	view []workEntry
 }
 
-// shown gives the entries to show, none for no queue. When not all fit, the
-// failures, then the work that runs, then the work that waits have a place
-// before the work that ended well.
+// shown gives the log of the press, none for no queue. An entry moves one
+// way: from the ones that wait, through the ones that run, to the end.
+//
+//  1. The entries that wait: the next one is last.
+//  2. The entries that run: the one that started last is first.
+//  3. The entries that ended: the one that ended last is first.
+//
+// When not all fit, the entries that run come before a failure, then one entry
+// that waits, then the ones that ended last, then the others that wait. A
+// surface that scrolls cannot leave out an entry between two others: it shows
+// the entries that run, and a failure only if it is near enough.
 func (w *work) shown() shownWork {
-	var out shownWork
-	for _, en := range w.entries() {
-		if _, gone := w.gone(en); gone {
-			continue
-		}
-		out.entries = append(out.entries, en)
+	if w.run == nil {
+		return shownWork{}
 	}
-	if n := len(out.entries); n > workPlaces {
-		keep := make([]int, n)
-		for i := range keep {
-			keep[i] = i
+	p := w.run
+	var waits, runs, ended []workEntry
+	// The next step waits beside the one that runs, so the list goes up.
+	for _, en := range slices.Backward(p.entries()) {
+		switch en.status {
+		case view.StepPending:
+			waits = append(waits, en)
+		case view.StepRunning:
+			runs = append(runs, en)
+		default:
+			ended = append(ended, en)
 		}
-		slices.SortStableFunc(keep, func(a, b int) int { return workRank(out.entries[a].status) - workRank(out.entries[b].status) })
-		keep = keep[:workPlaces-1]
-		slices.Sort(keep)
-		picked := make([]workEntry, len(keep))
-		for k, i := range keep {
-			picked[k] = out.entries[i]
-		}
-		out.entries, out.more = picked, n-len(keep)
 	}
+	last := func(at map[string]time.Time) func(a, b workEntry) int {
+		return func(a, b workEntry) int { return at[b.key].Compare(at[a.key]) }
+	}
+	slices.SortStableFunc(runs, last(p.started))
+	slices.SortStableFunc(ended, last(p.finished))
+	out := shownWork{entries: slices.Concat(waits, runs, ended)}
+	out.view = out.entries
+	n := len(out.entries)
+	if n <= workPlaces {
+		return out
+	}
+
+	next := len(waits) - 1
+	rank := func(i int) int {
+		switch s := out.entries[i].status; {
+		case s == view.StepRunning:
+			return 0
+		case s == view.StepFailed:
+			return 1
+		case i == next:
+			return 2
+		case s != view.StepPending:
+			return 3
+		}
+		return 4 + next - i
+	}
+	order := make([]int, n)
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return rank(a) - rank(b) })
+	order = order[:workPlaces]
+	slices.Sort(order)
+	out.view = nil
+	for _, i := range order {
+		out.view = append(out.view, out.entries[i])
+	}
+
+	out.top = len(waits)
+	if len(waits) > 0 && len(runs) < workPlaces {
+		out.top--
+	}
+	if f := slices.IndexFunc(out.entries, func(en workEntry) bool { return en.status == view.StepFailed }); f >= out.top+workPlaces {
+		out.top = f - workPlaces + 1
+		if len(runs) > 0 {
+			out.top = min(out.top, len(waits))
+		}
+	}
+	out.top = min(out.top, n-workPlaces)
 	return out
 }
 
@@ -212,14 +215,11 @@ func (w *work) lap() float64 {
 
 // entries gives all entries in the order of the steps: a task is one entry,
 // and a step in no task is one entry. An entry with no work is not there.
-func (w *work) entries() []workEntry {
-	if w.run == nil {
-		return nil
-	}
+func (p *press) entries() []workEntry {
 	var keys []string
 	groups := map[string][]core.Step{}
 	labels, hints := map[string]string{}, map[string]string{}
-	for _, st := range w.run.steps {
+	for _, st := range p.steps {
 		key, label := st.TaskPath, st.Task
 		if key == "" {
 			key, label = "step "+st.Path, st.Name
@@ -277,23 +277,4 @@ func entryStatus(steps []core.Step) (view.StepStatus, string, bool) {
 		return view.StepRunning, "", false
 	}
 	return view.StepPending, "", false
-}
-
-// endedWell tells if the status of an entry is the end of a task that
-// went well: the entry goes after the hold time.
-func endedWell(s view.StepStatus) bool { return s == view.StepDone || s == view.StepUnchecked }
-
-// workRank orders the entries that show first when more than fit: a
-// failure, then the work that runs, then the work that waits, then the
-// work that ended well.
-func workRank(s view.StepStatus) int {
-	switch s {
-	case view.StepFailed:
-		return 0
-	case view.StepRunning:
-		return 1
-	case view.StepPending:
-		return 2
-	}
-	return 3
 }

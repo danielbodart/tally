@@ -203,19 +203,24 @@ Each block shows the state of its task, a mark and its name. The first block als
 - These steps check their effect: `denon.power`, `denon.input`, `cec.on`, `cec.standby`, `cec.standbyAll` and `wait`.
 - These steps have no check: `ir.send`, `ir.raw`, `cec.key`, `cec.raw`, and the other Denon commands.
 - The test of an `if` does no work. A task in which no work ran does not show, such as a standby for a device that is off.
-- A task that ends well stays for the hold time, `theme.strip.holdMs` (2 s), then it goes. The tasks that wait stay.
+- The queue is a log of the press. From left to right on the strip, and from top to bottom on a remote, it has:
+  1. The tasks that wait. The next one is nearest to the tasks that run.
+  2. The tasks that run. The one that started last is first.
+  3. The tasks that ended, also those that failed. The one that ended last is first.
+- Tasks that start or end together, less than 0.1 s apart, have the order of the config.
+- All tasks stay until the press ends. After a good end they stay for `theme.strip.holdMs` (2 s), and go together.
   The big views use the same hold time.
-- When no block is left, the strip shows the controls again.
-- A failure stays on the strip until the next input, or for `theme.strip.failMs` (120 s).
-  A key press or a turn of a dial closes the queue, and does its work too. A touch or a push only closes the queue.
-- While the press runs, a touch, a push or a turn of a dial also closes the queue. A turn also turns the dial.
+- After a failure they stay, and no time ends it. They go when a new press with more than one step starts on any surface,
+  or when the source of the key becomes live after all.
+- A touch or a push closes the queue on the strip, and does nothing else. A turn of a dial also closes it, and turns the dial.
   The queue comes back after `theme.strip.holdMs`, or when the big view closes.
-- Each surface shows the same queue: the same tasks, in the same order, for the same time. A remote shows it as rows.
+  But a touch or a push closes a failure on the strip for good. The key keeps its mark, and a remote keeps its page.
+- Each surface shows the same queue: the same tasks, in the same order, for the same time. A remote shows it as rows, and scrolls to the others.
 - The queue shows one press. A new press with a queue stops the press of the old queue, if it still runs.
   So a second press of a key starts its steps again, and a press of another key stops a press that waits.
   The journal tells it: `Switch: stopped: a new press (Sky) took the work queue`.
-- With more than 4 tasks, the strip shows 3 tasks and a block "+N" for the others.
-  The failures show first, then the tasks that run, then the tasks that wait, then the tasks that are done. The 3 keep their order.
+- With more than 4 tasks, the strip shows the tasks that run, then a failure, then the next task that waits,
+  then the tasks that ended last. If there are still free places, it shows more tasks that wait.
 - The key shows RUNNING until all the steps end.
 - When a step fails, the key shows its state `failed`. See "A failed press" below.
 
@@ -238,13 +243,12 @@ A `sub` in the entry replaces the word FAILED. Give a short word.
 }
 ```
 
-The mark does not stop the deck. Each input does its usual work:
+The mark does not stop the deck: each input does its usual work.
 
-- A key press, a dial push or turn, or a strip touch clears the mark of each key.
-- A new press of the key clears the mark and runs the steps again.
-- With no input, the mark goes after `theme.strip.failMs`. The default is 120000 (120 s).
+- The mark of a press with a work queue stays as long as the queue: see "The work queue". No time ends it.
+- The mark of a press with no work queue, such as a single action, goes at the next input: a key press, a dial push or turn, or a strip touch.
+  With no input, it goes after `theme.strip.failMs`. The default is 120000 (120 s).
 
-A failed work queue follows the same rules.
 A key with no `failed` state shows the short failure face, for 1.5 s.
 The states `running` and `failed` need no `status`. The state `running` also needs no entry.
 

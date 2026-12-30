@@ -131,7 +131,7 @@ func millis(v float64) time.Duration { return time.Duration(v * float64(time.Mil
 func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 	l := d.r.Layout
 	p := wire.Page{Name: v.Name, Hold: units(millis(l.Gestures.LongPress)), HoldFrom: units(millis(l.Gestures.HoldFrom)), Lap: units(view.RunningLap),
-		BlinkOn: units(millis(l.Blink.On)), BlinkOff: units(millis(l.Blink.Off)), Bar: view.TitleHeight}
+		BlinkOn: units(millis(l.Blink.On)), BlinkOff: units(millis(l.Blink.Off)), Bar: view.TitleHeight, Top: uint16(max(0, v.Top))}
 	where := "page " + strconv.Itoa(int(v.Name))
 	if v.Title != "" {
 		p.Title = d.face(where+", title", d.title(v.Title), blocks)

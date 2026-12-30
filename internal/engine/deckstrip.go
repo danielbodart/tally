@@ -12,7 +12,8 @@ import (
 // shortly after it (theme.strip.progress), or else only when it failed
 // (theme.strip.errors). A single action that fails shows the warn face of
 // its key. A touch, a push or a turn of a dial closes the view. It comes
-// back if there are still entries then.
+// back if there are still entries then, but a touch or a push closes a failure
+// for good.
 //
 // The panels keep their views below it and show again when it goes. The
 // configuration mode takes the strip: it closes the view.
@@ -32,6 +33,8 @@ type stripState struct {
 	away      *press
 	awayTimer clock.Timer
 	awayGen   int
+	// closed is the failed press that a person closed: it does not come back.
+	closed *press
 }
 
 // The deck shows the work queue of every press, so it needs no more of its
@@ -42,20 +45,19 @@ func (d *deck) began(*press)              {}
 func (d *deck) ended(*press, core.Result) {}
 
 // showWork shows the work queue: a block 2 units wide for each entry, left
-// to right, and "+N" in the last place for those that do not fit. With no
-// entry, the panels show again.
+// to right. With no entry, the panels show again.
 func (d *deck) showWork() {
 	s, w := &d.strip, &d.e.work
-	if d.mode != nil || w.run != nil && w.run == s.away {
+	if d.mode != nil || w.run != nil && (w.run == s.away || w.run == s.closed) {
 		return
 	}
-	shown := w.shown()
-	if len(shown.entries) == 0 {
+	shown := w.shown().view
+	if len(shown) == 0 {
 		d.hideStrip()
 		return
 	}
-	v := view.Strip{Title: w.run.title, Count: len(shown.entries), More: shown.more}
-	for i, en := range shown.entries {
+	v := view.Strip{Title: w.run.title, Count: len(shown)}
+	for i, en := range shown {
 		v.Steps[i] = en.step()
 	}
 	d.showStrip(v)
@@ -127,8 +129,8 @@ func (d *deck) hideStrip() {
 }
 
 // stripInput closes the strip view at a touch of the strip, a dial push
-// or a dial turn. It comes back: see stepsAway. It tells if the event did only that: a touch and a push do
-// nothing else.
+// or a dial turn. It comes back: see stepsAway. It tells if the event did only
+// that: a touch and a push do nothing else.
 func (d *deck) stripInput(kind int) bool {
 	s, w := &d.strip, &d.e.work
 	if kind == stripOther || d.mode != nil {
@@ -141,7 +143,11 @@ func (d *deck) stripInput(kind int) bool {
 		return false
 	}
 	d.hideStrip()
-	d.stepsAway()
+	if w.failed && kind != stripTurn {
+		s.closed = w.run
+	} else {
+		d.stepsAway()
+	}
 	return kind != stripTurn
 }
 

@@ -60,7 +60,7 @@ What is built:
   - Dial 3 (Inputs): a turn shows the big view of the 9 inputs, 4 at a time. A push, or the end of the hold time, selects.
   - Dial 4 (Brightness): a turn shows the big brightness view. A push gives the night level, 10%.
 - **Work queue**: an input key shows its tasks on the strip, such as "Denon on", "Input BD", "Projector on", "Sky on" and "Google TV standby".
-  Each task is a block 2 units wide. A task that ends well goes after 2 s. A failure stays until a touch.
+  Each task is a block 2 units wide. The blocks are a log: what waits, what runs, what ended. They go 2 s after a good end. A failure stays.
   See [`modules/strip.md`](modules/strip.md), "The work queue".
   "Sky on" holds the IR power code (no check) and the wait for CEC "on" (the check).
   The key shows RUNNING until all tasks end. The Sky key waits up to 120 s for the puck to tell "on" by CEC.
@@ -71,8 +71,8 @@ What is built:
   - Each source key with a check waits for proof that its device is on: Sky and the Switch by a wait, Google TV and Blu-ray by `cec.on`.
     The PlayStation has no CEC and no other check, so it has no "on" task.
   - **A failed press**: the key shows FAILED with the amber border, and the failed task stays amber on the strip.
-    The next input clears both: a key press, a dial push or turn, or a strip touch. The input also does its usual work.
-    With no input, they go after 120 s (`theme.strip.failMs`).
+    Both stay until a new press of an input key, or until the source becomes live after all. No time ends them.
+    A touch of the strip or a push of a dial closes the steps on the strip.
   - **A second press** of an input key stops the press that runs and starts again. A press of another input key also stops it.
     So the user can move away from a device that does not come on.
 

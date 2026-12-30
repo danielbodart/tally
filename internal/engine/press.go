@@ -22,16 +22,26 @@ import (
 type press struct {
 	title string
 	ref   core.ActionRef
+	// key is the key of the press, or nil.
+	key *keyModel
 	// steps are the steps of the action, with their status now.
 	steps []core.Step
+	// started and finished give the time when each entry of the work queue
+	// started and ended, by its key.
+	started, finished map[string]time.Time
 	// cancel stops the press. stopped tells that a newer press did.
 	cancel  func()
 	stopped bool
 }
 
+// sameMoment is the time in which steps start or end together, such as the
+// branches of an all. They then have the order of the config, so the order of a
+// press is the same each time.
+const sameMoment = 100 * time.Millisecond
+
 // stepped takes the new status of a step. What a step that checks sees goes
 // only to the log.
-func (p *press) stepped(path string, st core.StepStatus, r core.Result) {
+func (p *press) stepped(now time.Time, path string, st core.StepStatus, r core.Result) {
 	for i := range p.steps {
 		if p.steps[i].Path != path {
 			continue
@@ -39,6 +49,20 @@ func (p *press) stepped(path string, st core.StepStatus, r core.Result) {
 		p.steps[i].Status, p.steps[i].Reason = st, ""
 		if st == core.StepFailed {
 			p.steps[i].Reason = core.Reason(r)
+		}
+	}
+	note := func(at map[string]time.Time, key string) {
+		if _, ok := at[key]; !ok {
+			at[key] = now.Truncate(sameMoment)
+		}
+	}
+	for _, en := range p.entries() {
+		switch en.status {
+		case view.StepPending:
+		case view.StepRunning:
+			note(p.started, en.key)
+		default:
+			note(p.finished, en.key)
 		}
 	}
 }
@@ -61,9 +85,9 @@ type reporter interface {
 // come on, and a second press of the key starts its steps again. then
 // gets stopped = true for a press that a newer one stopped: its end
 // changes nothing that the user sees.
-func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) {
+func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) *press {
 	ctx, cancel := context.WithCancel(e.ctx)
-	p := &press{title: title, ref: ref, steps: core.Steps(ref, vars), cancel: cancel}
+	p := &press{title: title, ref: ref, steps: core.Steps(ref, vars), started: map[string]time.Time{}, finished: map[string]time.Time{}, cancel: cancel}
 	lg := &stepLog{title: title, all: ref.Composite(), names: map[string]string{}, begun: map[string]time.Time{}, sent: map[string]time.Time{}, detail: map[string]string{}}
 	for _, st := range p.steps {
 		lg.names[st.Path] = st.Name
@@ -75,13 +99,15 @@ func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars co
 			e.log(old.title + ": stopped: a new press (" + title + ") took the work queue")
 		}
 		e.work.take(p)
+	} else if e.work.failed && ref.Composite() {
+		e.work.forget()
 	}
 	by.began(p)
 	e.spawn(func() func() {
 		r := e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
 			e.post(func() {
 				e.logStep(lg, path, st, r)
-				p.stepped(path, st, r)
+				p.stepped(e.now(), path, st, r)
 				e.work.stepped(p)
 			})
 		})
@@ -94,6 +120,7 @@ func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars co
 			then(r, p.stopped)
 		}
 	})
+	return p
 }
 
 // pressBlock runs the action of a block of the strip or of a page: a button,

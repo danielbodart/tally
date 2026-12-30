@@ -73,6 +73,13 @@ pub const Player = struct {
     fn scroll(p: *Player) *Scroll {
         return &p.scrolls[if (p.pageAt(p.at)) |g| g.name else 0];
     }
+    /// Forgets the scroll of the person: the page goes where the book says.
+    fn toTopOf(p: *Player, n: usize) void {
+        const g = p.pageAt(n) orelse return;
+        const s = &p.scrolls[g.name];
+        s.held = false;
+        s.pos = @min(g.top, s.max);
+    }
     fn viewHeight(g: wire.Page) i32 {
         return H - @min(@as(i32, g.bar), H);
     }
@@ -93,7 +100,7 @@ pub const Player = struct {
             there[g.name] = true;
             const s = &p.scrolls[g.name];
             s.max = @max(g.height - viewHeight(g), 0);
-            s.pos = @min(s.pos, s.max);
+            s.pos = @min(if (s.held or s.down) s.pos else g.top, s.max);
             // Two pages can have one Name by mistake: the same place wins.
             if (page != null and g.name == page.?.name and (same == null or n == p.at)) same = n;
             for (0..g.items.len()) |i| {
@@ -110,7 +117,7 @@ pub const Player = struct {
             const near = if (same) |s| @as(i32, new.open) - @as(i32, @intCast(s)) else 0;
             p.cancel();
             p.at = new.open;
-            p.scroll().pos = 0;
+            p.toTopOf(p.at);
             // The next page, or the one before, slides in.
             p.off = if (@abs(near) == 1) near * W else 0;
         } else {
@@ -139,7 +146,7 @@ pub const Player = struct {
         p.off = 0;
         p.at = b.open;
         p.ready = false;
-        for (&p.scrolls) |*s| s.pos = 0;
+        for (0..p.count()) |n| p.toTopOf(n);
     }
 
     fn faceSize(p: *const Player, id: Id) ?[2]i32 {
@@ -576,6 +583,33 @@ test "a hold comes after its time, and a shorter touch is a tap" {
     try testing.expectEqual(Did{ .hold = .{ .page = page, .touch = 2 } }, r.p.step(1_000_000, 14_000));
     try testing.expectEqual(.none, r.p.touch(false, 180, 60, 1_200_000));
 }
+test "a page scrolls to its top by itself, until the person scrolls it" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const show = struct {
+        fn f(rig: anytype, turn: u8, top: u16) void {
+            var b: [200]u8 = undefined;
+            const page = rig.put(wire.make.page(&b, .{ .name = 1, .height = 600, .top = top }, &.{.{ .face = 0, .x = 0, .y = 0 }}));
+            rig.p.show(rig.put(wire.make.book(&b, turn, 0, 0, .{}, &.{page})), 0);
+        }
+    }.f;
+    show(r, 0, 73);
+    try testing.expectEqual(73, r.p.scroll().pos);
+    show(r, 0, 146);
+    try testing.expectEqual(146, r.p.scroll().pos);
+    show(r, 0, 0);
+    try testing.expectEqual(0, r.p.scroll().pos);
+    show(r, 0, 900);
+    try testing.expectEqual(600 - (H - 26), r.p.scroll().pos); // not past the end
+    _ = r.p.touch(true, 100, 100, 0);
+    _ = r.p.touch(true, 100, 150, 20_000);
+    _ = r.p.touch(false, 100, 150, 200_000);
+    const at = r.p.scroll().pos;
+    show(r, 0, 73);
+    try testing.expectEqual(at, r.p.scroll().pos);
+    show(r, 1, 73); // a new turn opens the page again
+    try testing.expectEqual(73, r.p.scroll().pos);
+}
 test "each ring starts at the top, and goes on in the next book" {
     const r = try Rig.init();
     defer r.deinit();
@@ -602,7 +636,7 @@ test "a new book keeps the page and its scroll, and a new Turn opens a page" {
     const b = r.page(2, 4, .{});
     r.show(1, 1, &.{ a, b });
     try testing.expectEqual(1, r.p.at);
-    r.p.scroll().pos = 70;
+    r.p.scroll().* = .{ .max = r.p.scroll().max, .pos = 70, .held = true };
     r.show(1, 0, &.{ r.page(3, 1, .{}), a, b }); // the same page is now the third
     try testing.expectEqual(2, r.p.at);
     try testing.expectEqual(70, r.p.scroll().pos);
@@ -661,7 +695,7 @@ test "without tally nothing moves by itself, and a long rest opens the first pag
     try testing.expect(r.p.moving() and !r.p.busy());
     r.p.live = false;
     try testing.expect(!r.p.moving());
-    r.p.scroll().pos = 50;
+    r.p.scroll().* = .{ .max = r.p.scroll().max, .pos = 50, .held = true };
     r.p.wake(100_000_000);
     try testing.expectEqual(1, r.p.at);
     r.p.wake(200_000_000);

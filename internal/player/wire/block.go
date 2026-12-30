@@ -49,7 +49,7 @@ const Stay BookFlags = 1
 // Page is one screen, or more than one with a scroll.
 //
 // The bytes: Name, Hold, HoldFrom, BlinkOn, BlinkOff, Lap, Bar, the count of
-// items, Height, Title, then the items.
+// items, Height, Top, Title, then the items.
 type Page struct {
 	// Name is the same number for the same page when its content changes.
 	Name byte
@@ -63,8 +63,10 @@ type Page struct {
 	Bar byte
 	// Height is the height of the items. More than the screen without the bar scrolls.
 	Height uint16
-	Title  ID // a Face, or 0
-	Items  []Item
+	// Top is where the page scrolls to, while the person did not scroll it.
+	Top   uint16
+	Title ID // a Face, or 0
+	Items []Item
 }
 
 // Motion is what an item does by itself, and how it takes a finger. All
@@ -163,7 +165,7 @@ const (
 )
 
 const (
-	bookHead, pageHead, faceHead, keysHead = 9, 14, 5, 1
+	bookHead, pageHead, faceHead, keysHead = 9, 16, 5, 1
 	itemSize, placedSize, keySize          = 19, 11, 10
 	pageSize                               = 4
 )
@@ -179,7 +181,7 @@ func (v Book) Bytes() []byte {
 
 func (v Page) Bytes() []byte {
 	b := []byte{v.Name, v.Hold, v.HoldFrom, v.BlinkOn, v.BlinkOff, v.Lap, v.Bar, byte(len(v.Items))}
-	b = le.AppendUint32(le.AppendUint16(b, v.Height), uint32(v.Title))
+	b = le.AppendUint32(le.AppendUint16(le.AppendUint16(b, v.Height), v.Top), uint32(v.Title))
 	for _, i := range v.Items {
 		b = le.AppendUint32(le.AppendUint32(le.AppendUint32(b, uint32(i.Face)), uint32(i.Alt)), uint32(i.Track))
 		b = append(le.AppendUint16(le.AppendUint16(b, i.X), i.Y), i.Touch, byte(i.Motion), i.Ring)
@@ -241,7 +243,7 @@ func ParsePage(b []byte) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	v := Page{Name: b[0], Hold: b[1], HoldFrom: b[2], BlinkOn: b[3], BlinkOff: b[4], Lap: b[5], Bar: b[6], Height: le.Uint16(b[8:]), Title: ID(le.Uint32(b[10:]))}
+	v := Page{Name: b[0], Hold: b[1], HoldFrom: b[2], BlinkOn: b[3], BlinkOff: b[4], Lap: b[5], Bar: b[6], Height: le.Uint16(b[8:]), Top: le.Uint16(b[10:]), Title: ID(le.Uint32(b[12:]))}
 	for ; len(rest) > 0; rest = rest[itemSize:] {
 		v.Items = append(v.Items, Item{
 			Face: ID(le.Uint32(rest)), Alt: ID(le.Uint32(rest[4:])), Track: ID(le.Uint32(rest[8:])),

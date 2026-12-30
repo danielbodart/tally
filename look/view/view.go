@@ -353,9 +353,6 @@ type Strip struct {
 	// Steps are the Count entries that show.
 	Steps [BigTiles]StripStep
 	Count int
-	// More is the number of entries of the work queue that do not fit:
-	// the last place shows "+N".
-	More int
 	// Lap is the ring round the entries of the work queue that run, 0 to 1.
 	Lap float64
 	// Part is the panel, 0 to 3, that this view draws.

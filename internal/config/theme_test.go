@@ -113,7 +113,7 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": null}`, "config.theme: must be an object"},
 		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of preset, key, panel, blink, gestures, list, strip, colors"},
 		{`{"theme": {"colors": []}}`, "config.theme.colors: must be an object"},
-		{`{"theme": {"strip": {"errorMs": 4000}}}`, `config.theme.strip.errorMs: moved; use "failMs"`},
+		{`{"theme": {"strip": {"errorMs": 4000}}}`, `config.theme.strip.errorMs: removed; the steps of a failed press stay until a new press`},
 		{`{"theme": {"colors": {"pending": "#2BD46A"}}}`, `config.theme.colors.pending: moved; use "running"`},
 		{`{"theme": {"colors": {"activ": "#2BD46A"}}}`, "config.theme.colors.activ: unknown field; expected one of idle, active, on, live, alert, dim, running, bluetooth, bluetoothIdle, level, muted, left, right, progress, track, warn, batteryLow, batteryCritical"},
 		{`{"theme": {"colors": {"active": "#2BD46"}}}`, "config.theme.colors.active: must be a colour like #2BD46A"},

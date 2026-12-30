@@ -217,11 +217,11 @@ type StripLayout struct {
 	Progress bool
 	// HoldFor is the one hold time of the strip, in milliseconds: a big
 	// view closes this time after the last turn (unless the dial gives
-	// its own), and a finished task of the work queue goes after it.
+	// its own), and the work queue goes this time after a good end.
 	HoldFor float64
-	// FailFor is the longest time that a failure stays, in milliseconds:
-	// the failed face of a key (the state "failed") and a failed work
-	// queue. Any input clears them first.
+	// FailFor is the longest time that the failed face of a key (the state
+	// "failed") stays after a press with no work queue, in milliseconds. Any
+	// input clears it first.
 	FailFor float64
 }
 

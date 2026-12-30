@@ -77,6 +77,11 @@ func (l *live) makes(c *keyModel, s state.State) bool {
 	return false
 }
 
+// isLive tells that a key is live in a state.
+func (l *live) isLive(c *keyModel, s state.State) bool {
+	return face.SelectState(c.k.States, s) == face.LiveState || l.makes(c, s)
+}
+
 // isSource tells that a source is live by a state of this key.
 func (l *live) isSource(c *keyModel) bool {
 	if l.e.cfg.Strip == nil {

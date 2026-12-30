@@ -6,6 +6,8 @@ pub const Scroll = struct {
     pos: i32 = 0,
     down: bool = false,
     moved: bool = false,
+    /// A person scrolled the list, so it does not move by itself.
+    held: bool = false,
     start_y: i32 = 0,
     start_pos: i32 = 0,
     last_y: i32 = 0,
@@ -16,12 +18,13 @@ pub const Scroll = struct {
     pub const slop = 10;
 
     pub fn press(s: *Scroll, y: i32, t: i64) void {
-        s.* = .{ .max = s.max, .pos = s.pos, .down = true, .start_y = y, .start_pos = s.pos, .last_y = y, .last_t = t };
+        s.* = .{ .max = s.max, .pos = s.pos, .held = s.held, .down = true, .start_y = y, .start_pos = s.pos, .last_y = y, .last_t = t };
     }
     pub fn move(s: *Scroll, y: i32, t: i64) void {
         if (!s.down) return;
         if (!s.moved and @abs(y - s.start_y) >= slop) {
             s.moved = true;
+            s.held = true;
             s.start_y = y;
         }
         if (s.moved) s.pos = std.math.clamp(s.start_pos + s.start_y - y, 0, s.max);

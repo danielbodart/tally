@@ -155,9 +155,6 @@ func (p *player) touch(t module.Touch) {
 		p.appTouch(t)
 		return
 	}
-	if t.Page == progressPage {
-		return // the touch cleared the work: see input
-	}
 	for _, pg := range p.pages() {
 		if pg.name == t.Page && t.Item > 0 && int(t.Item) <= len(pg.items) {
 			pg.items[t.Item-1].touch(t.Hold, pg.name)

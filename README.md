@@ -970,10 +970,10 @@ While the configuration mode shows, the mode controls the brightness. The action
 
 The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more, or an `if`. A single action that fails shows the warn face of its key, as before.
 
-- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`.
-- **Failure.** The block of the step that failed shows why: the last line of its error output. The journal has the full text. A failure stays until the next input, or for `theme.strip.failMs`. With no `progress`, the work queue shows only after a failure.
+- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task: the tasks that wait, then those that run, then those that ended. All of them go `theme.strip.holdMs` after the press ends well.
+- **Failure.** The block of the step that failed shows why: the last line of its error output. The journal has the full text. The steps and the mark of the key stay until a new press with steps, or until the source of the key becomes live. With no `progress`, the work queue shows only after a failure.
 
-A touch, a push or a turn of a dial removes the view. If the press still runs, the view comes back after `theme.strip.holdMs`. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
+A touch, a push or a turn of a dial removes the view. The view comes back after `theme.strip.holdMs`, but a touch or a push closes a failure for good. A new press with a queue stops the press of the old queue. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
 
 The marks of the steps: a green dot is done, an amber dot failed, and a grey ring waits. A step that runs has the ring and the colour of all that runs: see [What runs](#what-runs).
 
@@ -985,8 +985,8 @@ The marks of the steps: a green dot is done, an amber dot failed, and a grey rin
 |---|---|---|
 | `errors` | `true` | Shows the work queue after a press fails, also with no `progress`. |
 | `progress` | `false` | Shows the work queue while a press runs. |
-| `holdMs` | `2000` | The hold time of the strip, in milliseconds: 500 to 60000. A big view closes this time after the last turn, if its dial gives no `holdMs`. A finished task of the work queue goes after this time. |
-| `failMs` | `120000` | The longest time that a failure stays, in milliseconds: 5000 to 600000. This is for the state `failed` of a key and a failed work queue. The next input clears them first. |
+| `holdMs` | `2000` | The hold time of the strip, in milliseconds: 500 to 60000. A big view closes this time after the last turn, if its dial gives no `holdMs`. The work queue goes this time after a good end. |
+| `failMs` | `120000` | The longest time that the state `failed` of a key stays after a press with no work queue, such as a single action, in milliseconds: 5000 to 600000. The next input clears it first. |
 
 The configuration mode removes the view. The chord works while the view shows: the first push removes the view and also starts the chord.
 

@@ -229,10 +229,10 @@ func (e *Engine) stopControls() {
 	}
 	e.stopSources()
 	e.deck.stop()
-	e.work.stop()
 	for _, k := range e.keys {
 		k.stop()
 	}
+	e.work.drop()
 }
 
 // post queues f for the loop. It never blocks. After Stop it drops f.
