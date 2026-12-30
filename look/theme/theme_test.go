@@ -95,10 +95,9 @@ func TestTheIconFiles(t *testing.T) {
 			t.Errorf("%s: the file has no licence comment", name)
 		}
 	}
-	// A logo has the margin, made smaller by its optical scale so that
-	// its artwork shows larger. The grid stays square, with the centre of
-	// the file. A line icon has the 24-unit grid.
-	for name, scale := range logos {
+	// A logo has the margin around the viewBox of its file. The grid is
+	// square, with the centre of the file. A line icon has the 24-unit grid.
+	for name := range logos {
 		data, _ := iconFiles.ReadFile("icons/" + name + ".svg")
 		p, err := svgicon.Parse(data)
 		if err != nil {
@@ -108,11 +107,31 @@ func TestTheIconFiles(t *testing.T) {
 		if vb == ([4]float64{}) {
 			vb = [4]float64{0, 0, 24, 24}
 		}
-		side := max(vb[2], vb[3]) * LogoMargin / scale
+		side := max(vb[2], vb[3]) * LogoMargin
 		want := [4]float64{vb[0] + vb[2]/2 - side/2, vb[1] + vb[3]/2 - side/2, side, side}
 		i, _ := IconOf(name)
 		for k := range want {
 			if math.Abs(i.ViewBox[k]-want[k]) > 1e-9 {
+				t.Errorf("%s: grid %v, want %v", name, i.ViewBox, want)
+				break
+			}
+		}
+	}
+	// The files of these logos have a viewBox tightened about its centre
+	// for optical balance. The grid is the one of the source artwork at
+	// the given size.
+	for name, c := range map[string]struct {
+		art  [4]float64
+		size float64
+	}{
+		"sky":         {[4]float64{0, 0, 24, 24}, 1.2},
+		"playstation": {[4]float64{0, 0, 24, 24}, 1.2},
+		"dvd":         {[4]float64{0, 0, 1058.4, 465.84}, 1.3},
+	} {
+		want := Grow(c.art, LogoMargin/c.size)
+		i, _ := IconOf(name)
+		for k := range want {
+			if math.Abs(i.ViewBox[k]-want[k]) > 1e-3 {
 				t.Errorf("%s: grid %v, want %v", name, i.ViewBox, want)
 				break
 			}

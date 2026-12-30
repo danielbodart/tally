@@ -463,17 +463,14 @@ var icons = map[string]Icon{
 var iconFiles embed.FS
 
 // logos fill their whole grid. They get a margin of LogoMargin, so they
-// have the room of a line icon. The value is the optical scale of the
-// logo: its artwork, not a layout, sets it. A wide, flat logo has little
-// ink, so it looks small at 1 and gets more.
-var logos = map[string]float64{
-	"google": 1, "disc": 1, "nintendo-switch": 1, "pc": 1, "steam": 1, "bluray": 1,
-	"sky":         1.2,
-	"playstation": 1.2,
-	"dvd":         1.2,
+// have the room of a line icon. The optical balance of a logo is in its
+// file: a wide, flat logo has a tighter viewBox, so it shows larger.
+var logos = map[string]bool{
+	"google": true, "disc": true, "nintendo-switch": true, "pc": true, "steam": true,
+	"bluray": true, "sky": true, "playstation": true, "dvd": true,
 }
 
-// LogoMargin is the grid of a logo at scale 1, as a part of its own size.
+// LogoMargin is the grid of a logo, as a part of the viewBox of its file.
 const LogoMargin = 28.0 / 24
 
 // fileIcons reads the icons of iconFiles. A bad file is a bug of tally,
@@ -493,8 +490,8 @@ func fileIcons() map[string]Icon {
 			panic("theme: icon " + n + ": " + err.Error())
 		}
 		i := Icon{D: p.D, Solid: p.Solid, ViewBox: p.ViewBox}
-		if scale, ok := logos[n]; ok {
-			i.ViewBox = Grow(i.ViewBox, LogoMargin/scale)
+		if logos[n] {
+			i.ViewBox = Grow(i.ViewBox, LogoMargin)
 		}
 		out[n] = i
 	}

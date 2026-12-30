@@ -11,6 +11,7 @@ The logos are trademarks of their owners: Sky, Google, Nintendo Switch, PlayStat
 - Icons: `sky` (Simple Icons `sky`), `playstation` (Simple Icons `playstation`) and `steam` (Simple Icons `steam`).
 - Source: Simple Icons 16.42.0 (`steam`: the version on simpleicons.org on 30 December 2026), <https://simpleicons.org>, <https://github.com/simple-icons/simple-icons>.
 - Licence: CC0 1.0 Universal, <https://creativecommons.org/publicdomain/zero/1.0/>. CC0 does not give trademark rights.
+- Changes: the `sky` and `playstation` files have a viewBox 1.2 times smaller, with the same centre. The paths do not change.
 
 ## Font Awesome Free
 
@@ -54,6 +55,7 @@ THE SOFTWARE.
 - Icons: `bluray` (the Blu-ray Disc logo, without the text) and `dvd` (the DVD logo, without the TM mark).
 - Sources: `bluray`: <https://commons.wikimedia.org/wiki/File:Blu_ray_logo.png>. tally traced the PNG file into one SVG path with potrace. `dvd`: <https://commons.wikimedia.org/wiki/File:DVD_logo.svg>.
 - Licence: public domain. Wikimedia Commons marks the files as not copyrighted, but trademarked.
+- Changes: the `dvd` file has a viewBox 1.3 times smaller, with the same centre. The path does not change.
 - Blu-ray Disc is a trademark of the Blu-ray Disc Association. DVD is a trademark of DVD Format/Logo Licensing Corporation.
 
 ## tally

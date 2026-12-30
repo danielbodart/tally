@@ -552,8 +552,8 @@ All off is at the end of the top row, away from the input keys.
   A key with no label has a larger icon. Its `id` names it on the strip.
   The other keys show a tally icon and a label.
   The logos come from open icon sets. THIRD_PARTY_NOTICES.md gives the sources and the licences.
-  Each built-in logo has an optical scale in look/theme. A wide, flat logo has little ink, so it gets a larger scale.
-  Sky, DVD and PlayStation have 1.2. The other logos have 1.
+  The file of a logo sets its optical balance with its viewBox. A wide, flat logo has little ink.
+  So its file has a tighter viewBox, and the logo shows larger: Sky and PlayStation by 1.2, DVD by 1.3.
   A different logo can come from a file: `"icon": "file:///home/dan/.config/tally/logos/sky.svg"`.
   An SVG file in one colour takes the colour of the tone. See "Icons from a file" in the README.
   Dan selected the icons from the mockups and from candidates of seven icon sets.
