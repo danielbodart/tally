@@ -113,7 +113,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#4285F4"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#FFFFFF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
