@@ -305,16 +305,9 @@ func (d *deck) tapControls(x int) {
 			d.showTap(place, 0)
 			d.runBlock(place, *b.Press, nil)
 		case view.BlockCycle:
-			next := 0
-			if now, ok := s.values[place]; ok {
-				for i, c := range b.Values {
-					if c.Value == now.Name {
-						next = (i + 1) % len(b.Values)
-					}
-				}
-			}
+			now, has := s.values[place]
 			d.showTap(place, 0)
-			d.runBlock(place, *b.Press, core.Vars{"value": b.Values[next].Value})
+			d.runBlock(place, *b.Press, core.Vars{"value": nextValue(&b, now, has)})
 		case view.BlockChoice:
 			w := b.Span * view.UnitWidth
 			part := min(len(b.Values)-1, (x-b.Start*view.UnitWidth)*len(b.Values)/w)
@@ -323,6 +316,17 @@ func (d *deck) tapControls(x int) {
 		}
 		return
 	}
+}
+
+// nextValue gives the value of a cycle after the value now, or the first
+// one if the value now is not known.
+func nextValue(b *config.Block, now state.State, has bool) string {
+	for i, c := range b.Values {
+		if has && c.Value == now.Name {
+			return b.Values[(i+1)%len(b.Values)].Value
+		}
+	}
+	return b.Values[0].Value
 }
 
 // runBlock runs the action of a block. A failure draws the amber border

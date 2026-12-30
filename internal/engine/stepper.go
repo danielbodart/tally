@@ -36,6 +36,9 @@ type stepper struct {
 	e *Engine
 	// run runs the action of a step, as a press of the surface.
 	run func(title string, a core.ActionRef)
+	// keep tells that steps wait until they go or the surface drops them:
+	// each press of a key counts. Without it, they drop after stepStop.
+	keep bool
 	// nav and dir are the navigation and the direction of the steps that
 	// wait; left is their number. title names them in the log.
 	nav   *config.Navigation
@@ -56,6 +59,10 @@ func (s *stepper) add(nav *config.Navigation, title string, dir direction, n int
 		s.nav, s.dir, s.title = nav, dir, title
 	}
 	s.left += n
+	if s.keep {
+		s.send()
+		return
+	}
 	s.idleGen++
 	g := s.idleGen
 	if s.idle != nil {

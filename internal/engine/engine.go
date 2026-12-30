@@ -55,6 +55,9 @@ type ArtCache interface {
 // image shows.
 type Deps struct {
 	Surface Surface
+	// Players are the players of the surfaces of the config, by name. A
+	// surface with no player does nothing.
+	Players map[string]Player
 	// Modules are the modules of the wiring. The engine mounts those
 	// that the config uses, at the start.
 	Modules *module.Registry
@@ -110,6 +113,8 @@ type Engine struct {
 	live *live
 	// deck is the Stream Deck: see deck.go.
 	deck *deck
+	// players are the surfaces with pages: see player.go.
+	players []*player
 
 	// The parts of the modules: see host.go and bind.go.
 	exec  *core.Executor
@@ -143,6 +148,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	e.initKeys()
 	e.live = newLive(e)
 	e.deck = newDeck(e)
+	e.newPlayers()
 	return e
 }
 
@@ -163,6 +169,19 @@ func (e *Engine) Start() {
 // Feed gives the engine an input event. It never blocks and is safe from
 // any goroutine.
 func (e *Engine) Feed(ev input.Event) { e.post(func() { e.deck.input(ev) }) }
+
+// FeedPlayer gives the engine an event of the player of a surface: a
+// PlayerConnected, a PlayerLost, a module.Touch, a module.Key or a
+// module.Pointer. It never blocks and is safe from any goroutine.
+func (e *Engine) FeedPlayer(name string, ev any) {
+	e.post(func() {
+		for _, p := range e.players {
+			if p.cfg.Name == name {
+				p.input(ev)
+			}
+		}
+	})
+}
 
 // Stop stops the timers, closes the sources and stops the modules. In the
 // configuration mode it saves the edited values first. It waits for the
@@ -204,6 +223,10 @@ func (e *Engine) Settle() {
 
 func (e *Engine) stopControls() {
 	e.cancel()
+	for _, p := range e.players {
+		// Before the modules: an app releases what it holds.
+		p.stop()
+	}
 	e.stopSources()
 	e.deck.stop()
 	for _, k := range e.keys {
@@ -327,6 +350,9 @@ func (e *Engine) start() {
 	}
 	e.live.start()
 	e.deck.start()
+	for _, p := range e.players {
+		p.start()
+	}
 }
 
 // onLoop runs f on the loop and waits for it. It is false when ctx
