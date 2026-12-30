@@ -24,6 +24,9 @@ const (
 	Silence = 3 * time.Second
 	// MaxAge is the greatest age of an event that still acts.
 	MaxAge = 500 * time.Millisecond
+	// feedbackTimes is how many times a Feedback goes, feedbackEvery apart.
+	feedbackTimes = 4
+	feedbackEvery = 30 * time.Millisecond
 	// ageUnit is the unit of wire.Event.Age.
 	ageUnit = 10 * time.Millisecond
 )
@@ -37,13 +40,19 @@ type Carrier interface {
 	Close() error
 }
 
-// Output is what the session tells: a Connected, Lost, WrongVersion,
-// Event, Dropped or Pointer.
+// Output is what the session tells: a Connected, Battery, Lost,
+// WrongVersion, Event, Dropped or Pointer.
 type Output interface{ output() }
 
 // Connected tells that a player is there: a new one, one that started
 // again, or one that was lost. Its keys and buttons are up at this time.
 type Connected struct{ wire.Hello }
+
+// Battery tells that the battery of a connected player changed.
+type Battery struct {
+	Percent byte // 255 if it is not known
+	OnPower bool
+}
 
 // Lost tells that the player says nothing any more. A player that sleeps
 // is also silent, so this is no error. All keys and buttons are up then.
@@ -68,6 +77,7 @@ type Pointer struct {
 }
 
 func (Connected) output()    {}
+func (Battery) output()      {}
 func (Lost) output()         {}
 func (WrongVersion) output() {}
 func (Event) output()        {}
@@ -95,7 +105,10 @@ type Session struct {
 	player        player
 	retired       map[byte]time.Time // the old sessions of the player, and their ends
 	badVersion    byte
-	beat, silence clock.Timer // nil while no player is connected
+	beat, silence clock.Timer   // nil while no player is connected
+	feedback      wire.Feedback // the last one
+	feedbackLeft  int           // how many times it still goes
+	feedbackTimer clock.Timer   // nil while none goes
 	closed        bool
 	queue         []Output
 
@@ -117,7 +130,8 @@ type player struct {
 // the player can tell them apart. out gets the outputs one at a time. It
 // must be fast, and it may call Show.
 func New(c Carrier, clk clock.Clock, id byte, out func(Output)) *Session {
-	return &Session{carrier: c, clk: clk, id: id, out: out, retired: map[byte]time.Time{}}
+	return &Session{carrier: c, clk: clk, id: id, out: out, retired: map[byte]time.Time{},
+		feedback: wire.Feedback{Seq: 1, Buzz: wire.BuzzTick}}
 }
 
 // Run reads the frames until ctx or the carrier ends. It closes the carrier.
@@ -157,6 +171,40 @@ func (s *Session) Show(id wire.ID, blocks Blocks) {
 	if s.player.connected {
 		s.sendRoot()
 	}
+}
+
+// Buzz makes a connected player buzz.
+func (s *Session) Buzz(b wire.Buzz) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || !s.player.connected {
+		return
+	}
+	s.feedback = wire.Feedback{Seq: after(s.feedback.Seq), Buzz: b}
+	s.feedbackLeft = feedbackTimes
+	s.sendFeedback()
+}
+
+// sendFeedback sends the last Feedback now, and again until its times are
+// over. Call it with mu held.
+func (s *Session) sendFeedback() {
+	if s.feedbackTimer != nil {
+		s.feedbackTimer.Stop()
+		s.feedbackTimer = nil
+	}
+	s.send(s.feedback)
+	if s.feedbackLeft--; s.feedbackLeft <= 0 {
+		return
+	}
+	var t clock.Timer
+	t = s.clk.AfterFunc(feedbackEvery, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.feedbackTimer == t {
+			s.sendFeedback()
+		}
+	})
+	s.feedbackTimer = t
 }
 
 // after gives the number after n: 1 to 255, then 1 again.
@@ -255,6 +303,9 @@ func (s *Session) meet(session byte, h wire.Hello) bool {
 		// The last session of tally acknowledged these events.
 		p.next = h.First
 	}
+	if p.connected && (h.Battery != p.hello.Battery || h.OnPower != p.hello.OnPower) {
+		s.queue = append(s.queue, Battery{h.Battery, h.OnPower})
+	}
 	p.hello = h
 	if s.shown.gen != h.Shown {
 		s.shown = book{}
@@ -266,6 +317,10 @@ func (s *Session) meet(session byte, h wire.Hello) bool {
 }
 
 func (s *Session) stopTimers() {
+	if s.feedbackTimer != nil {
+		s.feedbackTimer.Stop()
+		s.feedbackTimer = nil
+	}
 	if s.beat != nil {
 		s.beat.Stop()
 		s.silence.Stop()
@@ -280,6 +335,9 @@ func (s *Session) onBeat() {
 		return
 	}
 	s.sendRoot()
+	// The player does nothing for the first Feedback of a session, so it
+	// must have one before Buzz.
+	s.send(s.feedback)
 	s.beat = s.clk.AfterFunc(Every, s.onBeat)
 }
 

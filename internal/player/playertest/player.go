@@ -56,6 +56,9 @@ type Player struct {
 	repeats  int
 	pointAt  time.Time
 	history  []wire.ID
+	feedback byte // the Seq of the last Feedback of tally, or 0
+	buzzes   []wire.Buzz
+	battery  byte
 }
 
 type load struct {
@@ -72,7 +75,7 @@ type event struct {
 // New makes a player with a session id. A player that starts again is a
 // new Player with another id.
 func New(c link.Carrier, clk clock.Clock, session byte) *Player {
-	return &Player{clk: clk, carrier: c, session: session, first: 1, blocks: map[wire.ID][]byte{}, loads: map[wire.ID]*load{}}
+	return &Player{clk: clk, carrier: c, session: session, first: 1, battery: 255, blocks: map[wire.ID][]byte{}, loads: map[wire.ID]*load{}}
 }
 
 // Run plays until ctx or the carrier ends.
@@ -146,6 +149,20 @@ func (p *Player) History() []wire.ID {
 	return slices.Clone(p.history)
 }
 
+// Buzzes gives what the player buzzed, in order.
+func (p *Player) Buzzes() []wire.Buzz {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.buzzes)
+}
+
+// SetBattery changes the charge that the next Hello tells, in percent.
+func (p *Player) SetBattery(percent byte) {
+	p.mu.Lock()
+	p.battery = percent
+	p.mu.Unlock()
+}
+
 // Waiting gives the number of events that tally did not acknowledge.
 func (p *Player) Waiting() int {
 	p.mu.Lock()
@@ -207,7 +224,7 @@ func (p *Player) send(m wire.Message) { _ = p.carrier.Send(wire.Encode(p.session
 func (p *Player) hello() {
 	p.helloAt = p.clk.Now()
 	p.send(wire.Hello{Version: wire.Version, Caps: wire.CapTouch | wire.CapHardKeys, Width: Width, Height: Height,
-		Battery: 255, OnPower: true, Shown: p.shown.Gen, First: p.first})
+		Battery: p.battery, OnPower: true, Shown: p.shown.Gen, First: p.first})
 }
 
 // work sends what is due, again and again.
@@ -260,6 +277,7 @@ func (p *Player) take(session byte, m wire.Message) {
 		}
 		p.oldTally, p.tally, p.hasTally = p.tally, session, true
 		p.root = wire.Root{}
+		p.feedback = 0
 	}
 	switch m := m.(type) {
 	case wire.Root:
@@ -274,6 +292,13 @@ func (p *Player) take(session byte, m wire.Message) {
 		p.acked(m.Next)
 	case wire.Part:
 		p.part(m)
+	case wire.Feedback:
+		if d := steps(p.feedback, m.Seq); p.feedback == 0 || d > 0 && d < 128 {
+			if p.feedback != 0 {
+				p.buzzes = append(p.buzzes, m.Buzz)
+			}
+			p.feedback = m.Seq
+		}
 	}
 }
 

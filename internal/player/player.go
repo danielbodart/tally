@@ -26,8 +26,8 @@ type Vectors interface {
 }
 
 // Input is what a person does on the player, or a change of the link: a
-// Touch, a Key, or a link.Connected, link.Lost, link.WrongVersion,
-// link.Dropped or link.Pointer.
+// Touch, a Key, or a link.Connected, link.Battery, link.Lost,
+// link.WrongVersion, link.Dropped or link.Pointer.
 type Input any
 
 // Touch is a tap or a hold of an item.
@@ -78,6 +78,10 @@ func (p *Player) Show(b view.Book) {
 	default:
 	}
 }
+
+// Fail makes the player tell that a hard key failed: it buzzes. It never
+// waits.
+func (p *Player) Fail() { p.session.Buzz(wire.BuzzFail) }
 
 // Run draws and talks until ctx or the carrier ends. It closes the carrier.
 func (p *Player) Run(ctx context.Context) {
