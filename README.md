@@ -107,8 +107,11 @@ tally calibrate [--config FILE] [--inset N] [--offset-x N] [--offset-y N]
                                              # show the test pattern on every key
 tally theme [--config FILE]                  # print the values that the configuration mode saved
 tally theme --reset                          # remove the values that the configuration mode saved
+tally sim --config FILE [--speed N]          # run the deck with a simulated play room
 tally --version
 ```
+
+`tally sim` runs the deck with no Denon, CEC bus or IR unit. See [`docs/simulator.md`](docs/simulator.md).
 
 Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the full deck. The files:
 

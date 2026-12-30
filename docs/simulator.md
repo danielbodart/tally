@@ -1,0 +1,102 @@
+# The play-room simulator
+
+`tally sim` runs the deck with a simulated play room.
+The simulator takes the place of the Denon, the CEC bus and the IR unit.
+Use it to work on the AV layout at a desk, with a real Stream Deck + and no play-room devices.
+
+The engine, the layout and the deck are the normal ones.
+Only the drivers of the `denon`, `cec` and `ir` modules change.
+The code is in `internal/app/sim`.
+
+## Run it
+
+1. Stop the desk tally. It holds the deck:
+
+   ```sh
+   systemctl --user stop tally
+   ```
+
+2. Run the simulator from the repository:
+
+   ```sh
+   go run . sim --config examples/avdeck/layout.json
+   ```
+
+   An installed tally of this version or later also has the command: `tally sim --config FILE`.
+   To make each delay four times shorter, add `--speed 4`.
+
+3. Type room commands on stdin. Type `help` for the list.
+4. Stop the simulator with Ctrl-C.
+5. Start the desk tally again:
+
+   ```sh
+   systemctl --user start tally
+   ```
+
+If no deck is connected, the simulator waits for one. The room and the commands work while it waits.
+
+## Flags
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--config FILE` | (required) | The layout, for example `examples/avdeck/layout.json`. |
+| `--speed N` | `1` | Divide each delay by N. `4` is four times faster. |
+| `--deep DURATION` | `60s` | The time from light standby to deep standby of the Sky puck, before `--speed`. The real puck takes about 5 minutes. |
+
+The configuration mode keeps its overrides in `$XDG_STATE_HOME/tally-sim/tally/theme.json`.
+Thus the overrides of the desk do not change.
+
+## The log
+
+Each line of the room starts with `room:`. The other lines come from tally.
+
+- A command that the room gets: `room: denon <- SIBD`, `room: cec <- standby projector`, `room: ir <- sky power`.
+- A change of a device: `room: sky: joins the bus at logical address 4`, `room: projector: on`, `room: denon: input BD`.
+- A command that a device ignores: `room: denon: ignores SIBD (it just turned on)`.
+
+The polls of tally (power, path and name queries) do not show in the log.
+
+## Room commands
+
+Type one command on each line. A command changes the room from outside tally, as a person with the real remotes does.
+
+| Command | What it does |
+|---|---|
+| `status` | Show each device. |
+| `denon on`, `denon off` | Turn the Denon on, or to standby. |
+| `denon input CODE` | Select an input, for example `BD`, `SAT/CBL` or `AUX1`. |
+| `denon volume N` | Set the volume, for example `30` or `30.5`. |
+| `denon mute on`, `denon mute off` | Mute the Denon, or not. |
+| `denon drop` | Drop the telnet connection of tally, as a restart of the Denon does. |
+| `projector on`, `projector off` | Press the power key of the projector. |
+| `sky on` | Press the power key of the Sky remote: the puck wakes from any standby. |
+| `sky off` | Put the Sky puck in light standby. |
+| `sky deep` | Put the Sky puck in deep standby now. It leaves the bus. |
+| `bluray`, `googletv` or `switch` with `on`, `off` or `deep` | The same for these devices. |
+| `hotplug` | Drop the HDMI link of the Pi for the hotplug time. |
+| `help` | Show the commands. |
+
+## What it models
+
+At the start, all devices are off: the Denon is in standby on `AUX2` (the PC), and the Sky puck is in deep standby.
+
+| Device | Model | Delay (at `--speed 1`) |
+|---|---|---|
+| Denon | Telnet on `127.0.0.1`, for the real Denon driver. Power, input, volume, mute and sound mode, with the input list of the play room. It pushes each change. In standby, it ignores each command but power. | It ignores commands for 3 s after it turns on. |
+| HDMI link of the Pi | The CEC adapter goes offline when the Denon turns on. | 3 s |
+| Projector | CEC TV at address 0. Image View On: it leaves the bus while it warms up, then it is on. Standby: it reports `cooling`, then `standby`. | Warm-up 20 s, cool-down 5 s |
+| Sky puck | No CEC power-on: it ignores all CEC keys. The IR power code (RC6-6-28 `0x0081A0C`) wakes it from any standby. From deep standby, it joins the bus, then it reports `on`. The IR power code is a toggle: when the puck is on, it goes to light standby. CEC Standby also puts it in light standby. After a time in light standby, it goes to deep standby and leaves the bus. It reports `standby` while it wakes. | Joins after 5 s, on after 15 s, deep standby after `--deep` |
+| Blu-ray, Google TV, Switch | CEC playback devices. The power-on key turns them on; Standby turns them off. When they are on, they take the CEC keys. The Switch claims the active source when it turns on. | On after 2 s, off after 1 s |
+| PC | Always on: it is the Pi. | none |
+
+The room reads each IR frame with the RC6 decoder of `driver/ir`. Frames of one code within 300 ms are one press, as a real receiver sees a held key.
+
+## What it does not model
+
+- The picture and the sound. The simulator has no video and no audio.
+- The bus and the network have no errors, lost messages or slow answers.
+- The Denon does not follow CEC Standby. tally turns it off over telnet.
+- The auto-off of the Sky puck, and Wake-on-LAN.
+- The Switch does not wake when the projector turns on (Match TV Power State).
+- The Epson picture modes and the projector's own controls.
+- The timings are from docs/av-control.md where it gives them. The other timings, and the "standby" state while the Sky puck wakes, are guesses.
