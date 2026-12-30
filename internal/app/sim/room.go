@@ -53,18 +53,20 @@ type Timings struct {
 	SourceOn, SourceOff time.Duration
 }
 
-// DefaultTimings gives the delays of the real room. The deep standby
-// of the real Sky puck comes after about 5 minutes; here it is 60 s.
+// DefaultTimings gives the delays of the real room, as the Pi trial
+// measured them: the projector warmed up in 76 s, the Blu-ray player
+// turned on in 17 s and the Google TV in 12 s, the Sky puck answered
+// in about 10 s, and it went to deep standby 331 s after a Standby.
 func DefaultTimings() Timings {
 	return Timings{
 		DenonDeaf:     3 * time.Second,
 		Hotplug:       3 * time.Second,
-		ProjectorWarm: 20 * time.Second,
+		ProjectorWarm: 75 * time.Second,
 		ProjectorCool: 5 * time.Second,
-		SkyJoin:       5 * time.Second,
+		SkyJoin:       10 * time.Second,
 		SkyOn:         15 * time.Second,
-		SkyDeep:       60 * time.Second,
-		SourceOn:      2 * time.Second,
+		SkyDeep:       330 * time.Second,
+		SourceOn:      15 * time.Second,
 		SourceOff:     time.Second,
 	}
 }

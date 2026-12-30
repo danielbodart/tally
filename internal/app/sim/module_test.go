@@ -18,7 +18,7 @@ import (
 func TestTheCECModuleOnTheRoom(t *testing.T) {
 	h := modtest.New(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
 	t.Cleanup(h.Close)
-	room := New(Options{Clock: testkit.SettledClock{Fake: h.FakeClock(), Settle: h.Settle}, Timings: DefaultTimings()})
+	room := New(Options{Clock: testkit.SettledClock{Fake: h.FakeClock(), Settle: h.Settle}, Timings: testTimings()})
 	t.Cleanup(func() { _ = room.Close() })
 	h.Mount(cec.New(room.Drivers().CEC), cec.Config{Setup: cec.Setup{Adapter: "auto", OSDName: "tally"},
 		Every: 2 * time.Second, Devices: []cec.Device{

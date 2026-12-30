@@ -39,7 +39,7 @@ func newRig(t *testing.T) *rig {
 	// The room has no work of its own after a timer: it acts in the
 	// timer's function.
 	clk := testkit.SettledClock{Fake: g.clk, Settle: func() {}}
-	g.room = New(Options{Clock: clk, Timings: DefaultTimings(), Log: func(s string) {
+	g.room = New(Options{Clock: clk, Timings: testTimings(), Log: func(s string) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		g.logs = append(g.logs, s)
@@ -364,7 +364,7 @@ func TestControl(t *testing.T) {
 
 func TestFaster(t *testing.T) {
 	got := DefaultTimings().Faster(4)
-	if got.ProjectorWarm != 5*time.Second || got.SkyOn != 3750*time.Millisecond || got.SkyDeep != 15*time.Second {
+	if got.ProjectorWarm != 18750*time.Millisecond || got.SkyOn != 3750*time.Millisecond || got.SkyDeep != 82500*time.Millisecond {
 		t.Errorf("Faster(4): %+v", got)
 	}
 }
@@ -372,7 +372,7 @@ func TestFaster(t *testing.T) {
 // The telnet server answers as the Denon does, and pushes the changes
 // from Control.
 func TestDenonTelnet(t *testing.T) {
-	r := New(Options{Clock: clock.NewFake(time.Unix(0, 0)), Timings: DefaultTimings()})
+	r := New(Options{Clock: clock.NewFake(time.Unix(0, 0)), Timings: testTimings()})
 	if err := r.Listen(); err != nil {
 		t.Fatal(err)
 	}
@@ -400,5 +400,21 @@ func TestDenonTelnet(t *testing.T) {
 	r.Control("denon on")
 	if got := read() + " " + read(); got != "ZMON PWON" {
 		t.Errorf("push: %q", got)
+	}
+}
+
+// testTimings are short delays, so each test reads as a script. The
+// real delays are in DefaultTimings.
+func testTimings() Timings {
+	return Timings{
+		DenonDeaf:     3 * time.Second,
+		Hotplug:       3 * time.Second,
+		ProjectorWarm: 20 * time.Second,
+		ProjectorCool: 5 * time.Second,
+		SkyJoin:       5 * time.Second,
+		SkyOn:         15 * time.Second,
+		SkyDeep:       60 * time.Second,
+		SourceOn:      2 * time.Second,
+		SourceOff:     time.Second,
 	}
 }

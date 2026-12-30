@@ -22,7 +22,7 @@ const Usage = `usage:
       run the deck with a simulated play room in place of the Denon,
       the CEC bus and the IR unit. --speed N makes each delay N times
       shorter (default 1). --deep is the time from light to deep standby
-      of the Sky puck (default 60s). Type help on stdin for the room
+      of the Sky puck (default 330s). Type help on stdin for the room
       commands.`
 
 // Main runs `tally sim` with the arguments after "sim", and gives the
