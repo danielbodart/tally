@@ -1,6 +1,6 @@
 #!/bin/sh
 # The one place tally's build is defined, so CI runs the same commands a
-# developer does: ./run <version|check|test|build|release|render> [args].
+# developer does: ./run <version|check|test|build|release|render|remote> [args].
 set -eu
 
 cd "$(dirname "$0")"
@@ -95,12 +95,33 @@ render() {
   go run . render --config "$config" --out "$out" "$@"
 }
 
+# The program for the Harmony remote, in remote/. It is Zig: the format, the
+# unit tests, the build for the remote's ARM processor, and the program itself
+# in qemu-arm with simulated keys and touches.
+# ./run remote [DIR for the last screen of each simulated case].
+remote() (
+  cd remote
+  zig fmt --check build.zig
+  zig build test --summary all
+  zig build
+  if command -v qemu-arm >/dev/null 2>&1; then
+    qemu=$(command -v qemu-arm)
+  elif command -v qemu-arm-static >/dev/null 2>&1; then
+    qemu=$(command -v qemu-arm-static)
+  elif command -v nix >/dev/null 2>&1; then
+    qemu=$(nix build --no-link --print-out-paths nixpkgs#qemu-user)/bin/qemu-arm
+  else
+    die "the simulated cases need qemu-arm"
+  fi
+  python3 tools/test.py "$qemu" "$@"
+)
+
 command=${1:-build}
 [ $# -gt 0 ] && shift
 case $command in
-  version|check|test|build|release|render) "$command" "$@" ;;
+  version|check|test|build|release|render|remote) "$command" "$@" ;;
   *)
-    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render" >&2
+    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render, remote" >&2
     exit 2
     ;;
 esac

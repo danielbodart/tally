@@ -33,6 +33,25 @@ jobs:
       - name: Test
         run: ./run test
 
+  # The program for the Harmony remote (remote/, Zig). A release does not
+  # carry it yet, but trunk stays green for both languages.
+  remote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v4
+      - name: qemu-arm for the simulated cases
+        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static
+      - name: Build and test
+        run: ./run remote dist/remote-screens
+      - uses: actions/upload-artifact@v7
+        with:
+          name: remote
+          path: |
+            remote/zig-out/bin/tally-remote
+            remote/dist/remote-screens/
+          if-no-files-found: error
+
   # Every architecture's static Go binary, the unit and their checksums,
   # into dist/release, once: the nix job tests these and the release job
   # publishes these, so what Nix installs is what was tested.
@@ -120,7 +139,7 @@ jobs:
   # (scripts/last-release.sh, which the notes ask).
   release:
     runs-on: ubuntu-latest
-    needs: [test, build, nix] # nothing is published unless all pass
+    needs: [test, remote, build, nix] # nothing is published unless all pass
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/trunk'
     permissions:
       contents: write # push the tag and create the release
