@@ -29,7 +29,7 @@ type pages struct {
 	sets []controlSet
 	ids  []string
 	// keys and dials are all the controls, each once.
-	keys  []*commandKey
+	keys  []*deckKey
 	dials []*dialControl
 	// active is the page that shows. history holds the pages before
 	// each page.show.
@@ -44,7 +44,7 @@ type pages struct {
 
 // controlSet is the controls of one page, slot by slot.
 type controlSet struct {
-	keys  [config.KeyCount]control
+	keys  [config.KeyCount]*deckKey
 	dials [config.DialCount]*dialControl
 }
 
@@ -53,9 +53,8 @@ func (d *deck) initPages() {
 	p := &d.pages
 	p.emits = map[int]func(state.State){}
 	var base controlSet
-	for i, k := range d.e.cfg.Keys {
-		if k, ok := k.(*config.CommandKey); ok {
-			c := newCommandKey(d, i, d.e.cfg.KeySlot(i), k)
+	for i := range d.e.cfg.Keys {
+		if c := d.newKey(i, d.e.cfg.KeySlot(i)); c != nil {
 			base.keys[i] = c
 			p.keys = append(p.keys, c)
 		}
@@ -70,9 +69,8 @@ func (d *deck) initPages() {
 	p.sets, p.ids = []controlSet{base}, []string{config.BasePage}
 	for n, pg := range d.e.cfg.Pages {
 		set := base
-		for i, k := range pg.Keys {
-			if k, ok := k.(*config.CommandKey); ok {
-				c := newCommandKey(d, i, d.e.cfg.PageKeySlot(n, i), k)
+		for i := range pg.Keys {
+			if c := d.newKey(i, d.e.cfg.PageKeySlot(n, i)); c != nil {
 				set.keys[i] = c
 				p.keys = append(p.keys, c)
 			}
@@ -147,7 +145,9 @@ func (d *deck) showPage(n int, why string) {
 	d.keys, d.dials = p.sets[n].keys, p.sets[n].dials
 	for _, k := range p.keys {
 		k.endBusy = nil
-		k.followBusy()
+		if k.shown() {
+			k.followBusy()
+		}
 	}
 	d.e.log("page: " + p.ids[n] + " (" + why + ")")
 	d.drawAll()

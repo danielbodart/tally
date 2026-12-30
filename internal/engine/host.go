@@ -8,7 +8,6 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/look/view"
@@ -108,7 +107,7 @@ func (h host) Topic(name string) func() { return h.e.addTopic(name) }
 func (h host) Listen(topic string, fn func()) func() { return h.e.listen(topic, fn) }
 
 // Overlay keeps the overlay of a slot. The draw of the slot applies its
-// overlays, in the order of the wiring; see overlayKey.
+// overlays, in the order of the wiring; see keyModel.face.
 func (h host) Overlay(slot string, o module.Overlay) {
 	h.e.overlays[slot] = append(h.e.overlays[slot], o)
 }
@@ -163,7 +162,7 @@ func (h host) Followers(topic string) []string {
 		}
 		return false
 	}
-	for _, k := range h.e.deck.pages.keys {
+	for _, k := range h.e.keys {
 		if has(k.k.Refresh) {
 			out = append(out, k.name)
 		}
@@ -260,31 +259,6 @@ func (e *Engine) overlayCtx(slot string, s state.State, selected string) module.
 	return module.Ctx{Slot: slot, State: s, Selected: selected, Get: host{e}.Get}
 }
 
-// keyCtx is what the overlays and the refusals of key i see.
-func (e *Engine) keyCtx(i int, name string, k *config.CommandKey, s state.State, selected string) module.Ctx {
-	c := e.overlayCtx(name, s, selected)
-	c.Hold = e.deck.holdOf(i)
-	c.Face = func(st state.State) view.Face { return face.Select(k.Face, k.States, st) }
-	c.Base = face.Select(k.Face, nil, state.State{})
-	return c
-}
-
-// overlayKey applies the overlays of key i to the face of its state.
-// selected is the configured state that the face uses.
-func (e *Engine) overlayKey(i int, name string, k *config.CommandKey, f view.Face, s state.State, selected string) view.Face {
-	os := e.overlays[name]
-	if len(os) == 0 {
-		return f
-	}
-	c := e.keyCtx(i, name, k, s, selected)
-	for _, o := range os {
-		if o.Key != nil {
-			f = o.Key(f, c)
-		}
-	}
-	return f
-}
-
 // overlayPanel applies the overlays of a slot to the panel of its
 // state.
 func (e *Engine) overlayPanel(slot string, p view.Panel, s state.State) view.Panel {
@@ -304,10 +278,8 @@ func (e *Engine) overlayPanel(slot string, p view.Panel, s state.State) view.Pan
 // slot gives the control of a slot, or nil. A slot is the id of a key
 // or a dial, or "key N" and "dial N" for one with no id.
 func (e *Engine) slot(name string) slotted {
-	for _, k := range e.deck.pages.keys {
-		if k.name == name {
-			return k
-		}
+	if k := e.key(name); k != nil {
+		return k
 	}
 	for _, d := range e.deck.pages.dials {
 		if d.name == name {

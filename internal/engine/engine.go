@@ -99,8 +99,10 @@ type Engine struct {
 	// look is the look now. The configuration mode of the deck and the
 	// brightness change it.
 	look config.Look
+	// keys are the keys of the config, on every page: see key.go.
+	keys []*keyModel
 	// failed are the keys that show a failure mark: see failed.go.
-	failed []*commandKey
+	failed []*keyModel
 	// queued is the press that took the work queue last, while it runs:
 	// see press.go.
 	queued *press
@@ -138,6 +140,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	e.look = cfg.Look()
 	e.quiet = sync.NewCond(&e.mu)
 	e.initHost()
+	e.initKeys()
 	e.live = newLive(e)
 	e.deck = newDeck(e)
 	return e
@@ -203,6 +206,9 @@ func (e *Engine) stopControls() {
 	e.cancel()
 	e.stopSources()
 	e.deck.stop()
+	for _, k := range e.keys {
+		k.stop()
+	}
 }
 
 // post queues f for the loop. It never blocks. After Stop it drops f.
@@ -316,6 +322,9 @@ func (e *Engine) log(msg string) { e.d.Log(msg) }
 func (e *Engine) start() {
 	e.mount()
 	e.followOverlays()
+	for _, k := range e.keys {
+		k.start()
+	}
 	e.live.start()
 	e.deck.start()
 }

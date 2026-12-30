@@ -20,7 +20,7 @@ type deck struct {
 
 	// keys and dials are the controls of the page that shows; pages has
 	// the controls of every page: see deckpages.go.
-	keys  [config.KeyCount]control
+	keys  [config.KeyCount]*deckKey
 	dials [config.DialCount]*dialControl
 	pages pages
 
@@ -55,15 +55,6 @@ type deck struct {
 	big bigState
 }
 
-type control interface {
-	draw()
-	// start begins to follow the control's state: its status and its
-	// triggers.
-	start()
-	press()
-	stop()
-}
-
 // newDeck makes the deck with the controls of every page, and gives the
 // engine the built-in actions and sources of the deck.
 func newDeck(e *Engine) *deck {
@@ -81,9 +72,6 @@ func newDeck(e *Engine) *deck {
 // start draws the deck, and follows the state of its controls.
 func (d *deck) start() {
 	d.drawAll()
-	for _, k := range d.pages.keys {
-		k.start()
-	}
 	for _, c := range d.pages.dials {
 		c.start()
 	}
@@ -122,9 +110,6 @@ func (d *deck) stop() {
 	}
 	for _, c := range d.pages.dials {
 		c.stop()
-	}
-	for _, k := range d.pages.keys {
-		k.stop()
 	}
 }
 
@@ -295,5 +280,22 @@ func (d *deck) press(i int) {
 	}
 	if d.dials[i] != nil {
 		d.dials[i].press()
+	}
+}
+
+// clearFailures clears the failure marks at an input: a key down, a
+// dial down or turn, or a strip tap. A key down also closes a work
+// queue that ended: the strip shows its controls again. A touch, a push
+// and a turn close the queue by the rules of the strip view (see
+// stripInput).
+func (d *deck) clearFailures(k input.Kind) {
+	switch k {
+	case input.KeyDown, input.DialDown, input.DialTurn, input.StripTap:
+	default:
+		return
+	}
+	d.e.clearMarks()
+	if k == input.KeyDown && d.strip.q.run != nil && d.strip.q.ended && d.mode == nil {
+		d.closeQueue()
 	}
 }

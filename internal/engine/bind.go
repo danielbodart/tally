@@ -80,7 +80,7 @@ func (e *Engine) open(key string, ref core.SourceRef) *binding {
 		// The source of a key: the key emits it (feedKeySource). A key
 		// that has a state already gives it now, so a late watch (an
 		// if, a wait) does not wait for the next change.
-		for _, k := range e.deck.pages.keys {
+		for _, k := range e.keys {
 			if k.name == slot && k.has {
 				b.has, b.now = true, k.keyState()
 			}

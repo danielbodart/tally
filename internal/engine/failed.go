@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
-	"github.com/danielbodart/tally/internal/input"
 )
 
 // The failure mark: a key with the state "failed" (config.FailedState)
@@ -33,7 +32,7 @@ func (e *Engine) failFor() time.Duration {
 }
 
 // markFailed sets the failure mark of a key, and draws it.
-func (c *commandKey) markFailed() {
+func (c *keyModel) markFailed() {
 	e := c.e
 	m := &c.fail
 	m.on = true
@@ -54,7 +53,7 @@ func (c *commandKey) markFailed() {
 }
 
 // clearFailed takes the failure mark of a key away, and draws the key.
-func (c *commandKey) clearFailed() {
+func (c *keyModel) clearFailed() {
 	m := &c.fail
 	m.gen++
 	if m.timer != nil {
@@ -68,7 +67,7 @@ func (c *commandKey) clearFailed() {
 	c.draw()
 }
 
-func containsKey(l []*commandKey, c *commandKey) bool {
+func containsKey(l []*keyModel, c *keyModel) bool {
 	for _, k := range l {
 		if k == c {
 			return true
@@ -77,23 +76,12 @@ func containsKey(l []*commandKey, c *commandKey) bool {
 	return false
 }
 
-// clearFailures clears the failure marks at an input: a key down, a
-// dial down or turn, or a strip tap. A key down also closes a work
-// queue that ended: the strip shows its controls again. A touch, a push
-// and a turn close the queue by the rules of the strip view (see
-// stripInput).
-func (d *deck) clearFailures(k input.Kind) {
-	switch k {
-	case input.KeyDown, input.DialDown, input.DialTurn, input.StripTap:
-	default:
-		return
-	}
-	marks := d.e.failed
-	d.e.failed = nil
+// clearMarks clears the failure mark of every key. A surface calls it at
+// an input.
+func (e *Engine) clearMarks() {
+	marks := e.failed
+	e.failed = nil
 	for _, c := range marks {
 		c.clearFailed()
-	}
-	if k == input.KeyDown && d.strip.q.run != nil && d.strip.q.ended && d.mode == nil {
-		d.closeQueue()
 	}
 }

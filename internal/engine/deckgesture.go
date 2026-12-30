@@ -33,15 +33,6 @@ import (
 // frameEvery is the time between two frames of the ring.
 const frameEvery = 40 * time.Millisecond
 
-// gestured is a key control with gestures. A key control that is not one
-// has none.
-type gestured interface {
-	// gestures tells which gestures the key has now.
-	gestures() (long, double bool)
-	longPress()
-	doubleTap()
-}
-
 // keyGesture is the state of the gestures of one key.
 type keyGesture struct {
 	// down tells that the gestures follow a push of the key.
@@ -80,11 +71,7 @@ func (d *deck) keyInput(i int, down bool) {
 	if c == nil {
 		return
 	}
-	var long, double bool
-	gc, ok := c.(gestured)
-	if ok {
-		long, double = gc.gestures()
-	}
+	long, double := c.model.gestures()
 	st := &d.gest[i]
 	if down {
 		st.orphan = false
@@ -92,12 +79,12 @@ func (d *deck) keyInput(i int, down bool) {
 			// The second tap.
 			d.stopWait(i)
 			st.down, st.double, st.done = true, false, true
-			gc.doubleTap()
+			c.model.doubleTap(d)
 			return
 		}
 		if !long && !double {
 			st.down = false
-			c.press()
+			c.model.press(d)
 			return
 		}
 		d.stopHold(i)
@@ -125,11 +112,11 @@ func (d *deck) keyInput(i int, down bool) {
 				return
 			}
 			st.waiting, st.tapTimer = false, nil
-			c.press()
+			c.model.press(d)
 		})
 		return
 	}
-	c.press()
+	c.model.press(d)
 }
 
 // holdStep sets the timer for the next step of a hold: the start of the
@@ -170,8 +157,8 @@ func (d *deck) firePress(i int) {
 	st := &d.gest[i]
 	st.done = true
 	d.setHold(i, 1)
-	if gc, ok := d.keys[i].(gestured); ok {
-		gc.longPress()
+	if c := d.keys[i]; c != nil {
+		c.model.longPress(d)
 	}
 }
 
