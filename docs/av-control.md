@@ -508,6 +508,25 @@ All off is at the end of the top row, away from the input keys.
 - Each device also has its own queue, so two commands to one device never overlap.
   The IR queue is a second, shared level below the device queues.
 
+### Best channel for each action
+
+- tally is not limited to one channel for a device. Each action of each device uses the channel that works best.
+  The channels are CEC, IR, the Denon telnet and, later, the network APIs of the devices.
+- Use CEC when it is fast and reliable for that action. Use IR when CEC is slow or fails.
+- IR has one risk: a signal can miss the device when the emitter is not in the correct position.
+  CEC and the network report a failure. IR does not.
+- One key can use more than one channel. For example, it can send by IR and then check the result by CEC.
+- Test each action on each channel, and record the result in this document.
+- Learn the IR codes of the other devices too (Blu-ray, Google TV, Switch, projector, screen), so that IR is always a choice.
+
+### Navigation steps
+
+- Each device has a maximum step rate for navigation keys, such as Up, Down, Left and Right. Measure it.
+- tally sends steps no faster than that rate.
+- Steps that come in faster wait in a short queue.
+- When the dial or the key stops, tally drops every step that still waits.
+  So the menu stops at once, and does not move on after the hand stops.
+
 ## Plan
 
 1. Build the building blocks from `building-blocks.md` that this deck needs.
@@ -525,3 +544,5 @@ All off is at the end of the top row, away from the input keys.
 2. Test PJLink and ESC/VP.net on the projector when the ELPAP10 arrives.
 3. Learn the IR codes of the screen with the receiver of the MCE unit. Send them through the second emitter port.
 4. Turn off "Power Off Control" on the Denon. Make sure that the Denon does not follow the projector off now.
+5. Measure the maximum navigation step rate of each device, on each channel (IR and CEC).
+6. Compare CEC and IR for each key of each device: the delay, and how often a step is lost.
