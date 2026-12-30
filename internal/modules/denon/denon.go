@@ -40,13 +40,18 @@
 //
 // An action takes the device lane of the receiver, then the lane of its
 // telnet connection. The device lane has the id of the receiver: other
-// modules that use the same id share it. An action shows its change at
-// once, so a fast run of dial turns adds up. Then it sends the query of
-// what it changed (PW?, SI?, MV?, MU?, MS?). Each value from the
-// receiver wins over the change, also a value that did not change: so
-// a command that the receiver ignores shows its old value again. The
-// action does not wait for the reply. A wait step can wait for the
-// state.
+// modules that use the same id share it. The volume and the mute show
+// their change at once, so a fast run of dial turns adds up. Then the
+// action sends the query of what it changed (PW?, SI?, MV?, MU?, MS?).
+// Each value from the receiver wins over the change, also a value that
+// did not change: so a command that the receiver ignores shows its old
+// value again. These actions do not wait for the reply.
+//
+// The power and the input show no change of their own: their state
+// always comes from the receiver. The action waits until the receiver
+// tells the new state. A receiver that turns on from standby ignores
+// commands for a few seconds, so the action sends the command and its
+// query again each ConfirmEvery, and fails after ConfirmFor.
 package denon
 
 import (
@@ -56,6 +61,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/jsonx"
@@ -303,8 +309,8 @@ func (m *mod) Mount(h module.Host, parsed any) func() {
 	} {
 		h.Source(s.name, source{mt: mt, name: s.name, n: s.n, f: s.f})
 	}
-	h.Action(PowerAction, action{mt: mt, plan: planPower})
-	h.Action(InputAction, action{mt: mt, plan: planInput})
+	h.Action(PowerAction, action{mt: mt, plan: planPower, confirm: PowerSource, of: powerState})
+	h.Action(InputAction, action{mt: mt, plan: planInput, confirm: InputSource, of: inputState})
 	h.Action(VolumeAction, action{mt: mt, plan: planVolume, volume: true})
 	h.Action(MuteAction, action{mt: mt, plan: planMute})
 	h.Action(RawAction, action{mt: mt, plan: planRaw})
@@ -527,12 +533,28 @@ type plan func(st Status, arg string) (cmd string, change func(*Status), err err
 
 // action is one of the actions of the module. Each takes one argument
 // after the id of the receiver. volume tells that its result has the
-// new state of the volume, for the dial that turned.
+// new state of the volume, for the dial that turned. An action with
+// confirm shows no change: it waits until the receiver itself tells
+// the new state of the source confirm (the state that of gives), and
+// sends again until then (see Do).
 type action struct {
-	mt     *mounted
-	plan   plan
-	volume bool
+	mt      *mounted
+	plan    plan
+	volume  bool
+	confirm string
+	of      func(Status) state.State
 }
+
+// The times of a confirmed action. A receiver that turns on from
+// standby ignores the commands for a few seconds: in the first trial,
+// SIBD right after PWON did nothing.
+const (
+	// ConfirmEvery is the time between two sends of the command.
+	ConfirmEvery = time.Second
+	// ConfirmFor is the longest time that an action waits for the
+	// receiver to confirm.
+	ConfirmFor = 10 * time.Second
+)
 
 // Do takes the lanes, plans the command on the status now, and sends
 // it. Then it shows the change at once: it applies the change to the
@@ -541,7 +563,13 @@ type action struct {
 // nothing. Last, it sends the query of the command (see query), so
 // that the receiver's own value corrects or confirms the change, also
 // when the receiver ignores the command and sends no reply.
-func (a action) Do(ctx context.Context, _ core.Exec, args []string) core.Result {
+//
+// The power and the input show no change: the state always comes from
+// the receiver. The action waits until the receiver tells the new
+// state. It sends the command and the query again each ConfirmEvery,
+// and fails after ConfirmFor. It holds the device lane while it waits,
+// so the next command to the receiver goes after it.
+func (a action) Do(ctx context.Context, x core.Exec, args []string) core.Result {
 	r := core.Result{}
 	fail := func(err string) core.Result {
 		r.Code, r.Stderr = 1, err
@@ -568,9 +596,15 @@ func (a action) Do(ctx context.Context, _ core.Exec, args []string) core.Result 
 	var change func(*Status)
 	var perr error
 	var online bool
+	var want string
 	if !onLoop(ctx, h, func(done func()) {
 		online = rc.st.Online
 		cmd, change, perr = a.plan(rc.st, rest[0])
+		if perr == nil && a.of != nil && change != nil {
+			st := rc.st.clone()
+			change(&st)
+			want = a.of(st).Name
+		}
 		done()
 	}) {
 		return fail(ctx.Err().Error())
@@ -583,6 +617,12 @@ func (a action) Do(ctx context.Context, _ core.Exec, args []string) core.Result 
 	}
 	if err := rc.conn.Send(ctx, cmd); err != nil {
 		return fail(err.Error())
+	}
+	if want != "" && x != nil {
+		if err := a.await(ctx, x, rc, cmd, want); err != nil {
+			return fail(err.Error())
+		}
+		return r
 	}
 	var vol state.State
 	onLoop(ctx, h, func(done func()) {
@@ -603,6 +643,33 @@ func (a action) Do(ctx context.Context, _ core.Exec, args []string) core.Result 
 		r.State = &vol
 	}
 	return r
+}
+
+// await waits until the source of a.confirm shows want, as the
+// receiver tells it. The command went out once. Each ConfirmEvery with
+// no confirmation, it sends the command again; each send has its query.
+func (a action) await(ctx context.Context, x core.Exec, rc *receiver, cmd, want string) error {
+	wait := core.ActionRef{Name: core.WaitFor, Wait: core.Wait{
+		Source: core.SourceRef{Name: a.confirm, Args: []string{rc.ID}}, State: want, Timeout: ConfirmEvery}}
+	for sent := ConfirmEvery; ; sent += ConfirmEvery {
+		if q := query(cmd); q != "" {
+			if err := rc.conn.Send(ctx, q); err != nil {
+				return err
+			}
+		}
+		r := x.Run(ctx, wait, nil)
+		switch {
+		case !r.Failed():
+			return nil
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case sent >= ConfirmFor:
+			return errors.New("the receiver did not take " + cmd + " in " + ConfirmFor.String())
+		}
+		if err := rc.conn.Send(ctx, cmd); err != nil {
+			return err
+		}
+	}
 }
 
 // query gives the query that reads what a command changed: "MV?" for

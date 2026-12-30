@@ -71,12 +71,17 @@ Each action takes the id of a receiver as an optional first argument, as the sou
 | `denon.mute` | `on`, `off` or `toggle` | `MUON`, `MUOFF` |
 | `denon.raw` | One command of the protocol, for example `MSSTEREO` | The command |
 
-- An action shows its change at once. So a fast turn of the volume dial adds up.
 - After the command, the action sends the query of the value that it changed: `PW?`, `SI?`, `MV?`, `MU?` or `MS?`.
-  The value from the receiver always wins over the change of the action.
-  So when the receiver ignores a command, for example a volume command in standby, the key shows the old value again.
-- An action ends when tally writes the query. It does not wait for the reply.
-  To wait for the state, use a `wait` step.
+  The value from the receiver always wins.
+- `denon.volume` and `denon.mute` show their change at once. So a fast turn of the volume dial adds up.
+  When the receiver ignores a command, for example a volume command in standby, the dial shows the old value again.
+  These actions end when tally writes the query. They do not wait for the reply.
+- `denon.power` and `denon.input` show no change of their own. Their state always comes from the receiver.
+  The action waits until the receiver tells the new state.
+  If no confirmation comes in 1 s, the action sends the command and the query again.
+  After 10 s, the action fails, and the state stays the state of the receiver.
+  The reason: after `PWON` from standby, the receiver ignores commands for a few seconds.
+  In the first trial, `SIBD` right after `PWON` did nothing.
 - `+N` and `-N` change the volume from the volume now. The volume stays from 0 to the maximum, in steps of 0.5.
 - When tally has no connection, an action fails at once.
 - tally waits 100 ms between two commands, and 1 s after `PWON`.

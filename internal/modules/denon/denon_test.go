@@ -33,6 +33,41 @@ type fakeConn struct {
 	// action.
 	onSend func(cmd string)
 	once   sync.Once
+	// echo, when set, is the receiver's status: the fake takes PWON,
+	// PWSTANDBY and SI<code>, and sends the new status, as a receiver
+	// does. ignore is a prefix of the commands that it ignores.
+	echo   *Status
+	ignore string
+}
+
+// answer makes the fake take the power and the input commands, from st.
+func (c *fakeConn) answer(st Status) {
+	c.mu.Lock()
+	c.echo = &st
+	c.mu.Unlock()
+	c.send(st)
+}
+
+// take changes the echo status for a command, and gives it.
+func (c *fakeConn) take(cmd string) (Status, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.echo == nil || c.ignore != "" && strings.HasPrefix(cmd, c.ignore) {
+		return Status{}, false
+	}
+	st := c.echo.clone()
+	switch {
+	case cmd == "PWON":
+		st.Power = On
+	case cmd == "PWSTANDBY":
+		st.Power = Standby
+	case strings.HasPrefix(cmd, "SI") && !strings.HasSuffix(cmd, "?"):
+		st.Input = cmd[2:]
+	default:
+		return Status{}, false
+	}
+	c.echo = &st
+	return st, true
 }
 
 func newConn(host string) *fakeConn {
@@ -64,6 +99,9 @@ func (c *fakeConn) Send(_ context.Context, cmd string) error {
 	c.mu.Unlock()
 	if onSend != nil {
 		onSend(cmd)
+	}
+	if st, ok := c.take(cmd); ok && err == nil {
+		c.send(st)
 	}
 	return err
 }
@@ -241,7 +279,7 @@ func TestStates(t *testing.T) {
 
 func TestActions(t *testing.T) {
 	g := newRig(t, playroom)
-	g.conns[playroom.Host].send(room())
+	g.conns[playroom.Host].answer(room())
 	live, volume := g.watch(LiveSource, "GAME"), g.watch(VolumeSource)
 	h := playroom.Host
 	for _, c := range []struct {
@@ -283,7 +321,7 @@ func TestActions(t *testing.T) {
 		t.Errorf("more sent: %q", s)
 	default:
 	}
-	// The changes show at once.
+	// The changes show.
 	if s := g.now(live); s.Name != "live" {
 		t.Errorf("live %+v", s)
 	}
@@ -383,8 +421,8 @@ func TestLanes(t *testing.T) {
 	a := Receiver{ID: "a", Host: "a.lan", Port: 23}
 	b := Receiver{ID: "b", Host: "b.lan", Port: 23}
 	g := newRig(t, a, b)
-	g.conns[a.Host].send(room())
-	g.conns[b.Host].send(room())
+	g.conns[a.Host].answer(room())
+	g.conns[b.Host].answer(room())
 	gate := make(chan struct{})
 	g.conns[a.Host].mu.Lock()
 	g.conns[a.Host].gate = gate
@@ -423,6 +461,65 @@ func TestLanes(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(g.h.Logs(), "\n"), "more than one receiver") {
 		t.Errorf("logs %q", g.h.Logs())
+	}
+}
+
+// The power and the input show no change of their own: the state
+// comes from the receiver. A receiver that turns on from standby
+// ignores the commands for a time: the action sends the command again
+// until the receiver tells the new state.
+func TestTheInputWaitsForTheReceiver(t *testing.T) {
+	g := newRig(t, playroom)
+	c := g.conns[playroom.Host]
+	st := room()
+	st.Power = Standby
+	c.answer(st)
+	live := g.watch(LiveSource, "BD")
+	c.mu.Lock()
+	c.ignore = "SI"
+	c.mu.Unlock()
+	if r := g.run(PowerAction, "on"); r.Failed() {
+		t.Fatalf("power %+v", r)
+	}
+	ch := g.do(InputAction, "BD")
+	g.h.Settle()
+	if s := g.now(live); s.Name != "idle" {
+		t.Errorf("before the receiver took it: %+v", s)
+	}
+	g.h.Advance(ConfirmEvery)
+	g.h.Advance(ConfirmEvery)
+	c.mu.Lock()
+	c.ignore = ""
+	c.mu.Unlock()
+	g.h.Advance(ConfirmEvery)
+	if r := result(t, ch); r.Failed() {
+		t.Fatalf("input %+v", r)
+	}
+	if s := g.now(live); s.Name != "live" {
+		t.Errorf("live %+v", s)
+	}
+	var got []string
+	for len(c.sent) > 0 {
+		got = append(got, strings.TrimPrefix(<-c.sent, playroom.Host+" "))
+	}
+	if want := "PWON,PW?,SIBD,SI?,SIBD,SI?,SIBD,SI?,SIBD,SI?"; strings.Join(got, ",") != want {
+		t.Errorf("sent %q, want %s", got, want)
+	}
+	// A receiver that never takes it fails the action, and the state
+	// stays the receiver's.
+	c.mu.Lock()
+	c.ignore = "SI"
+	c.mu.Unlock()
+	ch = g.do(InputAction, "GAME")
+	g.h.Settle()
+	for range ConfirmFor / ConfirmEvery {
+		g.h.Advance(ConfirmEvery)
+	}
+	if r := result(t, ch); !r.Failed() || r.Stderr != "the receiver did not take SIGAME in 10s" {
+		t.Errorf("never: %+v", r)
+	}
+	if s := g.now(live); s.Name != "live" {
+		t.Errorf("after the failure: %+v", s)
 	}
 }
 
