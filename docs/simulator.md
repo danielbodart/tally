@@ -2,10 +2,10 @@
 
 `tally sim` runs the deck with a simulated play room.
 The simulator takes the place of the Denon, the CEC bus and the IR unit.
-Use it to work on the AV layout at a desk, with a real Stream Deck + and no play-room devices.
+Use it to work on the AV layout at a desk, with a real Stream Deck +, a Harmony remote or both, and no play-room devices.
 
 The engine, the layout and the deck are the normal ones.
-Only the drivers of the `denon`, `cec` and `ir` modules change.
+Only the drivers of the `denon`, `cec`, `ir` and `hid` modules change.
 The code is in `internal/app/sim`.
 
 ## Run it
@@ -33,7 +33,23 @@ The code is in `internal/app/sim`.
    systemctl --user start tally
    ```
 
-If no deck is connected, the simulator waits for one. The room and the commands work while it waits.
+If no deck is connected, the simulator waits for one. The room, the commands and the remote work while it waits.
+
+## Run it with the remote
+
+The simulator starts the surfaces of the layout. `examples/avdeck/layout.json` has one, `sofa`. See [`harmony-remote.md`](harmony-remote.md).
+
+1. Connect the remote with a USB cable. The computer needs the address `192.168.2.2` on that network adapter.
+2. Start the program on the remote. See [Build, test and run](harmony-remote.md#build-test-and-run).
+3. Stop each other program that uses UDP port 5578, such as `examples/playerdemo`.
+4. Run the simulator. To leave the Stream Deck to the desk tally, add `--no-deck`:
+
+   ```sh
+   go run . sim --config examples/avdeck/layout.json --no-deck
+   ```
+
+The log shows `sofa: the remote is there`. A remote that sleeps, or that is not connected, is not an error.
+The trackpad and the keyboard only write the log. To move the pointer and type on this computer, add `--mouse`.
 
 ## Flags
 
@@ -42,6 +58,8 @@ If no deck is connected, the simulator waits for one. The room and the commands 
 | `--config FILE` | (required) | The layout, for example `examples/avdeck/layout.json`. |
 | `--speed N` | `1` | Divide each delay by N. `4` is four times faster. |
 | `--deep DURATION` | `330s` | The time from light standby to deep standby of the Sky puck, before `--speed`. The real puck took 331 s in one test. |
+| `--no-deck` | off | Do not look for a Stream Deck. |
+| `--mouse` | off | The trackpad and the keyboard of a remote work on this computer. Your user needs write access to `/dev/uinput`. |
 
 The configuration mode keeps its overrides in `$XDG_STATE_HOME/tally-sim/tally/theme.json`.
 Thus the overrides of the desk do not change.

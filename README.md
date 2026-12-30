@@ -114,7 +114,7 @@ tally --version
 
 `tally sim` runs the deck with no Denon, CEC bus or IR unit. See [`docs/simulator.md`](docs/simulator.md).
 
-`remote/` has a second program, for a Logitech Harmony touchscreen remote. It does not talk to tally yet. See [`docs/harmony-remote.md`](docs/harmony-remote.md).
+`remote/` has a second program, for a Logitech Harmony touchscreen remote. `tally sim` can use it. See [`docs/harmony-remote.md`](docs/harmony-remote.md).
 
 Use `render` to see a layout without the deck. It writes each state of each key and panel, and `deck.png`, the full deck. The files:
 

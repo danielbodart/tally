@@ -13,24 +13,25 @@ This document gives the state, the hardware facts, the design rules, the message
 
 These parts run on one remote, a Harmony Ultimate One:
 
-- A prototype of the pages, in `remote/src/ui.zig`: the eight keys of the AV deck two across, and the pages of the live source.
-  A tap on a source makes it live after 3 s, on the screen only. **It switches no real device.**
-- While Sky is live, the hard keys send the IR codes of the Sky Stream remote, from the transmitter in the remote.
-  While another source is live, a hard key only shows its name.
+- The program is a player: it shows the pages that tally sends, and it sends the touches and the hard keys. See [The screen is a player](#the-screen-is-a-player).
+- `go run ./examples/playerdemo` shows the pages of the AV deck. **It switches no real device.**
+- The IR signals that tally names for a hard key. The remote sends them when tally does not answer.
 - The display and the key lights go off after 30 s. A key wakes them and also works. A touch only wakes them.
 - Deep sleep on battery. A key or a lift of the remote ends it.
-- An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Menu for 1 s to open it.
-- A trackpad that moves the pointer of a computer over the USB network. It is a page of the PC source.
+- An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
+- A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
 - Vibration for a tap, a hold and a source that is live.
 
 The program runs from RAM. A restart of the remote removes it.
 
 ### What is only planned
 
-- The connection to tally. The remote does not talk to tally yet, and it does not show live states.
+- A test of `tally sim` with the real remote. Until now, only a simulated remote used it.
+- The remote on the real play room. The daemon starts it only with `--surfaces`.
+- A computer for the trackpad and the keyboard. Only `tally sim --mouse` moves a pointer, on its own computer.
 - The radio. No message went over the air yet.
 - A start from flash, with a fallback to the last good program.
-- A gamepad (tilt, with the arrows as its directions), a "find my remote" alert, and an IR fallback when tally does not answer.
+- A gamepad (tilt, with the arrows as its directions) and a "find my remote" alert.
 
 ## Terms
 
@@ -175,7 +176,7 @@ The keys of the deck give this list:
 | Left | Right |
 |---|---|
 | Sky | Google TV |
-| Blu-ray | All off |
+| Blu-ray | All off (not on the remote: Power does it) |
 | Switch | PC |
 | PlayStation | Lights |
 
@@ -187,16 +188,16 @@ Rule 1 also leaves few pages, so there is little to collapse.
 
 ### Where each control goes
 
-This table comes from `examples/avdeck/layout.json`. A name in **bold** has no agreed hard key yet: see [Open questions](#open-questions).
+This table gives the surface `sofa` of `examples/avdeck/layout.json`. See [The config of a surface](#the-config-of-a-surface).
 
 | Source | Controls of the deck | Hard keys | Touchscreen |
 |---|---|---|---|
 | All | Dial: Volume, push to mute | Volume +, Volume -, Mute | |
 | All | Dial: Input | | Nothing: the keys of the first page select the source |
 | All | Dial: Brightness (of the deck) | | Nothing |
-| All | Key: All off (hold) | Power, held (proposal) | First page |
+| All | Key: All off (hold) | Power, held | |
 | Sky | Navigation | Arrows, OK, Back | |
-| Sky | Play: Play, Home, Colours, Options | Play and Pause, Home, a colour key, Menu | |
+| Sky | Play: Play, Home, Colours, Options | Play and Pause, Home and Exit, a colour key, Menu. Star sends the + key | |
 | Google TV | Navigation | Arrows, OK, Back | |
 | Google TV | Transport: Rewind, Play, Forward, Stop | Rewind and Forward (hold), Play and Pause, Stop | |
 | Google TV | Transport: Prev, Next | Rewind and Forward, short press | |
@@ -204,13 +205,43 @@ This table comes from `examples/avdeck/layout.json`. A name in **bold** has no a
 | Blu-ray | Navigation | Arrows, OK, Back | |
 | Blu-ray | Transport: Rewind, Play, Forward, Stop | Rewind and Forward (hold), Play and Pause, Stop | |
 | Blu-ray | Transport: Prev, Next | Rewind and Forward, short press | |
-| Blu-ray | Menus: Home, **Top menu**, **Pop-up** | Home | Page of the source |
+| Blu-ray | Menus: Home, Top menu, Pop-up | Home | Page of the source |
 | All but idle | Sound: Sound mode | | Page of the source |
+| PC | | | Trackpad and Keyboard |
 | Idle | Nothing live: text and status | | Status page (proposal) |
 
 - Sky has one colour key, so all four colour keys send it.
-- Each source then has two pages: the keys, and one page of its own, with its name as the title. The PC also has the trackpad.
+- Each source then has two pages: the keys, and one page of its own, with its name as the title.
+- The list of the first page has no All off, because Power does it (rule 1).
 - The CEC keys and the sound modes are not tested on the devices. See `av-control.md`.
+
+### The config of a surface
+
+The top-level field `surfaces` is optional. It is an object from a name to a surface.
+
+| Field | What it does |
+|---|---|
+| `kind` | `harmony`: a remote with a touchscreen and hard keys. |
+| `listen`, `remote` | The UDP addresses of tally and of the remote on the cable. The defaults are `192.168.2.2:5578` and `192.168.2.1:5578`. The remote has no password, so use only the address of the cable. |
+| `home` | The ids of the keys of the first page, in order. The default is the first page of the deck. |
+| `hard` | An object from a hard key to its functions, for all sources. |
+| `sources.<id>` | A source of the strip: `navigation`, `hard` and `items`. |
+
+- A hard key has `press`, `hold`, `repeat` and `signal`. `hold` is an action, or `{"key": "All-off"}` for the long press of that key.
+- `signal` is the IR signal that the remote sends when tally does not answer.
+- `"navigation": true` gives the arrows, OK and Back the navigation of the source on the strip.
+- A hard key of a source wins over the same key of the surface.
+- An item is a button, a cycle, `{"key": id}`, or `{"app": "hid.trackpad", "label": "Trackpad"}`.
+- Put items that belong together in a list of their own. Such a group follows rule 4.
+
+### The keys, the failures and the apps
+
+- A key shows the ring that goes round while its press runs for more than 200 ms, and while the device starts.
+- The key of a failed press shows the failure, as on the deck. A failed hard key makes the remote vibrate.
+- When nothing is live, only the hard keys of the surface work.
+- Exit closes the trackpad and the keyboard. Back also closes the trackpad. On the keyboard, Back deletes.
+- An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all mouse buttons.
+- The volume keys work while an app is open.
 
 ### The trackpad and the swipe
 
@@ -230,13 +261,11 @@ The gestures of the trackpad:
 
 ### Open questions
 
-- Where are Top menu and Pop-up of the Blu-ray player: Menu, DVR, Guide, or the page of the source, as in the prototype?
+- Do Top menu and Pop-up of the Blu-ray player also get a hard key, such as Menu? They are on the page of the source now.
 - Which hard key goes back to the first page? Home and Star have functions on Sky.
 - Which page shows when the remote wakes?
-- The prototype opens the trackpad when the PC is live. Is that right?
-- Does a hold of Power do "All off"? Does the All off key then stay on the first page, which rule 1 does not allow?
-- How do the tasks, the hints and a failed press of the deck show on the remote?
-- What does a hard key do when nothing is live?
+- How do the tasks and the hints of the deck show on the remote?
+- Must a page show the state of the room when nothing is live?
 
 ## Messages
 
@@ -260,43 +289,26 @@ Thus a design that works on the cable also fits the radio.
 
 A key press must be sure and must come once. Its message needs an answer. A count of presses for each key gives this with principles 1 and 2.
 
-### The trackpad message (exists)
+### The messages
 
-`remote/src/pad.zig` sends it, and `remote/tools/trackpad.py` reads it. It goes over UDP, port 5577. Numbers are little endian.
-It has 22 bytes. The first four bytes are for the cable only: on the radio, the frame has its own type.
-
-| Bytes | Field |
-|---|---|
-| 0 to 3 | `TPS1` |
-| 4, 5 | Session |
-| 6, 7 | Sequence number |
-| 8 | Buttons that are down: bit 0 left, bit 1 right |
-| 9 | Count of taps |
-| 10 | The radio that the computer imitates: 0 none, 1 10 ms, 2 50 ms with losses |
-| 11 | Count of right clicks by touch |
-| 12, 13 | Total movement across, in units of the touch sensor |
-| 14, 15 | Total movement down |
-| 16, 17 | Total steps of the wheel |
-| 18 to 21 | Time on the remote, in microseconds |
-
-The hello has 8 bytes: `TPH1`, then 4 bytes of the computer's choice. The answer is `TPR1` with the same 4 bytes.
-
-### More messages (proposal)
-
-Nothing here exists yet.
+`internal/player/wire` has the messages in Go, and `remote/src/wire.zig` has them in Zig.
+Both read `internal/player/wire/testdata/messages.txt` in their tests, so that they do not drift apart.
 
 | Direction | Message | Data |
 |---|---|---|
-| Remote to tally | Hello | Version, session, battery, power source. The remote asks for each shape that it does not have |
-| Remote to tally | Keys | The hard keys that are down, and a count for each press |
-| Remote to tally | Touch | The page, the control, and tap, hold or double tap |
-| Remote to tally | Pointer | The trackpad message |
-| tally to remote | Page | The faces, their places, and the id for a touch on each one |
-| tally to remote | Face | The shapes, their places and colours, and a movement |
-| tally to remote | Shape | One part of a shape: its id, its place and the bytes |
-| tally to remote | Feedback | Vibration, a hint, or "find me" |
+| Remote to tally | Hello | Version, abilities, screen, battery, and what it shows |
+| Remote to tally | Want | The parts of a block that it does not have |
+| Remote to tally | Event | A tap or a hold of an item, or a hard key, with its age |
+| Remote to tally | Pointer | The totals of the trackpad |
+| tally to remote | Root | The newest book |
+| tally to remote | Part | A part of a block |
+| tally to remote | Ack | The last event that tally has |
+| tally to remote | Feedback | A vibration |
 
-Go and Zig must not drift apart. So both read the same file of example messages in their tests.
+tally drops an event that is older than 500 ms.
+A firewall drops the frames that the remote starts. So tally calls the remote each second.
+
+`remote/tools/trackpad.py` is from the prototype. It uses an older message.
 
 ### The screen is a player
 
@@ -361,33 +373,19 @@ The idea of shapes that stay on the device comes from the glyph sets of X Render
 
 ## The engine with two screens
 
-This is a proposal, from a study of the code. Nothing here exists yet.
-
-The engine draws to one `Surface` with 8 keys and 4 dials. The deck and the remote must work at the same time.
-**The proposal is one engine with a list of screens.** The one-loop rule of [`architecture.md`](architecture.md) stays.
+One engine has the deck and the remotes. The one-loop rule of [`architecture.md`](architecture.md) stays.
 
 | Each screen has its own | All screens share |
 |---|---|
-| Page, place in the controls, slide | Sources, actions, modules and lanes |
+| Page, place in the controls, open app | Sources, actions, modules and lanes |
 | Gestures and holds | The state, the running count and the failure of each key |
 | Sleep | The live source |
 | The rate of the navigation steps | The work queue |
 
-Two options are worse:
-
-- Two engines would mount each module twice: two connections to the Denon, and no order between two commands to one device.
-- An adapter that copies the deck cannot have its own page. A lost remote would also reset the deck.
-
-The stages:
-
-1. Give each input event the id of its screen. A lost screen then resets only itself.
-2. Draw each key on every screen, with gestures for each screen.
-3. Split the strip controls: the live source is shared, and the place in the controls is not.
-4. Add the remote and its hard keys. A hard key searches all the controls of the live source, not only those that show.
-   A block has no id now, so it needs a field that names its hard key.
-
-The dials, the big views, the configuration mode and the brightness stay on the deck.
-The remote draws the ring of a hold by itself, because the engine draws it again each 40 ms.
+- A newer press stops the older composite action, on any screen, because the devices are shared.
+- A press on the remote does not wake the deck, and does not change its page or its strip.
+- The dials, the big views, the configuration mode and the brightness stay on the deck.
+- A double tap works only on the deck.
 
 ## Install and recover
 
@@ -459,21 +457,22 @@ ssh root@192.168.2.1 'cat > /tmp/tally-remote && chmod 755 /tmp/tally-remote' < 
 ssh root@192.168.2.1 '(setsid /tmp/tally-remote </dev/null >/tmp/remote.log 2>&1 &)'
 ```
 
-To test the trackpad over the cable, your user needs write access to `/dev/uinput`:
+To test the pages with no play-room device, run the demo or the simulator:
 
 ```sh
-python3 remote/tools/trackpad.py --minutes 120
+go run ./examples/playerdemo
+go run . sim --config examples/avdeck/layout.json --no-deck
 ```
 
-Then tap PC on the remote. Green, Yellow and Red select no delay, 10 ms, and 50 ms with 15 of 100 messages lost.
+With `-mouse` (the demo) or `--mouse` (the simulator), the trackpad and the keyboard work on this computer.
+Your user then needs write access to `/dev/uinput`. See [`simulator.md`](simulator.md).
 
 ## Order of work
 
 1. Move the program into this repository, with its build and CI. Done.
 2. Agree on the pages and the look, with a prototype on the remote. The prototype exists.
-3. Write the messages, with the shared examples for Go and Zig.
-4. Connect the remote to `tally sim` over the cable: live keys first, then hard keys.
-   For this, the engine must serve the deck and the remote at the same time, each with its own page.
-5. Add the pages, the tasks and the failures.
+3. Write the messages, with the shared examples for Go and Zig. Done.
+4. Connect the remote to `tally sim` over the cable. The code exists. Test it on the remote.
+5. Add the tasks and the hints. The pages and the failures exist.
 6. Measure the battery for a night. Then add the start from flash.
 7. Add the radio when the dongle is here. Measure its delay before the design of the trackpad is final.
