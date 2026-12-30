@@ -16,17 +16,17 @@ type Book struct {
 type Page struct {
 	Name  byte   // the same number for the same page when its content changes
 	Title string // the words at the bottom of the screen
-	Tiles []Tile
+	Items []Item
 	// Pad makes the page a trackpad: a pad, with a short help under it. It
-	// has no Tiles.
+	// has no Items.
 	Pad bool
 }
 
-// Tile is a part of a page that shows a face, and that a finger can touch.
-type Tile struct {
+// Item is a part of a page that shows a face, and that a finger can touch.
+type Item struct {
 	ID         byte // what a touch gives back; 0 takes no finger
 	X, Y, W, H int  // px, with the gap round the face inside
-	// Face is the face of a square tile. Face.Hold is not read: Hold and
+	// Face is the face of a square item. Face.Hold is not read: Hold and
 	// Waiting say what moves, and the surface moves it by itself.
 	Face Face
 	// Cap, when it is not "", is a small key with only this text, in place of
@@ -37,10 +37,10 @@ type Tile struct {
 	// Line, when it is not "", is a line of text in place of Face, such as
 	// the text that a person types. Its start is cut if it is too long.
 	Line string
-	// Hold tells that a long touch acts. The ring grows round the tile then.
+	// Hold tells that a long touch acts. The ring grows round the item then.
 	Hold bool
 	// Waiting tells that tally waits for the device: a ring in the colour of
-	// the state word goes round the tile.
+	// the state word goes round the item.
 	Waiting bool
 }
 
