@@ -50,7 +50,7 @@ type Player struct {
 	page     int
 	blocks   map[wire.ID][]byte
 	loads    map[wire.ID]*load
-	ref      byte // of the last load
+	ref      byte     // of the last load
 	events   []*event // those that tally did not acknowledge
 	first    byte     // the Seq of events[0], or of the next event
 	pointer  wire.Pointer

@@ -86,11 +86,15 @@ func TestARemoteOfTheDaemon(t *testing.T) {
 	}
 	logged("sofa: cannot listen on 127.0.0.1:1 yet: no cable; waiting for the cable")
 	logged("sofa: waits for the remote on 127.0.0.1:1")
-	remote := playertest.New(net.Player(), clk, 1)
+	remote := playertest.New(playertest.NewSecure(net.Player(), clk, &playertest.Flash{}, true), clk, 1)
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); remote.Run(ctx) }()
+	logged("sofa: paired with the remote over the cable: it has a new key")
 	logged("sofa: the remote is there, on power")
+	if s, err := os.Stat(string(f.env.keyFile("sofa"))); err != nil || s.Mode().Perm() != 0o600 {
+		t.Errorf("the file of the key: %v, %v", s, err)
+	}
 	until("the page", func() bool { pages, _ := remote.Shown(); return len(pages) == 1 && len(pages[0].Items) == 1 })
 	remote.Touch(wire.Tap, 1)
 	ran("watch-tv")

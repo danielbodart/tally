@@ -6,7 +6,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/danielbodart/tally/internal/player/wire"
+	"github.com/danielbodart/tally/internal/player/link"
 )
 
 func TestOnePlayer(t *testing.T) {
@@ -35,8 +35,6 @@ func TestOnePlayer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	hello := func(session byte) []byte { return wire.Encode(session, wire.Hello{Version: wire.Version}) }
-	key := func(session byte) []byte { return wire.Encode(session, wire.Event{Seq: 1}) }
 	expect := func(want []byte) {
 		t.Helper()
 		if got := <-c.Receive(); !bytes.Equal(got, want) {
@@ -55,25 +53,21 @@ func TestOnePlayer(t *testing.T) {
 		}
 	}
 
-	if err := c.Send(key(0)); !errors.Is(err, ErrNoPlayer) {
+	if err := c.Send([]byte{1}); !errors.Is(err, ErrNoPlayer) {
 		t.Errorf("error %v with no player", err)
 	}
-	write(a, key(1)) // no Hello yet
-	write(a, hello(1))
-	expect(hello(1))
+	full := bytes.Repeat([]byte{7}, link.MaxFrame)
+	write(a, []byte{1})
+	expect([]byte{1})
 	reads(a, []byte{1})
-	write(b, key(2)) // not the player
-	write(a, append(hello(1), 0))
-	write(a, []byte("TPS1"))
+	write(a, nil)
+	write(a, append(full, 0))
 	write(a, make([]byte, 200))
-	write(a, key(1))
-	expect(key(1))
-	write(b, hello(2)) // the player now
-	expect(hello(2))
+	write(a, full)
+	expect(full)
+	write(b, []byte{2}) // the player now
+	expect([]byte{2})
 	reads(b, []byte{2})
-	write(a, key(1))
-	write(b, key(2))
-	expect(key(2))
 }
 
 func TestCall(t *testing.T) {
@@ -88,11 +82,19 @@ func TestCall(t *testing.T) {
 	}
 	var buf [10]byte
 	n, from, err := player.ReadFromUDPAddrPort(buf[:])
-	if err != nil || from != c.Addr() {
-		t.Fatalf("a call from %v, %v; want %v", from, err, c.Addr())
+	if err != nil || from != c.Addr() || n != 1 {
+		t.Fatalf("a call of %d bytes from %v, %v; want %v", n, from, err, c.Addr())
 	}
-	if _, _, err := wire.Decode(buf[:n]); err == nil {
-		t.Error("the call is a frame")
+	// A frame from another address does not come.
+	other, err := net.DialUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 2)}, net.UDPAddrFromAddrPort(c.Addr()))
+	if err != nil {
+		t.Skip("no second address of this computer: ", err)
+	}
+	defer func() { _ = other.Close() }()
+	_, _ = other.Write([]byte{1})
+	_, _ = player.WriteToUDPAddrPort([]byte{2}, c.Addr())
+	if got := <-c.Receive(); !bytes.Equal(got, []byte{2}) {
+		t.Errorf("% x, want the frame of the player", got)
 	}
 	_ = c.Close()
 	for range c.Receive() {

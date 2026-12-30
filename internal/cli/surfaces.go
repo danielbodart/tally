@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"net/url"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/danielbodart/tally/internal/engine"
 	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/link"
+	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/player/udp"
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/look/render"
@@ -30,6 +33,11 @@ func listenUDP(addr, remote string) (link.Carrier, error) {
 		return nil, err // not c: a nil *Carrier is not a nil Carrier
 	}
 	return c, nil
+}
+
+// keyFile gives the file with the key of a remote, in the state directory.
+func (e *env) keyFile(surface string) secure.File {
+	return secure.File(filepath.Join(filepath.Dir(e.stateFile()), "remote-"+url.PathEscape(surface)+".key"))
 }
 
 // remote joins a surface of the config to the engine. A remote that is not
@@ -112,6 +120,7 @@ func (m *remote) run(ctx context.Context) {
 		}
 		told = false
 		m.log("waits for the remote on " + m.cfg.Listen)
+		c = secure.New(c, m.env.keyFile(m.cfg.Name), true, m.log) // UDP is the cable, so it pairs
 		m.mu.Lock()
 		p := player.New(m.r, m.v, c, m.env.clock, m.input, m.log)
 		m.player = p

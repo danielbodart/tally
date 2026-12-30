@@ -23,6 +23,7 @@ import (
 	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/playertest"
+	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/internal/testkit"
 	"github.com/danielbodart/tally/look/render"
@@ -203,7 +204,7 @@ func newAVRoom(t *testing.T, denonInput string) *avRoom {
 	r.ras, err = raster.New()
 	must(err)
 	net := playertest.NewNet(r.clk, 3, playertest.Faults{Loss: 0.1, Repeat: 0.1, Delay: 2 * time.Millisecond, Jitter: 5 * time.Millisecond})
-	r.sofa = &shown{Player: player.New(render.Renderer{M: m, Layout: cfg.Theme}, r.ras, net.Tally(), r.clk, func(in player.Input) {
+	r.sofa = &shown{Player: player.New(render.Renderer{M: m, Layout: cfg.Theme}, r.ras, secure.New(net.Tally(), &playertest.Memory{}, true, r.log), r.clk, func(in player.Input) {
 		if _, ok := in.(link.Connected); ok {
 			in = engine.PlayerConnected{}
 		}
@@ -213,7 +214,7 @@ func newAVRoom(t *testing.T, denonInput string) *avRoom {
 	r.deck = &deckTape{Surface: testkit.NewSurface(tape), keys: map[int]view.Key{}}
 	r.eng = engine.New(cfg, engine.Deps{Surface: r.deck, Players: map[string]engine.Player{"sofa": r.sofa},
 		Modules: mods, Art: testkit.NewArt(tape), Clock: r.clk, Log: r.log})
-	r.remote = playertest.New(net.Player(), r.clk, 1)
+	r.remote = playertest.New(playertest.NewSecure(net.Player(), r.clk, &playertest.Flash{}, true), r.clk, 1)
 	ctx, stop := context.WithCancel(context.Background())
 	var running sync.WaitGroup
 	r.eng.Start()

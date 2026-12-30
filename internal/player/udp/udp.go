@@ -1,12 +1,13 @@
 // Package udp carries the frames of a player over the network of its USB
 // cable. The address of tally is fixed, and tally answers to the address of
-// the newest Hello. There is only one player.
+// the newest frame. There is only one player.
 //
 // A firewall drops what the player sends, until tally sends something to
 // the player. So tally calls the player each second.
 //
-// The frames have no secret and no check of who sends them. So listen only
-// on the address of the cable.
+// It does not read the frames, and it checks only the address of the
+// sender: package secure does the rest. So listen only on the address of
+// the cable.
 package udp
 
 import (
@@ -17,7 +18,6 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/player/link"
-	"github.com/danielbodart/tally/internal/player/wire"
 )
 
 // callEvery is the time between two calls.
@@ -32,6 +32,7 @@ var ErrNoPlayer = errors.New("udp: no player yet")
 // Carrier is a link.Carrier over UDP.
 type Carrier struct {
 	conn   *net.UDPConn
+	player netip.Addr // takes frames only from here; any address if not valid
 	frames chan []byte
 	closed chan struct{}
 
@@ -39,8 +40,8 @@ type Carrier struct {
 	peer netip.AddrPort
 }
 
-// Listen opens the UDP address of tally, and calls the address of the
-// player, if it is not "".
+// Listen opens the UDP address of tally. It calls the address of the
+// player and takes no other sender, if that is not "".
 func Listen(addr, player string) (*Carrier, error) {
 	a, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {
@@ -57,10 +58,13 @@ func Listen(addr, player string) (*Carrier, error) {
 		return nil, err
 	}
 	c := &Carrier{conn: conn, frames: make(chan []byte, queued), closed: make(chan struct{})}
-	go c.read()
+	if to != nil {
+		c.player = to.AddrPort().Addr().Unmap()
+	}
 	if to != nil {
 		go c.call(to)
 	}
+	go c.read()
 	return c, nil
 }
 
@@ -111,19 +115,12 @@ func (c *Carrier) read() {
 		if err != nil {
 			continue // the cable is out, or the frame is too long
 		}
-		_, m, err := wire.Decode(buf[:n])
-		if err != nil {
+		if n == 0 || n > link.MaxFrame || c.player.IsValid() && c.player != from.Addr().Unmap() {
 			continue
 		}
 		c.mu.Lock()
-		if _, ok := m.(wire.Hello); ok {
-			c.peer = from
-		}
-		ours := c.peer == from
+		c.peer = from
 		c.mu.Unlock()
-		if !ours {
-			continue
-		}
 		select {
 		case c.frames <- append([]byte(nil), buf[:n]...):
 		default:
