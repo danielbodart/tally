@@ -3,10 +3,9 @@
 //! Nothing from the network is trusted: a wrong frame or block gives null.
 const std = @import("std");
 
-pub const version = 2;
-pub const max_data = 25; // in one frame
-pub const max_frame = 2 + max_data;
-pub const part_size = 17;
+pub const version = 3;
+pub const part_size = 16;
+pub const max_frame = 4 + part_size; // a full part. secure.zig adds up to the 25 bytes of the radio
 pub const window = 16; // parts that are asked for and are not here yet
 pub const max_block = 4096;
 pub const max_pages = 8;
@@ -27,11 +26,13 @@ pub const Buzz = enum(u8) { tick = 1, fail, find, _ };
 
 // The fields are in the order of the bytes.
 pub const Hello = struct { version: u8 = version, caps: Caps, width: u16 = max_w, height: u16 = max_h, battery: u8 = 255, on_power: bool = false, shown: u8 = 0, first: u8 = 1 };
-pub const Want = struct { id: Id, offset: u16, count: u8 };
+/// `ref` is a number of the load, which the parts bring back. `first` is the index of a part.
+pub const Want = struct { ref: u8, id: Id, first: u8, count: u8 };
 pub const Event = struct { seq: u8, age: u8 = 0, kind: Kind, code: u16 = 0, page: Id = 0, touch: u8 = 0 };
 pub const Pointer = struct { seq: u16 = 0, buttons: u8 = 0, taps: u8 = 0, holds: u8 = 0, x: u16 = 0, y: u16 = 0, wheel: u16 = 0, millis: u16 = 0 };
 pub const Root = struct { gen: u8, book: Id, next: u8 };
-pub const Part = struct { id: Id, offset: u16, total: u16, bytes: []const u8 };
+/// `last` is the index of the last part. No bytes: tally does not know the block.
+pub const Part = struct { ref: u8, index: u8, last: u8, bytes: []const u8 };
 pub const Ack = struct { next: u8 };
 pub const Feedback = struct { seq: u8, buzz: Buzz };
 
@@ -99,20 +100,23 @@ pub fn encode(session: u8, m: Message, buf: *[max_frame]u8) []const u8 {
     buf[0] = @intFromEnum(m);
     buf[1] = session;
     switch (m) {
+        .part => |v| return buf[0 .. 1 + put(v, buf[1..])],
         inline else => |v| return buf[0 .. 2 + put(v, buf[2..])],
     }
 }
 
-pub const Frame = struct { session: u8, message: Message };
+/// A part has no session: it is 0.
+pub const Frame = struct { session: u8 = 0, message: Message };
 
 /// The bytes of a part stay in the frame.
 pub fn decode(frame: []const u8) ?Frame {
     if (frame.len < 2 or frame.len > max_frame) return null;
+    if (frame[0] == @intFromEnum(Message.part)) return if (frame.len < 4) null else .{ .message = .{ .part = get(Part, frame[1..]) } };
     const d = frame[2..];
     inline for (@typeInfo(Message).@"union".fields) |f| {
         if (frame[0] == @intFromEnum(@field(std.meta.Tag(Message), f.name))) {
             const size = comptime sizeOf(f.type);
-            if (if (f.type == Part) d.len < size else d.len != size) return null;
+            if (d.len != size) return null;
             return .{ .session = frame[1], .message = @unionInit(Message, f.name, get(f.type, d)) };
         }
     }
@@ -243,9 +247,9 @@ const examples = @embedFile("messages.txt");
 fn expectMessage(got: Message, want: Message) !void {
     if (got == .part) {
         try std.testing.expectEqualSlices(u8, want.part.bytes, got.part.bytes);
-        try std.testing.expectEqual(want.part.id, got.part.id);
-        try std.testing.expectEqual(want.part.offset, got.part.offset);
-        return std.testing.expectEqual(want.part.total, got.part.total);
+        try std.testing.expectEqual(want.part.ref, got.part.ref);
+        try std.testing.expectEqual(want.part.index, got.part.index);
+        return std.testing.expectEqual(want.part.last, got.part.last);
     }
     try std.testing.expectEqual(want, got);
 }
@@ -292,16 +296,16 @@ test "the examples of Go: each message and block, both ways" {
         } else {
             const want: Message = switch (std.meta.stringToEnum(std.meta.Tag(Message), name).?) {
                 .hello => .{ .hello = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true }, .battery = 87, .on_power = true, .shown = 5, .first = 9 } },
-                .want => .{ .want = .{ .id = 0x11223344, .offset = 0x0155, .count = 16 } },
+                .want => .{ .want = .{ .ref = 21, .id = 0x11223344, .first = 20, .count = 16 } },
                 .event => .{ .event = .{ .seq = 7, .age = 3, .kind = .tap, .code = 0x0162, .page = 0xa1b2c3d4, .touch = 12 } },
                 .pointer => .{ .pointer = .{ .seq = 0x0201, .buttons = 1, .taps = 4, .holds = 5, .x = 0x0706, .y = 0x0908, .wheel = 0xffff, .millis = 0x0d0c } },
                 .root => .{ .root = .{ .gen = 6, .book = 0x55667788, .next = 10 } },
-                .part => .{ .part = .{ .id = 0x11223344, .offset = 34, .total = 38, .bytes = &.{ 1, 2, 3, 4 } } },
+                .part => .{ .part = .{ .ref = 21, .index = 2, .last = 5, .bytes = &.{ 1, 2, 3, 4 } } },
                 .ack => .{ .ack = .{ .next = 11 } },
                 .feedback => .{ .feedback = .{ .seq = 2, .buzz = .fail } },
             };
             const got = decode(b).?;
-            try std.testing.expectEqual(0x5a, got.session);
+            try std.testing.expectEqual(@as(u8, if (want == .part) 0 else 0x5a), got.session);
             try expectMessage(got.message, want);
             try std.testing.expectEqualSlices(u8, b, encode(0x5a, want, out[0..max_frame]));
             // A frame that is too short or too long is wrong. Only a part has no fixed size.

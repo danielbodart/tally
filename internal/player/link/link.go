@@ -31,6 +31,10 @@ const (
 	ageUnit = 10 * time.Millisecond
 )
 
+// MaxFrame is the most bytes in a frame of a carrier: the data of one
+// frame of the radio. The cable keeps the same limit.
+const MaxFrame = 25
+
 // Carrier takes frames to and from the player. It can lose them.
 type Carrier interface {
 	// Send sends a frame. It does not wait for the player.
@@ -372,17 +376,13 @@ func (s *Session) answer(w wire.Want) {
 		b, ok = s.shown.blocks[w.ID]
 	}
 	if !ok {
-		s.send(wire.Part{ID: w.ID, Offset: w.Offset})
+		s.send(wire.Part{Ref: w.Ref, Index: w.First})
 		return
 	}
-	at := int(w.Offset)
-	for range min(int(w.Count), wire.Window) {
-		if at >= len(b) {
-			return
-		}
-		end := min(at+wire.PartSize, len(b))
-		s.send(wire.Part{ID: w.ID, Offset: uint16(at), Total: uint16(len(b)), Bytes: b[at:end]})
-		at = end
+	last := (len(b) - 1) / wire.PartSize
+	for i := int(w.First); i <= min(last, int(w.First)+min(int(w.Count), wire.Window)-1); i++ {
+		at := i * wire.PartSize
+		s.send(wire.Part{Ref: w.Ref, Index: byte(i), Last: byte(last), Bytes: b[at:min(at+wire.PartSize, len(b))]})
 	}
 }
 

@@ -18,12 +18,12 @@ const file = "testdata/messages.txt"
 // fields shows.
 var (
 	messages = []Message{
-		Hello{Version: 2, Caps: CapTouch | CapHardKeys | CapIR | CapVibrate, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9},
-		Want{ID: 0x11223344, Offset: 0x0155, Count: 16},
+		Hello{Version: 3, Caps: CapTouch | CapHardKeys | CapIR | CapVibrate, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9},
+		Want{Ref: 21, ID: 0x11223344, First: 20, Count: 16},
 		Event{Seq: 7, Age: 3, Kind: Tap, Code: 0x0162, Page: 0xa1b2c3d4, Touch: 12},
 		Pointer{Seq: 0x0201, Buttons: 1, Taps: 4, Holds: 5, X: 0x0706, Y: 0x0908, Wheel: 0xffff, Millis: 0x0d0c},
 		Root{Gen: 6, Book: 0x55667788, Next: 10},
-		Part{ID: 0x11223344, Offset: 34, Total: 38, Bytes: []byte{1, 2, 3, 4}},
+		Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte{1, 2, 3, 4}},
 		Ack{Next: 11},
 		Feedback{Seq: 2, Buzz: BuzzFail},
 	}
@@ -71,6 +71,9 @@ func TestDecode(t *testing.T) {
 	for _, m := range messages {
 		frame := Encode(0x5a, m)
 		session, got, err := Decode(frame)
+		if _, isPart := m.(Part); isPart {
+			session += 0x5a
+		}
 		if err != nil || session != 0x5a || !reflect.DeepEqual(got, m) {
 			t.Errorf("%x is %#v, %v, want %#v", frame, got, err, m)
 		}
@@ -84,10 +87,10 @@ func TestDecode(t *testing.T) {
 		}
 	}
 	full := Encode(1, Part{Bytes: make([]byte, PartSize)})
-	if len(full) != 2+MaxData {
+	if len(full) != MaxFrame {
 		t.Errorf("a full part has %d bytes", len(full))
 	}
-	for _, bad := range [][]byte{nil, {1}, {9, 1}, append(full, 0)} {
+	for _, bad := range [][]byte{nil, {1}, {9, 1}, {0x82, 1, 2}, append(full, 0)} {
 		if _, _, err := Decode(bad); err == nil {
 			t.Errorf("no error for %x", bad)
 		}

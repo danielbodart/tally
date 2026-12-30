@@ -41,7 +41,7 @@ class Blocks(dict):
     def book(self, pages, keys=(), turn=0, open_=0, stay=False):
         """keys: (code, flags, hold in 20 ms, protocol, frames, signal)"""
         k = self.add(bytes([len(keys)]) + b"".join(struct.pack("<HBBBBI", *x) for x in keys))
-        return self.add(struct.pack("<BBBBIB", 2, turn, open_, len(pages), k, stay) + b"".join(struct.pack("<I", p) for p in pages))
+        return self.add(struct.pack("<BBBBIB", 3, turn, open_, len(pages), k, stay) + b"".join(struct.pack("<I", p) for p in pages))
 
 
 ALL = ("sky", "googletv", "bluray", "alloff", "switch", "pc", "playstation", "lights")
@@ -97,7 +97,7 @@ class Tally(threading.Thread):
 
     def send(self, kind, data):
         if self.peer and not self.muted:
-            self.sock.sendto(bytes([kind, self.session]) + data, self.peer)
+            self.sock.sendto(bytes([kind] if kind == 0x82 else [kind, self.session]) + data, self.peer)
 
     def root(self):
         if self.book:
@@ -143,10 +143,11 @@ class Tally(threading.Thread):
         elif session != self.known:
             return
         elif kind == 2:
-            id_, at, count = struct.unpack("<IHB", d)
+            ref, id_, first, count = struct.unpack("<BIBB", d)
             b = self.blocks.get(id_, b"")
-            for n in range(at, min(len(b), at + 17 * count), 17) or [at]:
-                self.send(0x82, struct.pack("<IHH", id_, n, len(b)) + b[n:n + 17])
+            last = max(len(b) - 1, 0) // 16
+            for n in range(first, min(last + 1, first + count)) if b else [first]:
+                self.send(0x82, bytes([ref, n, last]) + b[16 * n:16 * n + 16])
         elif kind == 3 and self.acks:
             e = struct.unpack("<BBBHIB", d)  # seq, age, kind, code, page, touch
             if e[0] == self.next:
@@ -319,7 +320,7 @@ def first(t, r):
     r.wait("tally: gone" if t.muted else "tally: connected")
     r.shot("waiting")
     started(t, r)
-    assert t.hello[:4] == (2, 15, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
+    assert t.hello[:4] == (3, 15, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
     px = r.shot()
     assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
 

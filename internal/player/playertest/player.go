@@ -50,6 +50,7 @@ type Player struct {
 	page     int
 	blocks   map[wire.ID][]byte
 	loads    map[wire.ID]*load
+	ref      byte // of the last load
 	events   []*event // those that tally did not acknowledge
 	first    byte     // the Seq of events[0], or of the next event
 	pointer  wire.Pointer
@@ -62,6 +63,7 @@ type Player struct {
 }
 
 type load struct {
+	ref   byte
 	bytes []byte // nil while the size is not known
 	have  []bool
 	asked []time.Time // of each part
@@ -271,6 +273,10 @@ func (p *Player) sendEvents() {
 }
 
 func (p *Player) take(session byte, m wire.Message) {
+	if m, ok := m.(wire.Part); ok { // it has no session
+		p.part(m)
+		return
+	}
 	if !p.hasTally || session != p.tally {
 		if p.hasTally && session == p.oldTally {
 			return // it was late on its way
@@ -290,8 +296,6 @@ func (p *Player) take(session byte, m wire.Message) {
 		}
 	case wire.Ack:
 		p.acked(m.Next)
-	case wire.Part:
-		p.part(m)
 	case wire.Feedback:
 		if d := steps(p.feedback, m.Seq); p.feedback == 0 || d > 0 && d < 128 {
 			if p.feedback != 0 {
@@ -312,29 +316,39 @@ func (p *Player) acked(nextSeq byte) {
 }
 
 func (p *Player) part(m wire.Part) {
-	l := p.loads[m.ID]
+	var id wire.ID
+	for k, l := range p.loads {
+		if l.ref == m.Ref {
+			id = k
+		}
+	}
+	l := p.loads[id]
 	switch {
 	case l == nil:
 		return
-	case m.Total == 0:
+	case len(m.Bytes) == 0:
 		p.unknown = true
 		return
-	case l.bytes == nil:
-		l.bytes = make([]byte, m.Total)
-		n := (int(m.Total) + wire.PartSize - 1) / wire.PartSize
+	case l.have == nil:
+		n := int(m.Last) + 1
+		l.bytes = make([]byte, n*wire.PartSize)
 		l.have = make([]bool, n)
 		l.asked = append(l.asked, make([]time.Time, n)...)[:n]
 	}
-	i := int(m.Offset) / wire.PartSize
-	if int(m.Total) != len(l.bytes) || i >= len(l.have) || int(m.Offset)+len(m.Bytes) > len(l.bytes) {
+	i, last := int(m.Index), len(l.have)-1
+	if int(m.Last) != last || i > last || i < last && len(m.Bytes) != wire.PartSize {
 		return
 	}
-	copy(l.bytes[m.Offset:], m.Bytes)
+	at := i * wire.PartSize
+	copy(l.bytes[at:], m.Bytes)
+	if i == last {
+		l.bytes = l.bytes[:at+len(m.Bytes)]
+	}
 	l.have[i] = true
 	if !slices.Contains(l.have, false) {
-		delete(p.loads, m.ID)
-		if wire.IDOf(l.bytes) == m.ID {
-			p.blocks[m.ID] = l.bytes
+		delete(p.loads, id)
+		if wire.IDOf(l.bytes) == id {
+			p.blocks[id] = l.bytes
 		}
 	}
 	p.pull()
@@ -365,7 +379,8 @@ func (p *Player) pull() {
 	for _, id := range missing {
 		l := p.loads[id]
 		if l == nil {
-			l = &load{asked: make([]time.Time, guess)}
+			p.ref++
+			l = &load{ref: p.ref, asked: make([]time.Time, guess)}
 			p.loads[id] = l
 		}
 		for i := 0; i < len(l.asked) && free > 0; i++ {
@@ -376,7 +391,7 @@ func (p *Player) pull() {
 				i++
 			}
 			if i > first {
-				p.send(wire.Want{ID: id, Offset: uint16(first * wire.PartSize), Count: byte(i - first)})
+				p.send(wire.Want{Ref: l.ref, ID: id, First: byte(first), Count: byte(i - first)})
 			}
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/wire"
 )
 
@@ -101,7 +102,7 @@ func (c *Carrier) call(player *net.UDPAddr) {
 func (c *Carrier) read() {
 	defer close(c.frames)
 	defer close(c.closed)
-	var buf [2 + wire.MaxData + 1]byte // one more, so that a longer frame shows
+	var buf [link.MaxFrame + 1]byte // one more, so that a longer frame shows
 	for {
 		n, from, err := c.conn.ReadFromUDPAddrPort(buf[:])
 		if errors.Is(err, net.ErrClosed) {

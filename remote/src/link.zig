@@ -26,20 +26,23 @@ const first_parts = 4; // to ask for while the size of a block is not known
 /// A block on its way.
 const Slot = struct {
     id: Id = 0, // 0 is a free slot
+    ref: u8 = 0, // the number of this load, so that a late part of another one does no harm
     must: bool = false,
-    total: usize = 0, // 0: not known yet
+    sized: bool = false, // `parts` is right, and not a guess
     parts: usize = 0,
+    len: usize = 0, // of the block, when the last part is here
     got: Set = .initEmpty(),
     asked: Set = .initEmpty(), // and also the ones that are here
     bytes: [wire.max_block]u8 = @splat(0),
 
-    const Set = std.StaticBitSet((wire.max_block + wire.part_size - 1) / wire.part_size);
+    const Set = std.StaticBitSet(@divExact(wire.max_block, wire.part_size));
 
     /// Not the bytes: they are many, and `got` tells which ones are right.
-    fn reset(s: *Slot, id: Id, must: bool) void {
+    fn reset(s: *Slot, id: Id, must: bool, ref: u8) void {
         s.id = id;
+        s.ref = ref;
         s.must = must;
-        s.total = 0;
+        s.sized = false;
         s.parts = first_parts;
         s.got = .initEmpty();
         s.asked = .initEmpty();
@@ -69,6 +72,7 @@ pub const Link = struct {
     loading: bool = false,
     look: bool = false, // blocks came, so other ones can be missing now
     slots: [8]Slot = @splat(.{}),
+    loads: u8 = 0, // the ref of the last one
     progress_at: i64 = 0,
 
     events: [16]Waiting = @splat(.{ .event = .{ .seq = 0, .kind = .tap }, .at = 0, .queued = 0 }),
@@ -162,7 +166,7 @@ pub const Link = struct {
             .root, .part, .ack, .feedback => {},
             else => return,
         }
-        if (l.peer != f.session) { // tally started again
+        if (f.message != .part and l.peer != f.session) { // tally started again
             l.peer = f.session;
             l.root = null;
             l.feedback = null;
@@ -210,31 +214,33 @@ pub const Link = struct {
     }
     fn newPart(l: *Link, p: wire.Part, t: i64) void {
         const s = for (&l.slots) |*s| {
-            if (s.id == p.id and s.id != 0) break s;
+            if (s.ref == p.ref and s.id != 0) break s;
         } else return;
-        if (p.total == 0) { // tally does not know it: the next Root tells what is new
+        if (p.bytes.len == 0) { // tally does not know it: the next Root tells what is new
             if (s.must) return l.stop("tally does not know a block");
             s.id = 0;
             l.look = false;
             return;
         }
-        if (p.total > wire.max_block or p.offset % wire.part_size != 0 or p.offset >= p.total) return;
-        if (p.bytes.len != @min(wire.part_size, p.total - p.offset) or (s.total != 0 and s.total != p.total)) return;
-        if (s.total == 0) {
-            s.total = p.total;
-            s.parts = (s.total + wire.part_size - 1) / wire.part_size;
-            for (s.parts..@max(s.parts, first_parts)) |n| s.asked.unset(n);
+        const n: usize = p.index;
+        const parts = @as(usize, p.last) + 1;
+        if (n >= parts or p.bytes.len > wire.part_size or (n < p.last and p.bytes.len != wire.part_size)) return;
+        if (s.sized and s.parts != parts) return;
+        if (!s.sized) {
+            s.sized = true;
+            s.parts = parts;
+            for (parts..@max(parts, first_parts)) |k| s.asked.unset(k);
         }
-        const n = p.offset / wire.part_size;
         if (s.got.isSet(n)) return;
         s.got.set(n);
         s.asked.set(n);
-        @memcpy(s.bytes[p.offset..][0..p.bytes.len], p.bytes);
+        @memcpy(s.bytes[n * wire.part_size ..][0..p.bytes.len], p.bytes);
+        if (n == p.last) s.len = n * wire.part_size + p.bytes.len;
         l.progress_at = t;
         if (s.got.count() < s.parts) return;
-        const block = s.bytes[0..s.total];
+        const block = s.bytes[0..s.len];
         if (wire.idOf(block) != s.id) { // wrong bytes: ask again, but not at once
-            s.reset(s.id, s.must);
+            s.reset(s.id, s.must, l.newRef());
             for (0..first_parts) |k| s.asked.set(k);
             return;
         }
@@ -247,6 +253,10 @@ pub const Link = struct {
         if (!l.store.put(s.id, block)) return l.stop("the book is too large");
         s.id = 0;
         l.look = true;
+    }
+    fn newRef(l: *Link) u8 {
+        l.loads +%= 1;
+        return l.loads;
     }
     /// Ends the load. The last book stays, and the next Root starts again.
     fn stop(l: *Link, why: []const u8) void {
@@ -274,7 +284,7 @@ pub const Link = struct {
                 }
                 if (s.id == 0) free = s;
             }
-            (free orelse return error.Stop).reset(id, must);
+            (free orelse return error.Stop).reset(id, must, f.link.newRef());
         }
     };
     /// The next step of a load.
@@ -319,7 +329,7 @@ pub const Link = struct {
                     s.asked.set(n);
                     asked += 1;
                 }
-                l.send(.{ .want = .{ .id = s.id, .offset = @intCast(from * wire.part_size), .count = @intCast(n - from) } });
+                l.send(.{ .want = .{ .ref = s.ref, .id = s.id, .first = @intCast(from), .count = @intCast(n - from) } });
             }
         };
     }
@@ -428,11 +438,12 @@ const Peer = struct {
             .want => |w| {
                 testing.expect(w.count >= 1 and w.count <= wire.window) catch unreachable;
                 p.asked += w.count;
-                const b = p.blocks.get(w.id) orelse return p.say(.{ .part = .{ .id = w.id, .offset = w.offset, .total = 0, .bytes = "" } });
-                for (0..w.count) |n| {
-                    const at = w.offset + n * wire.part_size;
-                    if (at >= b.len) break;
-                    p.say(.{ .part = .{ .id = w.id, .offset = @intCast(at), .total = @intCast(b.len), .bytes = b[at..@min(b.len, at + wire.part_size)] } });
+                const b = p.blocks.get(w.id) orelse return p.say(.{ .part = .{ .ref = w.ref, .index = w.first, .last = 0, .bytes = "" } });
+                const last = (b.len - 1) / wire.part_size;
+                for (w.first..@as(usize, w.first) + w.count) |n| {
+                    if (n > last) break;
+                    const at = n * wire.part_size;
+                    p.say(.{ .part = .{ .ref = w.ref, .index = @intCast(n), .last = @intCast(last), .bytes = b[at..@min(b.len, at + wire.part_size)] } });
                 }
             },
             .event => |e| if (p.acks) {
@@ -699,12 +710,11 @@ test "tally starts again during a load, and the store is full" {
     while (r.link.store.fits(4)) : (n += 1) _ = r.link.store.put(wire.idOf(std.mem.asBytes(&n)), std.mem.asBytes(&n));
     r.peer.gen = 2;
     r.peer.book = makeBook(r.peer.blocks, 2, 1, 1);
-    const block = r.peer.blocks.get(r.peer.book).?;
     var b: [wire.max_frame]u8 = undefined;
     r.link.receive(wire.encode(77, .{ .root = .{ .gen = 2, .book = r.peer.book, .next = 1 } }, &b), r.peer.now);
     try testing.expect(r.link.loading);
-    // A part of the block comes from the new session, before its Root.
-    r.link.receive(wire.encode(78, .{ .part = .{ .id = r.peer.book, .offset = 0, .total = @intCast(block.len), .bytes = block } }, &b), r.peer.now);
+    // An Ack comes from the new session, before its Root.
+    r.link.receive(wire.encode(78, .{ .ack = .{ .next = 1 } }, &b), r.peer.now);
     try testing.expect(!r.link.loading);
     try r.expectShown(shown);
     r.peer.session = 78;
@@ -750,16 +760,15 @@ test "wrong frames change nothing outside" {
         b[1] = random.uintLessThan(u8, 2);
         const len: usize = switch (b[0]) {
             0x81 => 8,
-            0x82 => random.intRangeAtMost(usize, 10, 27),
+            0x82 => random.intRangeAtMost(usize, 3, 21),
             0x83 => 3,
             else => 4,
         };
         // Mostly parts of a block that is on its way, with small numbers.
         if (b[0] == 0x82) {
-            std.mem.writeInt(u32, b[2..6], r.link.slots[random.uintLessThan(usize, 8)].id, .little);
-            b[7] &= 0x1f;
-            b[9] &= 0x1f;
-            if (random.boolean()) std.mem.writeInt(u16, b[6..8], @as(u16, random.uintLessThan(u8, 6)) * 17, .little);
+            b[1] = r.link.slots[random.uintLessThan(usize, 8)].ref;
+            if (random.boolean()) b[2] &= 7;
+            if (random.boolean()) b[3] &= 7;
         }
         r.link.receive(b[0..len], t);
         if (random.uintLessThan(u8, 8) == 0) _ = r.link.event(.{ .kind = .tap }, t, t);

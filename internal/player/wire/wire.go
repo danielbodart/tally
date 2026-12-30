@@ -1,10 +1,10 @@
 // Package wire gives the messages between tally and a player: a remote
 // with its own screen that shows what tally sends. It has no I/O.
 //
-// A frame is a type, the session of the sender, and at most MaxData
-// bytes. That is what one frame of the radio carries, and the cable
-// keeps the same limit. A frame can get lost, come twice, or come late.
-// Numbers are little endian.
+// A frame is a type, the session of the sender, and the data. A Part has
+// no session. Package secure seals each frame in the 25 bytes that one
+// frame of the radio carries, and the cable keeps the same limit. A frame
+// can get lost, come twice, or come late. Numbers are little endian.
 //
 // Everything that the screen shows is a block (block.go): bytes with an
 // id that comes from the bytes. tally says which Book is the newest with
@@ -23,13 +23,13 @@ import (
 
 // Version is the version of the format. Another version in a Hello means
 // that the program on the player must change.
-const Version = 2
+const Version = 3
 
 const (
-	// MaxData is the most data in one frame.
-	MaxData = 25
-	// PartSize is the most bytes of a block in one Part.
-	PartSize = 17
+	// MaxFrame is the most bytes in a frame: those of a full Part.
+	MaxFrame = 4 + PartSize
+	// PartSize is the bytes of a block in each Part but the last one.
+	PartSize = 16
 	// Window is the most parts that a player asks for and does not have yet.
 	Window = 16
 )
@@ -78,11 +78,13 @@ type Hello struct {
 	First   byte // the Seq of the oldest event that tally did not acknowledge, or of the next one
 }
 
-// Want asks for Count parts of a block, from Offset on.
+// Want asks for Count parts of a block, from the part First on. The parts
+// come back with Ref, a number that the player gives to each load.
 type Want struct {
-	ID     ID
-	Offset uint16
-	Count  byte
+	Ref   byte
+	ID    ID
+	First byte
+	Count byte
 }
 
 // Kind is what an Event tells.
@@ -131,12 +133,12 @@ type Root struct {
 	Next byte // the Seq of the event that tally expects, as in Ack
 }
 
-// Part is some bytes of a block.
+// Part is some bytes of a block, or none if tally does not know the block.
 type Part struct {
-	ID     ID
-	Offset uint16
-	Total  uint16 // the size of the block; 0 if tally does not know the block
-	Bytes  []byte // at most PartSize
+	Ref   byte // of the Want
+	Index byte
+	Last  byte   // the Index of the last part of the block
+	Bytes []byte // PartSize, and 1 to PartSize in the last part
 }
 
 // Ack tells which event tally expects: it has each one before it.
@@ -183,7 +185,7 @@ func (m Hello) data(b []byte) []byte {
 }
 
 func (m Want) data(b []byte) []byte {
-	return append(le.AppendUint16(le.AppendUint32(b, uint32(m.ID)), m.Offset), m.Count)
+	return append(le.AppendUint32(append(b, m.Ref), uint32(m.ID)), m.First, m.Count)
 }
 
 func (m Event) data(b []byte) []byte {
@@ -204,8 +206,7 @@ func (m Root) data(b []byte) []byte {
 }
 
 func (m Part) data(b []byte) []byte {
-	b = le.AppendUint16(le.AppendUint16(le.AppendUint32(b, uint32(m.ID)), m.Offset), m.Total)
-	return append(b, m.Bytes...)
+	return append(append(b, m.Ref, m.Index, m.Last), m.Bytes...)
 }
 
 func (m Ack) data(b []byte) []byte      { return append(b, m.Next) }
@@ -213,25 +214,32 @@ func (m Feedback) data(b []byte) []byte { return append(b, m.Seq, byte(m.Buzz)) 
 
 // Encode gives the frame of a message.
 func Encode(session byte, m Message) []byte {
-	return m.data([]byte{byte(m.kind()), session})
+	head := []byte{byte(m.kind()), session}
+	if m.kind() == TypePart {
+		head = head[:1]
+	}
+	return m.data(head)
 }
 
 // ErrFrame is a frame with a wrong size or an unknown type.
 var ErrFrame = errors.New("wire: wrong frame")
 
-// Decode reads a frame. The bytes of a Part stay in the frame.
+// Decode reads a frame. The bytes of a Part stay in the frame, and its
+// session is 0.
 func Decode(frame []byte) (session byte, m Message, err error) {
-	if len(frame) < 2 || len(frame) > 2+MaxData {
+	if len(frame) < 2 || len(frame) > MaxFrame {
 		return 0, nil, ErrFrame
+	}
+	if Type(frame[0]) == TypePart {
+		if len(frame) < 4 {
+			return 0, nil, ErrFrame
+		}
+		return 0, Part{frame[1], frame[2], frame[3], frame[4:]}, nil
 	}
 	d := frame[2:]
 	size := map[Type]int{TypeHello: 10, TypeWant: 7, TypeEvent: 10, TypePointer: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
 	t := Type(frame[0])
-	if t == TypePart {
-		if len(d) < 8 {
-			return 0, nil, ErrFrame
-		}
-	} else if n, ok := size[t]; !ok || len(d) != n {
+	if n, ok := size[t]; !ok || len(d) != n {
 		return 0, nil, ErrFrame
 	}
 	id := func(at int) ID { return ID(le.Uint32(d[at:])) }
@@ -239,15 +247,13 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 	case TypeHello:
 		m = Hello{d[0], Caps(d[1]), le.Uint16(d[2:]), le.Uint16(d[4:]), d[6], d[7] != 0, d[8], d[9]}
 	case TypeWant:
-		m = Want{id(0), le.Uint16(d[4:]), d[6]}
+		m = Want{d[0], id(1), d[5], d[6]}
 	case TypeEvent:
 		m = Event{d[0], d[1], Kind(d[2]), le.Uint16(d[3:]), id(5), d[9]}
 	case TypePointer:
 		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
 	case TypeRoot:
 		m = Root{d[0], id(1), d[5]}
-	case TypePart:
-		m = Part{id(0), le.Uint16(d[4:]), le.Uint16(d[6:]), d[8:]}
 	case TypeAck:
 		m = Ack{d[0]}
 	case TypeFeedback:
