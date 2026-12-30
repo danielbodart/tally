@@ -1,0 +1,257 @@
+// Package wire gives the messages between tally and a player: a remote
+// with its own screen that shows what tally sends. It has no I/O.
+//
+// A frame is a type, the session of the sender, and at most MaxData
+// bytes. That is what one frame of the radio carries, and the cable
+// keeps the same limit. A frame can get lost, come twice, or come late.
+// Numbers are little endian.
+//
+// Everything that the screen shows is a block (block.go): bytes with an
+// id that comes from the bytes. tally says which Book is the newest with
+// a Root. The player asks for each block that it does not have with a
+// Want, and gets Parts. So a loss, a restart and a new design need no
+// other message.
+//
+// testdata/messages.txt has an example of each message and block. The
+// tests of the player (remote/src/wire.zig) read the same file.
+package wire
+
+import (
+	"encoding/binary"
+	"errors"
+)
+
+// Version is the version of the format. Another version in a Hello means
+// that the program on the player must change.
+const Version = 1
+
+const (
+	// MaxData is the most data in one frame.
+	MaxData = 25
+	// PartSize is the most bytes of a block in one Part.
+	PartSize = 17
+	// Window is the most parts that a player asks for and does not have yet.
+	Window = 16
+)
+
+// Type is the type of a message. A type with the high bit goes to the player.
+type Type byte
+
+const (
+	TypeHello   Type = 0x01
+	TypeWant    Type = 0x02
+	TypeEvent   Type = 0x03
+	TypePointer Type = 0x04
+
+	TypeRoot     Type = 0x81
+	TypePart     Type = 0x82
+	TypeAck      Type = 0x83
+	TypeFeedback Type = 0x84
+)
+
+// Message is one of the messages of this package.
+type Message interface {
+	kind() Type
+	data(b []byte) []byte
+}
+
+// Caps are the abilities of a player.
+type Caps byte
+
+const (
+	CapTouch    Caps = 1 << iota // a touchscreen that reports a finger while it moves
+	CapHardKeys                  // keys beside the screen
+	CapIR                        // an infrared transmitter
+	CapVibrate
+)
+
+// Hello is what a player sends when its session starts, each second while
+// its display is on, and when a value changes. tally answers with a Root.
+type Hello struct {
+	Version byte
+	Caps    Caps
+	Width   uint16
+	Height  uint16
+	Battery byte // percent, or 255 if it is not known
+	OnPower bool
+	Shown   byte // the Gen of the Root that shows, 0 for none
+	First   byte // the Seq of the oldest event that tally did not acknowledge, or of the next one
+}
+
+// Want asks for Count parts of a block, from Offset on.
+type Want struct {
+	ID     ID
+	Offset uint16
+	Count  byte
+}
+
+// Kind is what an Event tells.
+type Kind byte
+
+const (
+	// KeyPress, KeyHold, KeyRepeat and KeyRelease are for a hard key: Code
+	// is its Linux key code. The key table (Keys) says which ones come.
+	KeyPress Kind = iota + 1
+	KeyHold
+	KeyRepeat
+	KeyRelease
+	// Tap and Hold are for an item of a page.
+	Tap
+	Hold
+)
+
+// Event is a key or a touch. The player sends it again until tally
+// acknowledges it, and tally takes each Seq once and in order.
+type Event struct {
+	Seq   byte // 1 to 255, then 1 again
+	Age   byte // how long ago it was, in 10 ms, at most 255
+	Kind  Kind
+	Code  uint16
+	Page  ID // the page of the touch
+	Touch byte
+}
+
+// Pointer is the state of a page's Pad. All values but Buttons are totals
+// that wrap round, so a lost message costs nothing when the next one comes.
+type Pointer struct {
+	Seq     uint16
+	Buttons byte // the hard buttons that are down: bit 0 left, bit 1 right
+	Taps    byte
+	Holds   byte
+	X, Y    uint16 // units of the touch sensor, with the acceleration of the player
+	Wheel   uint16
+	Millis  uint16 // the time on the player
+}
+
+// Root names the newest Book. tally sends it when the book changes, as an
+// answer to a Hello, and each second.
+type Root struct {
+	Gen  byte // 1 to 255, then 1 again
+	Book ID
+	Next byte // the Seq of the event that tally expects, as in Ack
+}
+
+// Part is some bytes of a block.
+type Part struct {
+	ID     ID
+	Offset uint16
+	Total  uint16 // the size of the block; 0 if tally does not know the block
+	Bytes  []byte // at most PartSize
+}
+
+// Ack tells which event tally expects: it has each one before it.
+type Ack struct{ Next byte }
+
+// Buzz is what a Feedback does.
+type Buzz byte
+
+const (
+	BuzzTick Buzz = iota + 1 // one short pulse
+	BuzzFail                 // two long pulses
+	BuzzFind                 // lights and pulses until a touch or a key
+)
+
+// Feedback makes the player buzz. Seq changes for each one, and the player
+// does nothing for the first one of a session, or for the last one again.
+type Feedback struct {
+	Seq  byte
+	Buzz Buzz
+}
+
+func (Hello) kind() Type    { return TypeHello }
+func (Want) kind() Type     { return TypeWant }
+func (Event) kind() Type    { return TypeEvent }
+func (Pointer) kind() Type  { return TypePointer }
+func (Root) kind() Type     { return TypeRoot }
+func (Part) kind() Type     { return TypePart }
+func (Ack) kind() Type      { return TypeAck }
+func (Feedback) kind() Type { return TypeFeedback }
+
+var le = binary.LittleEndian
+
+func oneIf(v bool) byte {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+func (m Hello) data(b []byte) []byte {
+	b = append(b, m.Version, byte(m.Caps))
+	b = le.AppendUint16(le.AppendUint16(b, m.Width), m.Height)
+	return append(b, m.Battery, oneIf(m.OnPower), m.Shown, m.First)
+}
+
+func (m Want) data(b []byte) []byte {
+	return append(le.AppendUint16(le.AppendUint32(b, uint32(m.ID)), m.Offset), m.Count)
+}
+
+func (m Event) data(b []byte) []byte {
+	b = le.AppendUint16(append(b, m.Seq, m.Age, byte(m.Kind)), m.Code)
+	return append(le.AppendUint32(b, uint32(m.Page)), m.Touch)
+}
+
+func (m Pointer) data(b []byte) []byte {
+	b = append(le.AppendUint16(b, m.Seq), m.Buttons, m.Taps, m.Holds)
+	for _, v := range [...]uint16{m.X, m.Y, m.Wheel, m.Millis} {
+		b = le.AppendUint16(b, v)
+	}
+	return b
+}
+
+func (m Root) data(b []byte) []byte {
+	return append(le.AppendUint32(append(b, m.Gen), uint32(m.Book)), m.Next)
+}
+
+func (m Part) data(b []byte) []byte {
+	b = le.AppendUint16(le.AppendUint16(le.AppendUint32(b, uint32(m.ID)), m.Offset), m.Total)
+	return append(b, m.Bytes...)
+}
+
+func (m Ack) data(b []byte) []byte      { return append(b, m.Next) }
+func (m Feedback) data(b []byte) []byte { return append(b, m.Seq, byte(m.Buzz)) }
+
+// Encode gives the frame of a message.
+func Encode(session byte, m Message) []byte {
+	return m.data([]byte{byte(m.kind()), session})
+}
+
+// ErrFrame is a frame with a wrong size or an unknown type.
+var ErrFrame = errors.New("wire: wrong frame")
+
+// Decode reads a frame. The bytes of a Part stay in the frame.
+func Decode(frame []byte) (session byte, m Message, err error) {
+	if len(frame) < 2 || len(frame) > 2+MaxData {
+		return 0, nil, ErrFrame
+	}
+	d := frame[2:]
+	size := map[Type]int{TypeHello: 10, TypeWant: 7, TypeEvent: 10, TypePointer: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
+	t := Type(frame[0])
+	if t == TypePart {
+		if len(d) < 8 {
+			return 0, nil, ErrFrame
+		}
+	} else if n, ok := size[t]; !ok || len(d) != n {
+		return 0, nil, ErrFrame
+	}
+	id := func(at int) ID { return ID(le.Uint32(d[at:])) }
+	switch t {
+	case TypeHello:
+		m = Hello{d[0], Caps(d[1]), le.Uint16(d[2:]), le.Uint16(d[4:]), d[6], d[7] != 0, d[8], d[9]}
+	case TypeWant:
+		m = Want{id(0), le.Uint16(d[4:]), d[6]}
+	case TypeEvent:
+		m = Event{d[0], d[1], Kind(d[2]), le.Uint16(d[3:]), id(5), d[9]}
+	case TypePointer:
+		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
+	case TypeRoot:
+		m = Root{d[0], id(1), d[5]}
+	case TypePart:
+		m = Part{id(0), le.Uint16(d[4:]), le.Uint16(d[6:]), d[8:]}
+	case TypeAck:
+		m = Ack{d[0]}
+	case TypeFeedback:
+		m = Feedback{d[0], Buzz(d[1])}
+	}
+	return frame[1], m, nil
+}

@@ -163,7 +163,7 @@ func codecDrivers() []string {
 
 // pure are the packages with no system integration: no command, no
 // D-Bus, no HID, no network.
-var pure = append([]string{"look", "jsfmt", "clock", "retry", "desktopentry", "internal/input", "internal/jsonx", "internal/state",
+var pure = append([]string{"look", "internal/player/wire", "internal/player/link", "jsfmt", "clock", "retry", "desktopentry", "internal/input", "internal/jsonx", "internal/state",
 	"internal/core", "internal/module", "internal/face", "internal/panel", "internal/config", "internal/engine"},
 	codecDrivers()...)
 
