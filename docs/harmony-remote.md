@@ -169,7 +169,7 @@ These are Dan's decisions.
 8. **The look is the look of the deck**: the same faces, colours, states and fonts.
 9. **A page that is too tall scrolls up and down.**
 10. **tally drives the screen.** The program on the remote only plays what tally sends.
-11. **Each surface is independent.** The deck and the remote share only the state of the devices.
+11. **Each surface is independent.** The deck and the remote share only the state of the devices and the work queue.
 
 The keys of the deck give this list:
 
@@ -383,7 +383,11 @@ One engine has the deck and the remotes. The one-loop rule of [`architecture.md`
 | The rate of the navigation steps | The work queue |
 
 - A newer press stops the older composite action, on any screen, because the devices are shared.
-- A press on the remote does not wake the deck, and does not change its page or its strip.
+- A press on the remote does not wake the deck, and does not change its page.
+- The work queue belongs to the shared devices. So each screen can show the steps of a press, whichever screen it came from.
+- A failure marks the pressed key on all screens. The steps show which one failed.
+- While the press of a source runs, no other source becomes live. For example, the Denon comes on with its last input.
+  A source that was live before the press stays so until it loses it. The end of the press shows the true state.
 - The dials, the big views, the configuration mode and the brightness stay on the deck.
 - A double tap works only on the deck.
 

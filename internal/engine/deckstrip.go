@@ -44,92 +44,23 @@ type stripState struct {
 	// timer ends the view.
 	timer clock.Timer
 	gen   int
-	// q is the work queue of a press.
-	q queueState
+	// closed is the press whose work queue a person closed: it does not
+	// come back.
+	closed *press
+	// workTimer draws the work queue again when an entry goes.
+	workTimer clock.Timer
+	workGen   int
 }
 
-// queueState is the work queue of the press that shows it.
-type queueState struct {
-	// run is the press, or nil for none. steps are its steps, with their
-	// status. ended tells that the press ended.
-	run   *press
-	steps []core.Step
-	ended bool
-	// finished gives the time when each entry ended well, by its key.
-	finished map[string]time.Time
-	timer    clock.Timer
-	gen      int
-	// failTimer closes a queue that ended with a failure after
-	// theme.strip.failMs.
-	failTimer clock.Timer
-}
-
-// queueEntry is one entry of the work queue: a task, or a step in no
-// task.
-type queueEntry struct {
-	key, label, hint string
-	status           view.StepStatus
-	detail           string
-	hidden           bool
-}
-
-// The deck is the reporter of its presses: it shows the work queue, and
-// the error of a failed press, on the strip.
+// The deck is the reporter of its presses: it shows the error of a failed
+// press on the strip.
 var _ reporter = (*deck)(nil)
 
-// tookQueue shows the work queue of a press, in place of an older one.
-func (d *deck) tookQueue(p *press) {
-	d.stopQueue()
-	q := &d.strip.q
-	q.run, q.steps, q.ended, q.finished = p, slices.Clone(p.steps), false, map[string]time.Time{}
-	d.showQueue()
-}
-
-// lostQueue closes the work queue of a press that a newer press stopped.
-func (d *deck) lostQueue(p *press) {
-	if d.strip.q.run == p {
-		d.closeQueue()
-	}
-}
-
-// stepped shows the new status of a step while the work queue of its
-// press shows. A step that checks tells what it sees in r.Notice.
-func (d *deck) stepped(p *press, path string, st core.StepStatus, r core.Result) {
-	q := &d.strip.q
-	if q.run != p {
-		return
-	}
-	for i := range q.steps {
-		if q.steps[i].Path != path {
-			continue
-		}
-		q.steps[i].Status, q.steps[i].Reason = st, ""
-		switch st {
-		case core.StepChecking:
-			q.steps[i].Reason = r.Notice
-		case core.StepFailed:
-			q.steps[i].Reason = core.Reason(r)
-		}
-	}
-	d.showQueue()
-}
-
-// ended shows the error of a failed press, or ends the work queue of
-// the press.
+// ended shows the error of a failed press of the deck, if the work queue
+// does not show it.
 func (d *deck) ended(p *press, r core.Result) {
 	s := &d.strip
-	if s.q.run == p {
-		// The queue shows each entry until its hold time ends; a failure
-		// stays until an input, or for theme.strip.failMs.
-		s.q.ended = true
-		d.showQueue()
-		if s.q.run == p && r.Failed() {
-			s.q.failTimer = d.e.after(d.e.failFor(), func() {
-				if s.q.run == p {
-					d.closeQueue()
-				}
-			})
-		}
+	if d.e.work.run == p && s.closed != p {
 		return
 	}
 	if r.Failed() && p.ref.Composite() && d.e.look.Theme.Strip.Errors && d.mode == nil {
@@ -156,131 +87,33 @@ func (d *deck) ended(p *press, r core.Result) {
 	}
 }
 
-// queueEntries gives the entries of the work queue in the order of the
-// steps: a task is one entry, and a step in no task is one entry.
-func (d *deck) queueEntries() []queueEntry {
-	var keys []string
-	groups := map[string][]core.Step{}
-	labels, hints := map[string]string{}, map[string]string{}
-	for _, st := range d.strip.q.steps {
-		key, label := st.TaskPath, st.Task
-		if key == "" {
-			key, label = "step "+st.Path, st.Name
-		}
-		if _, ok := groups[key]; !ok {
-			keys = append(keys, key)
-			labels[key], hints[key] = label, st.Hint
-		}
-		groups[key] = append(groups[key], st)
-	}
-	out := make([]queueEntry, len(keys))
-	for i, k := range keys {
-		out[i] = queueEntry{key: k, label: labels[k], hint: hints[k]}
-		out[i].status, out[i].detail, out[i].hidden = entryStatus(groups[k])
-	}
-	return out
-}
-
-// entryStatus gives the status of an entry from the status of its
-// steps. The test of an if does no work: an entry with no work that ran
-// (each step skipped, or only a test) is hidden. An entry ends well when
-// all its steps end well: it is done if a step checked its effect, else
-// "no check". The steps need not be alike: a command with no check and a
-// wait that checks it make an entry that is done.
-func entryStatus(steps []core.Step) (view.StepStatus, string, bool) {
-	work, ran := 0, 0
-	finished := true
-	has := map[core.StepStatus]bool{}
-	detail := ""
-	for _, st := range steps {
-		if st.Status == core.StepFailed {
-			return view.StepFailed, st.Reason, false
-		}
-		finished = finished && st.Status.Finished()
-		if st.Test {
-			if st.Status == core.StepRunning {
-				has[core.StepRunning] = true
-			}
-			continue
-		}
-		work++
-		if st.Status != core.StepSkipped {
-			ran++
-		}
-		has[st.Status] = true
-		if st.Status == core.StepChecking && detail == "" {
-			detail = st.Reason
-		}
-	}
-	switch {
-	case work == 0 || finished && ran == 0:
-		return view.StepSkipped, "", true
-	case finished && has[core.StepDone]:
-		return view.StepDone, "", false
-	case finished:
-		return view.StepUnchecked, "", false
-	case has[core.StepChecking]:
-		return view.StepChecking, detail, false
-	case has[core.StepSent], has[core.StepUnchecked]:
-		return view.StepSent, "", false
-	case has[core.StepRunning], has[core.StepDone]:
-		return view.StepRunning, "", false
-	}
-	return view.StepPending, "", false
-}
-
-// endedWell tells if the status of an entry is the end of a task that
-// went well: the entry goes after the hold time.
-func endedWell(s view.StepStatus) bool { return s == view.StepDone || s == view.StepUnchecked }
-
-// queueRank orders the entries that show first when more than fit: a
-// failure, then the work that runs, then the work that waits, then the
-// work that ended well.
-func queueRank(s view.StepStatus) int {
-	switch s {
-	case view.StepFailed:
-		return 0
-	case view.StepRunning, view.StepSent, view.StepChecking:
-		return 1
-	case view.StepPending:
-		return 2
-	}
-	return 3
-}
-
-// showQueue shows the work queue of the press: a block 2 units wide for
-// each entry, view.BigTiles at most, left to right. An entry that ended
-// well goes after the hold time; a failure stays until a touch. With
+// showWork shows the work queue, of a press of any surface: a block 2 units
+// wide for each entry, view.BigTiles at most, left to right. An entry that
+// ended well goes after the hold time; a failure stays until a touch. With
 // more entries than fit, the failures, then the work that runs, then the
 // work that waits take the first places, in their order, and the last
 // place shows "+N". When no entry is left, the queue closes, and the
 // controls show again.
-func (d *deck) showQueue() {
-	q := &d.strip.q
-	if d.mode != nil || q.run == nil {
+func (d *deck) showWork() {
+	if d.mode != nil {
 		return
 	}
+	w := &d.e.work
+	d.stopWork()
+	var shown []workEntry
+	if w.run != nil && d.strip.closed != w.run {
+		shown = w.entries()
+	}
 	now := d.e.now()
-	hold := d.holdFor()
-	var shown []queueEntry
 	var next time.Time
-	done, total := 0, 0
+	done, total := 0, len(shown)
 	failed, reason := false, ""
-	for _, en := range d.queueEntries() {
-		if en.hidden {
-			continue
-		}
-		total++
+	shown = slices.DeleteFunc(shown, func(en workEntry) bool {
 		if endedWell(en.status) {
 			done++
-			at, ok := q.finished[en.key]
-			if !ok {
-				at = now
-				q.finished[en.key] = at
-			}
-			end := at.Add(hold)
+			end := en.finished.Add(d.holdFor())
 			if !now.Before(end) {
-				continue
+				return true
 			}
 			if next.IsZero() || end.Before(next) {
 				next = end
@@ -289,25 +122,17 @@ func (d *deck) showQueue() {
 		if en.status == view.StepFailed && !failed {
 			failed, reason = true, en.detail
 		}
-		shown = append(shown, en)
-	}
-	q.gen++
-	if q.timer != nil {
-		q.timer.Stop()
-		q.timer = nil
-	}
+		return false
+	})
 	if !next.IsZero() {
-		g := q.gen
-		q.timer = d.e.after(next.Sub(now), func() {
-			if g == q.gen {
-				d.showQueue()
+		g := d.strip.workGen
+		d.strip.workTimer = d.e.after(next.Sub(now), func() {
+			if g == d.strip.workGen {
+				d.showWork()
 			}
 		})
 	}
 	if len(shown) == 0 {
-		if q.ended {
-			d.stopQueue()
-		}
 		if d.strip.on && d.strip.v.Queue {
 			d.hideStrip()
 		}
@@ -319,21 +144,21 @@ func (d *deck) showQueue() {
 		for i := range order {
 			order[i] = i
 		}
-		slices.SortStableFunc(order, func(a, b int) int { return queueRank(shown[a].status) - queueRank(shown[b].status) })
+		slices.SortStableFunc(order, func(a, b int) int { return workRank(shown[a].status) - workRank(shown[b].status) })
 		keep := order[:view.BigTiles-1]
 		slices.Sort(keep)
 		more = len(shown) - len(keep)
-		picked := make([]queueEntry, len(keep))
+		picked := make([]workEntry, len(keep))
 		for k, i := range keep {
 			picked[k] = shown[i]
 		}
 		shown = picked
 	}
 	kind := view.StripProgress
-	if failed && q.ended {
+	if failed && w.ended {
 		kind = view.StripError
 	}
-	v := view.Strip{Kind: kind, Title: q.run.title, Queue: true, Done: done, Total: total, Focus: -1, Reason: reason, More: more}
+	v := view.Strip{Kind: kind, Title: w.run.title, Queue: true, Done: done, Total: total, Focus: -1, Reason: reason, More: more}
 	for i, en := range shown {
 		v.Steps[i] = view.StripStep{Name: en.label, Status: en.status, Detail: en.detail, Hint: en.hint}
 	}
@@ -341,25 +166,13 @@ func (d *deck) showQueue() {
 	d.showStrip(v)
 }
 
-// stopQueue forgets the work queue: at its end, at a new queue, and at a
-// touch that closes it.
-func (d *deck) stopQueue() {
-	q := &d.strip.q
-	q.run, q.steps, q.ended, q.finished = nil, nil, false, nil
-	q.gen++
-	for _, t := range []*clock.Timer{&q.timer, &q.failTimer} {
-		if *t != nil {
-			(*t).Stop()
-			*t = nil
-		}
-	}
-}
-
-// closeQueue forgets the work queue and takes its view away.
-func (d *deck) closeQueue() {
-	d.stopQueue()
-	if d.strip.on && d.strip.v.Queue {
-		d.hideStrip()
+// stopWork stops the timer of the work queue.
+func (d *deck) stopWork() {
+	s := &d.strip
+	s.workGen++
+	if s.workTimer != nil {
+		s.workTimer.Stop()
+		s.workTimer = nil
 	}
 }
 
@@ -444,11 +257,11 @@ func (d *deck) stripInput(kind int) bool {
 	switch kind {
 	case stripTouch, stripPush:
 		// A touch closes the work queue: it does not come back.
-		d.stopQueue()
+		d.strip.closed = d.e.work.run
 		d.hideStrip()
 		return true
 	case stripTurn:
-		d.stopQueue()
+		d.strip.closed = d.e.work.run
 		d.hideStrip()
 	}
 	return false

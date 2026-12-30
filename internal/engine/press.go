@@ -12,7 +12,8 @@ import (
 // A press runs the action of a key, a dial, a block or a navigation step.
 // The equipment is shared, so the engine runs the presses of every
 // surface: it logs each step, and a newer press stops an older one.
-// The surface of the press shows its progress and its error.
+// The steps of a composite press go to the work queue (work.go), which
+// every surface can show. The surface of the press shows its error.
 
 // press is a press that runs.
 type press struct {
@@ -21,30 +22,19 @@ type press struct {
 	vars  core.Vars
 	// steps are the steps of the action, before the first one runs.
 	steps []core.Step
-	// by is the surface of the press.
-	by reporter
 	// cancel stops the press. stopped tells that a newer press did.
 	cancel  func()
 	stopped bool
 }
 
-// reporter shows the presses of one surface. The loop calls it.
+// reporter is the surface of a press. The loop calls it.
 type reporter interface {
-	// tookQueue tells that a press took the work queue: its steps show
-	// until it ends.
-	tookQueue(p *press)
-	// lostQueue tells that a newer press, of any surface, stopped the
-	// press. No ended comes for it.
-	lostQueue(p *press)
-	// stepped tells the new status of a step of a press, with or without
-	// the work queue.
-	stepped(p *press, path string, st core.StepStatus, r core.Result)
-	// ended tells the result of a press.
+	// ended tells the result of a press that no newer press stopped.
 	ended(p *press, r core.Result)
 }
 
 // runPress runs the action of a press, and gives then its result on the
-// loop. by is the surface that shows it. title names the press. Each
+// loop. by is the surface of the press. title names the press. Each
 // step of the press goes to the log.
 //
 // With theme.strip.progress, a composite press takes the work queue. The
@@ -56,38 +46,30 @@ type reporter interface {
 // changes nothing that the user sees.
 func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) {
 	ctx, cancel := context.WithCancel(e.ctx)
-	p := &press{title: title, ref: ref, vars: vars, steps: core.Steps(ref, vars), by: by, cancel: cancel}
+	p := &press{title: title, ref: ref, vars: vars, steps: core.Steps(ref, vars), cancel: cancel}
 	lg := &stepLog{title: title, all: ref.Composite(), names: map[string]string{}, begun: map[string]time.Time{}, sent: map[string]time.Time{}, detail: map[string]string{}}
 	for _, st := range p.steps {
 		lg.names[st.Path] = st.Name
 	}
 	if e.look.Theme.Strip.Progress && ref.Composite() {
-		old := e.queued
-		if old != nil {
+		if old := e.work.run; old != nil && !e.work.ended {
 			old.stopped = true
 			old.cancel()
 			e.log(old.title + ": stopped: a new press (" + title + ") took the work queue")
 		}
-		e.queued = p
-		by.tookQueue(p)
-		if old != nil {
-			// After tookQueue: the same surface shows the new queue already.
-			old.by.lostQueue(old)
-		}
+		e.work.take(p)
 	}
 	e.spawn(func() func() {
 		r := e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
 			e.post(func() {
 				e.logStep(lg, path, st, r)
-				by.stepped(p, path, st, r)
+				e.work.stepped(p, path, st, r)
 			})
 		})
 		return func() {
 			cancel()
-			if e.queued == p {
-				e.queued = nil
-			}
 			if !p.stopped {
+				e.work.end(p, r)
 				by.ended(p, r)
 			}
 			then(r, p.stopped)

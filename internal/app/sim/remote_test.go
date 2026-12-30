@@ -342,3 +342,49 @@ func TestNoSourceIsLiveOnTheWay(t *testing.T) {
 		})
 	}
 }
+
+// The deck shows the steps of each press that has more than one, whichever
+// surface it came from and whatever the strip showed.
+func TestTheDeckShowsTheWork(t *testing.T) {
+	work := func(r *avRoom, title string) func() bool {
+		return func() bool {
+			p := r.deck.left()
+			return p.Kind == view.PanelStrip && p.Strip.Queue && p.Strip.Title == title
+		}
+	}
+	turn := func(i int) input.Event { return input.Event{Kind: input.DialTurn, Index: i, Ticks: 1} }
+	for _, c := range []struct {
+		name   string
+		before func(r *avRoom)
+		press  func(r *avRoom)
+	}{
+		{"on the deck", nil, nil},
+		{"on the remote", nil, func(r *avRoom) { r.remote.Touch(wire.Tap, blurayItem+1) }},
+		{"with the list of the inputs open", func(r *avRoom) { r.eng.Feed(turn(2)) }, nil},
+		{"with a dial down", func(r *avRoom) { r.eng.Feed(input.Event{Kind: input.DialDown, Index: 1}) }, nil},
+		{"right after another press", func(r *avRoom) { r.push(pcKey); r.until("the PC", work(r, "PC")) }, nil},
+		{"of a source that is live already", func(r *avRoom) {
+			r.push(blurayKey)
+			r.until("the Blu-ray player is live", func() bool { return r.deck.sub(blurayKey) == "LIVE" })
+			r.until("the end of the steps", func() bool { return r.deck.left().Kind != view.PanelStrip })
+		}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newAVRoom(t, "AUX2")
+			r.until("the sources", r.pages(1))
+			r.until("the state of the room", func() bool { return r.deck.sub(pcKey) == "READY" })
+			if c.before != nil {
+				c.before(r)
+			}
+			if c.press == nil {
+				r.push(blurayKey)
+			} else {
+				c.press(r)
+			}
+			r.until("the steps", work(r, "Blu-ray"))
+			from := r.clk.Now()
+			r.until("the end", func() bool { return r.deck.left().Kind != view.PanelStrip })
+			t.Log(c.name, "shows for", r.clk.Now().Sub(from))
+		})
+	}
+}

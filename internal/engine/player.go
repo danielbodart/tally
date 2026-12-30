@@ -167,10 +167,12 @@ func (p *player) input(ev any) {
 	case module.Key:
 		if ev.Kind == module.KeyPress || ev.Kind == module.KeyHold {
 			p.e.clearMarks()
+			p.e.work.clearEnded()
 		}
 		p.key(ev)
 	case module.Touch:
 		p.e.clearMarks()
+		p.e.work.clearEnded()
 		p.touch(ev)
 	}
 }
@@ -178,13 +180,9 @@ func (p *player) input(ev any) {
 // log writes a line with the name of the surface.
 func (p *player) log(msg string) { p.e.log(p.cfg.Name + ": " + msg) }
 
-// playerPress is the reporter of a press of a player: a player shows no
-// steps. failed, if it is not nil, runs when the press failed.
+// playerPress is the reporter of a press of a player. failed, if it is not nil, runs when the press failed.
 type playerPress struct{ failed func() }
 
-func (playerPress) tookQueue(*press)                                     {}
-func (playerPress) lostQueue(*press)                                     {}
-func (playerPress) stepped(*press, string, core.StepStatus, core.Result) {}
 func (r playerPress) ended(_ *press, res core.Result) {
 	if res.Failed() && r.failed != nil {
 		r.failed()

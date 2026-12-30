@@ -66,6 +66,7 @@ func newDeck(e *Engine) *deck {
 	d.initBrightness()
 	d.initPages()
 	d.initStrip()
+	e.work.viewers = append(e.work.viewers, d.showWork)
 	return d
 }
 
@@ -295,7 +296,7 @@ func (d *deck) clearFailures(k input.Kind) {
 		return
 	}
 	d.e.clearMarks()
-	if k == input.KeyDown && d.strip.q.run != nil && d.strip.q.ended && d.mode == nil {
-		d.closeQueue()
+	if k == input.KeyDown {
+		d.e.work.clearEnded()
 	}
 }

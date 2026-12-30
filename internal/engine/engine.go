@@ -106,9 +106,8 @@ type Engine struct {
 	keys []*keyModel
 	// failed are the keys that show a failure mark: see failed.go.
 	failed []*keyModel
-	// queued is the press that took the work queue last, while it runs:
-	// see press.go.
-	queued *press
+	// work is the work queue: see work.go.
+	work work
 	// live is the live source: see live.go.
 	live *live
 	// deck is the Stream Deck: see deck.go.
@@ -147,6 +146,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	e.initHost()
 	e.initKeys()
 	e.live = newLive(e)
+	e.work.e = e
 	e.deck = newDeck(e)
 	e.newPlayers()
 	return e
@@ -229,6 +229,7 @@ func (e *Engine) stopControls() {
 	}
 	e.stopSources()
 	e.deck.stop()
+	e.work.stop()
 	for _, k := range e.keys {
 		k.stop()
 	}

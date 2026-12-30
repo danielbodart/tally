@@ -378,7 +378,7 @@ func (d *deck) showTap(place blockPlace, part int) {
 }
 
 func (d *deck) stopStrip() {
-	d.stopQueue()
+	d.stopWork()
 	s := &d.ctl
 	d.stopSlide()
 	d.nav.stop()
