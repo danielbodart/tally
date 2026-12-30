@@ -35,7 +35,7 @@ func hardKey(t *testing.T, keys []HardKey, name string) HardKey {
 func TestSurfaceDefaults(t *testing.T) {
 	s := mustParse(t, surfaceOf(`{"kind": "harmony"}`)).Surfaces[0]
 	// The keys of the deck in order, but those that act on the deck.
-	if want := []string{"TV", "Off", "key 4"}; s.Name != "sofa" || s.Listen != DefaultListen || !slices.Equal(s.Home, want) {
+	if want := []string{"TV", "Off", "key 4"}; s.Name != "sofa" || s.Listen != DefaultListen || s.Remote != DefaultRemote || !slices.Equal(s.Home, want) {
 		t.Errorf("surface %+v, want the home keys %q", s, want)
 	}
 }
@@ -99,6 +99,7 @@ func TestSurfaceErrors(t *testing.T) {
 		"kind":           {`{"kind": "deck"}`, `config.surfaces.sofa.kind: must be "harmony"`},
 		"no kind":        {`{}`, `config.surfaces.sofa.kind: must be "harmony"`},
 		"listen":         {`{"kind": "harmony", "listen": ":5578"}`, "must be an address and a port"},
+		"remote":         {`{"kind": "harmony", "remote": "sofa"}`, `config.surfaces.sofa.remote: must be an address and a port, such as "192.168.2.1:5578"`},
 		"no port":        {`{"kind": "harmony", "listen": "192.168.2.2"}`, "must be an address and a port"},
 		"home":           {`{"kind": "harmony", "home": ["TV", "Radio"]}`, `config.surfaces.sofa.home[1]: no key has the id "Radio"`},
 		"deck key":       {`{"kind": "harmony", "home": ["Dim"]}`, `has the action "deck.brightness", which acts on the deck`},

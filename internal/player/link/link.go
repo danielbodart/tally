@@ -107,8 +107,7 @@ type Session struct {
 	badVersion    byte
 	beat, silence clock.Timer   // nil while no player is connected
 	feedback      wire.Feedback // the last one
-	feedbackLeft  int           // how many times it still goes
-	feedbackTimer clock.Timer   // nil while none goes
+	feedbackTimer clock.Timer   // nil while it does not go again
 	closed        bool
 	queue         []Output
 
@@ -181,19 +180,18 @@ func (s *Session) Buzz(b wire.Buzz) {
 		return
 	}
 	s.feedback = wire.Feedback{Seq: after(s.feedback.Seq), Buzz: b}
-	s.feedbackLeft = feedbackTimes
-	s.sendFeedback()
+	s.send(s.feedback)
+	s.feedbackAgain(feedbackTimes - 1)
 }
 
-// sendFeedback sends the last Feedback now, and again until its times are
-// over. Call it with mu held.
-func (s *Session) sendFeedback() {
+// feedbackAgain sends the last Feedback again n times, the first one after
+// feedbackEvery. Call it with mu held.
+func (s *Session) feedbackAgain(n int) {
 	if s.feedbackTimer != nil {
 		s.feedbackTimer.Stop()
 		s.feedbackTimer = nil
 	}
-	s.send(s.feedback)
-	if s.feedbackLeft--; s.feedbackLeft <= 0 {
+	if n == 0 {
 		return
 	}
 	var t clock.Timer
@@ -201,7 +199,8 @@ func (s *Session) sendFeedback() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.feedbackTimer == t {
-			s.sendFeedback()
+			s.send(s.feedback)
+			s.feedbackAgain(n - 1)
 		}
 	})
 	s.feedbackTimer = t
@@ -264,6 +263,9 @@ func (s *Session) take(session byte, m wire.Message) {
 		s.queue = append(s.queue, Connected{p.hello})
 		s.beat = s.clk.AfterFunc(Every, s.onBeat)
 		s.silence = s.clk.AfterFunc(Silence, s.onSilence)
+		// The player only learns the Seq of the first Feedback of a session
+		// of tally, so the last one goes before a new one can.
+		s.feedbackAgain(feedbackTimes)
 	}
 	switch m := m.(type) {
 	case wire.Hello:
@@ -335,8 +337,6 @@ func (s *Session) onBeat() {
 		return
 	}
 	s.sendRoot()
-	// The player does nothing for the first Feedback of a session, so it
-	// must have one before Buzz.
 	s.send(s.feedback)
 	s.beat = s.clk.AfterFunc(Every, s.onBeat)
 }

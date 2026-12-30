@@ -14,15 +14,18 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/app"
 	"github.com/danielbodart/tally/internal/cli"
+	"github.com/danielbodart/tally/internal/surface"
 )
 
 // Usage is the usage text of `tally sim`.
 const Usage = `usage:
-  tally sim --config FILE [--speed N] [--deep DURATION]
+  tally sim --config FILE [--speed N] [--deep DURATION] [--no-deck]
       run the deck with a simulated play room in place of the Denon,
       the CEC bus and the IR unit. --speed N makes each delay N times
       shorter (default 1). --deep is the time from light to deep standby
-      of the Sky puck (default 330s). Type help on stdin for the room
+      of the Sky puck (default 330s). The surfaces of the config, such
+      as a remote, start too. No Stream Deck is necessary; --no-deck
+      does not look for one. Type help on stdin for the room
       commands.`
 
 // Main runs `tally sim` with the arguments after "sim", and gives the
@@ -61,7 +64,15 @@ func Main(version string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		out.line("room: " + l)
 	}
 	go controls(room, stdin, &lines{w: stdout, mu: mu})
-	return cli.Main(version, func(log func(string)) cli.System { return app.With(log, room.Drivers()) },
+	system := func(log func(string)) cli.System {
+		sys := app.With(log, room.Drivers())
+		sys.Surfaces = true
+		if o.noDeck {
+			sys.Decks = surface.None{}
+		}
+		return sys
+	}
+	return cli.Main(version, system,
 		[]string{"run", "--config", o.config}, stdout, out)
 }
 
@@ -95,6 +106,7 @@ type options struct {
 	speed  float64
 	deep   time.Duration
 	help   bool
+	noDeck bool
 }
 
 func parseArgs(args []string) (options, error) {
@@ -104,6 +116,10 @@ func parseArgs(args []string) (options, error) {
 		if a == "--help" || a == "-h" {
 			o.help = true
 			return o, nil
+		}
+		if a == "--no-deck" {
+			o.noDeck = true
+			continue
 		}
 		if !strings.HasPrefix(a, "--") {
 			return o, fmt.Errorf("unknown argument %q", a)

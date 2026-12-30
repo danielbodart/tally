@@ -18,6 +18,7 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
@@ -26,7 +27,8 @@ import (
 
 // Usage is the usage text, as the TS wrote it.
 const Usage = `usage:
-  tally --config FILE                       run the daemon
+  tally --config FILE [--surfaces]          run the daemon; --surfaces also starts
+                                            the surfaces beside the deck
   tally check --config FILE                 check the config and exit
   tally render --config FILE --out DIR [--live] [--faces] [--config-mode]
                                             draw every face as PNG files
@@ -49,6 +51,9 @@ type System struct {
 	// Close ends the connections of the drivers. Call it once, at the
 	// end. It can be nil.
 	Close func()
+	// Surfaces starts the surfaces of the config beside the deck, as the
+	// flag --surfaces does.
+	Surfaces bool
 }
 
 // Main runs tally with the arguments (without the program name) and
@@ -78,6 +83,8 @@ type env struct {
 	artDir func() string
 	// stateFile is the overrides file of the configuration mode.
 	stateFile func() string
+	// listen opens the carrier of a remote at an address of tally.
+	listen func(addr, remote string) (link.Carrier, error)
 }
 
 func newEnv(version string, stdout, stderr io.Writer) *env {
@@ -93,6 +100,7 @@ func newEnv(version string, stdout, stderr io.Writer) *env {
 		clock:     clock.Real(),
 		artDir:    artDir,
 		stateFile: stateFile,
+		listen:    listenUDP,
 	}
 }
 
@@ -171,7 +179,7 @@ func (e *env) dispatch(args []string) error {
 	}
 	switch command {
 	case "run":
-		return e.daemon(path)
+		return e.daemon(path, slices.Contains(args, "--surfaces"))
 	case "check":
 		mods, done, err := e.modules()
 		if err != nil {

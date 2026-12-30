@@ -97,6 +97,7 @@ systemctl --user enable --now tally
 
 ```sh
 tally --config FILE                          # run the daemon
+tally --config FILE --surfaces               # also start the surfaces beside the deck, such as a remote
 tally check --config FILE                    # check the layout, and exit
 tally render --config FILE --out DIR         # draw every face as PNG files
 tally render --config FILE --out DIR --live  # also run each status once, and draw the deck as it is now

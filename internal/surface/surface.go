@@ -21,7 +21,9 @@ package surface
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
+	"io/fs"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,8 +64,15 @@ type Opener interface {
 // HID is the Opener of the decks on this system, over package streamdeck.
 type HID struct{}
 
-// List gives the Elgato decks on the system.
-func (HID) List() ([]streamdeck.Info, error) { return streamdeck.List() }
+// List gives the Elgato decks on the system. A system with no HID device
+// at all has none.
+func (HID) List() ([]streamdeck.Info, error) {
+	l, err := streamdeck.List()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return l, err
+}
 
 // Open opens a deck for this process only.
 func (HID) Open(path string) (Deck, error) {
@@ -73,6 +82,15 @@ func (HID) Open(path string) (Deck, error) {
 	}
 	return d, nil
 }
+
+// None is the Opener of a tally with no deck.
+type None struct{}
+
+// List gives no deck.
+func (None) List() ([]streamdeck.Info, error) { return nil, nil }
+
+// Open opens nothing.
+func (None) Open(string) (Deck, error) { return nil, errors.New("no deck") }
 
 // Surface is the engine's Surface on a deck.
 type Surface struct {

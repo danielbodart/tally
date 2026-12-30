@@ -17,8 +17,9 @@ import (
 // It has pages, and hard keys that follow the live source.
 type Surface struct {
 	Name, Kind string
-	// Listen is the UDP address of tally for the surface.
-	Listen string
+	// Listen is the UDP address of tally for the surface, and Remote the
+	// address of the surface.
+	Listen, Remote string
 	// Home are the keys of the first page, by their slots.
 	Home []string
 	// Hard are the hard keys when the live source has no entry in Sources.
@@ -29,8 +30,11 @@ type Surface struct {
 // Harmony is the kind of a Harmony remote on its USB cable.
 const Harmony = "harmony"
 
-// DefaultListen is the address of tally on that cable.
-const DefaultListen = "192.168.2.2:5578"
+// The addresses of tally and of the remote on that cable.
+const (
+	DefaultListen = "192.168.2.2:5578"
+	DefaultRemote = "192.168.2.1:5578"
+)
 
 // surfaceCaps are the kinds of surfaces and their abilities.
 var surfaceCaps = map[string]core.Caps{Harmony: {Touch: true, HardKeys: true}}
@@ -97,19 +101,13 @@ func (c *checker) surfaces(v any, path string, cfg *Config) []Surface {
 }
 
 func (c *checker) surface(name string, v any, path string, cfg *Config) Surface {
-	o := jsonx.Obj(v, path, "kind", "listen", "home", "hard", "sources", "note")
+	o := jsonx.Obj(v, path, "kind", "listen", "remote", "home", "hard", "sources", "note")
 	jsonx.Str(orEmpty(o.Get("note")), path+".note")
-	s := Surface{Name: name, Kind: jsonx.Str(orEmpty(o.Get("kind")), path+".kind"), Listen: DefaultListen}
+	s := Surface{Name: name, Kind: jsonx.Str(orEmpty(o.Get("kind")), path+".kind"),
+		Listen: address(o.Get("listen"), path+".listen", DefaultListen), Remote: address(o.Get("remote"), path+".remote", DefaultRemote)}
 	caps, ok := surfaceCaps[s.Kind]
 	if !ok {
 		jsonx.Fail(path+".kind", `must be "`+Harmony+`"`)
-	}
-	if l := o.Get("listen"); jsonx.Defined(l) {
-		s.Listen = jsonx.Str(l, path+".listen")
-		at := strings.LastIndexByte(s.Listen, ':')
-		if _, err := strconv.ParseUint(s.Listen[at+1:], 10, 16); at < 1 || err != nil {
-			jsonx.Fail(path+".listen", `must be an address and a port, such as "`+DefaultListen+`"`)
-		}
 	}
 	if h := o.Get("home"); jsonx.Defined(h) {
 		l, ok := h.([]any)
@@ -137,6 +135,20 @@ func (c *checker) surface(name string, v any, path string, cfg *Config) Surface 
 	}
 	for _, id := range so.Keys() {
 		s.Sources = append(s.Sources, c.surfaceSource(id, so.Get(id), path+".sources."+id, cfg, s.Hard, caps))
+	}
+	return s
+}
+
+// address reads a UDP address. It must name a host: a remote has no
+// password, so tally listens only on the address of the cable.
+func address(v any, path, def string) string {
+	if !jsonx.Defined(v) {
+		return def
+	}
+	s := jsonx.Str(v, path)
+	at := strings.LastIndexByte(s, ':')
+	if _, err := strconv.ParseUint(s[at+1:], 10, 16); at < 1 || err != nil {
+		jsonx.Fail(path, `must be an address and a port, such as "`+def+`"`)
 	}
 	return s
 }
