@@ -47,13 +47,30 @@ What is built:
   Each source has a Sound controls: a cycle of the Denon sound modes.
   When no source is live, the strip shows "Nothing live" and the state of the Denon, the projector, Sky and the PC.
   - Dial 1 (Controls): a turn shows the next or the previous controls. A push shows the first controls.
+    One step back from the first controls, "Dials" shows the small panels of the four dials.
+    Sky, Blu-ray and Google TV have a D-pad: dial 3 steps up and down, dial 4 steps left and right. The rate is 4 steps a second, not measured.
   - Dial 2 (Volume): a turn shows the big volume view for 2 s. A push mutes.
-  - Dial 3 (Inputs): a turn shows the big view of the 9 inputs. A push, or the end of the hold time, selects.
+  - Dial 3 (Inputs): a turn shows the big view of the 9 inputs, 4 at a time. A push, or the end of the hold time, selects.
   - Dial 4 (Brightness): a turn shows the big brightness view. A push gives the night level, 10%.
+- **Work queue**: an input key shows each step on the strip until the device shows its effect. See [`modules/strip.md`](modules/strip.md), "The work queue".
+  The key shows "…" until then. The Sky key waits up to 120 s for the puck to tell "on" by CEC.
+
+  | Step | Check |
+  |---|---|
+  | `denon.power`, `denon.input` | The Denon tells the new state. |
+  | `cec.on` | A power poll each 2 s says "on", 120 s at most. The chip shows "warming". |
+  | `cec.standby`, `cec.standbyAll` | A power poll says "standby" or the device is gone, 30 s at most. |
+  | `wait` | The source has the state. |
+  | `ir.send`, `ir.raw` | No check. |
+  | `cec.key`, `cec.raw` | No check. |
+  | Denon volume, mute, sound mode, `denon.raw` | No check yet. |
+
+- **Key colours**: a live source shows its logo in its brand colour. The PC shows READY in grey, and its colour only when live.
 - **All off**: a hold puts the devices in standby. The key shows ON while the Denon, the projector, Sky, Google TV, the Blu-ray player or the Switch is on. It shows OFF when they are all off.
   The PC does not count, because the Pi never turns off. While the hold runs, the key shows "…" and the strip shows "ALL OFF · PI STAYS ON".
 - **Lights**: a key with the word OFFLINE. It has no action yet.
-- `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error and a progress on the strip, All off that runs, the Sky puck that wakes, and all asleep.
+- `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error and a progress on the strip, All off that runs, the Sky puck that wakes, all asleep, the Dials controls and the Sky D-pad.
+  `source-keys.png` shows each source key idle, asleep, busy and live.
 - **Not tested yet**: the CEC keys to Blu-ray, Google TV and the Switch, and the `MS` sound mode commands. The config marks them with `note`.
 - **First trial on the Pi** (29 December 2026). These problems came out, and are now fixed:
   - When the Denon turns on, the HDMI link of the Pi drops for about 3 s (a hotplug). `cec.on projector` failed at once, and the press stopped. Now a CEC action waits for the link, 15 s at most.
