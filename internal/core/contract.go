@@ -157,6 +157,10 @@ type ActionRef struct {
 	// whatever the steps are: a command with no check and a wait that
 	// checks it make one task. "" is no task.
 	Task string
+	// Hint, on a task, tells the user what to do while the task runs,
+	// such as "Press its power button". The work queue shows it. "" is
+	// no hint.
+	Hint string
 }
 
 // Test is the condition of an If: the state of a source now is one of
@@ -228,6 +232,9 @@ type Wait struct {
 	// 0 is no poll: the source is refreshed when the wait starts and on
 	// its natural topics (Topical).
 	Every time.Duration
+	// Reason is why the wait fails at its timeout, for a person, such as
+	// "did not turn on in 120 s". "" gives "timed out after ...".
+	Reason string
 }
 
 // SourceRef names a source and its arguments. Two bindings with equal

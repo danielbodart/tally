@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,6 +51,18 @@ type stripState struct {
 	gen   int
 	// q is the work queue of a press.
 	q queueState
+	// owner is the press that took the work queue last, while it runs.
+	// A new press that takes the queue stops it.
+	owner *pressRun
+}
+
+// pressRun is a press that shows a work queue, while it runs.
+type pressRun struct {
+	id     int
+	title  string
+	cancel func()
+	// stopped tells that a newer press stopped it.
+	stopped bool
 }
 
 // queueState is the work queue of the press that shows it.
@@ -64,15 +77,18 @@ type queueState struct {
 	finished map[string]time.Time
 	timer    clock.Timer
 	gen      int
+	// failTimer closes a queue that ended with a failure after
+	// theme.strip.failMs.
+	failTimer clock.Timer
 }
 
 // queueEntry is one entry of the work queue: a task, or a step in no
 // task.
 type queueEntry struct {
-	key, label string
-	status     view.StepStatus
-	detail     string
-	hidden     bool
+	key, label, hint string
+	status           view.StepStatus
+	detail           string
+	hidden           bool
 }
 
 // stepLog is the action log of one press: when each step started and
@@ -96,8 +112,16 @@ type stepLog struct {
 // With theme.strip.progress, a composite press shows its work queue:
 // each step, and the state of its check. A step is done when its
 // effect is confirmed, so the queue stays until the action ends. It
-// then stays for the hold time, or, after a failure, until a touch.
-func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then func(core.Result)) {
+// then stays for the hold time, or, after a failure, until an input or
+// theme.strip.failMs.
+//
+// The queue shows one press: a new press that takes it stops the press
+// that took it before, if that one still runs. So the user can move
+// away from a press that waits, such as for a device that does not come
+// on, and a second press of the key starts its steps again. then gets
+// stopped = true for a press that a newer one stopped: its end changes
+// nothing that the user sees.
+func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) {
 	s := &e.strip
 	s.runs++
 	id := s.runs
@@ -106,18 +130,39 @@ func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then
 	for _, st := range steps {
 		lg.names[st.Path] = st.Name
 	}
+	ctx := e.ctx
+	var run *pressRun
 	if e.look.Theme.Strip.Progress && ref.Composite() {
+		if old := s.owner; old != nil {
+			old.stopped = true
+			old.cancel()
+			e.log(old.title + ": stopped: a new press (" + title + ") took the work queue")
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(e.ctx)
+		run = &pressRun{id: id, title: title, cancel: cancel}
+		s.owner = run
 		e.stopQueue()
 		s.q.run, s.q.steps, s.q.title, s.q.ended, s.q.finished = id, steps, title, false, map[string]time.Time{}
 		e.showQueue()
 	}
 	e.spawn(func() func() {
-		r := e.exec.RunSteps(e.ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
+		r := e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
 			e.post(func() { e.stepChanged(id, lg, path, st, r) })
 		})
 		return func() {
-			e.endPress(id, title, ref, vars, r)
-			then(r)
+			stopped := false
+			if run != nil {
+				run.cancel()
+				stopped = run.stopped
+				if s.owner == run {
+					s.owner = nil
+				}
+			}
+			if !stopped {
+				e.endPress(id, title, ref, vars, r)
+			}
+			then(r, stopped)
 		}
 	})
 }
@@ -193,9 +238,20 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 	s := &e.strip
 	if id != 0 && s.q.run == id {
 		// The queue shows each entry until its hold time ends; a failure
-		// stays until a touch.
+		// stays until an input, or for theme.strip.failMs.
 		s.q.ended = true
 		e.showQueue()
+		if s.q.run == id && r.Failed() {
+			s.q.failTimer = e.after(e.failFor(), func() {
+				if s.q.run != id {
+					return
+				}
+				e.stopQueue()
+				if s.on && s.v.Queue {
+					e.hideStrip()
+				}
+			})
+		}
 		return
 	}
 	if r.Failed() && ref.Composite() && e.look.Theme.Strip.Errors && e.mode == nil {
@@ -227,7 +283,7 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 func (e *Engine) queueEntries() []queueEntry {
 	var keys []string
 	groups := map[string][]core.Step{}
-	labels := map[string]string{}
+	labels, hints := map[string]string{}, map[string]string{}
 	for _, st := range e.strip.q.steps {
 		key, label := st.TaskPath, st.Task
 		if key == "" {
@@ -235,13 +291,13 @@ func (e *Engine) queueEntries() []queueEntry {
 		}
 		if _, ok := groups[key]; !ok {
 			keys = append(keys, key)
-			labels[key] = label
+			labels[key], hints[key] = label, st.Hint
 		}
 		groups[key] = append(groups[key], st)
 	}
 	out := make([]queueEntry, len(keys))
 	for i, k := range keys {
-		out[i] = queueEntry{key: k, label: labels[k]}
+		out[i] = queueEntry{key: k, label: labels[k], hint: hints[k]}
 		out[i].status, out[i].detail, out[i].hidden = entryStatus(groups[k])
 	}
 	return out
@@ -401,7 +457,7 @@ func (e *Engine) showQueue() {
 	}
 	v := view.Strip{Kind: kind, Title: q.title, Queue: true, Done: done, Total: total, Focus: -1, Reason: reason, More: more}
 	for i, en := range shown {
-		v.Steps[i] = view.StripStep{Name: en.label, Status: en.status, Detail: en.detail}
+		v.Steps[i] = view.StripStep{Name: en.label, Status: en.status, Detail: en.detail, Hint: en.hint}
 	}
 	v.Count = len(shown)
 	e.showStrip(v)
@@ -413,9 +469,11 @@ func (e *Engine) stopQueue() {
 	q := &e.strip.q
 	q.run, q.steps, q.ended, q.finished = 0, nil, false, nil
 	q.gen++
-	if q.timer != nil {
-		q.timer.Stop()
-		q.timer = nil
+	for _, t := range []*clock.Timer{&q.timer, &q.failTimer} {
+		if *t != nil {
+			(*t).Stop()
+			*t = nil
+		}
 	}
 }
 

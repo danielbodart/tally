@@ -217,6 +217,10 @@ type StripLayout struct {
 	// view closes this time after the last turn (unless the dial gives
 	// its own), and a finished task of the work queue goes after it.
 	HoldFor float64
+	// FailFor is the longest time that a failure stays, in milliseconds:
+	// the failed face of a key (the state "failed") and a failed work
+	// queue. Any input clears them first.
+	FailFor float64
 }
 
 // GestureLayout is the times of the key gestures, in milliseconds.
@@ -355,7 +359,7 @@ func Defaults() Layout {
 		Blink:    BlinkLayout{On: 500, Off: 500},
 		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
 		List:     ListLayout{Idle: 5000},
-		Strip:    StripLayout{Errors: true, ErrorFor: 10000, HoldFor: 2000},
+		Strip:    StripLayout{Errors: true, ErrorFor: 10000, HoldFor: 2000, FailFor: 120000},
 	}
 }
 
@@ -385,7 +389,7 @@ func Original() Layout {
 		Blink:    BlinkLayout{On: 500, Off: 500},
 		Gestures: GestureLayout{LongPress: 500, DoubleTap: 250, HoldFrom: 200},
 		List:     ListLayout{Idle: 5000},
-		Strip:    StripLayout{Errors: true, ErrorFor: 10000, HoldFor: 2000},
+		Strip:    StripLayout{Errors: true, ErrorFor: 10000, HoldFor: 2000, FailFor: 120000},
 	}
 }
 

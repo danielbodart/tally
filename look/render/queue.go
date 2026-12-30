@@ -12,7 +12,8 @@ import (
 // shows the state of its task (waiting, sending, sent, checking with
 // what the check sees, done, no check or failed) on top, a mark and the
 // name of the task, and a detail below: what the check sees, or why the
-// task failed. The first block names the press at the right of its top
+// task failed. While a task with a hint runs, the hint takes the place
+// of the detail. The first block names the press at the right of its top
 // line. A last block "+N" counts the entries that do not fit.
 
 var queue = struct {
@@ -63,6 +64,14 @@ func (r Renderer) queueBlock(x float64, st view.StripStep, title string) string 
 		fill, edge, word, wordFill, detailFill = blockFill, warn, "failed", warn, warn
 	case view.StepSkipped:
 		name, word = stripGrey, "skipped"
+	}
+	switch st.Status {
+	case view.StepRunning, view.StepSent, view.StepChecking:
+		// A hint tells the user what to do while the task runs: it is
+		// the main line below the name, in the colour of the name.
+		if st.Hint != "" {
+			detail, detailFill = st.Hint, lcd.Text
+		}
 	}
 	var b strings.Builder
 	b.WriteString(rect(bx, by, w, h, 10, fill))

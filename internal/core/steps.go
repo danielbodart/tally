@@ -48,6 +48,8 @@ type Step struct {
 	// tells that the step is the test of an if: it does no work.
 	Task, TaskPath string
 	Test           bool
+	// Hint is the hint of the task (see ActionRef.Hint), or "".
+	Hint string
 }
 
 // Finished tells if a step will not change again.
@@ -112,7 +114,7 @@ func (r ActionRef) Composite() bool {
 func Steps(ref ActionRef, vars Vars) []Step {
 	var out []Step
 	walkTasks(ref, vars, "", taskOf{}, func(path string, leaf ActionRef, t taskOf) {
-		out = append(out, Step{Path: path, Name: leafStepName(leaf, vars), Task: t.label, TaskPath: t.path, Test: leaf.Name == ifTest})
+		out = append(out, Step{Path: path, Name: leafStepName(leaf, vars), Task: t.label, TaskPath: t.path, Hint: t.hint, Test: leaf.Name == ifTest})
 	})
 	return out
 }
@@ -120,8 +122,9 @@ func Steps(ref ActionRef, vars Vars) []Step {
 // ifTest names the test of an If as a step of walkSteps.
 const ifTest = "if.test"
 
-// taskOf is the task that holds a step: its label and its path.
-type taskOf struct{ label, path string }
+// taskOf is the task that holds a step: its label, its path and its
+// hint.
+type taskOf struct{ label, path, hint string }
 
 func walkSteps(ref ActionRef, vars Vars, path string, leaf func(path string, ref ActionRef)) {
 	walkTasks(ref, vars, path, taskOf{}, func(p string, r ActionRef, _ taskOf) { leaf(p, r) })
@@ -132,6 +135,9 @@ func walkSteps(ref ActionRef, vars Vars, path string, leaf func(path string, ref
 func walkTasks(ref ActionRef, vars Vars, path string, t taskOf, leaf func(path string, ref ActionRef, t taskOf)) {
 	if ref.Task != "" && t.path == "" {
 		t = taskOf{label: Plain(vars.Fill([]string{ref.Task})[0]), path: path}
+		if ref.Hint != "" {
+			t.hint = Plain(vars.Fill([]string{ref.Hint})[0])
+		}
 		if t.path == "" {
 			// The task at the top: its path must not be "", the path of
 			// no task.

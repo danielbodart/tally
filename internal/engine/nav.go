@@ -142,8 +142,8 @@ func (e *Engine) pumpSteps() {
 // it.
 func (e *Engine) runStep(a core.ActionRef) {
 	title := e.navTitle()
-	e.runPress(title, a, nil, func(r core.Result) {
-		if r.Failed() {
+	e.runPress(title, a, nil, func(r core.Result, stopped bool) {
+		if r.Failed() && !stopped {
 			e.logFailures(title, r)
 		}
 	})

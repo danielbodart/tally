@@ -120,6 +120,8 @@ type Engine struct {
 	waits [config.KeyCount]keyBusy
 	// strip is the view over the strip: see strip.go.
 	strip stripState
+	// failed are the keys that show a failure mark: see failed.go.
+	failed []*commandKey
 	// pages are the pages and the controls of each: see pages.go. keys
 	// and dials are the controls of the page that shows.
 	pages pages
@@ -469,6 +471,7 @@ func (e *Engine) input(ev input.Event) {
 	if e.swallow(ev) {
 		return
 	}
+	e.clearFailures(ev.Kind)
 	if e.stripInput(stripKind(ev.Kind)) {
 		if ev.Kind == input.DialDown && isChordDial(ev.Index) {
 			// The push closed the strip view. It can still be the first

@@ -60,13 +60,22 @@ func (e *Engine) drawFace(i int, f view.Face, warn bool) {
 
 // pressThenRefresh runs a key's press action, if any, warns if it
 // fails, and then always runs the status again. A composite action shows
-// one waiting ring and warns once.
+// one waiting ring and warns once. A key with the state "failed" keeps
+// the failure mark after a failure (see failed.go); else it shows the
+// failure face for WarnFor.
+//
+// A second press of a key whose press runs runs the action again. With
+// a work queue, the new press stops the old one (see runPress). Without
+// one, the two run side by side, and the end of the newest press tells
+// the face.
 func (c *commandKey) pressThenRefresh(press config.Action) {
 	e := c.e
 	if press == nil {
 		c.src.refresh(nil)
 		return
 	}
+	c.presses++
+	n := c.presses
 	end := e.beginBusy(c.i, busyFrom)
 	name := title(c.k.Face.Label, c.name)
 	if c.k.Title != "" {
@@ -78,15 +87,21 @@ func (c *commandKey) pressThenRefresh(press config.Action) {
 	if running {
 		c.draw()
 	}
-	e.runPress(name, *press, nil, func(r core.Result) {
+	e.runPress(name, *press, nil, func(r core.Result, stopped bool) {
 		end()
 		c.running--
 		if running {
 			c.draw()
 		}
-		if r.Failed() {
+		if r.Failed() && !stopped {
 			e.logFailures(c.name+" press", r)
-			c.w.warn()
+			_, mark := c.k.States.Lookup(config.FailedState)
+			switch {
+			case !mark:
+				c.w.warn()
+			case n == c.presses:
+				c.markFailed()
+			}
 		}
 		c.src.refresh(nil)
 	})
@@ -114,6 +129,11 @@ type commandKey struct {
 	// running counts the presses of the key that run: the state
 	// config.RunningState then shows, if the key has it.
 	running int
+	// presses counts the presses of the key: only the newest one sets
+	// the failure mark.
+	presses int
+	// fail is the failure mark: the state config.FailedState shows.
+	fail failMark
 }
 
 func newCommandKey(e *Engine, i int, name string, k *config.CommandKey) *commandKey {
@@ -142,14 +162,23 @@ func (c *commandKey) took(s state.State) {
 // and the face of a refused press over them.
 func (c *commandKey) draw() {
 	now := c.now
-	if c.running > 0 {
+	failed := false
+	switch {
+	case c.running > 0:
 		if _, ok := c.k.States.Lookup(config.RunningState); ok {
 			now = state.State{Name: config.RunningState, Values: c.now.Values}
 		}
+	case c.fail.on:
+		now, failed = state.State{Name: config.FailedState, Values: c.now.Values}, true
 	}
 	selected := face.SelectState(c.k.States, now)
 	f := c.e.overlayKey(c.i, c.name, c.k, face.Select(c.k.Face, c.k.States, now), now, selected)
 	warn := c.w.on
+	if failed {
+		// The failure look: the border and the word of the warn face. The
+		// word of the state, if it has one, takes the place of FAILED.
+		warn, f.Reason = true, f.Sub
+	}
 	if c.refusal.on {
 		if c.refusalFace == nil {
 			warn = true
@@ -209,6 +238,12 @@ func (c *commandKey) press() {
 func (c *commandKey) stop() {
 	c.w.stop()
 	c.refusal.stop()
+	c.fail.gen++
+	if c.fail.timer != nil {
+		c.fail.timer.Stop()
+		c.fail.timer = nil
+	}
+	c.fail.on = false
 	c.endBusy = nil // stopControls takes the rings away
 }
 
@@ -399,7 +434,13 @@ func (c *dialControl) act(a core.ActionRef, vars core.Vars, what string, done fu
 	if what == "press" || what == "select" {
 		// A press shows its steps on the strip; a turn does not.
 		run = func(a core.ActionRef, vars core.Vars, then func(core.Result)) {
-			c.e.runPress(title(&c.d.Panel.Label, c.name), a, vars, then)
+			c.e.runPress(title(&c.d.Panel.Label, c.name), a, vars, func(r core.Result, stopped bool) {
+				if stopped {
+					// A newer press stopped it: no failure to show.
+					r = core.Result{Name: r.Name}
+				}
+				then(r)
+			})
 		}
 	}
 	run(a, vars, func(r core.Result) {

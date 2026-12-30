@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -276,7 +277,11 @@ func (x *Executor) wait(ctx context.Context, w Wait) Result {
 		return false
 	}, w.Timeout, w.Every)
 	if err != nil {
-		return Result{Name: name, Code: 1, Stderr: err.Error()}
+		msg := err.Error()
+		if errors.Is(err, errTimedOut) && w.Reason != "" {
+			msg = w.Reason
+		}
+		return Result{Name: name, Code: 1, Stderr: msg}
 	}
 	return Result{Name: name, State: &s}
 }
@@ -358,7 +363,7 @@ func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(stat
 	mu.Unlock()
 	if timeout > 0 {
 		t := x.clock().AfterFunc(timeout, func() {
-			finish(end{err: errors.New("timed out after " + seconds(timeout) + " waiting for " + ref.String())})
+			finish(end{err: fmt.Errorf("%w after %s waiting for %s", errTimedOut, seconds(timeout), ref.String())})
 		})
 		defer t.Stop()
 	}
@@ -371,6 +376,9 @@ func (x *Executor) waitState(ctx context.Context, ref SourceRef, until func(stat
 		return e.s, e.err
 	}
 }
+
+// errTimedOut is the error of a wait whose time ran out.
+var errTimedOut = errors.New("timed out")
 
 func seconds(d time.Duration) string {
 	s := strconv.FormatFloat(d.Seconds(), 'f', -1, 64)

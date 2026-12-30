@@ -152,6 +152,7 @@ var listFields = section("list",
 var stripFields = section("strip",
 	size("errorMs", "Error time", 1000, 120000, 1000, "ms", func(l *theme.Layout) *float64 { return &l.Strip.ErrorFor }),
 	size("holdMs", "Hold time", 500, 60000, 500, "ms", func(l *theme.Layout) *float64 { return &l.Strip.HoldFor }),
+	size("failMs", "Failure time", 5000, 600000, 5000, "ms", func(l *theme.Layout) *float64 { return &l.Strip.FailFor }),
 )
 
 // stripSwitches are the on and off values of the strip.

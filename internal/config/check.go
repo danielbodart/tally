@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -532,7 +533,7 @@ func (c *checker) wait(v any, path string) core.Wait {
 		o = jsonx.Obj(o, path, "delay")
 		return core.Wait{Delay: duration(o.Get("delay"), path+".delay")}
 	}
-	o = jsonx.Obj(v, path, "source", "state", "timeout", "every")
+	o = jsonx.Obj(v, path, "source", "state", "timeout", "every", "reason")
 	if !o.Has("source") {
 		jsonx.Fail(path, `needs "source" and "state", or "delay"`)
 	}
@@ -543,6 +544,12 @@ func (c *checker) wait(v any, path string) core.Wait {
 	}
 	if e := o.Get("every"); jsonx.Defined(e) {
 		w.Every = duration(e, path+".every")
+	}
+	if r := o.Get("reason"); jsonx.Defined(r) {
+		if w.Timeout == 0 {
+			jsonx.Fail(path+".reason", `needs "timeout": the reason tells why the wait fails at its timeout`)
+		}
+		w.Reason = jsonx.Str(r, path+".reason")
 	}
 	return w
 }
@@ -756,7 +763,10 @@ func (c *checker) key(v any, path string) Key {
 	}
 	k.States = states(o.Get("states"), path+".states")
 	k.Refresh = c.triggers(o.Get("refresh"), path+".refresh")
-	if len(k.States) > 0 && !k.Status.IsSet() {
+	if !k.Status.IsSet() && slices.ContainsFunc(k.States, func(s face.State) bool {
+		return s.Name != RunningState && s.Name != FailedState
+	}) {
+		// The states of a press, "running" and "failed", need no status.
 		jsonx.Fail(path+".states", "needs a status to choose between them")
 	}
 	if len(k.Refresh) > 0 && !k.Status.IsSet() {

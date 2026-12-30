@@ -322,6 +322,10 @@ type StripStep struct {
 	Status StepStatus
 	// Detail is what a step that checks sees now, such as "warming".
 	Detail string
+	// Hint, of a task of the work queue, tells the user what to do while
+	// the task runs, such as "Press its power button". It shows in place
+	// of Detail until the task ends.
+	Hint string
 }
 
 // MaxStripSteps is the most steps that a strip view holds.

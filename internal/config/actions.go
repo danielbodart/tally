@@ -10,24 +10,30 @@ import (
 // Two forms that make actions from other actions when the config is
 // read. tally runs only the actions that they give:
 //
-//   - {"task": "Sky on", "do": [...]} runs its steps in order, as a then.
-//     The work queue shows them as one entry with the label.
+//   - {"task": "Sky on", "hint": "...", "do": [...]} runs its steps in
+//     order, as a then. The work queue shows them as one entry with the
+//     label, and the hint while the task runs.
 //   - {"each": [...], "except": "sky", "do": action} runs a copy of the
 //     action for each item, at the same time, as an all. "{item}" and
 //     each field of an item fill the copy.
 
-// task reads {"task": label, "do": [action, ...]}: a then with a label.
+// task reads {"task": label, "hint": text, "do": [action, ...]}: a then
+// with a label, and an optional hint.
 func (c *checker) task(v *jsonx.Object, path string) core.ActionRef {
-	o := jsonx.Obj(v, path, "task", "do")
+	o := jsonx.Obj(v, path, "task", "hint", "do")
 	label := jsonx.Str(o.Get("task"), path+".task")
 	if label == "" {
 		jsonx.Fail(path+".task", `must name the task, such as "Sky on"`)
+	}
+	hint := ""
+	if h := o.Get("hint"); jsonx.Defined(h) {
+		hint = jsonx.Str(h, path+".hint")
 	}
 	l, ok := o.Get("do").([]any)
 	if !ok || len(l) == 0 {
 		jsonx.Fail(path+".do", `must be a non-empty list of actions, such as [{"action": "cec.on", "args": ["sky"]}]`)
 	}
-	ref := core.ActionRef{Name: core.Then, Task: label, Steps: make([]core.ActionRef, len(l))}
+	ref := core.ActionRef{Name: core.Then, Task: label, Hint: hint, Steps: make([]core.ActionRef, len(l))}
 	for i, s := range l {
 		p := path + ".do[" + itoa(i) + "]"
 		ref.Steps[i] = c.actionRef(s, p)

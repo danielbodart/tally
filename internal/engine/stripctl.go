@@ -380,8 +380,8 @@ func (e *Engine) runBlock(place blockPlace, a core.ActionRef, vars core.Vars) {
 	if name == "" {
 		name = e.cfg.Strip.Sources[place.src].Label
 	}
-	e.runPress(name, a, vars, func(r core.Result) {
-		if !r.Failed() {
+	e.runPress(name, a, vars, func(r core.Result, stopped bool) {
+		if !r.Failed() || stopped {
 			return
 		}
 		e.logFailures("strip "+e.cfg.Strip.Sources[place.src].ID+" "+name, r)
