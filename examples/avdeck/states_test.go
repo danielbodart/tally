@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -41,7 +42,9 @@ import (
 // receiver is a fake Denon: the test sets its status. It takes PWON,
 // PWSTANDBY and SI<code> as a receiver does, and tells the new status.
 // A command equal to fail fails; the first one equal to block waits
-// for release.
+// for release. Its states channel has no buffer: Send returns only when
+// the module took the new status, so the status is on its way to the
+// loop before the action waits for it.
 type receiver struct {
 	mu      sync.Mutex
 	states  chan denon.Status
@@ -157,6 +160,25 @@ type deck struct {
 	ir  *lirctest.Device
 	clk *clock.Fake
 	cfg *config.Config
+	log *logs
+}
+
+// logs are the lines of the journal.
+type logs struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logs) add(s string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, s)
+}
+
+func (l *logs) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.lines...)
 }
 
 // The devices of the play room on the CEC bus, by logical address, as
@@ -184,7 +206,7 @@ var asleep = map[string]string{"projector": "standby", "denon": "standby", "goog
 
 func newDeck(t *testing.T, progress bool, power map[string]string) *deck {
 	t.Helper()
-	rcv := &receiver{states: make(chan denon.Status, 8), release: make(chan struct{}), blocked: make(chan struct{}, 1)}
+	rcv := &receiver{states: make(chan denon.Status), release: make(chan struct{}), blocked: make(chan struct{}, 1)}
 	bus := cectest.New()
 	for _, dv := range devices {
 		if p := power[dv.id]; p != "" {
@@ -209,8 +231,8 @@ func newDeck(t *testing.T, progress bool, power map[string]string) *deck {
 	l.Theme.Strip.Progress = progress
 	cfg = cfg.WithLook(l)
 	d := &deck{t: t, rec: &recorder{changed: make(chan struct{}, 1)}, rcv: rcv, bus: bus, ir: emitter, cfg: cfg,
-		clk: clock.NewFake(time.Date(2026, 12, 29, 20, 0, 0, 0, time.UTC))}
-	d.e = engine.New(cfg, engine.Deps{Surface: d.rec, Modules: mods, Clock: d.clk})
+		clk: clock.NewFake(time.Date(2026, 12, 29, 20, 0, 0, 0, time.UTC)), log: &logs{}}
+	d.e = engine.New(cfg, engine.Deps{Surface: d.rec, Modules: mods, Clock: d.clk, Log: d.log.add})
 	t.Cleanup(d.e.Stop)
 	d.e.Start()
 	d.e.Settle()
@@ -246,8 +268,11 @@ func (d *deck) setUntil(s denon.Status, done func(*recorder) bool) {
 	}
 }
 
-// auto moves the clock by a second each time a timer waits, until the
-// end of the test: the IR unit waits between the frames of a code.
+// auto moves the clock by a second each time the deck has no work but
+// parked work and a timer waits, until the end of the test: the IR unit
+// waits between the frames of a code. It moves the clock only when the
+// deck settled, so a timeout never fires before the work that it waits
+// for: a fake device answers before the clock moves.
 func (d *deck) auto() {
 	yield := func() <-chan struct{} {
 		done := make(chan struct{})
@@ -263,6 +288,7 @@ func (d *deck) auto() {
 				return
 			case <-yield():
 			}
+			d.e.Settle()
 			if d.clk.Pending() > 0 {
 				d.clk.Advance(time.Second)
 			}
@@ -272,6 +298,15 @@ func (d *deck) auto() {
 		close(stop)
 		<-done
 	})
+}
+
+// until settles the deck until done holds: for a reply that comes from
+// a goroutine of a fake device, which Settle does not count.
+func (d *deck) until(done func() bool) {
+	for !done() {
+		d.e.Settle()
+		runtime.Gosched()
+	}
 }
 
 func (d *deck) feed(evs ...input.Event) {
@@ -450,15 +485,15 @@ func TestStateInputView(t *testing.T) {
 	d.rec.mu.Lock()
 	b := d.rec.panels[0].Big
 	d.rec.mu.Unlock()
-	if !b.Tiles[4].Selected || !b.Tiles[4].Now || !b.Tiles[4].Live || b.Tiles[4].Name != "Google TV" {
-		t.Fatalf("first turn: %+v", b.Tiles[4])
+	if !b.Tiles[3].Selected || !b.Tiles[3].Now || !b.Tiles[3].Live || b.Tiles[3].Name != "Google TV" {
+		t.Fatalf("first turn: %+v", b.Tiles[3])
 	}
 	d.feed(turn(2, 4), turn(2, 1))
 	d.check("input-view")
 	d.rec.mu.Lock()
 	b = d.rec.panels[0].Big
 	d.rec.mu.Unlock()
-	if !b.Tiles[7].Seam || !b.Tiles[7].Selected || b.Tiles[7].Name != "Sky" {
+	if !b.Tiles[3].Seam || !b.Tiles[3].Selected || b.Tiles[3].Name != "Sky" {
 		t.Errorf("after the wrap: %+v", b.Tiles)
 	}
 	d.clk.Advance(2 * time.Second)
@@ -528,14 +563,17 @@ func TestStateAllOffRunning(t *testing.T) {
 	d.feed(input.Event{Kind: input.KeyDown, Index: 3})
 	d.clk.Advance(time.Second)
 	<-d.rcv.blocked
+	// The CEC step polls each device until it says standby: the clock
+	// moves until it confirmed them all.
 	for {
 		d.rec.mu.Lock()
 		k, p := d.rec.keys[3].Face, d.rec.panels[0]
 		d.rec.mu.Unlock()
-		if k.Sub == "…" && p.Kind == view.PanelStrip {
+		if k.Sub == "…" && p.Kind == view.PanelStrip && p.Strip.Steps[0].Status == view.StepDone {
 			break
 		}
-		<-d.rec.changed
+		d.clk.Advance(500 * time.Millisecond)
+		runtime.Gosched()
 	}
 	d.rec.mu.Lock()
 	title := d.rec.panels[0].Strip.Title
@@ -584,21 +622,34 @@ func TestStateAllAsleep(t *testing.T) {
 }
 
 // The Sky key sends the IR power code only when the puck is not on: the
-// code is a toggle.
+// code is a toggle. Then it waits until the puck says on, so the press
+// ends only when the puck is awake.
 func TestSkyKeyWakesThePuckOnce(t *testing.T) {
 	for power, frames := range map[string]bool{"": true, "standby": true, "on": false, "warming": false} {
 		d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": power})
 		d.set(room("MPLAY"))
 		d.auto()
 		d.feed(press(0)...)
+		if frames {
+			d.until(func() bool { return len(d.ir.Sent()) > 0 })
+		}
+		// The puck wakes at the code, or ends its warm-up.
+		sky := devices[2]
+		c := sky.d
+		c.Power = "on"
+		d.bus.Wake(sky.la, c)
+		d.until(func() bool {
+			return slices.ContainsFunc(d.log.all(), func(s string) bool {
+				return strings.HasPrefix(s, "Sky: wait cec.power sky on: done") || strings.HasPrefix(s, "Sky press")
+			})
+		})
 		if got := len(d.ir.Sent()) > 0; got != frames {
 			t.Errorf("sky %q: sent %d frames", power, len(d.ir.Sent()))
 		}
-		d.rec.mu.Lock()
-		p := d.rec.panels[0]
-		d.rec.mu.Unlock()
-		if p.Kind == view.PanelStrip {
-			t.Errorf("sky %q: the press failed: %+v", power, p.Strip)
+		for _, l := range d.log.all() {
+			if strings.HasPrefix(l, "Sky press") {
+				t.Errorf("sky %q: the press failed: %s", power, l)
+			}
 		}
 	}
 }
@@ -617,6 +668,7 @@ func TestBlurayPressWhileTheLinkDrops(t *testing.T) {
 	d.bus.Down("/dev/cec0 lost its HDMI link")
 	d.e.Settle()
 	d.feed(press(2)...)
+	d.until(func() bool { return len(d.rcv.commands()) >= 2 })
 	if got := d.rcv.commands(); !slices.Equal(got, []string{"PWON", "SIBD"}) {
 		t.Errorf("the receiver got %q", got)
 	}
