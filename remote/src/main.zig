@@ -224,6 +224,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     var info: info_.Info = .{ .power = power };
     var info_on = false;
     var menu_at: ?i64 = null; // Menu is down: its function depends on how long
+    var skip: ?struct { code: u16, at: i64 } = null; // so is a skip key: Previous or Next, held Rewind or Forward
     var motor: info_.Motor = .{ .fd = power.open("/dev/drv2605", 1), .bus = power.open("/dev/i2c-1", 2) };
     motor.check("at the start");
     var held_key: u16 = 0;
@@ -309,6 +310,13 @@ pub fn main(init: std.process.Init.Minimal) void {
             info_on = !info_on;
             sys.print("info screen {s}\n", .{if (info_on) "on" else "off"});
             if (info_on) info.open();
+            motor.pulse(40);
+            dirty = true;
+        };
+        if (skip) |s| if (t - s.at >= 500_000) {
+            skip = null;
+            sys.print("key {d} held: {s}\n", .{ s.code, keyName(s.code) });
+            label = .{ .text = keyName(s.code), .until = t + 1_000_000 };
             motor.pulse(40);
             dirty = true;
         };
@@ -404,7 +412,7 @@ pub fn main(init: std.process.Init.Minimal) void {
         // 12 ms for one frame: the panel shows about 85 frames each second.
         const spent: i32 = @intCast(@min(@divTrunc(sys.now() - t, 1000), 12));
         // The wait for the refresh sets the pace on a DRM driver.
-        sys.poll(&fds, if (ui.moving()) (if (drm) 0 else 12 - spent) else if (sender.active() or pad.busy()) 10 else if (info_on or menu_at != null) 50 else 100);
+        sys.poll(&fds, if (ui.moving()) (if (drm) 0 else 12 - spent) else if (sender.active() or pad.busy()) 10 else if (info_on or menu_at != null or skip != null) 50 else 100);
         for (&fds, 0..) |*f, i| {
             if (f.revents & 1 == 0) continue;
             if (i == 3) {
@@ -440,6 +448,18 @@ pub fn main(init: std.process.Init.Minimal) void {
                     const is_menu = e.code == 139 or e.code == 127;
                     if (is_menu and e.value == 1) {
                         menu_at = et;
+                        continue;
+                    }
+                    if (e.value == 0) if (skip) |s| if (s.code == e.code) {
+                        skip = null;
+                        const name: []const u8 = if (s.code == 168) "Previous" else "Next";
+                        sys.print("key {d} short: {s}\n", .{ s.code, name });
+                        label = .{ .text = name, .until = et + 700_000 };
+                        dirty = true;
+                        continue;
+                    };
+                    if (e.value == 1 and (e.code == 168 or e.code == 159) and mapped(ui.live, e.code)) {
+                        skip = .{ .code = e.code, .at = et };
                         continue;
                     }
                     // Menu acts when it goes up, unless the long press took it.

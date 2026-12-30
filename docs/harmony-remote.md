@@ -160,10 +160,13 @@ These are Dan's decisions.
 2. **The hard keys follow the live source.** The arrows go to Sky when Sky is live, and to the Blu-ray player when it is live.
 3. **A swipe to the left or right shows the next page.** It is equal to one turn of the controls dial of the deck.
    The pages wrap round, as the dial does.
-4. **The first page has the keys of the deck**, two across. The order is row 1 and then row 2 of the deck, from left to right.
-5. **A small black gap** is between the keys, as on the deck. The keys are thus a little smaller than 120 × 120.
-6. **The look is the look of the deck**: the same faces, colours, states and fonts.
-7. **A page that is too tall scrolls up and down.**
+4. **A page is at least 80% full.** One screen shows about 5 keys. A group of controls starts a new page only when the page before it is that full.
+   If not, the group stacks below on the same page. A key that shows in part at the bottom tells that there is more.
+5. **The skip keys have two functions.** A short press is Previous or Next. A hold is Rewind or Forward.
+6. **The first page has the keys of the deck**, two across. The order is row 1 and then row 2 of the deck, from left to right.
+7. **A small black gap** of 4 pixels is between two keys, as on the deck. Each key is thus 116 × 116.
+8. **The look is the look of the deck**: the same faces, colours, states and fonts.
+9. **A page that is too tall scrolls up and down.**
 
 The keys of the deck give this list:
 
@@ -193,18 +196,18 @@ This table comes from `examples/avdeck/layout.json`. A name in **bold** has no a
 | Sky | Navigation | Arrows, OK, Back | |
 | Sky | Play: Play, Home, Colours, Options | Play and Pause, Home, a colour key, Menu | |
 | Google TV | Navigation | Arrows, OK, Back | |
-| Google TV | Transport: Rewind, Play, Forward, Stop | Rewind, Play and Pause, Forward, Stop | |
-| Google TV | Transport: **Prev**, **Next** | | |
+| Google TV | Transport: Rewind, Play, Forward, Stop | Rewind and Forward (hold), Play and Pause, Stop | |
+| Google TV | Transport: Prev, Next | Rewind and Forward, short press | |
 | Google TV | Menus: Home, Info | Home, Info | |
 | Blu-ray | Navigation | Arrows, OK, Back | |
-| Blu-ray | Transport: Rewind, Play, Forward, Stop | Rewind, Play and Pause, Forward, Stop | |
-| Blu-ray | Transport: **Prev**, **Next** | | |
-| Blu-ray | Menus: Home, **Top menu**, **Pop-up** | Home | |
-| All but idle | Sound: Sound mode | | Sound page |
+| Blu-ray | Transport: Rewind, Play, Forward, Stop | Rewind and Forward (hold), Play and Pause, Stop | |
+| Blu-ray | Transport: Prev, Next | Rewind and Forward, short press | |
+| Blu-ray | Menus: Home, **Top menu**, **Pop-up** | Home | Page of the source |
+| All but idle | Sound: Sound mode | | Page of the source |
 | Idle | Nothing live: text and status | | Status page (proposal) |
 
 - Sky has one colour key, so all four colour keys send it.
-- Most sources then have only two pages: the keys, and Sound.
+- Each source then has two pages: the keys, and one page of its own, with its name as the title. The PC also has the trackpad.
 - The CEC keys and the sound modes are not tested on the devices. See `av-control.md`.
 
 ### The trackpad and the swipe
@@ -225,8 +228,7 @@ The gestures of the trackpad:
 
 ### Open questions
 
-- Which hard keys are Prev and Next: Channel + and -, or a hold of Forward and Rewind?
-- Where are Top menu and Pop-up of the Blu-ray player: Menu, DVR, Guide, or a page?
+- Where are Top menu and Pop-up of the Blu-ray player: Menu, DVR, Guide, or the page of the source, as in the prototype?
 - Which hard key goes back to the first page? Home and Star have functions on Sky.
 - Which page shows when the remote wakes?
 - The prototype opens the trackpad when the PC is live. Is that right?

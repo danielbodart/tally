@@ -1,6 +1,7 @@
 //! The screen of the remote: pages side by side that a finger swipes, and that go round at the ends, as the
-//! controls dial of the deck does. The first page has the sources. The other pages depend on the live source,
-//! and hold only the functions that no hard key has. No I/O, so the tests run on the PC.
+//! controls dial of the deck does. The first page has the sources. The next one has the controls of the live
+//! source that no hard key has. Groups of controls share a page: a group starts a new page only when the page
+//! before it is 80% full. A screen shows about 5 keys. No I/O, so the tests run on the PC.
 //! This is a prototype: it plays the part of tally, and switches no real device.
 const std = @import("std");
 const text = @import("text.zig");
@@ -43,20 +44,34 @@ fn face(comptime name: []const u8) u8 {
     };
 }
 
-pub const Page = enum(u8) { sources, transport, menus, trackpad, sound };
+pub const Page = enum(u8) { sources, trackpad, controls };
 pub const names = [_][]const u8{ "Sky", "Google TV", "Blu-ray", "All off", "Switch", "PC", "PlayStation", "Lights" };
 pub const sky = 0;
+const bluray = 2;
 const all_off = 3;
 const pc = 5;
 const State = enum(u8) { asleep, warming, live };
 
-/// Transport has only Prev and Next, and Menus only two: the other functions have a hard key.
 fn pagesOf(live: ?usize) []const Page {
     return switch (live orelse return &.{.sources}) {
-        1 => &.{ .sources, .transport, .sound },
-        2 => &.{ .sources, .transport, .menus, .sound },
-        pc => &.{ .sources, .trackpad, .sound },
-        else => &.{ .sources, .sound },
+        pc => &.{ .sources, .trackpad, .controls },
+        else => &.{ .sources, .controls },
+    };
+}
+/// The menus of the Blu-ray player, which come before the sound modes on its page.
+fn menusOf(live: ?usize) usize {
+    return if (live == bluray) 2 else 0;
+}
+const sounds = 5;
+fn title(live: ?usize, p: Page) usize {
+    return switch (p) {
+        .sources => 0,
+        .trackpad => 1,
+        .controls => switch (live orelse 0) {
+            0...2 => |k| 2 + k,
+            4...6 => |k| 1 + k, // no title for All off
+            else => 0,
+        },
     };
 }
 
@@ -69,7 +84,7 @@ pub const Ui = struct {
     sound: usize = 0,
     at: usize = 0, // the page, in pagesOf(live)
     off: i32 = 0, // how far the page is from its place, in pixels
-    scrolls: [5]Scroll = .{ .{ .max = 4 * K - view_h }, .{ .max = 0 }, .{ .max = 0 }, .{ .max = 0 }, .{ .max = 3 * K - view_h } },
+    scrolls: [3]Scroll = .{ .{ .max = 4 * K - view_h }, .{ .max = 0 }, .{ .max = 3 * K - view_h } },
     down: bool = false,
     axis: enum { none, x, y } = .none,
     from: [2]i32 = .{ 0, 0 },
@@ -104,13 +119,13 @@ pub const Ui = struct {
                 buf[7] = face("lights-off");
                 return buf;
             },
-            .transport => return &.{ comptime face("prev"), comptime face("next") },
-            .menus => return &.{ comptime face("top"), comptime face("popup") },
             .trackpad => return &.{},
-            .sound => {
+            .controls => {
+                const menus = menusOf(u.live);
+                if (menus > 0) buf[0..2].* = .{ face("top"), face("popup") };
                 const first = [_]u8{ face("movie"), face("music"), face("stereo"), face("game"), face("direct") };
-                for (first, 0..) |f, n| buf[n] = f + @intFromBool(n == u.sound);
-                return buf[0..first.len];
+                for (first, 0..) |f, n| buf[menus + n] = f + @intFromBool(n == u.sound);
+                return buf[0 .. menus + sounds];
             },
         }
     }
@@ -203,8 +218,10 @@ pub const Ui = struct {
                 u.pending = .{ .key = k, .at = t + switch_us };
                 u.states[k] = .warming;
             },
-            .sound => u.sound = k,
-            else => {},
+            .controls => if (k >= menusOf(u.live)) {
+                u.sound = k - menusOf(u.live);
+            },
+            .trackpad => {},
         }
         return .tap;
     }
@@ -227,6 +244,8 @@ pub const Ui = struct {
             u.states[p.key] = .live;
             const moved = u.page() != .sources; // the pages of the last source go
             u.live = p.key;
+            const rows: i32 = @intCast((menusOf(u.live) + sounds + 1) / 2);
+            u.scrolls[@intFromEnum(Page.controls)] = .{ .max = rows * K - view_h };
             u.at = 0;
             if (moved) u.off = 0;
             if (p.key == pc) u.turn(1); // a PC has no use for the hard keys: the trackpad is its control
@@ -267,7 +286,7 @@ pub const Ui = struct {
         // The title and the dots change when the other page has more than half of the screen.
         const near: i32 = if (n > 1 and @abs(u.off) > W / 2) (if (u.off < 0) 1 else -1) else 0;
         const shown: usize = @intCast(@mod(@as(i32, @intCast(u.at)) + near, n));
-        @memcpy(out[view_h * W ..], &titles[@intFromEnum(pages[shown])]);
+        @memcpy(out[view_h * W ..], &titles[title(u.live, pages[shown])]);
         if (n > 1) for (0..pages.len) |i|
             text.fill(out, W - 10 - (pages.len - i) * 14, view_h + 10, 7, 7, if (i == shown) 0xffff else 0x4a69);
     }
@@ -331,14 +350,14 @@ fn swipe(u: *Ui, from: i32, to: i32, t: i64) void {
     while (u.moving() and n < 200) : (n += 1) _ = u.step(t + 65_000 + n * 14_000, 14_000);
 }
 test "a swipe turns the pages, and they go round both ways" {
-    var u: Ui = .{ .live = 2 };
-    for ([_]Page{ .transport, .menus, .sound, .sources }) |p| {
+    var u: Ui = .{ .live = pc };
+    for ([_]Page{ .trackpad, .controls, .sources }) |p| {
         swipe(&u, 200, 60, 0);
         try std.testing.expectEqual(p, u.page());
         try std.testing.expectEqual(0, u.off);
     }
     swipe(&u, 60, 200, 0);
-    try std.testing.expectEqual(.sound, u.page());
+    try std.testing.expectEqual(.controls, u.page());
 }
 test "a short slow swipe goes back, and with no source there is one page" {
     var u: Ui = .{};
@@ -383,4 +402,24 @@ test "a slide up scrolls and does not turn the page" {
     try std.testing.expectEqual(.none, u.touch(false, 150, 100, 60_000));
     try std.testing.expect(u.scroll().pos > 50);
     try std.testing.expectEqual(0, u.off);
+}
+test "the menus and the sound modes share the page of the Blu-ray player" {
+    var u: Ui = .{};
+    _ = u.touch(true, 60, 180, 0);
+    _ = u.touch(false, 60, 180, 50_000);
+    _ = u.step(1_300_000, 14_000);
+    try std.testing.expectEqual(bluray, u.live.?);
+    swipe(&u, 200, 60, 1_400_000);
+    try std.testing.expectEqual(.controls, u.page());
+    var buf: [8]u8 = undefined;
+    try std.testing.expectEqual(7, u.cells(.controls, &buf).len);
+    _ = u.touch(true, 60, 180, 3_000_000); // the third key: Movie is on, so take the fourth
+    _ = u.touch(false, 60, 180, 3_050_000);
+    try std.testing.expectEqual(0, u.sound);
+    _ = u.touch(true, 180, 180, 3_100_000);
+    _ = u.touch(false, 180, 180, 3_150_000);
+    try std.testing.expectEqual(1, u.sound);
+    _ = u.touch(true, 60, 60, 3_200_000); // Top menu
+    _ = u.touch(false, 60, 60, 3_250_000);
+    try std.testing.expectEqual(1, u.sound);
 }

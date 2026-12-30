@@ -1,4 +1,4 @@
-"""Runs zig-out/bin/tally-remote in qemu-arm with recorded touches and keys, and saves the last screen: emulate.py QEMU OUT.png tap|scroll|key|hold|sleep|usb|alarm|glitch|menu|info|swipe|alloff|pad [ms]
+"""Runs zig-out/bin/tally-remote in qemu-arm with recorded touches and keys, and saves the last screen: emulate.py QEMU OUT.png tap|scroll|key|hold|sleep|usb|alarm|glitch|menu|info|swipe|alloff|skip|pad [ms]
 It also reads the infrared pattern back into codes."""
 import os, struct, subprocess, sys, tempfile, threading, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as d:
                  "sys/bus/i2c/devices/1-0034/time": "1000", "sys/bus/i2c/devices/1-0034/wakeup_event": "alarm" if what == "alarm" else "key"}.items():
         os.makedirs(os.path.dirname(p("root/" + f)), exist_ok=True)
         open(p("root/" + f), "w").write(v + ("\n" if v else ""))
-    if what in ("sleep", "usb", "alarm", "glitch", "info", "alloff", "pad"):  # inputs that stay open and silent
+    if what in ("sleep", "usb", "alarm", "glitch", "info", "alloff", "skip", "pad"):  # inputs that stay open and silent
         for n in ("keys", "touch"):
             os.remove(p(n)); os.mkfifo(p(n))
             pipes.append(os.open(p(n), os.O_RDWR))
@@ -68,6 +68,13 @@ with tempfile.TemporaryDirectory() as d:
             threading.Timer(after, lambda v=v: os.write(pipes[0], ev(1, 139, v) + ev(0, 0, 0))).start()
     if what == "alloff":  # a hold on All off, then a key with no source
         for after, n, b in ((0.5, 1, at(180, 180) + ev(3, 24, 50) + ev(0, 0, 0)), (2.0, 1, ev(3, 24, 0) + ev(0, 0, 0)), (2.3, 0, ev(1, 103, 1) + ev(0, 0, 0))):
+            threading.Timer(after, lambda n=n, b=b: os.write(pipes[n], b)).start()
+    if what == "skip":  # Blu-ray, its page, then Forward short and Rewind held
+        k = lambda c, v: ev(1, c, v) + ev(0, 0, 0)
+        up = ev(3, 24, 0) + ev(0, 0, 0)
+        for after, n, b in ((0.3, 1, at(60, 180) + ev(3, 24, 50) + ev(0, 0, 0)), (0.4, 1, up), (2.0, 1, at(200, 100) + ev(3, 24, 50) + ev(0, 0, 0)),
+                            (2.1, 1, at(130, 100) + ev(0, 0, 0)), (2.2, 1, at(40, 100) + ev(0, 0, 0)), (2.3, 1, up),
+                            (2.8, 0, k(159, 1)), (2.95, 0, k(159, 0)), (3.1, 0, k(168, 1)), (4.0, 0, k(168, 0))):
             threading.Timer(after, lambda n=n, b=b: os.write(pipes[n], b)).start()
     port = 20000 + os.getpid() % 20000
     mouse = type("FakeMouse", (), {"seen": [], "emit": lambda m, e: m.seen.append(e)})()
@@ -92,7 +99,7 @@ with tempfile.TemporaryDirectory() as d:
         src = p("root/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource")
         for after, v in ((3, "battery"), (6, "usb")):
             threading.Timer(after, lambda v=v: open(src, "w").write(v + "\n")).start()
-    r = subprocess.run([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, ms, p("fb"), p("keys"), p("touch"), p("ir"), "30000" if what in ("info", "alloff", "pad") else "300", p("root"), str(port)], capture_output=True, text=True, timeout=40)
+    r = subprocess.run([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, ms, p("fb"), p("keys"), p("touch"), p("ir"), "30000" if what in ("info", "alloff", "skip", "pad") else "300", p("root"), str(port)], capture_output=True, text=True, timeout=40)
     print(r.stdout + r.stderr, "exit", r.returncode)
     print("sleep requests:", open(p("root/sys/power/state")).read().split())
     print("vibration:", open(p("root/dev/drv2605"), "rb").read().hex(" "))

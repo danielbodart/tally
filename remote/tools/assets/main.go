@@ -62,13 +62,11 @@ func faces() []named {
 		add(fmt.Sprintf("alloff-hold%d", i), "power", view.Face{Sub: "ON", Hold: float64(i) / 8})
 	}
 	add("lights-off", "bulb", view.Face{Sub: "OFFLINE", Tone: "dim"})
-	add("prev", "previous", view.Face{Sub: "PREV"})
-	add("next", "next", view.Face{Sub: "NEXT"})
 	add("top", "menu", view.Face{Sub: "TOP MENU"})
 	add("popup", "menu", view.Face{Sub: "POP-UP"})
 	for _, m := range []string{"Movie", "Music", "Stereo", "Game", "Direct"} {
-		add(strings.ToLower(m), "", view.Face{Label: m})
-		add(strings.ToLower(m)+"-live", "", view.Face{Label: m, Tone: "active"})
+		add(strings.ToLower(m), "", view.Face{Label: m, Sub: "SOUND"})
+		add(strings.ToLower(m)+"-live", "", view.Face{Label: m, Sub: "SOUND", Tone: "active"})
 	}
 	return out
 }
@@ -102,7 +100,7 @@ func main() {
 		draw(f.name, r.Key(view.Key{Kind: view.KeyFace, Face: f.face, Area: view.KeyArea{Inset: inset}}))
 	}
 	write("faces")
-	for _, t := range []string{"Sources", "Transport", "Menus", "Trackpad", "Sound"} {
+	for _, t := range []string{"Sources", "Trackpad", "Sky", "Google TV", "Blu-ray", "Switch", "PC", "PlayStation"} {
 		draw(strings.ToLower(t), `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="26" viewBox="0 0 240 26"><rect width="240" height="26" fill="#000000"/>`+
 			`<text x="8" y="19" font-family="`+theme.FontFamily+`" font-size="17" font-weight="600" letter-spacing="1" fill="#A6A8AE">`+strings.ToUpper(t)+`</text></svg>`)
 	}

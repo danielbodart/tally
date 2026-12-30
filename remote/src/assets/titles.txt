@@ -1,5 +1,8 @@
 sources
-transport
-menus
 trackpad
-sound
+sky
+google tv
+blu-ray
+switch
+pc
+playstation

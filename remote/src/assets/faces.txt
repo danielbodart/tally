@@ -27,8 +27,6 @@ alloff-hold6
 alloff-hold7
 alloff-hold8
 lights-off
-prev
-next
 top
 popup
 movie

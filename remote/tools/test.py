@@ -15,8 +15,9 @@ CASES = {
     "glitch": (20000, r"power: battery\npower: external", r"sleep requests: \[\]"),
     "menu": (4000, r"infrared: 008162c 008162c 008162c", "!info screen"),
     "info": (4000, r"info screen on", r"infrared: \?", r"vibration: 03 28 00\n"),
-    "swipe": (4000, r"page sound", "!tap "),
+    "swipe": (4000, r"page controls", "!tap "),
     "alloff": (4000, r"all off", r"key 103 Up: no function for nothing", r"infrared: \?", "!tap "),
+    "skip": (5400, r"Blu-ray is live", r"page controls", r"key 159 short: Next\nkey 168 held: Rewind", "!Previous"),
     "pad": (6600, r"PC is live", r"moved 180 90 wheel -1 buttons \[\(272, 1\), \(272, 0\), \(272, 1\), \(272, 0\), \(273, 1\), \(273, 0\)\]"),
 }
 
