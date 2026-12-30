@@ -4,7 +4,7 @@ Some built-in icons of tally come from other icon sets. The files are in [`look/
 
 ## Trademarks
 
-The logos are trademarks of their owners: Sky, Google, Nintendo Switch, PlayStation, Steam and Blu-ray Disc. Steam is a trademark of Valve Corporation. Blu-ray Disc is a trademark of the Blu-ray Disc Association. tally uses them only to name the device that a key controls. tally has no connection to these owners.
+The logos are trademarks of their owners: Sky, Google, Nintendo Switch, PlayStation, Steam, Blu-ray Disc and DVD. Steam is a trademark of Valve Corporation. Blu-ray Disc is a trademark of the Blu-ray Disc Association. DVD is a trademark of DVD Format/Logo Licensing Corporation. tally uses them only to name the device that a key controls. tally has no connection to these owners.
 
 ## Simple Icons
 
@@ -51,10 +51,10 @@ THE SOFTWARE.
 
 ## Wikimedia Commons
 
-- Icon: `bluray` (the Blu-ray Disc logo, without the text).
-- Source: <https://commons.wikimedia.org/wiki/File:Blu_ray_logo.png>. tally traced the PNG file into one SVG path with potrace.
-- Licence: public domain. Wikimedia Commons marks the file as not copyrighted, but trademarked.
-- Blu-ray Disc is a trademark of the Blu-ray Disc Association.
+- Icons: `bluray` (the Blu-ray Disc logo, without the text) and `dvd` (the DVD logo, without the TM mark).
+- Sources: `bluray`: <https://commons.wikimedia.org/wiki/File:Blu_ray_logo.png>. tally traced the PNG file into one SVG path with potrace. `dvd`: <https://commons.wikimedia.org/wiki/File:DVD_logo.svg>.
+- Licence: public domain. Wikimedia Commons marks the files as not copyrighted, but trademarked.
+- Blu-ray Disc is a trademark of the Blu-ray Disc Association. DVD is a trademark of DVD Format/Logo Licensing Corporation.
 
 ## tally
 

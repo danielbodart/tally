@@ -421,6 +421,8 @@ var iconNames = []string{
 	"steam",
 	// The Blu-ray Disc logo for the Blu-ray key of the AV deck.
 	"bluray",
+	// The DVD logo, also for the Blu-ray key of the AV deck.
+	"dvd",
 }
 
 const (
@@ -459,7 +461,7 @@ var iconFiles embed.FS
 
 // logos fill their whole grid. They get a margin of 2 units on each side
 // of 24, so they have the room of a line icon.
-var logos = []string{"sky", "google", "disc", "nintendo-switch", "playstation", "pc", "steam", "bluray"}
+var logos = []string{"sky", "google", "disc", "nintendo-switch", "playstation", "pc", "steam", "bluray", "dvd"}
 
 // LogoMargin is the grid of a logo as a part of its own size.
 const LogoMargin = 28.0 / 24
