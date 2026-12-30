@@ -1025,6 +1025,27 @@ func (d *deck) step(limit time.Duration, done func(*recorder) bool) {
 	}
 }
 
+// await waits, with no move of the clock, until done holds for what the
+// deck drew: for the replies of the fake devices, which Settle does not
+// count.
+func (d *deck) await(done func(*recorder) bool) {
+	d.t.Helper()
+	for {
+		d.e.Settle()
+		d.rec.mu.Lock()
+		ok := done(d.rec)
+		d.rec.mu.Unlock()
+		if ok {
+			return
+		}
+		select {
+		case <-d.rec.changed:
+		case <-time.After(3 * time.Second):
+			d.t.Fatalf("never; log %q", d.log.all())
+		}
+	}
+}
+
 // queueIs tells if the strip shows the work queue with these entries.
 func (d *deck) queueIs(want string) func(*recorder) bool {
 	return func(r *recorder) bool {
@@ -1040,7 +1061,8 @@ func TestStateSwitchWaiting(t *testing.T) {
 	d := newDeck(t, true, switchWaits)
 	d.set(room("MPLAY"))
 	d.feed(press(4)...)
-	d.step(time.Second, d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
+	// No move of the clock: the key shows no waiting ring yet.
+	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
 	d.rec.mu.Lock()
 	hint, sub := d.rec.panels[0].Strip.Steps[3].Hint, d.rec.keys[4].Face.Sub
 	d.rec.mu.Unlock()
@@ -1086,7 +1108,7 @@ func TestSwitchComesOnInTime(t *testing.T) {
 	d := newDeck(t, true, switchWaits)
 	d.set(room("MPLAY"))
 	d.feed(press(4)...)
-	d.step(time.Second, d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
+	d.await(d.queueIs("Denon on=2 Input GAME=2 Projector on=2 Switch on=6"))
 	d.clk.Advance(30 * time.Second)
 	sw := devices[4]
 	c := sw.d
