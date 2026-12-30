@@ -17,6 +17,7 @@ package app
 import (
 	"github.com/danielbodart/tally/internal/modules/cec"
 	"github.com/danielbodart/tally/internal/modules/denon"
+	"github.com/danielbodart/tally/internal/modules/hid"
 	"github.com/danielbodart/tally/internal/modules/ir"
 )
 
@@ -27,4 +28,7 @@ type Drivers struct {
 	Denon denon.Options
 	CEC   cec.Options
 	IR    ir.Options
+	// HID is the mouse and the keyboard that the apps of a remote use.
+	// Standard gives none.
+	HID hid.Options
 }

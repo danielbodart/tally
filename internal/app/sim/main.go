@@ -14,19 +14,21 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/app"
 	"github.com/danielbodart/tally/internal/cli"
+	"github.com/danielbodart/tally/internal/modules/hid"
 	"github.com/danielbodart/tally/internal/surface"
 )
 
 // Usage is the usage text of `tally sim`.
 const Usage = `usage:
-  tally sim --config FILE [--speed N] [--deep DURATION] [--no-deck]
+  tally sim --config FILE [--speed N] [--deep DURATION] [--no-deck] [--mouse]
       run the deck with a simulated play room in place of the Denon,
       the CEC bus and the IR unit. --speed N makes each delay N times
       shorter (default 1). --deep is the time from light to deep standby
       of the Sky puck (default 330s). The surfaces of the config, such
       as a remote, start too. No Stream Deck is necessary; --no-deck
-      does not look for one. Type help on stdin for the room
-      commands.`
+      does not look for one. The trackpad and the keyboard of a remote
+      only write the log; with --mouse they move the pointer and type on
+      this computer. Type help on stdin for the room commands.`
 
 // Main runs `tally sim` with the arguments after "sim", and gives the
 // exit code. It runs the normal daemon (`tally --config FILE`) with the
@@ -65,7 +67,12 @@ func Main(version string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	}
 	go controls(room, stdin, &lines{w: stdout, mu: mu})
 	system := func(log func(string)) cli.System {
-		sys := app.With(log, room.Drivers())
+		d := room.Drivers()
+		d.HID = hid.LogOnly()
+		if o.mouse {
+			d.HID = hid.Uinput()
+		}
+		sys := app.With(log, d)
 		sys.Surfaces = true
 		if o.noDeck {
 			sys.Decks = surface.None{}
@@ -107,6 +114,7 @@ type options struct {
 	deep   time.Duration
 	help   bool
 	noDeck bool
+	mouse  bool
 }
 
 func parseArgs(args []string) (options, error) {
@@ -119,6 +127,10 @@ func parseArgs(args []string) (options, error) {
 		}
 		if a == "--no-deck" {
 			o.noDeck = true
+			continue
+		}
+		if a == "--mouse" {
+			o.mouse = true
 			continue
 		}
 		if !strings.HasPrefix(a, "--") {

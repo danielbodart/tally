@@ -92,14 +92,16 @@ func (p *player) appKeys() []view.HardKey {
 	return out
 }
 
+var padKeys = []uint16{core.KeyOK, core.KeyMenu, core.KeyUp, core.KeyDown}
+
 // underApp gives the keys of the surface that still act while the app is
-// open: those of the source do not. On a trackpad, OK and Menu are the
-// buttons of the mouse.
+// open: those of the source do not. A trackpad takes OK and Menu as the
+// buttons of the mouse, and Up and Down as its wheel.
 func (p *player) underApp() []config.HardKey {
 	pad := slices.ContainsFunc(p.app.book.Pages, func(pg view.Page) bool { return pg.Pad })
 	var out []config.HardKey
 	for _, h := range p.cfg.Hard {
-		if h.Code == core.KeyExit || p.app.takes(h.Code) || pad && (h.Code == core.KeyOK || h.Code == core.KeyMenu) {
+		if h.Code == core.KeyExit || p.app.takes(h.Code) || pad && slices.Contains(padKeys, h.Code) {
 			continue
 		}
 		out = append(out, h)

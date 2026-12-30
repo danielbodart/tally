@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/internal/modules/hid"
 	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/wire"
@@ -72,7 +74,7 @@ const none = -1
 
 // demo is the state of the room, on the screen only. One goroutine uses it.
 type demo struct {
-	pc     computer
+	pc     hid.Target
 	clk    clock.Clock
 	screen func(view.Book)
 	logf   func(string, ...any)
@@ -82,14 +84,14 @@ type demo struct {
 	warmTimer     clock.Timer
 	on            [len(sources)]bool
 	sound         int
-	app           byte // pageTrackpad, pageKeyboard, or 0
-	shift         bool
-	buttons       byte // the mouse buttons that are down, as in link.Pointer
+	app           module.Session // the trackpad or the keyboard, or nil
+	appPage       byte           // pageTrackpad or pageKeyboard
+	appBook       view.Book
 	turn          byte
 	open          int
 }
 
-func newDemo(c computer, clk clock.Clock, show func(view.Book), logf func(string, ...any)) *demo {
+func newDemo(c hid.Target, clk clock.Clock, show func(view.Book), logf func(string, ...any)) *demo {
 	return &demo{pc: c, clk: clk, screen: show, logf: logf, due: make(chan func(), 8), live: none, warming: none}
 }
 
@@ -105,11 +107,9 @@ func (d *demo) input(i player.Input) {
 	d.logf("%T %+v", i, i)
 	switch i := i.(type) {
 	case link.Connected, link.Lost:
-		d.release()
+		d.closeApp()
 	case link.Pointer:
-		if d.app == pageTrackpad {
-			d.point(i)
-		}
+		d.toApp(module.Pointer{X: i.X, Y: i.Y, Wheel: i.Wheel, Taps: i.Taps, Holds: i.Holds, Buttons: i.Buttons})
 	case player.Key:
 		d.key(i)
 	case player.Touch:
@@ -120,19 +120,18 @@ func (d *demo) input(i player.Input) {
 
 func (d *demo) touch(t player.Touch) {
 	switch {
-	case t.Page == pageKeyboard && d.app == pageKeyboard:
-		d.typeKey(t.Item)
-	case d.app != 0:
+	case d.app != nil:
+		if t.Page == d.appPage {
+			d.toApp(module.Touch{Page: 1, Item: t.Item, Hold: t.Hold})
+		}
 	case t.Page == pageSources:
 		d.pick(int(t.Item)-1, t.Hold)
 	case t.Item == itemSound:
 		d.sound = (d.sound + 1) % len(sounds)
 	case t.Item == itemTrackpad:
-		d.app = pageTrackpad
-		d.goTo(0)
+		d.openApp(pageTrackpad, hid.OpenTrackpad)
 	case t.Item == itemKeyboard:
-		d.app, d.shift = pageKeyboard, false
-		d.goTo(0)
+		d.openApp(pageKeyboard, hid.OpenKeyboard)
 	}
 }
 
@@ -155,8 +154,7 @@ func (d *demo) pick(i int, hold bool) {
 				}
 				d.warmTimer, d.live, d.warming = nil, i, none
 				d.on[i] = sources[i].stays
-				d.app = 0
-				d.release()
+				d.closeApp()
 				d.goTo(1)
 				d.show()
 			}
@@ -173,58 +171,45 @@ func (d *demo) cancelWarm() {
 	d.warming = none
 }
 
-func (d *demo) key(k player.Key) {
-	if d.app == 0 {
-		return
-	}
-	if k.Kind == wire.KeyPress && (k.Code == keyExit || k.Code == keyBack && d.app == pageTrackpad) {
-		d.release()
-		d.app = 0
+// openApp opens the trackpad or the keyboard of the PC.
+func (d *demo) openApp(page byte, open func(hid.Target, func(view.Book)) module.Session) {
+	d.appPage = page
+	d.app = open(d.pc, func(b view.Book) { d.appBook = b })
+	d.goTo(0)
+}
+
+func (d *demo) closeApp() {
+	if d.app != nil {
+		d.app.Close()
+		d.app = nil
 		d.goTo(1)
+	}
+}
+
+func (d *demo) toApp(in any) {
+	if d.app != nil && !d.app.Input(in) {
+		d.closeApp()
+	}
+}
+
+var kinds = map[wire.Kind]module.KeyKind{wire.KeyPress: module.KeyPress, wire.KeyHold: module.KeyHold,
+	wire.KeyRepeat: module.KeyRepeat, wire.KeyRelease: module.KeyRelease}
+
+func (d *demo) key(k player.Key) {
+	if k.Code == keyExit {
+		d.closeApp()
 		return
 	}
-	if code, ok := typed[k.Code]; ok && d.app == pageKeyboard && (k.Kind == wire.KeyPress || k.Kind == wire.KeyRepeat) {
-		d.pc.Type(code, false)
-	}
+	d.toApp(module.Key{Code: k.Code, Kind: kinds[k.Kind]})
 }
-
-// point moves the pointer. A tap is a left click, a hold a right click.
-func (d *demo) point(p link.Pointer) {
-	if p.X != 0 || p.Y != 0 || p.Wheel != 0 {
-		d.pc.Move(p.X, p.Y, p.Wheel)
-	}
-	d.press(p.Buttons)
-	for button, clicks := range [2]int{p.Taps, p.Holds} {
-		for range min(clicks, 3) {
-			d.pc.Button(button, true)
-			d.pc.Button(button, false)
-		}
-	}
-}
-
-// press gives the mouse buttons that are down now.
-func (d *demo) press(buttons byte) {
-	for b := range 2 {
-		if bit := byte(1) << b; (buttons^d.buttons)&bit != 0 {
-			d.pc.Button(b, buttons&bit != 0)
-		}
-	}
-	d.buttons = buttons
-}
-
-func (d *demo) release() { d.press(0) }
 
 func (d *demo) book() view.Book {
 	b := view.Book{Turn: d.turn, Open: d.open}
-	switch d.app {
-	case pageTrackpad:
-		b.Pages = []view.Page{{Name: pageTrackpad, Title: "Trackpad", Pad: true}}
-		// OK and Menu are the mouse buttons: they come in the Pointer.
-		b.Keys = []view.HardKey{{Code: keyExit, Short: true}, {Code: keyBack, Short: true}}
-		return b
-	case pageKeyboard:
-		b.Pages = []view.Page{{Name: pageKeyboard, Title: "Keyboard", Items: keyboardItems(d.shift)}}
-		b.Keys = keyboardKeys()
+	if d.app != nil {
+		page := d.appBook.Pages[0]
+		page.Name = d.appPage
+		b.Pages = []view.Page{page}
+		b.Keys = append([]view.HardKey{{Code: keyExit, Short: true}}, d.appBook.Keys...)
 		return b
 	}
 	b.Pages = []view.Page{d.sourcesPage()}

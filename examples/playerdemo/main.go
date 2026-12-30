@@ -19,6 +19,7 @@ import (
 	"syscall"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/internal/modules/hid"
 	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/udp"
 	"github.com/danielbodart/tally/look/render"
@@ -48,11 +49,13 @@ func run(addr, remote string, useMouse bool) error {
 	if err != nil {
 		return err
 	}
-	var pc computer = noComputer{}
+	target := hid.LogOnly()
 	if useMouse {
-		if pc, err = openComputer(); err != nil {
-			return err
-		}
+		target = hid.Uinput()
+	}
+	pc, err := target.Open(func(s string) { log.Print(s) })
+	if err != nil {
+		return err
 	}
 	defer pc.Close()
 	carrier, err := udp.Listen(addr, remote)

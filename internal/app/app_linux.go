@@ -11,6 +11,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/denon"
 	"github.com/danielbodart/tally/internal/modules/display"
 	"github.com/danielbodart/tally/internal/modules/headset"
+	"github.com/danielbodart/tally/internal/modules/hid"
 	"github.com/danielbodart/tally/internal/modules/ir"
 	"github.com/danielbodart/tally/internal/modules/media"
 	"github.com/danielbodart/tally/internal/surface"
@@ -47,6 +48,7 @@ func With(log func(string), d Drivers) cli.System {
 			display.New(display.Linux(log)),
 			cec.New(d.CEC),
 			ir.New(d.IR),
+			hid.New(d.HID),
 		},
 		Decks: surface.HID{},
 		Close: closeBus,

@@ -28,6 +28,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/cec"
 	"github.com/danielbodart/tally/internal/modules/command"
 	"github.com/danielbodart/tally/internal/modules/denon"
+	"github.com/danielbodart/tally/internal/modules/hid"
 	"github.com/danielbodart/tally/internal/modules/ir"
 	"github.com/danielbodart/tally/internal/surface"
 )
@@ -59,6 +60,9 @@ func wiring(func(string)) cli.System {
 			// The one IR queue of the room and its code library, over
 			// /dev/lirc0: the Sky puck's power and keys.
 			ir.New(ir.LIRC()),
+			// The trackpad and the keyboard of a remote. They have no
+			// computer yet, so they do not open: only tally sim has one.
+			hid.New(hid.Options{}),
 		},
 		Decks: surface.HID{},
 	}
