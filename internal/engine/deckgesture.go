@@ -152,7 +152,7 @@ func (d *deck) holdStep(i, gen int) {
 }
 
 // firePress acts the long press of a key that is still down. The ring
-// stays full until the release.
+// stays full until the key runs or the release.
 func (d *deck) firePress(i int) {
 	st := &d.gest[i]
 	st.done = true
@@ -224,9 +224,11 @@ func (d *deck) orphanRelease(i int, down bool) bool {
 	return !down
 }
 
-// withHold puts the ring of a key on its view.
+// withHold puts the ring of a hold on a key's view. When the hold is full
+// and the key runs, the ring that laps takes its place.
 func (d *deck) withHold(i int, k view.Key) view.Key {
-	if h := d.gest[i].hold; h > 0 && k.Kind == view.KeyFace {
+	runs := d.keys[i] != nil && !d.keys[i].from.IsZero()
+	if h := d.gest[i].hold; h > 0 && !(h == 1 && runs) && k.Kind == view.KeyFace {
 		k.Face.Hold = h
 	}
 	return k

@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/modules/command"
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -431,5 +432,31 @@ func TestTheRingsGoTogether(t *testing.T) {
 	g.advance(ms(400))
 	if g.s.keyDraws[0] != draws {
 		t.Error("the ring ticks after the end")
+	}
+}
+
+// A key that a person still holds shows that it runs: the ring that laps
+// takes the place of the full ring of the hold.
+func TestAHeldKeyThatRuns(t *testing.T) {
+	g := newRig(t, `{"keys": [{"id": "Off", "longPress": {"wait": {"source": {"source": "display"}, "state": "on"}}}]}`,
+		map[string]func([]string) command.Output{"*": out("")})
+	g.e.Start()
+	g.settle()
+	g.screen.set("off")
+	g.feed(input.Event{Kind: input.KeyDown, Index: 0})
+	for n := 0; g.face(0).Hold < 1; n++ {
+		if n > 100 {
+			t.Fatal("the hold never fills")
+		}
+		g.advance(ms(40))
+	}
+	g.advance(ms(600))
+	if f := g.face(0); f.Sub != view.RunningWord || f.Hold >= 1 || f.RingTone != theme.RunningTone {
+		t.Errorf("held, and it runs: %+v", f)
+	}
+	g.screen.set("on")
+	g.settle()
+	if f := g.face(0); f.Sub == view.RunningWord || f.Hold != 1 {
+		t.Errorf("held, after the end: %+v", f)
 	}
 }

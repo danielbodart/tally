@@ -444,6 +444,7 @@ func TestRefusals(t *testing.T) {
 		{`{"keys": [null,null,null,null,null,null,null,null,null]}`, "config.keys: has 9 entries"},
 		{`{"keys": [{"press": []}]}`, "config.keys[0].press: must be a non-empty list"},
 		{`{"keys": [{"icon": "rocket"}]}`, `config.keys[0].icon: unknown icon "rocket"`},
+		{`{"keys": [{"status": ["s"], "states": {"a": {"tone": "pending"}}}]}`, `config.keys[0].states.a.tone: the tone "pending" moved; use "running"`},
 		{`{"keys": [{"status": ["s"], "states": {"a": {"tone": "blue"}}}]}`, `config.keys[0].states.a.tone: unknown tone "blue"`},
 		{`{"keys": [{"states": {"a": {}}}]}`, "config.keys[0].states: needs a status"},
 		{`{"keys": [{"status": ["s"], "states": {"a": {"blink": 1}}}]}`, "config.keys[0].states.a.blink: must be true or false"},
