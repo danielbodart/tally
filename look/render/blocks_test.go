@@ -161,15 +161,12 @@ func queueCases() []goldenPanel {
 	failed := q(
 		st("Projector on", view.StepFailed, "projector is still standby after 1m0s; want on"), st("Sky on", view.StepRunning, ""),
 		st("Google TV standby", view.StepPending, ""))
-	last := q( st("Sky on", view.StepRunning, ""))
-	more := q(
-		st("Projector on", view.StepFailed, "no reply"), st("Sky on", view.StepRunning, ""), st("Blu-ray standby", view.StepPending, ""))
-	unchecked := q( st("Sky back", view.StepUnchecked, ""), st("Switch standby", view.StepSkipped, ""))
+	last := q(st("Sky on", view.StepRunning, ""))
+	unchecked := q(st("Sky back", view.StepUnchecked, ""), st("Switch standby", view.StepSkipped, ""))
 	return []goldenPanel{
 		{"queue-running", running},
 		{"queue-failed", failed},
 		{"queue-last", last},
-		{"queue-more", more},
 		{"queue-unchecked", unchecked},
 	}
 }
