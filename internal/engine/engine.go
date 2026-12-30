@@ -127,8 +127,9 @@ type Engine struct {
 	bright brightness
 	// ctl is the controls of the strip: see stripctl.go. big is the big
 	// view of a dial: see big.go.
-	ctl stripCtl
-	big bigState
+	ctl  stripCtl
+	dpad dpadState
+	big  bigState
 
 	// The parts of the modules: see host.go and bind.go.
 	exec  *core.Executor
@@ -512,7 +513,7 @@ func (e *Engine) input(ev input.Event) {
 			e.press(ev.Index)
 		}
 	case input.StripTap:
-		if e.mode == nil && e.cfg.Strip != nil {
+		if e.mode == nil && e.cfg.Strip != nil && !e.dialsShow() {
 			e.tapControls(ev.X)
 			return
 		}
@@ -527,6 +528,9 @@ func (e *Engine) input(ev input.Event) {
 			e.mode.turn(ev.Index, ev.Ticks)
 			return
 		}
+		if e.dpadTurn(ev.Index, ev.Ticks) {
+			return
+		}
 		if e.dials[ev.Index] != nil {
 			e.dials[ev.Index].turn(ev.Ticks)
 		}
@@ -538,6 +542,9 @@ func (e *Engine) input(ev input.Event) {
 func (e *Engine) press(i int) {
 	if e.mode != nil {
 		e.mode.press(i)
+		return
+	}
+	if e.dpadPress(i) {
 		return
 	}
 	if e.dials[i] != nil {

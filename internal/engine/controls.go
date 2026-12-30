@@ -422,7 +422,7 @@ func (c *dialControl) press() {
 	if c.e.refused(c.name, module.GesturePress, c.now) {
 		return
 	}
-	if c.d.Big != nil {
+	if c.d.Big != nil && !c.e.dialsShow() {
 		c.bigPress()
 		return
 	}
@@ -438,7 +438,7 @@ func (c *dialControl) press() {
 // turn takes the ticks of a turn: a list dial moves its cursor, any
 // other dial runs its turn.
 func (c *dialControl) turn(ticks int) {
-	if c.d.Big != nil {
+	if c.d.Big != nil && !c.e.dialsShow() {
 		c.bigTurn(ticks)
 		return
 	}

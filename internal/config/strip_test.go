@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danielbodart/tally/internal/face"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -94,5 +96,64 @@ func TestKeyTitle(t *testing.T) {
 	c := mustParse(t, `{"keys": [{"icon": "power", "title": "All off · Pi stays on", "press": ["off"]}]}`)
 	if c.Keys[0].(*CommandKey).Title != "All off · Pi stays on" {
 		t.Errorf("key %+v", c.Keys[0])
+	}
+}
+
+// "dials" puts the controls "Dials" first, and the source starts on the
+// controls after it. A D-pad has six actions and a rate, and the strip
+// labels its two dials.
+func TestDialsAndDpad(t *testing.T) {
+	c := mustParse(t, `{"strip": {"dials": true, "sources": {"idle": {"controls": [
+		{"name": "Main", "blocks": [{"label": "A", `+tapCmd+`}]},
+		{"name": "D-pad", "dpad": {"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"], "back": ["b"], "rate": 2.5}}]}}}}`)
+	src := c.Strip.Sources[0]
+	if !c.Strip.Dials || src.First != 1 || len(src.Controls) != 3 || src.Controls[0].Kind != ControlsDials || src.Controls[0].Name != "Dials" {
+		t.Fatalf("source %+v", src)
+	}
+	d := src.Controls[2]
+	if d.Kind != ControlsDpad || d.Dpad == nil || d.Dpad.Rate != 2.5 || d.Dpad.Back == nil {
+		t.Fatalf("dpad %+v", d)
+	}
+	if b := d.Blocks; len(b) != 3 || b[1].Kind != view.BlockDial || b[1].Start != 2*DpadUpDown || b[2].Start != 2*DpadLeftRight {
+		t.Errorf("blocks %+v", b)
+	}
+	c = mustParse(t, `{"strip": {"sources": {"idle": {"controls": [{"dpad": {"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"], "back": ["b"]}}]}}}}`)
+	if r := c.Strip.Sources[0].Controls[0].Dpad.Rate; r != DefaultDpadRate || c.Strip.Sources[0].First != 0 {
+		t.Errorf("rate %v", r)
+	}
+}
+
+func TestDpadRefusesBadOnes(t *testing.T) {
+	dp := func(body string) string {
+		return `{"strip": {"sources": {"idle": {"controls": [{"dpad": {` + body + `}}]}}}}`
+	}
+	all := `"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"]`
+	cases := map[string]struct{ text, want string }{
+		"no back":   {dp(all), `needs "back"`},
+		"slow rate": {dp(all + `, "back": ["b"], "rate": 0.1`), "must be"},
+		"blocks too": {`{"strip": {"sources": {"idle": {"controls": [{"dpad": {` + all + `, "back": ["b"]}, "blocks": []}]}}}}`,
+			`a D-pad has no "blocks"`},
+		"dials not bool": {`{"strip": {"dials": 1, "sources": {"idle": {"controls": [{"blocks": [{"label": "A", ` + tapCmd + `}]}]}}}}`, "must be"},
+	}
+	for name, tc := range cases {
+		_, err := parseText(tc.text)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+// A state can give the icon its own colour.
+func TestIconColor(t *testing.T) {
+	c := mustParse(t, `{"keys": [{"label": "A", "status": ["s"], "iconColor": "#112233", "states": {"live": {"iconColor": "#0a84ff"}, "off": {}}}]}`)
+	k := c.Keys[0].(*CommandKey)
+	if f := face.Select(k.Face, k.States, state.State{Name: "live"}); f.IconColor != "#0A84FF" {
+		t.Errorf("live %q", f.IconColor)
+	}
+	if f := face.Select(k.Face, k.States, state.State{Name: "off"}); f.IconColor != "#112233" {
+		t.Errorf("off %q", f.IconColor)
+	}
+	if _, err := parseText(`{"keys": [{"label": "A", "iconColor": "blue"}]}`); err == nil {
+		t.Errorf("a bad colour is good")
 	}
 }

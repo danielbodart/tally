@@ -22,6 +22,10 @@ type Strip struct {
 	// Sources in the order of the file: the first whose When holds
 	// shows. A source with no When always holds.
 	Sources []StripSource
+	// Dials puts the controls "Dials" one step before the first
+	// controls of each source: the small panels of the dials, as on a
+	// deck with no strip controls.
+	Dials bool
 }
 
 // The changes of the strip.
@@ -37,13 +41,53 @@ type StripSource struct {
 	Label    string
 	When     When
 	Controls []Controls
+	// First is the controls that show first: 1 after the "Dials", else
+	// 0.
+	First int
 }
 
 // Controls is one set of blocks, such as "Transport".
 type Controls struct {
-	Name   string
+	Name string
+	// Kind is ControlsBlocks, ControlsDials or ControlsDpad.
+	Kind   ControlsKind
 	Blocks []Block
+	// Dpad is the D-pad of ControlsDpad.
+	Dpad *Dpad
 }
+
+// ControlsKind tells what controls show.
+type ControlsKind int
+
+const (
+	// ControlsBlocks shows blocks.
+	ControlsBlocks ControlsKind = iota
+	// ControlsDials shows the small panels of the dials, and the dials
+	// and the taps act as they do with no strip controls.
+	ControlsDials
+	// ControlsDpad gives dials 3 and 4 to the navigation of a device:
+	// dial 3 turns up and down and pushes OK, dial 4 turns left and
+	// right and pushes Back.
+	ControlsDpad
+)
+
+// DpadDial and the zone of each dial of a D-pad: dial 3 and dial 4.
+const (
+	DpadUpDown    = 2
+	DpadLeftRight = 3
+)
+
+// Dpad is the navigation of a device on two dials.
+type Dpad struct {
+	Up, Down, Left, Right, OK, Back Action
+	// Rate is the most steps a second that go to the device. Faster
+	// steps wait; the steps that wait drop when the dial stops.
+	Rate float64
+}
+
+// DefaultDpadRate is the Rate of a D-pad that gives none: the step rate
+// of the device is not measured yet.
+const DefaultDpadRate = 4.0
 
 // BlockKind tells what a block is.
 type BlockKind = view.BlockKind
@@ -54,7 +98,9 @@ type Block struct {
 	// Start is the first unit (0 to 7), Span the number of units: 1, 2,
 	// 4 or 6.
 	Start, Span int
-	Icon        *theme.Icon
+	// Icon is the icon of a button; Icon2 the second icon of a dial
+	// zone of a D-pad.
+	Icon, Icon2 *theme.Icon
 	// Label is the text of a button, or the caption of a cycle or a
 	// choice.
 	Label string
@@ -101,8 +147,8 @@ func (c *checker) strip(v any, path string) *Strip {
 	if !jsonx.Defined(v) {
 		return nil
 	}
-	o := jsonx.Obj(v, path, "change", "sources")
-	s := &Strip{Change: ChangeSlide}
+	o := jsonx.Obj(v, path, "change", "sources", "dials")
+	s := &Strip{Change: ChangeSlide, Dials: jsonx.Bool(o.Get("dials"), path+".dials")}
 	if ch := o.Get("change"); jsonx.Defined(ch) {
 		s.Change = jsonx.Str(ch, path+".change")
 		if s.Change != ChangeSlide && s.Change != ChangeNone {
@@ -130,6 +176,10 @@ func (c *checker) strip(v any, path string) *Strip {
 		if !ok || len(l) == 0 {
 			jsonx.Fail(p+".controls", `must be a list of controls, such as [{"name": "Transport", "blocks": [...]}]`)
 		}
+		if s.Dials {
+			src.Controls = append(src.Controls, Controls{Name: "Dials", Kind: ControlsDials})
+			src.First = 1
+		}
 		for i, cv := range l {
 			src.Controls = append(src.Controls, c.controls(cv, p+".controls["+itoa(i)+"]"))
 		}
@@ -152,9 +202,19 @@ func (c *checker) when(v any, path string) When {
 // at the edge of a dial (unit 0, 2, 4 or 6), and all blocks fit in the 8
 // units.
 func (c *checker) controls(v any, path string) Controls {
-	o := jsonx.Obj(v, path, "name", "blocks", "note")
+	o := jsonx.Obj(v, path, "name", "blocks", "dpad", "note")
 	out := Controls{Name: jsonx.Str(orEmpty(o.Get("name")), path+".name")}
 	jsonx.Str(orEmpty(o.Get("note")), path+".note")
+	if d := o.Get("dpad"); jsonx.Defined(d) {
+		if o.Has("blocks") {
+			jsonx.Fail(path+".dpad", `a D-pad has no "blocks": the strip shows the two dials`)
+		}
+		out.Kind, out.Dpad = ControlsDpad, c.dpad(d, path+".dpad")
+		out.Blocks = []Block{{Kind: view.BlockControls, Start: 0, Span: 2},
+			{Kind: view.BlockDial, Start: 2 * DpadUpDown, Span: 2, Icon: BuiltinIcon("up"), Icon2: BuiltinIcon("down"), Label: "up · down", Caption: "push OK"},
+			{Kind: view.BlockDial, Start: 2 * DpadLeftRight, Span: 2, Icon: BuiltinIcon("left"), Icon2: BuiltinIcon("right"), Label: "left · right", Caption: "push Back"}}
+		return out
+	}
 	l, ok := o.Get("blocks").([]any)
 	if !ok || len(l) == 0 {
 		jsonx.Fail(path+".blocks", `must be a list of blocks, such as [{"kind": "controls", "span": 2}]`)
@@ -174,6 +234,27 @@ func (c *checker) controls(v any, path string) Controls {
 		out.Blocks = append(out.Blocks, b)
 	}
 	return out
+}
+
+// dpad reads {"up": ..., "down": ..., "left": ..., "right": ..., "ok":
+// ..., "back": ..., "rate": 4}.
+func (c *checker) dpad(v any, path string) *Dpad {
+	o := jsonx.Obj(v, path, "up", "down", "left", "right", "ok", "back", "rate", "note")
+	jsonx.Str(orEmpty(o.Get("note")), path+".note")
+	d := &Dpad{Rate: DefaultDpadRate}
+	for _, f := range []struct {
+		name string
+		to   *Action
+	}{{"up", &d.Up}, {"down", &d.Down}, {"left", &d.Left}, {"right", &d.Right}, {"ok", &d.OK}, {"back", &d.Back}} {
+		*f.to = c.action(o.Get(f.name), path+"."+f.name)
+		if *f.to == nil {
+			jsonx.Fail(path, `needs "`+f.name+`": the action of that step`)
+		}
+	}
+	if r := o.Get("rate"); jsonx.Defined(r) {
+		d.Rate = jsonx.Num(r, path+".rate", 0.5, 50)
+	}
+	return d
 }
 
 func (c *checker) block(v any, path string) Block {
@@ -294,6 +375,11 @@ func (s *Strip) actions(f func(a Action, path string)) {
 		for i, ct := range src.Controls {
 			for j, b := range ct.Blocks {
 				f(b.Press, "config.strip.sources."+src.ID+".controls["+itoa(i)+"].blocks["+itoa(j)+"].press")
+			}
+			if d := ct.Dpad; d != nil {
+				for _, a := range []Action{d.Up, d.Down, d.Left, d.Right, d.OK, d.Back} {
+					f(a, "config.strip.sources."+src.ID+".controls["+itoa(i)+"].dpad")
+				}
 			}
 		}
 	}

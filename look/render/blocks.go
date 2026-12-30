@@ -226,6 +226,17 @@ func (r Renderer) block(bk view.Block) string {
 				b.WriteString(r.centre(t, pcx, y+h/2+capHeight(size)/2, size, 700, color, 0))
 			}
 		}
+	case view.BlockDial:
+		// The zone of a dial of a D-pad: its two directions, what a turn
+		// does, and what a push does.
+		b.WriteString(rect(x+0.5, y+0.5, w-1, h-1, 10, blockDark))
+		b.WriteString(outline(x+0.5, y+0.5, w-1, h-1, 10, 1, blockBorder))
+		if bk.Icon != nil && bk.Icon2 != nil {
+			b.WriteString(iconSVG(*bk.Icon, x+14, y+16, 30, 2, blockIcon))
+			b.WriteString(iconSVG(*bk.Icon2, x+48, y+16, 30, 2, blockIcon))
+		}
+		b.WriteString(r.caps(ellipsize(r.M, jsfmt.Upper(bk.Label), 12, 600, w-100, captionSpacing), x+90, y+36, 12, lcd.Muted, false))
+		b.WriteString(r.plainText(ellipsize(r.M, jsfmt.Upper(bk.Caption), 22, 700, w-28, 0), x+14, y+h-14, 22, 700, lcd.Text, false))
 	case view.BlockText:
 		b.WriteString(r.caps(bk.Caption, x+19, y+30, 12, lcd.Muted, false))
 		b.WriteString(r.plainText(ellipsize(r.M, bk.Label, 32, 700, w-24, 0), x+19, y+66, 32, 700, lcd.Text, false))

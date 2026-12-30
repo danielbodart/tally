@@ -36,6 +36,10 @@ const (
 	BlockText
 	// BlockStatus is a list of short state lines, each with a dot.
 	BlockStatus
+	// BlockDial labels the zone of a dial that steps a D-pad: Label is
+	// what a turn does, Caption what a push does, Icon and Icon2 the two
+	// directions.
+	BlockDial
 )
 
 // Block is one block of the controls.
@@ -43,7 +47,7 @@ type Block struct {
 	Kind BlockKind
 	// Start and Span are the first unit and the number of units.
 	Start, Span int
-	Icon        *theme.Icon
+	Icon, Icon2 *theme.Icon
 	// Label is the text of a button, the caption of a cycle or a choice,
 	// the name of the controls, or the large text of a text block.
 	Label string
