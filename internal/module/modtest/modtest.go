@@ -172,13 +172,13 @@ func (h *Host) OnLoop(f func()) {
 	h.Settle()
 }
 
-// Settle waits until the host has no work but parked work. A test
-// goroutine that runs an action (Run) is not work, but its parked
-// sleeps count: so the test is "no more busy than parked".
+// Settle waits until the host has no work but parked work. An action
+// that a test runs with Run counts as work, so that its parked sleeps
+// balance.
 func (h *Host) Settle() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for h.busy > h.parked {
+	for h.busy != h.parked {
 		h.cond.Wait()
 	}
 }
@@ -448,7 +448,12 @@ func (h *Host) Do(ref core.ActionRef, then func(core.Result)) {
 }
 
 // Run runs an action from the test goroutine and gives its result.
-func (h *Host) Run(ref core.ActionRef) core.Result { return h.exec.Run(h.ctx, ref, nil) }
+// It counts as work while it runs.
+func (h *Host) Run(ref core.ActionRef) core.Result {
+	h.add(1)
+	defer h.add(-1)
+	return h.exec.Run(h.ctx, ref, nil)
+}
 
 // DoNoted runs an action as Do does, and gives note what its leaf
 // tells by core.Sent and core.Checking.
