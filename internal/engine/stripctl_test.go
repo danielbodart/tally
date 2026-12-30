@@ -209,7 +209,7 @@ func TestBigLevelView(t *testing.T) {
 	}
 }
 
-// The big list shows 8 tiles of the same size. The first turn shows
+// The big list shows 4 tiles of the same size, 2 units each. The first turn shows
 // the item now; then only the highlight moves, the row scrolls one tile
 // at an edge and wraps round, with a seam where the last item joins the
 // first. A push selects; a tap closes with no select; the end of the
@@ -218,17 +218,17 @@ func TestBigListView(t *testing.T) {
 	g := newBigRig(t)
 	g.feed(turnDial(1, 1))
 	b := g.s.panel(0).Big
-	if b.Kind != view.BigList || b.Count != 8 || !b.Tiles[2].Selected || !b.Tiles[2].Now || b.Tiles[2].Name != "c" {
+	if b.Kind != view.BigList || b.Count != view.BigTiles || !b.Tiles[2].Selected || !b.Tiles[2].Now || b.Tiles[2].Name != "c" {
 		t.Fatalf("first turn %+v", b.Tiles)
 	}
 	g.feed(turnDial(1, 6))
 	b = g.s.panel(0).Big
-	if b.Tiles[0].Name != "b" || !b.Tiles[7].Selected || b.Tiles[7].Name != "i" {
+	if b.Tiles[0].Name != "f" || !b.Tiles[3].Selected || b.Tiles[3].Name != "i" {
 		t.Fatalf("at the right edge %+v", b.Tiles)
 	}
 	g.feed(turnDial(1, 1))
 	b = g.s.panel(0).Big
-	if !b.Tiles[7].Selected || b.Tiles[7].Name != "a" || !b.Tiles[7].Seam {
+	if b.Tiles[0].Name != "g" || !b.Tiles[3].Selected || b.Tiles[3].Name != "a" || !b.Tiles[3].Seam {
 		t.Fatalf("after the wrap %+v", b.Tiles)
 	}
 	g.feed(stripTap(10))

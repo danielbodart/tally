@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -108,8 +109,8 @@ func TestStripSkipsASingleAction(t *testing.T) {
 	}
 }
 
-// The progress view shows each step while the press runs, and goes when
-// it ends well.
+// The work queue shows each step while the press runs: a wait on a
+// source checks. It stays doneFor after the press ends well.
 func TestStripProgress(t *testing.T) {
 	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "Sky",
 		"press": {"then": [["power", "on"], {"wait": {"source": "display", "state": "on"}}, ["wake"]]}}]}`,
@@ -118,10 +119,10 @@ func TestStripProgress(t *testing.T) {
 	g.settle()
 	pressKey(g, 0)
 	s := g.s.panel(1).Strip
-	if g.s.panel(1).Kind != view.PanelStrip || s.Kind != view.StripProgress || s.Count != 3 || s.Focus != 1 {
+	if g.s.panel(1).Kind != view.PanelStrip || s.Kind != view.StripProgress || !s.Queue || s.Count != 3 || s.Done != 1 {
 		t.Fatalf("while it waits %+v", s)
 	}
-	want := []view.StepStatus{view.StepDone, view.StepRunning, view.StepPending}
+	want := []view.StepStatus{view.StepDone, view.StepChecking, view.StepPending}
 	for i, w := range want {
 		if s.Steps[i].Status != w {
 			t.Errorf("step %d %v, want %v", i, s.Steps[i].Status, w)
@@ -132,8 +133,49 @@ func TestStripProgress(t *testing.T) {
 	}
 	g.screen.set("on")
 	g.settle()
+	if p := g.s.panel(1); p.Kind != view.PanelStrip || p.Strip.Done != 3 {
+		t.Fatalf("at the end %+v", p.Strip)
+	}
+	g.advance(doneFor)
 	if p := g.s.panel(1); p.Kind != view.PanelBlank {
 		t.Fatalf("after the end %+v", p)
+	}
+}
+
+// A failed step stays on the work queue until a touch, with the steps
+// that landed and the reason.
+func TestWorkQueueKeepsAFailure(t *testing.T) {
+	answers := stripAnswers()
+	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "Sky",
+		"press": {"all": [["power", "on"], ["input", "sat"]]}}]}`, answers)
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	g.advance(time.Minute)
+	s := g.s.panel(0).Strip
+	if s.Kind != view.StripError || !s.Queue || s.Reason != "the receiver is offline" || s.Steps[1].Status != view.StepFailed {
+		t.Fatalf("after a minute %+v", s)
+	}
+	g.feed(input.Event{Kind: input.StripTap, Index: 0})
+	if g.s.panel(0).Kind == view.PanelStrip {
+		t.Fatal("open after a touch")
+	}
+}
+
+// Each step of a press goes to the log: what went out, what was
+// confirmed and in what time, and what has no check.
+func TestTheActionLog(t *testing.T) {
+	g := newRig(t, `{"keys": [{"label": "Sky", "press": {"then": [["power", "on"], {"wait": {"source": "display", "state": "on"}}, ["wake"]]}}]}`,
+		map[string]func([]string) command.Output{"*": out("")})
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	g.clk.Advance(1500 * time.Millisecond)
+	g.screen.set("on")
+	g.settle()
+	want := []string{"Sky: power on: done in 0.0 s", "Sky: wait display on: done in 1.5 s", "Sky: wake: done in 0.0 s"}
+	if l := g.logs.all(); !slices.Equal(l, want) {
+		t.Errorf("logs %q, want %q", l, want)
 	}
 }
 
@@ -229,6 +271,7 @@ func TestStripProgressOfTwoPresses(t *testing.T) {
 		t.Fatalf("after the first ends %+v", p)
 	}
 	g.advance(5 * time.Second)
+	g.advance(doneFor)
 	if p := g.s.panel(0); p.Kind == view.PanelStrip {
 		t.Fatalf("after the second ends %+v", p)
 	}

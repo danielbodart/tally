@@ -140,19 +140,19 @@ func (c *dialControl) bigTurn(ticks int) {
 		c.browsing = true
 		c.idle.stop()
 		c.e.big.win = 0
-		if n > view.Units && c.cursor >= view.Units {
-			c.e.big.win = c.cursor - (view.Units - 1)
+		if n > view.BigTiles && c.cursor >= view.BigTiles {
+			c.e.big.win = c.cursor - (view.BigTiles - 1)
 		}
 		c.e.openBig(c)
 		return
 	}
 	mod := func(v int) int { return ((v % n) + n) % n }
 	c.cursor = mod(c.cursor + ticks)
-	if n > view.Units {
+	if n > view.BigTiles {
 		b := &c.e.big
-		if mod(c.cursor-b.win) > view.Units-1 {
+		if mod(c.cursor-b.win) > view.BigTiles-1 {
 			if ticks > 0 {
-				b.win = mod(c.cursor - (view.Units - 1))
+				b.win = mod(c.cursor - (view.BigTiles - 1))
 			} else {
 				b.win = c.cursor
 			}
@@ -203,12 +203,12 @@ func (e *Engine) bigView() view.Big {
 		l := c.d.Panel.List
 		n := l.Count(c.now)
 		now := l.Current(c.now)
-		v.Count = min(n, view.Units)
+		v.Count = min(n, view.BigTiles)
 		for k := range v.Count {
 			i := (b.win + k) % n
 			value := l.Value(c.now, i)
 			v.Tiles[k] = view.Tile{Caption: value, Name: l.Item(c.now, i), Now: i == now, Selected: i == c.cursor,
-				Live: c.live[value], Seam: n > view.Units && k > 0 && i == 0}
+				Live: c.live[value], Seam: n > view.BigTiles && k > 0 && i == 0}
 		}
 		return v
 	}

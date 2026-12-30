@@ -69,7 +69,9 @@ func TestWaitRefreshesItsSourceWhenItStarts(t *testing.T) {
 	if f := g.face(0); f.Sub != "On" {
 		t.Errorf("the slot of the source: %+v", f)
 	}
-	if l := g.logs.all(); len(l) != 0 {
+	// The action log only: no failure.
+	want := []string{"key 1: on: done in 0.0 s", "key 1: wait exec st on: checking: off", "key 1: wait exec st on: done in 0.0 s", "key 1: after: done in 0.0 s"}
+	if l := g.logs.all(); !slices.Equal(l, want) {
 		t.Errorf("logs %q", l)
 	}
 }

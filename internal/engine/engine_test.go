@@ -562,7 +562,12 @@ func TestComposedPressLogsEachFailure(t *testing.T) {
 	g.settle()
 	g.e.Feed(input.Event{Kind: input.KeyDown, Index: 0})
 	g.settle()
-	l := g.logs.all()
+	var l []string
+	for _, line := range g.logs.all() {
+		if strings.HasPrefix(line, "scene press") {
+			l = append(l, line)
+		}
+	}
 	slices.Sort(l)
 	if len(l) != 2 || !strings.HasPrefix(l[0], "scene press") || !strings.Contains(l[0], "bad 1 exited 1: one") || !strings.Contains(l[1], "bad 2 exited 2") {
 		t.Errorf("logs %q", l)

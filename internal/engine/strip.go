@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,10 +22,12 @@ import (
 //     on by default (theme.strip.errors). It
 //     goes after theme.strip.errorMs, at a touch of the strip or at a
 //     dial push. A turn of a dial closes it too, and turns the dial.
-//   - the progress of a composite press while it runs: each step
-//     pending, running, done or failed. It is off by default
-//     (theme.strip.progress). It goes when the action ends well, at a
-//     touch or at a dial push; a failure then shows the error.
+//   - the work queue of a composite press: each step waiting,
+//     sending, sent, checking (with what the check sees), done, failed
+//     or "no check". A step is done when its effect is confirmed. It is
+//     off by default (theme.strip.progress). It stays doneFor after the
+//     action ends well; after a failure it stays until a touch or a
+//     dial push. A touch or a push closes it at any time.
 //
 // The panels keep their views below it and show again when it goes. The
 // configuration mode takes the strip: it closes the view.
@@ -48,25 +51,49 @@ type stripState struct {
 	gen       int
 }
 
+// doneFor is how long the work queue stays after its last step is
+// confirmed, so the last tick shows.
+const doneFor = 2 * time.Second
+
+// stepLog is the action log of one press: when each step started and
+// when its command went out, for the times of the log lines.
+type stepLog struct {
+	title string
+	// all logs each step. Else only the steps that tell of a device:
+	// sent, checking, confirmed and no check. So a single command, such
+	// as a key of the desk, logs nothing new.
+	all    bool
+	names  map[string]string
+	begun  map[string]time.Time
+	sent   map[string]time.Time
+	detail map[string]string
+}
+
 // press runs the action of a press, with the strip views of the theme,
 // and gives then its result on the loop. title names the slot on the
-// strip.
+// strip. Each step of the press goes to the log.
+//
+// With theme.strip.progress, a composite press shows its work queue:
+// each step, and the state of its check. A step is done when its
+// effect is confirmed, so the queue stays until the action ends. It
+// then stays for doneFor, or, after a failure, until a touch.
 func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then func(core.Result)) {
-	if !e.look.Theme.Strip.Progress || !ref.Composite() {
-		e.doVars(ref, vars, func(r core.Result) {
-			e.endPress(0, title, ref, vars, r)
-			then(r)
-		})
-		return
-	}
 	s := &e.strip
 	s.runs++
 	id := s.runs
-	s.run, s.steps = id, core.Steps(ref, vars)
-	e.showSteps(view.StripProgress, title, s.steps, "")
+	steps := core.Steps(ref, vars)
+	lg := &stepLog{title: title, all: ref.Composite(), names: map[string]string{}, begun: map[string]time.Time{}, sent: map[string]time.Time{}, detail: map[string]string{}}
+	for _, st := range steps {
+		lg.names[st.Path] = st.Name
+	}
+	queue := e.look.Theme.Strip.Progress && ref.Composite()
+	if queue {
+		s.run, s.steps = id, steps
+		e.showQueue(view.StripProgress, title, "")
+	}
 	e.spawn(func() func() {
-		r := e.exec.RunSteps(e.ctx, ref, vars, func(path string, st core.StepStatus, _ core.Result) {
-			e.post(func() { e.stepChanged(id, title, path, st) })
+		r := e.exec.RunSteps(e.ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
+			e.post(func() { e.stepChanged(id, lg, path, st, r) })
 		})
 		return func() {
 			e.endPress(id, title, ref, vars, r)
@@ -75,32 +102,109 @@ func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then
 	})
 }
 
-// stepChanged shows the new status of a step, while the progress of its
-// press shows.
-func (e *Engine) stepChanged(id int, title, path string, st core.StepStatus) {
+// stepChanged logs the new status of a step, and shows it while the
+// work queue of its press shows. A step that checks tells what it sees
+// in r.Notice.
+func (e *Engine) stepChanged(id int, lg *stepLog, path string, st core.StepStatus, r core.Result) {
+	e.logStep(lg, path, st, r)
 	s := &e.strip
 	if s.run != id {
 		return
 	}
 	for i := range s.steps {
-		if s.steps[i].Path == path {
-			s.steps[i].Status = st
+		if s.steps[i].Path != path {
+			continue
+		}
+		s.steps[i].Status, s.steps[i].Reason = st, ""
+		switch st {
+		case core.StepChecking:
+			s.steps[i].Reason = r.Notice
+		case core.StepFailed:
+			s.steps[i].Reason = core.Reason(r)
 		}
 	}
-	if s.on && s.v.Kind == view.StripProgress {
-		e.showSteps(view.StripProgress, title, s.steps, "")
+	if s.on && s.v.Queue {
+		e.showQueue(view.StripProgress, s.v.Title, "")
 	}
 }
 
-// endPress shows the error of a failed press, or takes the progress of
-// the press away.
+// logStep writes one line of the action log: "Sky: cec.on projector:
+// confirmed in 31.2 s". A failure is not here: the failure log of the
+// press tells it.
+func (e *Engine) logStep(lg *stepLog, path string, st core.StepStatus, r core.Result) {
+	now := e.d.Clock.Now()
+	_, sent := lg.sent[path]
+	line := func(what string) {
+		if lg.all || sent || st == core.StepUnchecked {
+			e.log(lg.title + ": " + lg.names[path] + ": " + what)
+		}
+	}
+	since := func(t time.Time) string {
+		return strconv.FormatFloat(now.Sub(t).Seconds(), 'f', 1, 64) + " s"
+	}
+	switch st {
+	case core.StepRunning:
+		lg.begun[path] = now
+	case core.StepSent:
+		lg.sent[path], sent = now, true
+		line("sent")
+	case core.StepChecking:
+		if r.Notice != "" && r.Notice != lg.detail[path] {
+			line("checking: " + r.Notice)
+		}
+		lg.detail[path] = r.Notice
+	case core.StepDone:
+		if t, ok := lg.sent[path]; ok {
+			line("confirmed in " + since(t))
+		} else {
+			line("done in " + since(lg.begun[path]))
+		}
+	case core.StepUnchecked:
+		line("sent, no check")
+	case core.StepFailed:
+		// The failure log tells it, with its path and its reason: see
+		// logFailures.
+	case core.StepSkipped:
+		line("skipped")
+	}
+}
+
+// endPress shows the error of a failed press, or ends the work queue of
+// the press.
 func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Vars, r core.Result) {
 	s := &e.strip
-	// shown tells that the progress of this press shows. The progress of
+	// shown tells that the work queue of this press shows. The queue of
 	// a later press may show in its place: that one stays.
-	shown := id != 0 && s.run == id
+	shown := id != 0 && s.run == id && s.on && s.v.Queue
+	if s.run == id {
+		defer func() { s.run, s.steps = 0, nil }()
+	}
 	if shown {
-		s.run, s.steps = 0, nil
+		if r.Failed() {
+			// The failure stays until a touch: the steps show what
+			// landed and what did not.
+			reason := ""
+			for _, st := range s.steps {
+				if st.Status == core.StepFailed {
+					reason = st.Reason
+					break
+				}
+			}
+			if reason == "" {
+				reason = core.Reason(r)
+			}
+			e.showQueue(view.StripError, title, reason)
+			return
+		}
+		e.showQueue(view.StripProgress, title, "")
+		s.gen++
+		g := s.gen
+		s.timer = e.after(doneFor, func() {
+			if g == s.gen {
+				e.hideStrip()
+			}
+		})
+		return
 	}
 	if r.Failed() && ref.Composite() && e.look.Theme.Strip.Errors && e.mode == nil {
 		steps := core.StepsOf(ref, vars, r)
@@ -123,11 +227,51 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 				e.hideStrip()
 			}
 		})
+	}
+}
+
+// showQueue shows the work queue of the press that runs: a chip for
+// each step that is not skipped. With more steps than fit, the finished
+// steps collapse into one chip, "N done", and the steps after the
+// room into "+N more".
+func (e *Engine) showQueue(kind view.StripKind, title, reason string) {
+	if e.mode != nil {
 		return
 	}
-	if shown && s.on && s.v.Kind == view.StripProgress {
-		e.hideStrip()
+	var chips []view.StripStep
+	done := 0
+	for _, st := range e.strip.steps {
+		if st.Status == core.StepSkipped {
+			continue
+		}
+		if st.Status == core.StepDone || st.Status == core.StepUnchecked {
+			done++
+		}
+		chips = append(chips, view.StripStep{Name: st.Name, Status: view.StepStatus(st.Status), Detail: st.Reason})
 	}
+	total := len(chips)
+	if len(chips) > view.MaxStripSteps {
+		var rest []view.StripStep
+		fin := 0
+		for _, c := range chips {
+			if c.Status == view.StepDone || c.Status == view.StepUnchecked {
+				fin++
+				continue
+			}
+			rest = append(rest, c)
+		}
+		chips = rest
+		if fin > 0 {
+			chips = append([]view.StripStep{{Name: strconv.Itoa(fin) + " done", Status: view.StepDone}}, rest...)
+		}
+		if len(chips) > view.MaxStripSteps {
+			more := len(chips) - (view.MaxStripSteps - 1)
+			chips = append(chips[:view.MaxStripSteps-1], view.StripStep{Name: "+" + strconv.Itoa(more) + " more", Status: view.StepPending})
+		}
+	}
+	v := view.Strip{Kind: kind, Title: title, Queue: true, Done: done, Total: total, Focus: -1, Reason: reason}
+	v.Count = copy(v.Steps[:], chips)
+	e.showStrip(v)
 }
 
 // showSteps shows a strip view of steps. The focus is the first failed
@@ -164,6 +308,17 @@ func (e *Engine) showSteps(kind view.StripKind, title string, steps []core.Step,
 		// so its name and its reason show.
 		v.Focus = view.MaxStripSteps - 1
 		v.Steps[v.Focus] = view.StripStep{Name: steps[focus].Name, Status: view.StepStatus(steps[focus].Status)}
+	}
+	e.showStrip(v)
+}
+
+// showStrip shows a strip view over the four panels.
+func (e *Engine) showStrip(v view.Strip) {
+	s := &e.strip
+	s.gen++
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
 	}
 	s.on, s.v = true, v
 	for i := 0; i < config.DialCount; i++ {
