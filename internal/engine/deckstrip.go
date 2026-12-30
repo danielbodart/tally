@@ -1,10 +1,7 @@
 package engine
 
 import (
-	"context"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/danielbodart/tally/clock"
@@ -44,33 +41,19 @@ import (
 type stripState struct {
 	on bool
 	v  view.Strip
-	// runs counts the presses. timer ends the view.
-	runs  int
+	// timer ends the view.
 	timer clock.Timer
 	gen   int
 	// q is the work queue of a press.
 	q queueState
-	// owner is the press that took the work queue last, while it runs.
-	// A new press that takes the queue stops it.
-	owner *pressRun
-}
-
-// pressRun is a press that shows a work queue, while it runs.
-type pressRun struct {
-	id     int
-	title  string
-	cancel func()
-	// stopped tells that a newer press stopped it.
-	stopped bool
 }
 
 // queueState is the work queue of the press that shows it.
 type queueState struct {
-	// run is the press, or 0 for none. steps are its steps, title its
-	// name. ended tells that the press ended.
-	run   int
+	// run is the press, or nil for none. steps are its steps, with their
+	// status. ended tells that the press ended.
+	run   *press
 	steps []core.Step
-	title string
 	ended bool
 	// finished gives the time when each entry ended well, by its key.
 	finished map[string]time.Time
@@ -90,89 +73,30 @@ type queueEntry struct {
 	hidden           bool
 }
 
-// stepLog is the action log of one press: when each step started and
-// when its command went out, for the times of the log lines.
-type stepLog struct {
-	title string
-	// all logs each step. Else only the steps that tell of a device:
-	// sent, checking, confirmed and no check. So a single command, such
-	// as a key of the desk, logs nothing new.
-	all    bool
-	names  map[string]string
-	begun  map[string]time.Time
-	sent   map[string]time.Time
-	detail map[string]string
-}
+// The deck is the reporter of its presses: it shows the work queue, and
+// the error of a failed press, on the strip.
+var _ reporter = (*deck)(nil)
 
-// press runs the action of a press, with the strip views of the theme,
-// and gives then its result on the loop. title names the slot on the
-// strip. Each step of the press goes to the log.
-//
-// With theme.strip.progress, a composite press shows its work queue:
-// each step, and the state of its check. A step is done when its
-// effect is confirmed, so the queue stays until the action ends. It
-// then stays for the hold time, or, after a failure, until an input or
-// theme.strip.failMs.
-//
-// The queue shows one press: a new press that takes it stops the press
-// that took it before, if that one still runs. So the user can move
-// away from a press that waits, such as for a device that does not come
-// on, and a second press of the key starts its steps again. then gets
-// stopped = true for a press that a newer one stopped: its end changes
-// nothing that the user sees.
-func (d *deck) runPress(title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) {
-	s := &d.strip
-	s.runs++
-	id := s.runs
-	steps := core.Steps(ref, vars)
-	lg := &stepLog{title: title, all: ref.Composite(), names: map[string]string{}, begun: map[string]time.Time{}, sent: map[string]time.Time{}, detail: map[string]string{}}
-	for _, st := range steps {
-		lg.names[st.Path] = st.Name
-	}
-	ctx := d.e.ctx
-	var run *pressRun
-	if d.e.look.Theme.Strip.Progress && ref.Composite() {
-		if old := s.owner; old != nil {
-			old.stopped = true
-			old.cancel()
-			d.e.log(old.title + ": stopped: a new press (" + title + ") took the work queue")
-		}
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(d.e.ctx)
-		run = &pressRun{id: id, title: title, cancel: cancel}
-		s.owner = run
-		d.stopQueue()
-		s.q.run, s.q.steps, s.q.title, s.q.ended, s.q.finished = id, steps, title, false, map[string]time.Time{}
-		d.showQueue()
-	}
-	d.e.spawn(func() func() {
-		r := d.e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
-			d.e.post(func() { d.stepChanged(id, lg, path, st, r) })
-		})
-		return func() {
-			stopped := false
-			if run != nil {
-				run.cancel()
-				stopped = run.stopped
-				if s.owner == run {
-					s.owner = nil
-				}
-			}
-			if !stopped {
-				d.endPress(id, title, ref, vars, r)
-			}
-			then(r, stopped)
-		}
-	})
-}
-
-// stepChanged logs the new status of a step, and shows it while the
-// work queue of its press shows. A step that checks tells what it sees
-// in r.Notice.
-func (d *deck) stepChanged(id int, lg *stepLog, path string, st core.StepStatus, r core.Result) {
-	d.logStep(lg, path, st, r)
+// tookQueue shows the work queue of a press, in place of an older one.
+func (d *deck) tookQueue(p *press) {
+	d.stopQueue()
 	q := &d.strip.q
-	if q.run != id {
+	q.run, q.steps, q.ended, q.finished = p, slices.Clone(p.steps), false, map[string]time.Time{}
+	d.showQueue()
+}
+
+// lostQueue closes the work queue of a press that a newer press stopped.
+func (d *deck) lostQueue(p *press) {
+	if d.strip.q.run == p {
+		d.closeQueue()
+	}
+}
+
+// stepped shows the new status of a step while the work queue of its
+// press shows. A step that checks tells what it sees in r.Notice.
+func (d *deck) stepped(p *press, path string, st core.StepStatus, r core.Result) {
+	q := &d.strip.q
+	if q.run != p {
 		return
 	}
 	for i := range q.steps {
@@ -190,71 +114,26 @@ func (d *deck) stepChanged(id int, lg *stepLog, path string, st core.StepStatus,
 	d.showQueue()
 }
 
-// logStep writes one line of the action log: "Sky: cec.on projector:
-// confirmed in 31.2 s". A failure is not here: the failure log of the
-// press tells it.
-func (d *deck) logStep(lg *stepLog, path string, st core.StepStatus, r core.Result) {
-	now := d.e.now()
-	_, sent := lg.sent[path]
-	line := func(what string) {
-		if lg.all || sent || st == core.StepUnchecked {
-			d.e.log(lg.title + ": " + lg.names[path] + ": " + what)
-		}
-	}
-	since := func(t time.Time) string {
-		return strconv.FormatFloat(now.Sub(t).Seconds(), 'f', 1, 64) + " s"
-	}
-	switch st {
-	case core.StepRunning:
-		lg.begun[path] = now
-	case core.StepSent:
-		lg.sent[path], sent = now, true
-		line("sent")
-	case core.StepChecking:
-		if r.Notice != "" && r.Notice != lg.detail[path] {
-			line("checking: " + r.Notice)
-		}
-		lg.detail[path] = r.Notice
-	case core.StepDone:
-		if t, ok := lg.sent[path]; ok {
-			line("confirmed in " + since(t))
-		} else {
-			line("done in " + since(lg.begun[path]))
-		}
-	case core.StepUnchecked:
-		line("sent, no check")
-	case core.StepFailed:
-		// The failure log tells it, with its path and its reason: see
-		// logFailures.
-	case core.StepSkipped:
-		line("skipped")
-	}
-}
-
-// endPress shows the error of a failed press, or ends the work queue of
+// ended shows the error of a failed press, or ends the work queue of
 // the press.
-func (d *deck) endPress(id int, title string, ref core.ActionRef, vars core.Vars, r core.Result) {
+func (d *deck) ended(p *press, r core.Result) {
 	s := &d.strip
-	if id != 0 && s.q.run == id {
+	if s.q.run == p {
 		// The queue shows each entry until its hold time ends; a failure
 		// stays until an input, or for theme.strip.failMs.
 		s.q.ended = true
 		d.showQueue()
-		if s.q.run == id && r.Failed() {
+		if s.q.run == p && r.Failed() {
 			s.q.failTimer = d.e.after(d.e.failFor(), func() {
-				if s.q.run != id {
-					return
-				}
-				d.stopQueue()
-				if s.on && s.v.Queue {
-					d.hideStrip()
+				if s.q.run == p {
+					d.closeQueue()
 				}
 			})
 		}
 		return
 	}
-	if r.Failed() && ref.Composite() && d.e.look.Theme.Strip.Errors && d.mode == nil {
-		steps := core.StepsOf(ref, vars, r)
+	if r.Failed() && p.ref.Composite() && d.e.look.Theme.Strip.Errors && d.mode == nil {
+		steps := core.StepsOf(p.ref, p.vars, r)
 		reason := ""
 		for _, st := range steps {
 			if st.Status == core.StepFailed {
@@ -266,7 +145,7 @@ func (d *deck) endPress(id int, title string, ref core.ActionRef, vars core.Vars
 			// A failure with no failed step, such as a stop.
 			reason = core.Reason(r)
 		}
-		d.showSteps(view.StripError, title, steps, reason)
+		d.showSteps(view.StripError, p.title, steps, reason)
 		s.gen++
 		g := s.gen
 		s.timer = d.e.after(time.Duration(d.e.look.Theme.Strip.ErrorFor*float64(time.Millisecond)), func() {
@@ -378,7 +257,7 @@ func queueRank(s view.StepStatus) int {
 // controls show again.
 func (d *deck) showQueue() {
 	q := &d.strip.q
-	if d.mode != nil || q.run == 0 {
+	if d.mode != nil || q.run == nil {
 		return
 	}
 	now := d.e.now()
@@ -454,7 +333,7 @@ func (d *deck) showQueue() {
 	if failed && q.ended {
 		kind = view.StripError
 	}
-	v := view.Strip{Kind: kind, Title: q.title, Queue: true, Done: done, Total: total, Focus: -1, Reason: reason, More: more}
+	v := view.Strip{Kind: kind, Title: q.run.title, Queue: true, Done: done, Total: total, Focus: -1, Reason: reason, More: more}
 	for i, en := range shown {
 		v.Steps[i] = view.StripStep{Name: en.label, Status: en.status, Detail: en.detail, Hint: en.hint}
 	}
@@ -466,13 +345,21 @@ func (d *deck) showQueue() {
 // touch that closes it.
 func (d *deck) stopQueue() {
 	q := &d.strip.q
-	q.run, q.steps, q.ended, q.finished = 0, nil, false, nil
+	q.run, q.steps, q.ended, q.finished = nil, nil, false, nil
 	q.gen++
 	for _, t := range []*clock.Timer{&q.timer, &q.failTimer} {
 		if *t != nil {
 			(*t).Stop()
 			*t = nil
 		}
+	}
+}
+
+// closeQueue forgets the work queue and takes its view away.
+func (d *deck) closeQueue() {
+	d.stopQueue()
+	if d.strip.on && d.strip.v.Queue {
+		d.hideStrip()
 	}
 }
 
@@ -586,12 +473,3 @@ const (
 	stripPush
 	stripTurn
 )
-
-// title gives the name of a slot on the strip: its label, if it is
-// plain text, else its slot.
-func title(label *string, slot string) string {
-	if label != nil && *label != "" && !strings.Contains(*label, "{") {
-		return *label
-	}
-	return slot
-}

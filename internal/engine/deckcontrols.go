@@ -333,7 +333,7 @@ func (d *deck) runBlock(place blockPlace, a core.ActionRef, vars core.Vars) {
 	if name == "" {
 		name = d.e.cfg.Strip.Sources[place.src].Label
 	}
-	d.runPress(name, a, vars, func(r core.Result, stopped bool) {
+	d.e.runPress(d, name, a, vars, func(r core.Result, stopped bool) {
 		if !r.Failed() || stopped {
 			return
 		}

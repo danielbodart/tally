@@ -101,6 +101,9 @@ type Engine struct {
 	look config.Look
 	// failed are the keys that show a failure mark: see failed.go.
 	failed []*commandKey
+	// queued is the press that took the work queue last, while it runs:
+	// see press.go.
+	queued *press
 	// live is the live source: see live.go.
 	live *live
 	// deck is the Stream Deck: see deck.go.

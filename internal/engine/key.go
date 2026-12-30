@@ -45,7 +45,7 @@ func (c *commandKey) pressThenRefresh(press config.Action) {
 	if running {
 		c.draw()
 	}
-	e.deck.runPress(name, *press, nil, func(r core.Result, stopped bool) {
+	e.runPress(c.deck, name, *press, nil, func(r core.Result, stopped bool) {
 		end()
 		c.running--
 		if running {

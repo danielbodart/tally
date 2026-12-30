@@ -142,7 +142,7 @@ func (c *dialControl) act(a core.ActionRef, vars core.Vars, what string, done fu
 	if what == "press" || what == "select" {
 		// A press shows its steps on the strip; a turn does not.
 		run = func(a core.ActionRef, vars core.Vars, then func(core.Result)) {
-			c.deck.runPress(title(&c.d.Panel.Label, c.name), a, vars, func(r core.Result, stopped bool) {
+			c.e.runPress(c.deck, title(&c.d.Panel.Label, c.name), a, vars, func(r core.Result, stopped bool) {
 				if stopped {
 					// A newer press stopped it: no failure to show.
 					r = core.Result{Name: r.Name}

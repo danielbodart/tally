@@ -93,10 +93,7 @@ func (d *deck) clearFailures(k input.Kind) {
 	for _, c := range marks {
 		c.clearFailed()
 	}
-	if k == input.KeyDown && d.strip.q.run != 0 && d.strip.q.ended && d.mode == nil {
-		d.stopQueue()
-		if d.strip.on && d.strip.v.Queue {
-			d.hideStrip()
-		}
+	if k == input.KeyDown && d.strip.q.run != nil && d.strip.q.ended && d.mode == nil {
+		d.closeQueue()
 	}
 }

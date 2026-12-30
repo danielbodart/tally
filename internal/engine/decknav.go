@@ -63,7 +63,7 @@ func (d *deck) navPress(i int) bool {
 // runStep runs one step of the navigation, as a press: the log tells
 // it.
 func (d *deck) runStep(title string, a core.ActionRef) {
-	d.runPress(title, a, nil, func(r core.Result, stopped bool) {
+	d.e.runPress(d, title, a, nil, func(r core.Result, stopped bool) {
 		if r.Failed() && !stopped {
 			d.e.logFailures(title, r)
 		}

@@ -37,7 +37,7 @@ type binding struct {
 	slots    []func(state.State)
 	watchers map[int]func(state.State)
 	// rep logs the failures of the source.
-	rep  reporter
+	rep  failureLog
 	next int
 	// triggers are the triggers that refresh the binding, so that two
 	// slots with the same trigger refresh it once.
