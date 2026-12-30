@@ -828,13 +828,18 @@ func TestStateAllOffRunning(t *testing.T) {
 		d.rec.mu.Lock()
 		k, ps := d.rec.keys[3].Face, d.rec.panels
 		d.rec.mu.Unlock()
-		if k.Sub == "…" && !slices.ContainsFunc(ps[:], func(p view.Panel) bool {
-			return p.Kind != view.PanelStrip || len(p.Strip.Steps) == 0 || p.Strip.Steps[0].Status != view.StepDone
-		}) {
+		last := ps[3].Strip
+		last.Part = 0
+		if q, ok := d.queue(); k.Sub == "…" && ok && entries(q) == "Devices standby=2 Denon standby=1" && last == q {
 			break
 		}
-		d.clk.Advance(500 * time.Millisecond)
-		runtime.Gosched()
+		// The clock moves only when the deck drew nothing for a time, so
+		// it does not pass the hold time of Devices standby.
+		select {
+		case <-d.rec.changed:
+		case <-time.After(20 * time.Millisecond):
+			d.clk.Advance(500 * time.Millisecond)
+		}
 	}
 	d.rec.mu.Lock()
 	title := d.rec.panels[0].Strip.Title
