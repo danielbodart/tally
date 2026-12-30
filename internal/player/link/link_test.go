@@ -311,6 +311,27 @@ func TestLost(t *testing.T) {
 	r.until("connected again", func() bool { return len(outputs[link.Connected](r)) == 2 })
 }
 
+// A tap that got lost before the player went silent does not click when it
+// speaks again.
+func TestNoClickAfterASilence(t *testing.T) {
+	r := newRig(t, 1, playertest.Faults{})
+	r.until("connected", func() bool { return len(r.outs) == 1 })
+	r.player.Point(func(p *wire.Pointer) { p.X = 5 }) // the base
+	r.clk.Advance(time.Second)
+	r.net.SetFaults(playertest.Faults{Loss: 1})
+	r.player.Point(func(p *wire.Pointer) { p.Taps++ })
+	r.clk.Advance(time.Minute)
+	r.net.SetFaults(playertest.Faults{})
+	r.until("connected again", func() bool { return len(outputs[link.Connected](r)) == 2 })
+	r.player.Point(func(p *wire.Pointer) { p.X++ })
+	r.clk.Advance(time.Second)
+	r.player.Point(func(p *wire.Pointer) { p.X += 2 })
+	r.clk.Advance(time.Second)
+	if got := outputs[link.Pointer](r); len(got) != 1 || got[0].Taps != 0 || got[0].X != 2 {
+		t.Errorf("movements %+v, want only the last one", got)
+	}
+}
+
 // fakeCarrier keeps the frames that tally sends.
 type fakeCarrier struct {
 	in   chan []byte

@@ -72,8 +72,7 @@ type Dropped struct{ wire.Event }
 type Pointer struct {
 	X, Y, Wheel int
 	Taps, Holds int
-	Buttons     byte          // the buttons that are down now, as in wire.Pointer
-	Elapsed     time.Duration // the time on the player between the two
+	Buttons     byte // the buttons that are down now, as in wire.Pointer
 }
 
 func (Connected) output()    {}
@@ -349,6 +348,8 @@ func (s *Session) onSilence() {
 		} else {
 			s.stopTimers()
 			s.player.connected = false
+			// A click of before the silence must not come after it.
+			s.player.pointer = nil
 			s.queue = append(s.queue, Lost{})
 		}
 	}
@@ -409,9 +410,9 @@ func (s *Session) pointer(m wire.Pointer) {
 	d := Pointer{
 		X: int(int16(m.X - old.X)), Y: int(int16(m.Y - old.Y)), Wheel: int(int16(m.Wheel - old.Wheel)),
 		Taps: int(m.Taps - old.Taps), Holds: int(m.Holds - old.Holds),
-		Buttons: m.Buttons, Elapsed: time.Duration(m.Millis-old.Millis) * time.Millisecond,
+		Buttons: m.Buttons,
 	}
-	if (d != Pointer{Buttons: old.Buttons, Elapsed: d.Elapsed}) {
+	if (d != Pointer{Buttons: old.Buttons}) {
 		s.queue = append(s.queue, d)
 	}
 }

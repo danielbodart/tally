@@ -19,12 +19,6 @@ import (
 	"github.com/danielbodart/tally/internal/player/wire"
 )
 
-// DefaultAddr is the address of tally on the cable.
-const DefaultAddr = "192.168.2.2:5578"
-
-// PlayerAddr is the address of the player on the cable.
-const PlayerAddr = "192.168.2.1:5578"
-
 // callEvery is the time between two calls.
 const callEvery = time.Second
 
