@@ -558,6 +558,7 @@ How tally follows the power:
 How tally finds the program that uses the camera:
 
 - Through PipeWire: a program links to the `Video/Source` node of the camera. tally follows the PipeWire graph with `pw-dump --monitor`, so it gets an event at each change. The name is the `application.name` of the node or client of the program. `pw-dump` must be on the PATH. If it is not, tally writes one line to the journal and uses only the second method.
+- Through PipeWire, a program from a portal, such as a Flatpak or GNOME Camera, has an app id, for example `org.gnome.Snapshot`. PipeWire gives it on the node or client as `pipewire.access.portal.app_id`. Then the name is the `Name` of the desktop file of the app id, for example Camera. tally looks for `<app id>.desktop` in `$XDG_DATA_HOME/applications`, then in the `applications` directory of each of `$XDG_DATA_DIRS`. The first file with a `Name` wins. Without a file, the name is the `application.name`.
 - Through V4L2: a program opens `/dev/videoN` itself, as Chrome and Zoom do. tally looks in `/proc/*/fd` of the processes of the user every 2 s. The name is the `comm` of the program, for example `zoom` or `chrome`. PipeWire and WirePlumber open the device for their node, so tally ignores them.
 - tally looks in `/proc` only while the camera is there. A camera that is off has no `/dev/videoN`.
 
@@ -708,7 +709,8 @@ The `audio` object at the top of the file names keys by their `id`:
 
 Put the id of the mic key in `recording`. The status of the key still gives the state `live` or `muted`. While the key shows its `live` state, tally adds what records:
 
-- A program records: green (tone `active`), with the name of the program as the state word, for example FIREFOX or SLACK. The name is the `application.name` of the record stream, as the sound server gives it. If the stream has no name, or the name is too wide for the key, the word is LIVE.
+- A program records: green (tone `active`), with the name of the program as the state word, for example FIREFOX or SLACK. The name is the `application.name` of the record stream, as the sound server gives it. If the stream has no name, the name is the `application.name` of the client of the stream. If neither has a name, or the name is too wide for the key, the word is LIVE.
+- A program from a portal, such as a Flatpak or GNOME Camera, has an app id, for example `org.gnome.Snapshot`. The sound server gives it on the client of the stream as `pipewire.access.portal.app_id`. Then the name is the `Name` of the desktop file of the app id, for example Camera. tally looks for `<app id>.desktop` in `$XDG_DATA_HOME/applications`, then in the `applications` directory of each of `$XDG_DATA_DIRS`. The first file with a `Name` wins. Without a file, the name is the `application.name`.
 - No program records: grey (tone `idle`), with the word READY.
 
 The other states, such as `muted`, show as the config gives them. A key that is not in the list works as usual.
@@ -1577,6 +1579,7 @@ The binary is static (`CGO_ENABLED=0`). It reads the deck through hidraw. It spe
 | `look/view`, `look/theme`, `look/fonts` | Public. The views that the engine sends, the design tokens, the icons and the fonts. |
 | `look/jpeg444` | Public. The JPEG encoder for the deck. |
 | `clock`, `retry`, `jsfmt` | Public. The clock and its fake for tests, the restart loop of the drivers, and the JavaScript number formats. |
+| `desktopentry` | Public. The name of an app id from its desktop file, for the camera and mic names. |
 
 The engine, the config and the look do not run commands. They use no D-Bus, HID or network. All packages build for Windows and macOS. `./run check` checks this. `TestModuleIndependence` checks the import rules of [`docs/architecture.md`](docs/architecture.md).
 
@@ -1592,7 +1595,7 @@ go run ./examples/avdeck check --config examples/avdeck/layout.json
 
 To remove a module, delete its package and its line in each wiring file.
 
-The packages outside `internal/` are public: the drivers (`driver/...`), the look (`look/...`), `clock`, `retry` and `jsfmt`. You can import one of them alone. For example, import `github.com/danielbodart/tally/driver/streamdeck` to control a deck with your own code. The core, the modules and the app stay in `internal/` until their contracts are stable.
+The packages outside `internal/` are public: the drivers (`driver/...`), the look (`look/...`), `clock`, `retry`, `jsfmt` and `desktopentry`. You can import one of them alone. For example, import `github.com/danielbodart/tally/driver/streamdeck` to control a deck with your own code. The core, the modules and the app stay in `internal/` until their contracts are stable.
 
 Only two Go modules outside the standard library link: `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. `github.com/godbus/dbus/v5` stays at v5.1.0, because v5.2 needs `golang.org/x/sys`. If another Go module links, `./run check` fails. The renderer uses only the standard library.
 

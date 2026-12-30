@@ -59,7 +59,7 @@ The test of a clean contract is the **delete test**: to remove a feature, a user
 
 A driver talks to one device or one protocol. Examples: `streamdeck`, `atem`, `denon`, `cec`, `arctis`.
 
-- It imports no tally package but `clock` and `retry`.
+- It imports no tally package but `clock`, `retry` and `desktopentry`.
 - It uses the standard library, or one of the two allowed modules (`godbus/dbus/v5`, `jfreymuth/pulse`).
 - It has a small API, its own tests, and a fake or recorded data for tests without hardware.
 - It is a public package: `driver/<name>`. See "Public packages".
@@ -288,6 +288,7 @@ The core, the module host, the modules, the engine, the config, the CLI and the 
 | `github.com/danielbodart/tally/look/jpeg444` | A 4:4:4 JPEG encoder. |
 | `github.com/danielbodart/tally/clock` | The clock, timers and the fake clock for tests. A driver's options take a `clock.Clock`. |
 | `github.com/danielbodart/tally/retry` | The restart loop of the drivers: 1 s, doubling to 30 s. |
+| `github.com/danielbodart/tally/desktopentry` | The name of an app id from its desktop file. |
 | `github.com/danielbodart/tally/jsfmt` | The JavaScript number and text formats of the SVG and the messages. |
 
 ### Why this layout
@@ -295,7 +296,7 @@ The core, the module host, the modules, the engine, the config, the CLI and the 
 - The two groups `driver/` and `look/` are the layers of this document. An import path tells the layer.
 - The internal layout was already `internal/driver/<name>`, so a path changed only its prefix.
 - `streamdeck` is a driver too. Only `internal/surface` imports it, not a module.
-- `clock`, `retry` and `jsfmt` are at the root: both groups and the internal packages use them.
+- `clock`, `retry` and `jsfmt` are at the root: both groups and the internal packages use them. `desktopentry` is at the root too: two drivers use it.
 - The TrueType reader is `look/render/internal/sfnt`. It is safe only for the embedded, trusted fonts. So it is not public, and Go lets only `look/render/...` import it.
 
 ### What stays internal

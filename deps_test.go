@@ -99,7 +99,7 @@ type allowOnly struct {
 // public are the trees of the public packages, below the module root.
 // They import no package of internal/: see docs/building-blocks.md,
 // "Public packages".
-var public = []string{"clock", "retry", "jsfmt", "driver", "look"}
+var public = []string{"clock", "retry", "jsfmt", "desktopentry", "driver", "look"}
 
 // isPublic tells whether pkg is a public package.
 func isPublic(pkg string) bool {
@@ -119,8 +119,10 @@ var coreRules = []allowOnly{
 	// The look turns a view into pixels. It knows no tally package but
 	// the JavaScript formats of its numbers.
 	{"look", []string{"look", "jsfmt"}},
-	// A driver knows no tally package but the clock and the restart loop.
-	{"driver", []string{"clock", "retry"}},
+	// A driver knows no tally package but the clock, the restart loop and
+	// the names of the desktop files.
+	{"driver", []string{"clock", "retry", "desktopentry"}},
+	{"desktopentry", nil},
 	// A module imports the contracts, the look of its overlays and a
 	// driver. The driver rules are in TestModuleIndependence.
 	{"internal/modules", []string{"internal/core", "internal/module", "internal/state", "clock", "retry",
@@ -155,7 +157,7 @@ func codecDrivers() []string {
 
 // pure are the packages with no system integration: no command, no
 // D-Bus, no HID, no network.
-var pure = append([]string{"look", "jsfmt", "clock", "retry", "internal/input", "internal/jsonx", "internal/state",
+var pure = append([]string{"look", "jsfmt", "clock", "retry", "desktopentry", "internal/input", "internal/jsonx", "internal/state",
 	"internal/core", "internal/module", "internal/face", "internal/panel", "internal/config", "internal/engine"},
 	codecDrivers()...)
 

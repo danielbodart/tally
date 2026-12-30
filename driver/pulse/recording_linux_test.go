@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -106,9 +107,75 @@ func TestRecordingOf(t *testing.T) {
 			[]*proto.GetSourceOutputInfoReply{output(5, 1, "", " Google Chrome input ", false)}, on("Google Chrome input")},
 	}
 	for _, tc := range tests {
-		if got := recordingOf("mic", tc.sources, tc.outputs); got != tc.want {
+		if got := recordingOf("mic", tc.sources, tc.outputs, nil, noNames); got != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// noNames knows no portal app id.
+func noNames(string) string { return "" }
+
+// client gives a client of the server with the properties given.
+func client(index uint32, props map[string]string) *proto.GetClientInfoReply {
+	p := proto.PropList{}
+	for k, v := range props {
+		p[k] = proto.PropListString(v)
+	}
+	return &proto.GetClientInfoReply{ClientIndex: index, Properties: p}
+}
+
+// The name of a sandboxed program comes from the desktop file of its
+// portal app id. pipewire-pulse puts the app id on the client.
+func TestRecordingPortalAppName(t *testing.T) {
+	names := func(id string) string { return map[string]string{"org.gnome.Snapshot": "Camera"}[id] }
+	mic := []*proto.GetSourceInfoReply{source(1, "mic", running, false)}
+	out := output(5, 1, "", ".snapshot-wrapped", false)
+	out.ClientIndex = 40
+	snapshot := map[string]string{portalAppID: "org.gnome.Snapshot"}
+	for _, tc := range []struct {
+		name    string
+		clients []*proto.GetClientInfoReply
+		want    string
+	}{
+		{"no client", nil, ".snapshot-wrapped"},
+		{"another client", []*proto.GetClientInfoReply{client(41, snapshot)}, ".snapshot-wrapped"},
+		{"the client", []*proto.GetClientInfoReply{client(41, map[string]string{portalAppID: "org.example.Other"}),
+			client(40, snapshot)}, "Camera"},
+		{"no desktop file", []*proto.GetClientInfoReply{client(40, map[string]string{portalAppID: "org.example.Missing"})},
+			".snapshot-wrapped"},
+	} {
+		if got := recordingOf("mic", mic, []*proto.GetSourceOutputInfoReply{out}, tc.clients, names); got.App != tc.want {
+			t.Errorf("%s: %+v, want %q", tc.name, got, tc.want)
+		}
+	}
+	// The app id on the stream counts too.
+	out.Properties[portalAppID] = proto.PropListString("org.gnome.Snapshot")
+	if got := recordingOf("mic", mic, []*proto.GetSourceOutputInfoReply{out}, nil, names); got.App != "Camera" {
+		t.Errorf("on the stream: %+v", got)
+	}
+}
+
+// A native PipeWire program, such as capsper, has its application.name
+// only on the client. The stream's own name comes first.
+func TestRecordingClientAppName(t *testing.T) {
+	mic := []*proto.GetSourceInfoReply{source(1, "mic", running, false)}
+	capsper := []*proto.GetClientInfoReply{client(50, map[string]string{"application.name": "capsper"})}
+	bare := output(6, 1, "", "", false)
+	bare.ClientIndex = 50
+	if got := recordingOf("mic", mic, []*proto.GetSourceOutputInfoReply{bare}, capsper, noNames); got.App != "capsper" {
+		t.Errorf("client name: %+v", got)
+	}
+	named := output(6, 1, "", "Firefox", false)
+	named.ClientIndex = 50
+	if got := recordingOf("mic", mic, []*proto.GetSourceOutputInfoReply{named}, capsper, noNames); got.App != "Firefox" {
+		t.Errorf("stream name first: %+v", got)
+	}
+	// A stream with no client is not the client with index Undefined.
+	bare.ClientIndex = proto.Undefined
+	none := []*proto.GetClientInfoReply{client(proto.Undefined, map[string]string{"application.name": "capsper"})}
+	if got := recordingOf("mic", mic, []*proto.GetSourceOutputInfoReply{bare}, none, noNames); got.App != "" {
+		t.Errorf("no client: %+v", got)
 	}
 }
 
@@ -206,6 +273,7 @@ type fakePulse struct {
 	def string
 	src []*proto.GetSourceInfoReply
 	out []*proto.GetSourceOutputInfoReply
+	cli []*proto.GetClientInfoReply
 	// conns are the open clients, with the lock of their writes.
 	conns   map[net.Conn]*sync.Mutex
 	queries int
@@ -282,6 +350,10 @@ func (f *fakePulse) serve(conn net.Conn, w *sync.Mutex) {
 			for _, o := range f.out {
 				reply = encode(reply, reflect.ValueOf(*o), fakeVersion)
 			}
+		case proto.OpGetClientInfoList:
+			for _, c := range f.cli {
+				reply = encode(reply, reflect.ValueOf(*c), fakeVersion)
+			}
 		}
 		f.mu.Unlock()
 		msg := append(append(tagU32(proto.OpReply), tagU32(tag)...), reply...)
@@ -347,7 +419,11 @@ func TestRecordersFollowTheServer(t *testing.T) {
 	l := &logs{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch := Recorders{Log: l.log, Clock: clk}.Changes(ctx)
+	apps := t.TempDir()
+	if err := os.WriteFile(filepath.Join(apps, "org.gnome.Snapshot.desktop"), []byte("[Desktop Entry]\nName=Camera\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ch := Recorders{Log: l.log, Clock: clk, apps: []string{apps}}.Changes(ctx)
 	if got := nextRec(t, ch); got != (Recording{}) {
 		t.Fatalf("at the start: %+v", got)
 	}
@@ -390,6 +466,16 @@ func TestRecordersFollowTheServer(t *testing.T) {
 	}
 	if _, a := f.count(); a != 2 {
 		t.Errorf("%d connects, want 2", a)
+	}
+	// GNOME Camera records: its client has the portal app id.
+	f.set(proto.EventSinkSourceOutput|proto.EventChange, func() {
+		snapshot := output(6, 1, "", ".snapshot-wrapped", false)
+		snapshot.ClientIndex = 40
+		f.out = []*proto.GetSourceOutputInfoReply{snapshot}
+		f.cli = []*proto.GetClientInfoReply{client(40, map[string]string{portalAppID: "org.gnome.Snapshot"})}
+	})
+	if got := nextRec(t, ch); got != (Recording{On: true, App: "Camera"}) {
+		t.Fatalf("GNOME Camera records: %+v", got)
 	}
 	want := "pulse: cannot follow the programs that record: the sound server went"
 	if got := l.get(); len(got) != 1 || got[0] != want {

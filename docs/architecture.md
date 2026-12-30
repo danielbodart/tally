@@ -31,7 +31,7 @@ Tests must not sleep for time. Use `clock.Fake`.
 
 ## Packages
 
-The packages outside `internal/` are public: the drivers (`driver/*`), the look (`look/*`) and the helpers `clock`, `retry` and `jsfmt`.
+The packages outside `internal/` are public: the drivers (`driver/*`), the look (`look/*`) and the helpers `clock`, `retry`, `jsfmt` and `desktopentry`.
 A public package imports no package of `internal/`. `building-blocks.md` ("Public packages") gives the rule.
 
 | Package | What it is |
@@ -82,6 +82,7 @@ A public package imports no package of `internal/`. `building-blocks.md` ("Publi
 | `jsfmt` | JS-compatible number and text formats, kept so that the golden fixtures stay valid. |
 | `clock` | `Clock`, `Timer`, `Real()`, `Fake`. `Sleep`, `Every`. |
 | `retry` | `Loop`: the restart loop of the drivers. It waits 1 s, then doubles the wait to 30 s. A run of more than 30 s resets the wait. |
+| `desktopentry` | `Dirs`, `Lookup`, `Names`: the `Name` of `<app id>.desktop` in the XDG data directories. `camuse` and `pulse` use it for a program from a portal. |
 | `internal/golden` | Test helper: reads `testdata/golden`; `ComparePixels` is the pixel rule; `Diff.Residual`; `ReadPNG`. |
 | `driver/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, `New` (a `Transport` of another system), the `Deck` methods, `Event`, `Model`. `List` also gives other Elgato models, for the "found <models>" log. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
@@ -92,13 +93,13 @@ A public package imports no package of `internal/`. `building-blocks.md` ("Publi
 
 ### Dependency rules
 
-- `look/*`, `jsfmt`, `clock`, `retry`, `input`, `jsonx`, `state`, `core`, `module`, `face`, `panel`, `config` and `engine` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
+- `look/*`, `jsfmt`, `clock`, `retry`, `desktopentry`, `input`, `jsonx`, `state`, `core`, `module`, `face`, `panel`, `config` and `engine` use no system integration: no `os/exec`, no D-Bus, no HID, no network.
 - The core building blocks import only these tally packages:
   `state` none; `jsonx` only `jsfmt`; `core` only `clock` and `state`; `module` only `core`, `state`, `clock`, `jsonx`, `jsfmt` and `view`; `face` only `view`, `theme`, `jsfmt` and `state`; `panel` only `view`, `face`, `jsfmt` and `state`.
   So they never import `config`, `engine`, a module or a driver. `config` imports `jsonx`, `core`, `module`, `face` and `panel`, not the reverse. It knows no module: the registry gives the names and the sections.
 - A module (`internal/modules/*`) imports `core`, `module`, `state`, `clock`, `retry`, `jsonx` and `jsfmt`, `view` and `theme` for its overlays, and its own driver (`driver/*`). It never imports `engine`, `config` or another module. Two modules link by names only. Only its adapter file imports the driver: a file of one system (`*_linux.go`, or a `//go:build` line), or `net.go` for a driver that runs on every system. A codec driver (`driver/ir`) does no I/O, so any file of its one module (`ir`) can import it. Another module cannot. A driver belongs to one module.
 - A test helper package (its name ends in `test`, such as `modtest` or `atemtest`) is free, but it never imports another module.
-- A driver (`driver/*`) imports no tally package but `clock` and `retry`. So it imports no module, no `engine` and no `config`.
+- A driver (`driver/*`) imports no tally package but `clock`, `retry` and `desktopentry`. So it imports no module, no `engine` and no `config`.
 - The look (`look/*`) imports no tally package but `jsfmt` and other look packages.
 - A public package (outside `internal/`) imports no package of `internal/`.
 - `engine` imports `module` and `core`, never a module, a driver, `look/render`, `surface`, `cli` or `app`. It sends views.

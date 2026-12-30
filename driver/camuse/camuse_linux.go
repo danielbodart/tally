@@ -4,7 +4,10 @@
 //   - Over PipeWire: the program links to the camera's Video/Source
 //     node. The package follows the PipeWire graph with `pw-dump
 //     --monitor`, so it gets an event at each change and does not poll.
-//     The name is the application.name of the program's node or client.
+//     A sandboxed program has a portal app id on its node or client,
+//     for example org.gnome.Snapshot. Then the name is the Name of its
+//     desktop file, for example Camera (see package desktopentry). Else
+//     the name is the application.name of the program's node or client.
 //   - Over V4L2: the program opens /dev/videoN itself, as Chrome and
 //     Zoom do. The package scans /proc/*/fd of the user's own processes
 //     every 2 s for a link to the camera's nodes. PipeWire and
@@ -30,6 +33,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/desktopentry"
 	"github.com/danielbodart/tally/retry"
 )
 
@@ -53,6 +57,9 @@ type Cameras struct {
 	sys, proc string
 	// pwDump follows the PipeWire graph. Nil is pw-dump --monitor.
 	pwDump []string
+	// apps are the directories of the desktop files, for tests. Nil is
+	// desktopentry.Dirs().
+	apps []string
 }
 
 // Changes follows the camera whose V4L2 name holds device (in any case).
@@ -79,6 +86,11 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan Use {
 	if pwdump == nil {
 		pwdump = []string{"pw-dump", "--monitor", "--no-colors"}
 	}
+	apps := c.apps
+	if apps == nil {
+		apps = desktopentry.Dirs()
+	}
+	names := desktopentry.New(apps).Of
 
 	var (
 		mu       sync.Mutex
@@ -111,7 +123,7 @@ func (c *Cameras) Changes(ctx context.Context, device string) <-chan Use {
 	go func() {
 		defer closing.Done()
 		retry.Loop(ctx, clk, func() bool {
-			err := followGraph(ctx, pwdump, device, func(u Use) { set(&pw, u) })
+			err := followGraph(ctx, pwdump, device, names, func(u Use) { set(&pw, u) })
 			set(&pw, Use{})
 			if ctx.Err() != nil {
 				return false
@@ -243,7 +255,8 @@ func contains(l []string, s string) bool {
 
 // followGraph runs pw-dump and tells the use of the camera at the start
 // and at each change of it, until pw-dump ends (the error) or ctx ends.
-func followGraph(ctx context.Context, argv []string, device string, tell func(Use)) error {
+// names gives the name of a portal app id: see graph.Use.
+func followGraph(ctx context.Context, argv []string, device string, names func(appID string) string, tell func(Use)) error {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -256,7 +269,7 @@ func followGraph(ctx context.Context, argv []string, device string, tell func(Us
 	var last Use
 	first := true
 	err = g.Follow(bufio.NewReader(stdout), func() {
-		if u := g.Use(device); first || u != last {
+		if u := g.Use(device, names); first || u != last {
 			tell(u)
 			last, first = u, false
 		}
@@ -357,9 +370,9 @@ func (o *object) prop(key string) string {
 
 // Use gives the use of the camera whose node names hold device: its
 // Video/Source node runs, or a link takes its video. The name is the
-// application.name of the node at the other end of a link, or of that
-// node's client, or else the node's description or name.
-func (g graph) Use(device string) Use {
+// name of the node at the other end of a link: see appOf. names gives
+// the name of a portal app id, or "".
+func (g graph) Use(device string, names func(appID string) string) Use {
 	var u Use
 	ids := make([]int, 0, len(g))
 	for id := range g {
@@ -387,7 +400,7 @@ func (g graph) Use(device string) Use {
 				u.On = true
 			}
 			if u.App == "" {
-				u.App = g.appOf(l.In)
+				u.App = g.appOf(l.In, names)
 			}
 		}
 	}
@@ -397,17 +410,32 @@ func (g graph) Use(device string) Use {
 	return u
 }
 
-// appOf gives the name of the program of a node.
-func (g graph) appOf(id int) string {
+// portalAppID is the key of the app id that the portal gives a
+// sandboxed program.
+const portalAppID = "pipewire.access.portal.app_id"
+
+// appOf gives the name of the program of a node. The order is: the
+// name of the portal app id of the node, then of its client; the
+// application.name of the node, then of its client; the node's
+// description or name.
+func (g graph) appOf(id int, names func(appID string) string) string {
 	n := g[id]
 	if n == nil {
 		return ""
 	}
-	if a := n.prop("application.name"); a != "" {
-		return a
-	}
+	var c *object
 	if cid, err := strconv.Atoi(n.prop("client.id")); err == nil {
-		if a := g[cid].prop("application.name"); a != "" {
+		c = g[cid]
+	}
+	for _, o := range []*object{n, c} {
+		if p := o.prop(portalAppID); p != "" {
+			if a := names(p); a != "" {
+				return a
+			}
+		}
+	}
+	for _, o := range []*object{n, c} {
+		if a := o.prop("application.name"); a != "" {
 			return a
 		}
 	}

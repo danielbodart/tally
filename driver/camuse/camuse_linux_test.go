@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/desktopentry"
 )
 
 // fakeSys makes a /sys/class/video4linux with the names given.
@@ -92,7 +93,7 @@ func TestGraphUse(t *testing.T) {
 	defer f.Close()
 	g := graph{}
 	var steps []Use
-	err = g.Follow(f, func() { steps = append(steps, g.Use("ATEM Mini Pro")) })
+	err = g.Follow(f, func() { steps = append(steps, g.Use("ATEM Mini Pro", noNames)) })
 	if err == nil || !strings.Contains(err.Error(), "EOF") {
 		t.Errorf("end %v", err)
 	}
@@ -105,7 +106,7 @@ func TestGraphUse(t *testing.T) {
 		t.Errorf("node %+v", n)
 	}
 	// The audio source with the same name is not the camera.
-	if u := g.Use("Logitech"); u.On {
+	if u := g.Use("Logitech", noNames); u.On {
 		t.Errorf("another camera %+v", u)
 	}
 }
@@ -118,26 +119,96 @@ func TestGraphAppNames(t *testing.T) {
 		2: {Type: "PipeWire:Interface:Node", Props: map[string]any{"node.name": "obs-input"}},
 		3: {Type: "PipeWire:Interface:Link", State: "paused", Out: 1, In: 2},
 	}
-	if u := g.Use("ATEM"); u != (Use{On: true, App: "obs-input"}) {
+	if u := g.Use("ATEM", noNames); u != (Use{On: true, App: "obs-input"}) {
 		t.Errorf("node name: %+v", u)
 	}
 	g[2].Props["node.description"] = "OBS"
-	if u := g.Use("ATEM"); u.App != "OBS" {
+	if u := g.Use("ATEM", noNames); u.App != "OBS" {
 		t.Errorf("description: %+v", u)
 	}
 	g[2].Props["client.id"] = float64(9)
 	g[9] = &object{Type: "PipeWire:Interface:Client", Props: map[string]any{"application.name": "OBS Studio"}}
-	if u := g.Use("ATEM"); u.App != "OBS Studio" {
+	if u := g.Use("ATEM", noNames); u.App != "OBS Studio" {
 		t.Errorf("client: %+v", u)
 	}
 	g[2].Props["application.name"] = "obs"
-	if u := g.Use("ATEM"); u.App != "obs" {
+	if u := g.Use("ATEM", noNames); u.App != "obs" {
 		t.Errorf("node app: %+v", u)
 	}
 	// Suspended and the link paused: not in use, and no name.
 	g[1].State = "suspended"
-	if u := g.Use("ATEM"); u != (Use{}) {
+	if u := g.Use("ATEM", noNames); u != (Use{}) {
 		t.Errorf("idle: %+v", u)
+	}
+}
+
+// noNames knows no portal app id.
+func noNames(string) string { return "" }
+
+// GNOME Camera (Snapshot) on NixOS, as pw-dump gives it: the client's
+// application.name is the Nix wrapper, and the portal gives the app id.
+const snapshotDump = `[
+  {"id": 261, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
+    "media.class": "Video/Source", "node.nick": "ATEM Mini Pro", "node.description": "ATEM Mini Pro (V4L2)"}}},
+  {"id": 319, "type": "PipeWire:Interface:Client", "info": {"props": {
+    "application.name": ".snapshot-wrapped", "pipewire.access.portal.app_id": "org.gnome.Snapshot",
+    "pipewire.access.portal.media_roles": "Camera"}}},
+  {"id": 328, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
+    "client.id": 319, "media.class": "Stream/Input/Video", "media.name": "org.gnome.Snapshot",
+    "node.description": "org.gnome.Snapshot", "node.name": "org.gnome.Snapshot"}}},
+  {"id": 320, "type": "PipeWire:Interface:Link", "info": {"output-node-id": 261, "input-node-id": 328,
+    "state": "active", "props": {"client.id": 217}}}
+]`
+
+// The portal app id of the client gives the name of the desktop file.
+func TestGraphPortalAppName(t *testing.T) {
+	dir := t.TempDir()
+	names := desktopentry.New([]string{dir}).Of
+	use := func() Use {
+		g := graph{}
+		if err := g.Follow(strings.NewReader(snapshotDump), func() {}); err == nil {
+			t.Fatal("no EOF")
+		}
+		return g.Use("ATEM", names)
+	}
+	// No desktop file: the application.name of the client.
+	if u := use(); u != (Use{On: true, App: ".snapshot-wrapped"}) {
+		t.Errorf("no desktop file: %+v", u)
+	}
+	err := os.WriteFile(filepath.Join(dir, "org.gnome.Snapshot.desktop"),
+		[]byte("[Desktop Entry]\nName[de]=Kamera\nName=Camera\nExec=snapshot\n"), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := use(); u != (Use{On: true, App: "Camera"}) {
+		t.Errorf("desktop file: %+v", u)
+	}
+}
+
+// The portal app id of the node comes before that of the client, and
+// both come before an application.name.
+func TestGraphPortalAppIDOrder(t *testing.T) {
+	names := func(id string) string {
+		return map[string]string{"org.example.Node": "Node", "org.example.Client": "Client"}[id]
+	}
+	g := graph{
+		1: {Type: "PipeWire:Interface:Node", State: "running", Props: map[string]any{"media.class": "Video/Source", "node.nick": "ATEM"}},
+		2: {Type: "PipeWire:Interface:Node", Props: map[string]any{"client.id": float64(9), "application.name": "node-app",
+			portalAppID: "org.example.Node"}},
+		3: {Type: "PipeWire:Interface:Link", State: "active", Out: 1, In: 2},
+		9: {Type: "PipeWire:Interface:Client", Props: map[string]any{"application.name": ".app-wrapped",
+			portalAppID: "org.example.Client"}},
+	}
+	if u := g.Use("ATEM", names); u.App != "Node" {
+		t.Errorf("node portal id: %+v", u)
+	}
+	g[2].Props[portalAppID] = "org.example.Missing"
+	if u := g.Use("ATEM", names); u.App != "Client" {
+		t.Errorf("client portal id: %+v", u)
+	}
+	delete(g[9].Props, portalAppID)
+	if u := g.Use("ATEM", names); u.App != "node-app" {
+		t.Errorf("no desktop name: %+v", u)
 	}
 }
 
@@ -173,7 +244,8 @@ func TestChanges(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &Cameras{Clock: clk, sys: sys, proc: proc, pwDump: []string{"sh", "-c", `cat "$0"; exec sleep 60`, fixture}}
+	c := &Cameras{Clock: clk, sys: sys, proc: proc, pwDump: []string{"sh", "-c", `cat "$0"; exec sleep 60`, fixture},
+		apps: []string{t.TempDir()}}
 	ch := c.Changes(ctx, "ATEM Mini Pro")
 	if u := <-ch; u.On {
 		t.Fatalf("first %+v", u)

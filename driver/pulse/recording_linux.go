@@ -11,6 +11,7 @@ import (
 	"github.com/jfreymuth/pulse/proto"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/desktopentry"
 	"github.com/danielbodart/tally/retry"
 )
 
@@ -26,6 +27,18 @@ import (
 // tally adds no other filter. The key names one stream: a stream of the
 // default source if there is one, else any other, and an uncorked one
 // before a corked one.
+//
+// The name of the stream's program is the first of:
+//
+//   - the name of the portal app id (pipewire.access.portal.app_id) of
+//     the stream, then of its client. The portal gives a sandboxed
+//     program an app id, for example org.gnome.Snapshot. pipewire-pulse
+//     puts it on the client of the stream, not on the stream. The name
+//     is the Name of <app id>.desktop, for example Camera (see package
+//     desktopentry).
+//   - the application.name of the stream.
+//   - the application.name of its client. A native PipeWire program,
+//     such as capsper, has it only on the client.
 
 // skippedApps are the programs that GNOME Shell skips: they show the
 // input level, so they record all the time.
@@ -56,12 +69,15 @@ type Recorders struct {
 	Log func(string)
 	// Clock times the waits between connects. Nil is the system clock.
 	Clock clock.Clock
+	// apps are the directories of the desktop files, for tests. Nil is
+	// desktopentry.Dirs().
+	apps []string
 }
 
 // Changes connects, and connects again when the server goes, after 1 s,
 // doubling to 30 s. At each event that can change the state, it reads
-// the server's default source, the sources and the source outputs
-// again, and sends the state when it changed.
+// the server's default source, the sources, the source outputs and the
+// clients again, and sends the state when it changed.
 func (r Recorders) Changes(ctx context.Context) <-chan Recording {
 	out := make(chan Recording, 1)
 	log := r.Log
@@ -72,6 +88,11 @@ func (r Recorders) Changes(ctx context.Context) <-chan Recording {
 	if clk == nil {
 		clk = clock.Real()
 	}
+	apps := r.apps
+	if apps == nil {
+		apps = desktopentry.Dirs()
+	}
+	names := desktopentry.New(apps).Of
 	// Only this goroutine sends, so after the drain there is room. The
 	// first value always goes.
 	var last Recording
@@ -90,7 +111,7 @@ func (r Recorders) Changes(ctx context.Context) <-chan Recording {
 	go func() {
 		defer close(out)
 		retry.Loop(ctx, clk, func() bool {
-			err := watchRecording(ctx, tell)
+			err := watchRecording(ctx, names, tell)
 			if ctx.Err() != nil {
 				return false
 			}
@@ -106,9 +127,11 @@ func (r Recorders) Changes(ctx context.Context) <-chan Recording {
 var errServerWent = errors.New("the sound server went")
 
 // watchRecording follows one connection until it fails (it gives the
-// error) or ctx ends (it gives nil).
-func watchRecording(ctx context.Context, tell func(Recording)) error {
-	return watch(ctx, recordMask, countsForRecording, queryRecording, tell)
+// error) or ctx ends (it gives nil). names gives the name of a portal
+// app id, or "".
+func watchRecording(ctx context.Context, names func(appID string) string, tell func(Recording)) error {
+	query := func(c *proto.Client) (Recording, error) { return queryRecording(c, names) }
+	return watch(ctx, recordMask, countsForRecording, query, tell)
 }
 
 // watch follows one connection until it fails (it gives the error) or
@@ -162,7 +185,7 @@ func watch[T any](ctx context.Context, mask proto.SubscriptionMask, counts func(
 }
 
 // queryRecording reads the state from the server.
-func queryRecording(c *proto.Client) (Recording, error) {
+func queryRecording(c *proto.Client, names func(appID string) string) (Recording, error) {
 	var server proto.GetServerInfoReply
 	if err := c.Request(&proto.GetServerInfo{}, &server); err != nil {
 		return Recording{}, err
@@ -175,12 +198,18 @@ func queryRecording(c *proto.Client) (Recording, error) {
 	if err := c.Request(&proto.GetSourceOutputInfoList{}, &outputs); err != nil {
 		return Recording{}, err
 	}
-	return recordingOf(server.DefaultSourceName, sources, outputs), nil
+	var clients proto.GetClientInfoListReply
+	if err := c.Request(&proto.GetClientInfoList{}, &clients); err != nil {
+		return Recording{}, err
+	}
+	return recordingOf(server.DefaultSourceName, sources, outputs, clients, names), nil
 }
 
 // recordingOf applies the rule to what the server gives: the name of the
-// default source, the sources and the source outputs.
-func recordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outputs []*proto.GetSourceOutputInfoReply) Recording {
+// default source, the sources, the source outputs and the clients. names
+// gives the name of a portal app id, or "".
+func recordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outputs []*proto.GetSourceOutputInfoReply,
+	clients []*proto.GetClientInfoReply, names func(appID string) string) Recording {
 	running := false
 	defaultIndex, hasDefault := uint32(0), false
 	for _, s := range sources {
@@ -213,7 +242,37 @@ func recordingOf(defaultSource string, sources []*proto.GetSourceInfoReply, outp
 	if !running || named == nil {
 		return Recording{}
 	}
-	return Recording{On: true, App: strings.TrimSpace(prop(named.Properties, "application.name"))}
+	return Recording{On: true, App: appOf(named, clients, names)}
+}
+
+// portalAppID is the key of the app id that the portal gives a
+// sandboxed program.
+const portalAppID = "pipewire.access.portal.app_id"
+
+// appOf gives the name of the program of a stream, in the order of the
+// rule above.
+func appOf(o *proto.GetSourceOutputInfoReply, clients []*proto.GetClientInfoReply, names func(appID string) string) string {
+	props := []proto.PropList{o.Properties}
+	if o.ClientIndex != proto.Undefined {
+		for _, c := range clients {
+			if c.ClientIndex == o.ClientIndex {
+				props = append(props, c.Properties)
+			}
+		}
+	}
+	for _, p := range props {
+		if id := prop(p, portalAppID); id != "" {
+			if a := names(id); a != "" {
+				return a
+			}
+		}
+	}
+	for _, p := range props {
+		if a := strings.TrimSpace(prop(p, "application.name")); a != "" {
+			return a
+		}
+	}
+	return ""
 }
 
 // prop gives a property as text, without the closing NUL.
