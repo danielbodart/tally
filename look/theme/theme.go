@@ -419,6 +419,8 @@ var iconNames = []string{
 	"pc", "rewind", "fast-forward", "stop", "play-pause", "menu", "info",
 	// The Steam logo for the PC key of the AV deck.
 	"steam",
+	// The Blu-ray Disc logo for the Blu-ray key of the AV deck.
+	"bluray",
 }
 
 const (
@@ -457,7 +459,7 @@ var iconFiles embed.FS
 
 // logos fill their whole grid. They get a margin of 2 units on each side
 // of 24, so they have the room of a line icon.
-var logos = []string{"sky", "google", "disc", "nintendo-switch", "playstation", "pc", "steam"}
+var logos = []string{"sky", "google", "disc", "nintendo-switch", "playstation", "pc", "steam", "bluray"}
 
 // LogoMargin is the grid of a logo as a part of its own size.
 const LogoMargin = 28.0 / 24
