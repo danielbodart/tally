@@ -810,7 +810,7 @@ func (d *deck) queue() (view.Strip, bool) {
 	d.rec.mu.Lock()
 	defer d.rec.mu.Unlock()
 	for _, p := range d.rec.panels {
-		if p.Kind != view.PanelStrip || !p.Strip.Queue {
+		if p.Kind != view.PanelStrip {
 			return view.Strip{}, false
 		}
 	}
@@ -1121,7 +1121,7 @@ func (d *deck) await(done func(*recorder) bool) {
 func (d *deck) queueIs(want string) func(*recorder) bool {
 	return func(r *recorder) bool {
 		s := r.panels[0].Strip
-		return r.panels[0].Kind == view.PanelStrip && s.Queue && entries(s) == want
+		return r.panels[0].Kind == view.PanelStrip && entries(s) == want
 	}
 }
 
@@ -1157,7 +1157,7 @@ func TestStateSwitchFailed(t *testing.T) {
 		return d.queueIs("Switch on=3")(r) && f.Warn && f.Reason == "FAILED"
 	})
 	d.rec.mu.Lock()
-	reason := d.rec.panels[0].Strip.Reason
+	reason := d.rec.panels[0].Strip.Steps[0].Detail
 	d.rec.mu.Unlock()
 	if reason != "did not turn on in 120 s" {
 		t.Errorf("reason %q", reason)
@@ -1169,8 +1169,8 @@ func TestStateSwitchFailed(t *testing.T) {
 	if f := d.rec.keys[4].Face; f.Warn {
 		t.Errorf("Switch key after a turn %+v", f)
 	}
-	if s := d.rec.panels[0].Strip; s.Queue {
-		t.Errorf("the queue stays after a turn %+v", s)
+	if p := d.rec.panels[0]; p.Kind == view.PanelStrip {
+		t.Errorf("the queue stays after a turn %+v", p.Strip)
 	}
 }
 
@@ -1188,7 +1188,7 @@ func TestSwitchComesOnInTime(t *testing.T) {
 	d.bus.Wake(sw.la, c)
 	d.step(10*time.Second, func(r *recorder) bool {
 		s := r.panels[0].Strip
-		return r.panels[0].Kind == view.PanelStrip && s.Queue && strings.Contains(entries(s), "Switch on=2")
+		return r.panels[0].Kind == view.PanelStrip && strings.Contains(entries(s), "Switch on=2")
 	})
 	d.step(10*time.Second, func(r *recorder) bool { return r.keys[4].Face.Sub == "LIVE" })
 	d.rec.mu.Lock()
@@ -1213,7 +1213,7 @@ func TestACECSourceThatStaysOffFails(t *testing.T) {
 		d.rec.mu.Lock()
 		s := d.rec.panels[0].Strip
 		d.rec.mu.Unlock()
-		if !s.Queue || s.Kind != view.StripError || !strings.Contains(s.Reason, k.id+" is still standby") {
+		if !slices.ContainsFunc(s.Steps[:s.Count], func(st view.StripStep) bool { return strings.Contains(st.Detail, k.id+" is still standby") }) {
 			t.Errorf("%s: strip %+v", k.id, s)
 		}
 	}

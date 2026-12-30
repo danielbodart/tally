@@ -182,14 +182,14 @@ func TestOverridesJSONListAndStrip(t *testing.T) {
 	l := base
 	l.Theme.List.Idle = 2000
 	l.Theme.Strip.Progress = true
-	l.Theme.Strip.ErrorFor = 5000
+	l.Theme.Strip.FailFor = 5000
 	want := `{
   "theme": {
     "list": {
       "idleMs": 2000
     },
     "strip": {
-      "errorMs": 5000,
+      "failMs": 5000,
       "progress": true
     }
   }

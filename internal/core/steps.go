@@ -181,56 +181,6 @@ func leafStepName(ref ActionRef, vars Vars) string {
 	return Plain(leafName(ref.Name, vars.Fill(ref.Args)))
 }
 
-// StepsOf gives the leaves of an action with the status that its result
-// tells.
-func StepsOf(ref ActionRef, vars Vars, r Result) []Step {
-	var out []Step
-	var walk func(ref ActionRef, r Result, path string, skipped bool)
-	walk = func(ref ActionRef, r Result, path string, skipped bool) {
-		skipped = skipped || r.Skipped
-		child := func(i int) Result {
-			if i < len(r.Children) {
-				return r.Children[i]
-			}
-			return Result{Skipped: true}
-		}
-		switch ref.Name {
-		case If:
-			walk(ActionRef{Name: ifTest, Test: ref.Test}, child(0), childPath(path, If, 0), skipped)
-			for i, s := range ref.Steps {
-				walk(s, child(i+1), childPath(path, If, i+1), skipped)
-			}
-			return
-		case All, Then:
-			for i, s := range ref.Steps {
-				var c Result
-				if i < len(r.Children) {
-					c = r.Children[i]
-				} else {
-					c.Skipped = true
-				}
-				walk(s, c, childPath(path, ref.Name, i), skipped)
-			}
-			return
-		}
-		st := Step{Path: path, Name: leafStepName(ref, vars), Status: StepDone}
-		if r.Name != "" && !skipped {
-			st.Name = Plain(r.Name)
-		}
-		switch {
-		case skipped:
-			st.Status = StepSkipped
-		case r.Failed():
-			st.Status, st.Reason = StepFailed, Reason(r)
-		case r.Unchecked:
-			st.Status = StepUnchecked
-		}
-		out = append(out, st)
-	}
-	walk(ref, r, "", false)
-	return out
-}
-
 // Reason gives why a result failed, for a person: the last line of its
 // error output that has text, else its notice, else "exited N". The
 // text is plain (Plain).

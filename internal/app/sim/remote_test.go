@@ -375,7 +375,7 @@ func TestTheDeckShowsTheWork(t *testing.T) {
 	work := func(r *avRoom, title string) func() bool {
 		return func() bool {
 			p := r.deck.left()
-			return p.Kind == view.PanelStrip && p.Strip.Queue && p.Strip.Title == title
+			return p.Kind == view.PanelStrip && p.Strip.Title == title
 		}
 	}
 	turn := func(i int) input.Event { return input.Event{Kind: input.DialTurn, Index: i, Ticks: 1} }

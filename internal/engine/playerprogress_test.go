@@ -78,7 +78,7 @@ func TestProgressAfterAFailure(t *testing.T) {
 		if p.steps() != "TV on failed" || p.open() != "Progress" {
 			t.Errorf("%s: before it: %q, open %q", name, p.steps(), p.open())
 		}
-		if s := p.s.panel(0); s.Kind != view.PanelStrip || s.Strip.Reason == "" {
+		if s := p.s.panel(0); s.Kind != view.PanelStrip || s.Strip.Steps[0].Detail == "" {
 			t.Errorf("%s: the deck shows no failure: %+v", name, s)
 		}
 		close(p)
@@ -88,8 +88,7 @@ func TestProgressAfterAFailure(t *testing.T) {
 	}
 }
 
-// Only a press of a source on the player opens the page, and only with the
-// option for it.
+// Only a press on the player opens the page, and only with the option for it.
 func TestProgressWithNoOpening(t *testing.T) {
 	check := func(what string, p *playerRig) {
 		t.Helper()
@@ -100,12 +99,63 @@ func TestProgressWithNoOpening(t *testing.T) {
 	p := newPlayerRig(t, workConfig)
 	pressKey(p.rig, 0)
 	check("a press on the deck", p)
-	p = newPlayerRig(t, workConfig)
-	p.touch(0, 1, false)
-	check("a key that is no source", p)
 	p = newPlayerRig(t, strings.Replace(workConfig, `"kind": "harmony",`, `"kind": "harmony", "progress": "page",`, 1))
 	p.touch(0, 0, false)
 	check("the option", p)
+}
+
+// Each press on the player that puts steps in the work queue opens the page and
+// keeps the display on: by a key, a hard key, a hold or a block.
+func TestEachPressOpensTheProgress(t *testing.T) {
+	const long = `{"then": [["x"], {"wait": {"delay": "3s"}}]}`
+	cfg := strings.NewReplacer(`"longPress": ["off"]`, `"longPress": `+long, `"info": {"press": ["info"]}`, `"info": {"press": `+long+`}`,
+		`{"label": "Broken", "press": ["bad"]}`, `{"label": "Block", "press": `+long+`}`, `"home": ["TV", "PC", "Bad"]`, `"home": ["TV", "PC", "Bad", "All-off"]`).Replace(workConfig)
+	for name, press := range map[string]func(p *playerRig){
+		"a key that is no source": func(p *playerRig) { p.touch(0, 1, false) },
+		"a hold":                  func(p *playerRig) { p.touch(0, 3, true) },
+		"Power, which is All off": func(p *playerRig) { p.key("power", module.KeyPress) },
+		"a hard key":              func(p *playerRig) { p.key("info", module.KeyPress) },
+		"a block":                 func(p *playerRig) { p.touch(1, 1, false) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPlayerRig(t, cfg)
+			p.at("tv")
+			back := "Sources"
+			if name == "a block" {
+				back = "The TV"
+			}
+			turn := p.book().Turn
+			press(p)
+			if b := p.book(); p.open() != "Progress" || b.Turn != turn+1 || !b.Stay {
+				t.Fatalf("open %q, turn %d, stay %t", p.open(), b.Turn-turn, b.Stay)
+			}
+			p.advance(3 * time.Second)
+			if b := p.book(); p.open() != "Progress" || b.Stay {
+				t.Errorf("at the end: open %q, stay %t", p.open(), b.Stay)
+			}
+			p.key("volumeUp", module.KeyPress)
+			if p.steps() == "" || p.s.panel(0).Kind != view.PanelStrip {
+				t.Error("the volume took the steps away")
+			}
+			p.advance(p.e.holdFor())
+			if b := p.book(); p.steps() != "" || p.open() != back || b.Turn != turn+1 {
+				t.Errorf("after the end: open %q, turn %d", p.open(), b.Turn-turn)
+			}
+		})
+	}
+}
+
+// With no progress, both surfaces show the steps of a press that failed.
+func TestAFailureShowsWithNoProgress(t *testing.T) {
+	p := newPlayerRig(t, strings.Replace(workConfig, `"progress": true`, `"progress": false`, 1))
+	p.touch(0, 0, false)
+	if p.steps() != "" || p.book().Stay {
+		t.Errorf("while it runs: %q", p.steps())
+	}
+	p.advance(9 * time.Second)
+	if s := p.s.panel(0); p.steps() != "Screen on done, TV on failed" || p.open() != "Progress" || s.Kind != view.PanelStrip || s.Strip.Count != 2 {
+		t.Errorf("after the failure: %q, %+v", p.steps(), s)
+	}
 }
 
 // When not all rows fit, the work that runs is on the first screen.

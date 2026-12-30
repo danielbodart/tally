@@ -1,8 +1,6 @@
 package render
 
 import (
-	"strings"
-
 	"github.com/danielbodart/tally/jsfmt"
 	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
@@ -13,117 +11,16 @@ import (
 // path for it. The sizes are fixed, as the configuration mode's are: the
 // text must stay easy to read.
 //
-// It shows the work queue (queue.go), or the steps of a press that failed.
-// These are three lines: the caption (the title, and how to close), the
-// steps in a row with a mark for each status, and the bottom line: the step
-// that failed and why.
-
-var strip = struct {
-	padX, captionBase       float64
-	stepsBase, stepSize     float64
-	focusBase, focusSize    float64
-	reasonSize, markR, gapX float64
-}{
-	padX: 14, captionBase: 20,
-	stepsBase: 50, stepSize: 16,
-	focusBase: 86, focusSize: 24, reasonSize: 21,
-	markR: 5, gapX: 22,
-}
+// It shows the work queue (queue.go).
 
 // stripPart is the panel Part of a strip view: the whole strip, moved
 // left by the panels before it.
 func (r Renderer) stripPart(s view.Strip) string {
-	return r.part(s.Part, r.stripBody(s, units{s.Part * view.TileUnits, (s.Part + 1) * view.TileUnits}))
+	return r.part(s.Part, r.queueBody(s, units{s.Part * view.TileUnits, (s.Part + 1) * view.TileUnits}))
 }
 
 // Strip gives a strip view as one 800 x 100 image, for a review.
 func (r Renderer) Strip(s view.Strip) string {
 	w := float64(theme.LCD().Width)
-	return svg(jsfmt.String(w), jsfmt.String(panelH), r.stripBody(s, all))
-}
-
-func (r Renderer) stripBody(s view.Strip, u units) string {
-	if s.Queue {
-		return r.queueBody(s, u)
-	}
-	lcd := r.lcd()
-	warn := r.layout().Colors.WarnColor()
-	width := float64(theme.LCD().Width)
-	right := width - strip.padX
-	var b strings.Builder
-	b.WriteString(`<rect width="` + jsfmt.String(width) + `" height="` + jsfmt.String(panelH) + `" fill="` + lcd.BG + `"/>`)
-
-	// The caption.
-	title := jsfmt.Upper(s.Title)
-	x := strip.padX
-	if title != "" {
-		b.WriteString(r.editorCaption(title, x, strip.captionBase, lcd.Text, false))
-		x += r.M.Width(title, editor.captionSize, 600, captionSpacing) + 10
-	}
-	b.WriteString(r.editorCaption(view.FailedWord, x, strip.captionBase, warn, false))
-	b.WriteString(r.editorCaption("touch to close", right, strip.captionBase, lcd.Muted, true))
-
-	// The steps in a row.
-	more := ""
-	if s.Total > s.Count {
-		more = "+" + jsfmt.String(float64(s.Total-s.Count))
-	}
-	room := right - strip.padX
-	if more != "" {
-		room -= r.M.Width(more, strip.stepSize, 600, 0) + strip.gapX
-	}
-	each := room
-	if s.Count > 0 {
-		each = (room-float64(s.Count-1)*strip.gapX)/float64(s.Count) - 2*strip.markR - 6
-	}
-	x = strip.padX
-	for i, st := range s.Steps[:s.Count] {
-		mark, fill := r.stepMark(st.Status, x+strip.markR, strip.stepsBase-capHeight(strip.stepSize)/2)
-		b.WriteString(mark)
-		tx := x + 2*strip.markR + 6
-		name := ellipsize(r.M, st.Name, strip.stepSize, 600, each, 0)
-		weight := 500
-		if i == s.Focus {
-			weight = 700
-		}
-		b.WriteString(r.plainText(name, tx, strip.stepsBase, strip.stepSize, weight, fill, false))
-		x = tx + each + strip.gapX
-	}
-	if more != "" {
-		b.WriteString(r.plainText(more, right, strip.stepsBase, strip.stepSize, 600, lcd.Muted, true))
-	}
-
-	// The bottom line.
-	if s.Focus < 0 || s.Focus >= s.Count {
-		return b.String()
-	}
-	name := s.Steps[s.Focus].Name
-	nameW := min(r.M.Width(name, strip.focusSize, 700, 0), (right-strip.padX)/2)
-	b.WriteString(r.plainText(ellipsize(r.M, name, strip.focusSize, 700, nameW, 0), strip.padX, strip.focusBase, strip.focusSize, 700, lcd.Text, false))
-	rx := strip.padX + nameW + 14
-	b.WriteString(r.plainText(ellipsize(r.M, s.Reason, strip.reasonSize, 600, right-rx, 0), rx, strip.focusBase, strip.reasonSize, 600, warn, false))
-	return b.String()
-}
-
-// stepMark draws the mark of a step's status, centred at cx, cy, and
-// gives the colour of the step's name.
-func (r Renderer) stepMark(s view.StepStatus, cx, cy float64) (string, string) {
-	lcd := r.lcd()
-	dim := theme.Now().Dim
-	circle := func(fill, stroke string) string {
-		out := `<circle cx="` + jsfmt.N(cx) + `" cy="` + jsfmt.N(cy) + `" r="` + jsfmt.N(strip.markR) + `" fill="` + fill + `"`
-		if stroke != "" {
-			out += ` stroke="` + stroke + `" stroke-width="2"`
-		}
-		return out + `/>`
-	}
-	switch s {
-	case view.StepDone:
-		return circle(lcd.Level, ""), lcd.Text
-	case view.StepFailed:
-		return circle(r.layout().Colors.WarnColor(), ""), r.layout().Colors.WarnColor()
-	case view.StepSkipped:
-		return circle(lcd.BG, dim) + `<rect x="` + jsfmt.N(cx-3) + `" y="` + jsfmt.N(cy-1) + `" width="6" height="2" fill="` + dim + `"/>`, dim
-	}
-	return circle(lcd.BG, dim), lcd.Muted
+	return svg(jsfmt.String(w), jsfmt.String(panelH), r.queueBody(s, all))
 }

@@ -301,47 +301,24 @@ func (d *deck) tapControls(x int) {
 		case view.BlockControls:
 			// The next controls; the last go round to the first.
 			d.goControls((at+1)%len(d.e.cfg.Strip.Sources[src].Controls), 1)
-		case view.BlockButton:
-			d.showTap(place, 0)
-			d.runBlock(place, *b.Press, nil)
-		case view.BlockCycle:
-			now, has := s.values[place]
-			d.showTap(place, 0)
-			d.runBlock(place, *b.Press, core.Vars{"value": nextValue(&b, now, has)})
+		case view.BlockButton, view.BlockCycle:
+			d.runBlock(place, 0)
 		case view.BlockChoice:
 			w := b.Span * view.UnitWidth
-			part := min(len(b.Values)-1, (x-b.Start*view.UnitWidth)*len(b.Values)/w)
-			d.showTap(place, part)
-			d.runBlock(place, *b.Press, core.Vars{"value": b.Values[part].Value})
+			d.runBlock(place, min(len(b.Values)-1, (x-b.Start*view.UnitWidth)*len(b.Values)/w))
 		}
 		return
 	}
 }
 
-// nextValue gives the value of a cycle after the value now, or the first
-// one if the value now is not known.
-func nextValue(b *config.Block, now state.State, has bool) string {
-	for i, c := range b.Values {
-		if has && c.Value == now.Name {
-			return b.Values[(i+1)%len(b.Values)].Value
-		}
-	}
-	return b.Values[0].Value
-}
-
 // runBlock runs the action of a block. A failure draws the amber border
-// of the block for WarnFor. A composite action shows its steps on the
-// strip, as a press does.
-func (d *deck) runBlock(place blockPlace, a core.ActionRef, vars core.Vars) {
-	name := d.e.cfg.Strip.Sources[place.src].Controls[place.ctl].Blocks[place.block].Label
-	if name == "" {
-		name = d.e.cfg.Strip.Sources[place.src].Label
-	}
-	d.e.runPress(d, name, a, vars, func(r core.Result, stopped bool) {
-		if !r.Failed() || stopped {
-			return
-		}
-		d.e.logFailures("strip "+d.e.cfg.Strip.Sources[place.src].ID+" "+name, r)
+// of the block for WarnFor.
+func (d *deck) runBlock(place blockPlace, part int) {
+	src := &d.e.cfg.Strip.Sources[place.src]
+	b := &src.Controls[place.ctl].Blocks[place.block]
+	now, has := d.ctl.values[place]
+	d.showTap(place, part)
+	d.e.pressBlock(d, b, now, has, part, "strip "+src.ID, src.Label, func() {
 		s := &d.ctl
 		s.warn, s.warnOn = place, true
 		s.warnGen++

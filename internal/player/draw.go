@@ -184,18 +184,15 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 			}
 		}
 	}
-	if v.Waiting {
+	if v.Running {
 		alt(draw(lapRing), wire.Lap)
 	}
 	if v.Hold {
 		alt(draw(holdRing), 0)
-		out.Motion |= wire.Holdable // also with the ring of Waiting
+		out.Motion |= wire.Holdable // also with the ring of Running
 	}
 	if v.Cap == "" && v.Step == nil && v.Face.Blinks() {
-		// The off phase of internal/engine/blink.go.
-		f := v.Face
-		f.Tone = "idle"
-		alt(d.key(f, v.W, v.H, noRing), wire.Blink)
+		alt(d.key(v.Face.BlinkOff(), v.W, v.H, noRing), wire.Blink)
 	}
 	return out
 }

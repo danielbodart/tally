@@ -38,7 +38,7 @@ func blinks(k view.Key) bool {
 // blinkTone gives a key view in the phase of the blink.
 func (d *deck) blinkTone(k view.Key) view.Key {
 	if d.blink.off && blinks(k) {
-		k.Face.Tone = "idle"
+		k.Face = k.Face.BlinkOff()
 	}
 	return k
 }

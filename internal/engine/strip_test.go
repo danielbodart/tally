@@ -42,9 +42,9 @@ func TestStripShowsTheFailedStep(t *testing.T) {
 		}
 	}
 	s := g.s.panel(0).Strip
-	want := []view.StripStep{{Name: "power on", Status: view.StepDone}, {Name: "input sat", Status: view.StepFailed},
-		{Name: "wake", Status: view.StepSkipped}}
-	if s.Kind != view.StripError || s.Title != "Sky" || s.Count != 3 || s.Focus != 1 || s.Reason != "the receiver is offline" {
+	// "wake" did no work, so it does not show.
+	want := []view.StripStep{{Name: "power on", Status: view.StepDone}, {Name: "input sat", Status: view.StepFailed, Detail: "the receiver is offline"}}
+	if s.Title != "Sky" || s.Count != len(want) {
 		t.Fatalf("strip %+v", s)
 	}
 	for i, w := range want {
@@ -66,12 +66,12 @@ func TestStripShowsTheFailedStep(t *testing.T) {
 	}
 }
 
-func TestStripErrorGoesAfterItsTimeAndAtATouch(t *testing.T) {
-	g := newRig(t, `{"theme": {"strip": {"errorMs": 3000}}, `+stripKey+`}`, stripAnswers())
+func TestStripFailureGoesAfterItsTimeAndAtATouch(t *testing.T) {
+	g := newRig(t, `{"theme": {"strip": {"failMs": 5000}}, `+stripKey+`}`, stripAnswers())
 	g.e.Start()
 	g.settle()
 	pressKey(g, 0)
-	g.advance(2999 * time.Millisecond)
+	g.advance(4999 * time.Millisecond)
 	if g.s.panel(2).Kind != view.PanelStrip {
 		t.Fatal("gone too soon")
 	}
@@ -121,7 +121,7 @@ func TestStripProgress(t *testing.T) {
 	g.settle()
 	pressKey(g, 0)
 	s := g.s.panel(1).Strip
-	if g.s.panel(1).Kind != view.PanelStrip || s.Kind != view.StripProgress || !s.Queue || s.Count != 3 || s.Done != 1 {
+	if g.s.panel(1).Kind != view.PanelStrip || s.Count != 3 {
 		t.Fatalf("while it waits %+v", s)
 	}
 	want := []view.StepStatus{view.StepDone, view.StepRunning, view.StepPending}
@@ -135,7 +135,7 @@ func TestStripProgress(t *testing.T) {
 	}
 	g.screen.set("on")
 	g.settle()
-	if p := g.s.panel(1); p.Kind != view.PanelStrip || p.Strip.Done != 3 {
+	if p := g.s.panel(1); p.Kind != view.PanelStrip || p.Strip.Count != 3 || p.Strip.Steps[2].Status != view.StepDone {
 		t.Fatalf("at the end %+v", p.Strip)
 	}
 	g.advance(2 * time.Second)
@@ -157,7 +157,7 @@ func TestWorkQueueKeepsAFailure(t *testing.T) {
 	s := g.s.panel(0).Strip
 	// The step that went well went after the hold time; the failure
 	// stays.
-	if s.Kind != view.StripError || !s.Queue || s.Reason != "the receiver is offline" || s.Count != 1 || s.Steps[0].Status != view.StepFailed {
+	if s.Count != 1 || s.Steps[0].Status != view.StepFailed || s.Steps[0].Detail != "the receiver is offline" {
 		t.Fatalf("after a minute %+v", s)
 	}
 	g.feed(input.Event{Kind: input.StripTap, Index: 0})
@@ -209,12 +209,12 @@ func TestStripReasonIsPlain(t *testing.T) {
 	g.e.Start()
 	g.settle()
 	pressKey(g, 0)
-	if s := g.s.panel(0).Strip; s.Reason != "error: the receiver is offline" {
-		t.Fatalf("reason %q", s.Reason)
+	if s := g.s.panel(0).Strip; s.Steps[1].Detail != "error: the receiver is offline" {
+		t.Fatalf("steps %+v", s.Steps)
 	}
 }
 
-// A failed step after the steps that show takes the last place.
+// A failed step shows, also after more steps than fit.
 func TestStripShowsAFailedStepAfterTheRow(t *testing.T) {
 	steps := `["s1"], ["s2"], ["s3"], ["s4"], ["s5"], ["s6"], ["s7"], ["s8"], ["s9"], ["input", "sat"], ["s11"]`
 	g := newRig(t, `{"keys": [{"label": "Long", "press": {"then": [`+steps+`]}}]}`, stripAnswers())
@@ -222,11 +222,8 @@ func TestStripShowsAFailedStepAfterTheRow(t *testing.T) {
 	g.settle()
 	pressKey(g, 0)
 	s := g.s.panel(0).Strip
-	if s.Count != view.MaxStripSteps || s.Total != 11 || s.Focus != view.MaxStripSteps-1 {
+	if st := s.Steps[2]; s.Count != 3 || s.More != 7 || st.Name != "input sat" || st.Status != view.StepFailed || st.Detail != "the receiver is offline" {
 		t.Fatalf("strip %+v", s)
-	}
-	if st := s.Steps[s.Focus]; st.Name != "input sat" || st.Status != view.StepFailed || s.Reason != "the receiver is offline" {
-		t.Fatalf("focus %+v %q", st, s.Reason)
 	}
 }
 
@@ -281,8 +278,7 @@ func TestStripProgressOfTwoPresses(t *testing.T) {
 	}
 }
 
-// An if shows its test as a step, and the step that did not run as
-// skipped.
+// An if shows only the step that did the work.
 func TestStripShowsAnIf(t *testing.T) {
 	g := newRig(t, `{"keys": [{"label": "Sky", "press": {"if": {"source": "display", "state": "on"},
 		"then": ["input", "sat"], "else": ["b"]}}]}`, stripAnswers())
@@ -293,9 +289,8 @@ func TestStripShowsAnIf(t *testing.T) {
 	g.screen.set("on")
 	g.settle()
 	s := g.s.panel(0).Strip
-	want := []view.StripStep{{Name: "if display on", Status: view.StepDone}, {Name: "input sat", Status: view.StepFailed},
-		{Name: "b", Status: view.StepSkipped}}
-	if s.Kind != view.StripError || s.Count != 3 || s.Focus != 1 {
+	want := []view.StripStep{{Name: "input sat", Status: view.StepFailed, Detail: "the receiver is offline"}}
+	if s.Count != len(want) {
 		t.Fatalf("strip %+v", s)
 	}
 	for i, w := range want {
@@ -405,10 +400,14 @@ func TestTheStepsComeBack(t *testing.T) {
 			g.advance(2 * time.Second)
 			steps("2 s after the touch", true)
 			g.feed(turn)
+			g.advance(time.Second)
 			g.screen.set("on")
 			g.settle()
-			g.advance(5 * time.Second)
-			steps("the press ended well", false)
+			steps("a good end while the volume shows", false)
+			g.advance(time.Second)
+			steps("2 s after the turn", true)
+			g.advance(time.Second)
+			steps("2 s after the end", false)
 		})
 	}
 }

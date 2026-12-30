@@ -150,7 +150,6 @@ var listFields = section("list",
 // stripFields are the times of the strip, in milliseconds. Its two
 // switches, errors and progress, are not numbers: see stripSwitches.
 var stripFields = section("strip",
-	size("errorMs", "Error time", 1000, 120000, 1000, "ms", func(l *theme.Layout) *float64 { return &l.Strip.ErrorFor }),
 	size("holdMs", "Hold time", 500, 60000, 500, "ms", func(l *theme.Layout) *float64 { return &l.Strip.HoldFor }),
 	size("failMs", "Failure time", 5000, 600000, 5000, "ms", func(l *theme.Layout) *float64 { return &l.Strip.FailFor }),
 )
@@ -323,6 +322,9 @@ func layout(v any, path string, base theme.Layout) theme.Layout {
 		extra := make([]string, len(stripSwitches))
 		for i, w := range stripSwitches {
 			extra[i] = w.name
+		}
+		if raw, ok := sv.(*jsonx.Object); ok && raw.Has("errorMs") {
+			jsonx.Fail(sp+".errorMs", `moved; use "failMs"`)
 		}
 		so := jsonx.Obj(sv, sp, names(stripFields, nil, extra...)...)
 		for _, w := range stripSwitches {

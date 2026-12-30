@@ -147,24 +147,24 @@ func TestStripBlockViewsAreTheGoldens(t *testing.T) {
 // while it runs (each state of a check), with a failure, when one task is
 // left, and with more tasks than fit.
 func queueCases() []goldenPanel {
-	q := func(kind view.StripKind, more int, reason string, steps ...view.StripStep) view.Panel {
-		s := view.Strip{Kind: kind, Title: "Sky", Queue: true, Total: len(steps) + more, Focus: -1, Reason: reason, More: more, Lap: 0.3}
+	q := func(more int, steps ...view.StripStep) view.Panel {
+		s := view.Strip{Title: "Sky", More: more, Lap: 0.3}
 		s.Count = copy(s.Steps[:], steps)
 		return view.Panel{Kind: view.PanelStrip, Strip: s}
 	}
 	st := func(name string, status view.StepStatus, detail string) view.StripStep {
 		return view.StripStep{Name: name, Status: status, Detail: detail}
 	}
-	running := q(view.StripProgress, 0, "",
+	running := q(0,
 		st("Denon on", view.StepDone, ""), st("Input SAT/CBL", view.StepRunning, ""),
 		st("Projector on", view.StepRunning, ""), st("Sky on", view.StepPending, ""))
-	failed := q(view.StripError, 0, "projector is still standby after 1m0s; want on",
+	failed := q(0,
 		st("Projector on", view.StepFailed, "projector is still standby after 1m0s; want on"), st("Sky on", view.StepRunning, ""),
 		st("Google TV standby", view.StepPending, ""))
-	last := q(view.StripProgress, 0, "", st("Sky on", view.StepRunning, ""))
-	more := q(view.StripProgress, 3, "",
+	last := q(0, st("Sky on", view.StepRunning, ""))
+	more := q(3,
 		st("Projector on", view.StepFailed, "no reply"), st("Sky on", view.StepRunning, ""), st("Blu-ray standby", view.StepPending, ""))
-	unchecked := q(view.StripProgress, 0, "", st("Sky back", view.StepUnchecked, ""), st("Switch standby", view.StepSkipped, ""))
+	unchecked := q(0, st("Sky back", view.StepUnchecked, ""), st("Switch standby", view.StepSkipped, ""))
 	return []goldenPanel{
 		{"queue-running", running},
 		{"queue-failed", failed},

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/internal/config"
-	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/look/view"
@@ -182,7 +181,7 @@ func (i *playerItem) view() view.Item {
 	case i.model != nil:
 		f := i.model.face(0)
 		long, _ := i.model.gestures()
-		return view.Item{Face: f, Hold: long, Waiting: i.model.waits(f)}
+		return view.Item{Face: f, Hold: long, Running: i.model.showsRunning(f)}
 	case i.app != nil:
 		return view.Item{Face: i.blockFace(i.cfg.Label, view.Face{Icon: i.cfg.Icon})}
 	case i.cfg.Block.Kind == view.BlockCycle:
@@ -211,19 +210,15 @@ func (i *playerItem) blockFace(name string, f view.Face) view.Face {
 
 // touch does a tap or a hold. at is the name of the page of the item.
 func (i *playerItem) touch(hold bool, at byte) {
-	e := i.p.e
+	by := playerPress{p: i.p, from: at}
 	switch {
 	case i.model != nil:
 		long, _ := i.model.gestures()
 		switch {
 		case !hold:
-			before := e.work.run
-			i.model.press(playerPress{p: i.p})
-			if e.work.run != before && e.live.isSource(i.model) {
-				i.p.openProgress(at)
-			}
+			i.model.press(by)
 		case long:
-			i.model.longPress(playerPress{p: i.p})
+			i.model.longPress(by)
 		}
 	case hold:
 	case i.app != nil:
@@ -232,19 +227,6 @@ func (i *playerItem) touch(hold bool, at byte) {
 			i.warn.warn()
 		}
 	default:
-		var vars core.Vars
-		if i.cfg.Block.Kind == view.BlockCycle {
-			vars = core.Vars{"value": nextValue(i.cfg.Block, i.now, i.has)}
-		}
-		name := i.cfg.Block.Label
-		if name == "" {
-			name = i.p.title()
-		}
-		e.runPress(playerPress{p: i.p}, name, *i.cfg.Block.Press, vars, func(r core.Result, stopped bool) {
-			if r.Failed() && !stopped {
-				e.logFailures(i.p.cfg.Name+" "+name, r)
-				i.warn.warn()
-			}
-		})
+		i.p.e.pressBlock(by, i.cfg.Block, i.now, i.has, 0, i.p.cfg.Name, i.p.title(), i.warn.warn)
 	}
 }

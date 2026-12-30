@@ -47,7 +47,7 @@ func TestOnTheScreen(t *testing.T) {
 			if i == 0 {
 				row.Title = title
 			}
-			pg.Items = append(pg.Items, view.Item{Y: i * 73, W: 240, H: 73, Step: row, Waiting: s.Status == view.StepRunning})
+			pg.Items = append(pg.Items, view.Item{Y: i * 73, W: 240, H: 73, Step: row, Running: s.Status == view.StepRunning})
 		}
 		return pg
 	}
@@ -62,7 +62,7 @@ func TestOnTheScreen(t *testing.T) {
 	ended := func(s view.StripStep) view.StripStep { s.Status, s.Detail = view.StepDone, ""; return s }
 	b := view.Book{Pages: []view.Page{
 		wide(1, view.Item{Face: view.Face{Icon: &bulb, Sub: "OFFLINE", Tone: "dim"}}, view.Item{Face: view.Face{Icon: &pc, Sub: "LIVE", Tone: "active", IconColor: "#C7D5E0"}}),
-		wide(2, view.Item{Face: view.Face{Icon: &pc, Sub: view.RunningWord, Tone: theme.RunningTone}, Waiting: true}, view.Item{Face: view.Face{Icon: &pc, Sub: "READY", Tone: "dim", Warn: true}}),
+		wide(2, view.Item{Face: view.Face{Icon: &pc, Sub: view.RunningWord, Tone: theme.RunningTone}, Running: true}, view.Item{Face: view.Face{Icon: &pc, Sub: "READY", Tone: "dim", Warn: true}}),
 		wide(3, view.Item{Face: view.Face{Label: "Movie", Sub: "SOUND", Tone: "idle"}}, view.Item{Face: view.Face{Icon: &pc, Sub: "ON", Tone: "idle"}, Hold: true}),
 		rows(4, "Sky", on, input, projector, sky),
 		rows(5, "PlayStation", ended(on), ended(input), ended(projector)),

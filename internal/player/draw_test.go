@@ -84,12 +84,12 @@ func TestMotions(t *testing.T) {
 		ring uint16 // the colour of the last shape of Alt, or 0
 	}{
 		{"still", key(runs), 0, 0},
-		{"waiting", view.Item{W: 120, H: 120, Face: runs, Waiting: true}, wire.Lap, amber},
-		{"waiting while it is live", view.Item{W: 120, H: 120, Face: live, Waiting: true}, wire.Lap, amber},
+		{"running", view.Item{W: 120, H: 120, Face: runs, Running: true}, wire.Lap, amber},
+		{"running while it is live", view.Item{W: 120, H: 120, Face: live, Running: true}, wire.Lap, amber},
 		{"hold", view.Item{W: 120, H: 120, Face: runs, Hold: true}, wire.Holdable, rgb(theme.Warn)},
 		{"blink", key(blink), wire.Blink, 0},
 		{"a failure does not blink", key(failed), 0, 0},
-		{"waiting before hold", view.Item{W: 120, H: 120, Face: blink, Waiting: true, Hold: true}, wire.Lap | wire.Holdable, amber},
+		{"running before hold", view.Item{W: 120, H: 120, Face: blink, Running: true, Hold: true}, wire.Lap | wire.Holdable, amber},
 		{"hold before blink", view.Item{W: 120, H: 120, Face: blink, Hold: true}, wire.Holdable, rgb(theme.Warn)},
 		{"a small key with a hold", view.Item{W: 60, H: 58, Cap: "A", Hold: true}, wire.Holdable, rgb(theme.Warn)},
 	} {
@@ -118,7 +118,7 @@ func TestAWideItem(t *testing.T) {
 	f := view.Face{Icon: &sky, Sub: "LIVE", Tone: "active"}
 	r := newRig(t)
 	shapes := func(w int) []wire.Placed {
-		p, b := r.one(view.Page{Items: []view.Item{{W: w, H: 120, Face: f, Waiting: true}}})
+		p, b := r.one(view.Page{Items: []view.Item{{W: w, H: 120, Face: f, Running: true}}})
 		for _, id := range []wire.ID{p.Items[0].Face, p.Items[0].Alt} {
 			if f, err := wire.ParseFace(b.blocks[id]); err != nil || int(f.Width) != w || f.Height != 120 {
 				t.Errorf("a face of %d x %d px, want %d x 120: %v", f.Width, f.Height, w, err)

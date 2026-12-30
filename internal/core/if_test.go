@@ -41,10 +41,10 @@ func TestIfRunsTheStepOfTheTest(t *testing.T) {
 		if r.Failed() {
 			t.Fatalf("%s: %+v", now, r)
 		}
-		steps := StepsOf(ifRef, nil, r)
+		steps := Steps(ifRef, nil)
 		paths := []string{"then[0]", "then[1].if[0]", "then[1].if[1]", "then[1].if[2]"}
 		for i, st := range steps {
-			if st.Path != paths[i] || st.Status != want[i] || last[st.Path] != want[i] {
+			if st.Path != paths[i] || last[st.Path] != want[i] {
 				t.Errorf("%s: step %d %+v, progress %v, want %v", now, i, st, last[st.Path], want[i])
 			}
 		}

@@ -58,7 +58,7 @@ func TestAFailedPressMarksItsKey(t *testing.T) {
 	}
 	g.advance(120 * time.Second)
 	s = g.s.panel(0).Strip
-	if s.Kind != view.StripError || s.Count != 1 || s.Steps[0].Status != view.StepFailed || s.Reason != "did not turn on in 120 s" {
+	if s.Count != 1 || s.Steps[0].Status != view.StepFailed || s.Steps[0].Detail != "did not turn on in 120 s" {
 		t.Fatalf("after 120 s %+v", s)
 	}
 	if !failed(g, 0) {
@@ -145,7 +145,7 @@ func TestAPressAgainStartsAgain(t *testing.T) {
 	if failed(g, 0) {
 		t.Fatal("the first press marked the key")
 	}
-	if s := g.s.panel(0).Strip; s.Kind != view.StripProgress || s.Steps[0].Name != "Switch on" || s.Steps[0].Status != view.StepRunning {
+	if s := g.s.panel(0).Strip; s.Steps[0].Name != "Switch on" || s.Steps[0].Status != view.StepRunning {
 		t.Fatalf("queue of the second press %+v", s)
 	}
 	if f := g.face(0); f.Sub != "…" {

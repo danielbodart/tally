@@ -36,7 +36,7 @@ func TestThemeEveryField(t *testing.T) {
 		"blink": {"on": 700, "off": 300},
 		"gestures": {"longPress": 600, "doubleTap": 300, "holdFrom": 150},
 		"list": {"idleMs": 3000},
-		"strip": {"errors": false, "progress": true, "errorMs": 4000, "holdMs": 3000, "failMs": 60000}
+		"strip": {"errors": false, "progress": true, "holdMs": 3000, "failMs": 60000}
 	}}`)
 	want := theme.Layout{
 		Key: theme.KeyLayout{
@@ -59,7 +59,7 @@ func TestThemeEveryField(t *testing.T) {
 		Blink:    theme.BlinkLayout{On: 700, Off: 300},
 		Gestures: theme.GestureLayout{LongPress: 600, DoubleTap: 300, HoldFrom: 150},
 		List:     theme.ListLayout{Idle: 3000},
-		Strip:    theme.StripLayout{Errors: false, Progress: true, ErrorFor: 4000, HoldFor: 3000, FailFor: 60000},
+		Strip:    theme.StripLayout{Errors: false, Progress: true, HoldFor: 3000, FailFor: 60000},
 	}
 	if cfg.Theme != want {
 		t.Errorf("got  %+v\nwant %+v", cfg.Theme, want)
@@ -113,6 +113,7 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": null}`, "config.theme: must be an object"},
 		{`{"theme": {"colours": {}}}`, "config.theme.colours: unknown field; expected one of preset, key, panel, blink, gestures, list, strip, colors"},
 		{`{"theme": {"colors": []}}`, "config.theme.colors: must be an object"},
+		{`{"theme": {"strip": {"errorMs": 4000}}}`, `config.theme.strip.errorMs: moved; use "failMs"`},
 		{`{"theme": {"colors": {"pending": "#2BD46A"}}}`, `config.theme.colors.pending: moved; use "running"`},
 		{`{"theme": {"colors": {"activ": "#2BD46A"}}}`, "config.theme.colors.activ: unknown field; expected one of idle, active, on, live, alert, dim, running, bluetooth, bluetoothIdle, level, muted, left, right, progress, track, warn, batteryLow, batteryCritical"},
 		{`{"theme": {"colors": {"active": "#2BD46"}}}`, "config.theme.colors.active: must be a colour like #2BD46A"},

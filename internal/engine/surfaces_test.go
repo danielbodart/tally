@@ -20,9 +20,7 @@ type second struct {
 func (s *second) draw()        { s.subs = append(s.subs, s.key.face(0).Sub) }
 func (s *second) began(*press) {}
 func (s *second) ended(p *press, _ core.Result) {
-	if !p.stopped {
-		s.events = append(s.events, "ended "+p.title)
-	}
+	s.events = append(s.events, "ended "+p.title)
 }
 
 // Two surfaces share the state of a key and the work queue. A press of

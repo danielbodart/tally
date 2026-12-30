@@ -211,7 +211,9 @@ func (*mod) SampleFaces(parsed any, k module.SampleKey) []module.FaceSample {
 		if name == "fading" {
 			base = "ready"
 		}
-		return state.New(name, append([]string{"base", base}, kv...)...)
+		s := state.New(name, append([]string{"base", base}, kv...)...)
+		s.Busy = name == "starting"
+		return s
 	}
 	var out []module.FaceSample
 	add := func(name string, s state.State, hold float64) {
@@ -228,7 +230,7 @@ func (*mod) SampleFaces(parsed any, k module.SampleKey) []module.FaceSample {
 			add(name+"-hold-"+strconv.Itoa(int(p*100)), at(name), p)
 		}
 	}
-	// The waiting ring of STARTING is the engine's: here at two points
+	// The ring of a camera that starts is the engine's: here at two points
 	// of its lap.
 	for _, p := range []float64{0.3, 0.7} {
 		add("starting-wait-"+strconv.Itoa(int(p*100)), at("starting"), 0)
@@ -382,7 +384,7 @@ func (c *cam) fading() bool { return c.atem.Name == "fading" }
 //	progress  while fading: the ring of the fade, 0 to 1
 //	failed    true while the failure of a fade shows
 //
-// Busy is set while STARTING: the key shows the waiting ring. Quick is
+// Busy is set while the camera starts: the key shows that it runs. Quick is
 // set while the power is off or not known: a tap turns it on at once,
 // with no gestures.
 func (c *cam) state() state.State {

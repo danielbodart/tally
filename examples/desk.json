@@ -320,10 +320,6 @@
           "sub": "Ready",
           "tone": "on"
         },
-        "starting": {
-          "sub": "Starting",
-          "tone": "idle"
-        },
         "unknown": {
           "sub": "Unknown",
           "tone": "dim"

@@ -58,8 +58,9 @@ type State struct {
 // JavaScript's JSON.parse does.
 type States []State
 
-// Two states have a face with no entry in the config, so that all that
-// runs looks the same: the word RUNNING in the tone of all that runs.
+// These states, and a state that is Busy, such as a camera that starts, have
+// a face with no entry in the config, so that all that runs looks the same:
+// the word RUNNING in the tone of all that runs.
 const (
 	// RunningState is the state of a key while its own press runs.
 	RunningState = "running"
@@ -68,8 +69,8 @@ const (
 	WarmingState = "warming"
 )
 
-func builtIn(name string) (Spec, bool) {
-	if name != RunningState && name != WarmingState {
+func builtIn(s state.State) (Spec, bool) {
+	if s.Name != RunningState && s.Name != WarmingState && !s.Busy {
 		return Spec{}, false
 	}
 	word := view.RunningWord
@@ -154,7 +155,7 @@ func Select(base Spec, states States, s state.State) view.Face {
 	name := SelectState(states, s)
 	st, ok := states.Lookup(name)
 	if !ok {
-		st, _ = builtIn(name)
+		st, _ = builtIn(s)
 	}
 	label := fill(st.Label, s)
 	if label == nil {
@@ -204,7 +205,7 @@ func SelectState(states States, s state.State) string {
 		if _, ok := states.Lookup(s.Name); ok {
 			return s.Name
 		}
-		if _, ok := builtIn(s.Name); ok {
+		if _, ok := builtIn(s); ok {
 			return s.Name
 		}
 	}

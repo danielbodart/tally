@@ -3,8 +3,8 @@ package engine
 import "github.com/danielbodart/tally/look/view"
 
 // The page "Progress" of a player: the work queue (work.go), one row for
-// each entry. It is there while the queue shows. The press of a source on
-// the player opens it, and its end shows the page before it again.
+// each entry. It is there while the queue shows. A press of the player that
+// takes the queue opens it, and its end shows the page before it again.
 //
 // The player does not tell when a person swipes to another page. It does not
 // need to: only the opening changes the turn of the book. At the end, the
@@ -24,6 +24,8 @@ type progress struct {
 	// back is the name of the page to show at the end, when the player
 	// opened the page by itself.
 	back byte
+	// mine is the last press of the player that took the work queue.
+	mine *press
 }
 
 // followWork shows each change of the work queue.
@@ -35,14 +37,33 @@ func (p *player) followWork() {
 	p.show()
 }
 
-// openProgress opens the page after a press on the page from.
-func (p *player) openProgress(from byte) {
-	if p.cfg.ProgressPage || !p.progress.on {
+// follow opens the page for a press of the player that took the work queue,
+// once. from is the name of the page of the press, or 0 for a hard key.
+func (p *player) follow(pr *press, from byte) {
+	g := &p.progress
+	if p.e.work.run != pr || g.mine == pr {
 		return
 	}
-	p.progress.back, p.open = from, progressPage
+	g.mine = pr
+	if p.cfg.ProgressPage || !g.on || p.app != nil {
+		return
+	}
+	if p.open != progressPage {
+		g.back = p.open
+	}
+	if from != 0 {
+		g.back = from
+	}
+	p.open = progressPage
 	p.turn++
 	p.show()
+}
+
+// works tells that a press of the player runs in the work queue: its display
+// stays on.
+func (p *player) works() bool {
+	w := &p.e.work
+	return w.run != nil && w.run == p.progress.mine && !w.ended
 }
 
 // progressView gives the page.
@@ -52,8 +73,8 @@ func (p *player) progressView() view.Page {
 	pg := view.Page{Name: progressPage, Title: "Progress"}
 	row := func(s view.StepRow, runs bool) {
 		n := len(pg.Items)
-		it := view.Item{Y: n * rowSize, W: view.BookWidth, H: rowSize, Step: &s, Waiting: runs}
-		if w.ended {
+		it := view.Item{Y: n * rowSize, W: view.BookWidth, H: rowSize, Step: &s, Running: runs}
+		if w.failed {
 			it.ID = byte(n + 1) // a tap closes the page
 		}
 		pg.Items = append(pg.Items, it)

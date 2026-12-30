@@ -6,32 +6,47 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/state"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // A press runs the action of a key, a dial, a block or a navigation step.
 // The equipment is shared, so the engine runs the presses of every
 // surface: it logs each step, and a newer press stops an older one.
 // The steps of a composite press go to the work queue (work.go), which
-// every surface can show. The surface of the press shows its error.
+// every surface can show, also with its error.
 
 // press is a press that runs.
 type press struct {
 	title string
 	ref   core.ActionRef
-	vars  core.Vars
-	// steps are the steps of the action, before the first one runs.
+	// steps are the steps of the action, with their status now.
 	steps []core.Step
 	// cancel stops the press. stopped tells that a newer press did.
 	cancel  func()
 	stopped bool
 }
 
+// stepped takes the new status of a step. What a step that checks sees goes
+// only to the log.
+func (p *press) stepped(path string, st core.StepStatus, r core.Result) {
+	for i := range p.steps {
+		if p.steps[i].Path != path {
+			continue
+		}
+		p.steps[i].Status, p.steps[i].Reason = st, ""
+		if st == core.StepFailed {
+			p.steps[i].Reason = core.Reason(r)
+		}
+	}
+}
+
 // reporter is the surface of a press. The loop calls it.
 type reporter interface {
 	began(p *press)
-	// ended tells the result of each press that began, also of one that a
-	// newer press stopped (p.stopped).
+	// ended tells the result of a press that no newer press stopped.
 	ended(p *press, r core.Result)
 }
 
@@ -48,7 +63,7 @@ type reporter interface {
 // changes nothing that the user sees.
 func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) {
 	ctx, cancel := context.WithCancel(e.ctx)
-	p := &press{title: title, ref: ref, vars: vars, steps: core.Steps(ref, vars), cancel: cancel}
+	p := &press{title: title, ref: ref, steps: core.Steps(ref, vars), cancel: cancel}
 	lg := &stepLog{title: title, all: ref.Composite(), names: map[string]string{}, begun: map[string]time.Time{}, sent: map[string]time.Time{}, detail: map[string]string{}}
 	for _, st := range p.steps {
 		lg.names[st.Path] = st.Name
@@ -66,18 +81,54 @@ func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars co
 		r := e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
 			e.post(func() {
 				e.logStep(lg, path, st, r)
-				e.work.stepped(p, path, st, r)
+				p.stepped(path, st, r)
+				e.work.stepped(p)
 			})
 		})
 		return func() {
 			cancel()
 			if !p.stopped {
 				e.work.end(p, r)
+				by.ended(p, r)
 			}
-			by.ended(p, r)
 			then(r, p.stopped)
 		}
 	})
+}
+
+// pressBlock runs the action of a block of the strip or of a page: a button,
+// a cycle (the value after the value now) or a choice (the value of part).
+// other names the press of a block with no label. who starts the line of a
+// failure in the log, and failed shows the failure.
+func (e *Engine) pressBlock(by reporter, b *config.Block, now state.State, has bool, part int, who, other string, failed func()) {
+	name := b.Label
+	if name == "" {
+		name = other
+	}
+	var vars core.Vars
+	switch b.Kind {
+	case view.BlockCycle:
+		vars = core.Vars{"value": nextValue(b, now, has)}
+	case view.BlockChoice:
+		vars = core.Vars{"value": b.Values[part].Value}
+	}
+	e.runPress(by, name, *b.Press, vars, func(r core.Result, stopped bool) {
+		if r.Failed() && !stopped {
+			e.logFailures(who+" "+name, r)
+			failed()
+		}
+	})
+}
+
+// nextValue gives the value of a cycle after the value now, or the first
+// one if the value now is not known.
+func nextValue(b *config.Block, now state.State, has bool) string {
+	for i, c := range b.Values {
+		if has && c.Value == now.Name {
+			return b.Values[(i+1)%len(b.Values)].Value
+		}
+	}
+	return b.Values[0].Value
 }
 
 // stepLog is the action log of one press: when each step started and

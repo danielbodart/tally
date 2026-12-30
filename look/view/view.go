@@ -82,6 +82,12 @@ type Face struct {
 // Blinks tells that the face swaps its tone with idle. A failure does not.
 func (f Face) Blinks() bool { return f.Blink && !f.Warn }
 
+// BlinkOff is the face in the off phase of a blink: only the tone goes.
+func (f Face) BlinkOff() Face {
+	f.Tone = "idle"
+	return f
+}
+
 // BadgeKind tells which mark a face has in its top-right corner.
 type BadgeKind int
 
@@ -299,16 +305,6 @@ type List struct {
 	Empty string
 }
 
-// StripKind tells what a strip view shows.
-type StripKind int
-
-const (
-	// StripProgress is the steps of a composite action while it runs.
-	StripProgress StripKind = iota
-	// StripError is the steps of a failed action, and why it failed.
-	StripError
-)
-
 // StepStatus is the status of one step on the strip.
 type StepStatus int
 
@@ -333,27 +329,14 @@ type StripStep struct {
 	Hint string
 }
 
-// MaxStripSteps is the most steps that a strip view holds.
-const MaxStripSteps = 8
-
-// Strip is a view over the whole strip, the four panels as one: the
-// steps of an action. Each panel shows its Part of it.
+// Strip is the work queue over the whole strip, the four panels as one: a
+// block for each entry. Each panel shows its Part of it.
 type Strip struct {
-	Kind StripKind
 	// Title names what runs, such as the label of the key.
 	Title string
-	// Steps are the first Count steps (MaxStripSteps at most); Total is
-	// the number of all steps.
-	Steps        [MaxStripSteps]StripStep
-	Count, Total int
-	// Focus is the step of the bottom line: the failed step. -1 is none.
-	Focus int
-	// Reason is why the focus step failed.
-	Reason string
-	// Queue draws the steps as the work queue: a block for each step. Done
-	// counts the steps that ended well, of Total.
-	Queue bool
-	Done  int
+	// Steps are the Count entries that show.
+	Steps [BigTiles]StripStep
+	Count int
 	// More is the number of entries of the work queue that do not fit:
 	// the last place shows "+N".
 	More int
@@ -366,7 +349,7 @@ type Strip struct {
 // Runs tells that an entry of the work queue runs.
 func (s Strip) Runs() bool {
 	for _, st := range s.Steps[:s.Count] {
-		if s.Queue && st.Status == StepRunning {
+		if st.Status == StepRunning {
 			return true
 		}
 	}

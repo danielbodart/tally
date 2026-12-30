@@ -253,7 +253,6 @@
       "states": {
         "failed": {"sub": "FAILED"},
         "on": {"sub": "ON"},
-        "warming": {"sub": "ON"},
         "standby": {"sub": "OFF", "tone": "dim"},
         "offline": {"sub": "OFFLINE", "tone": "dim"}
       }

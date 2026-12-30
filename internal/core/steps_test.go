@@ -46,7 +46,7 @@ func TestStepsAndProgressShareThePaths(t *testing.T) {
 	}
 	var mu sync.Mutex
 	last := map[string]StepStatus{}
-	r := stepsExec().RunSteps(context.Background(), stepsRef, vars, func(path string, s StepStatus, _ Result) {
+	stepsExec().RunSteps(context.Background(), stepsRef, vars, func(path string, s StepStatus, _ Result) {
 		mu.Lock()
 		defer mu.Unlock()
 		last[path] = s
@@ -54,12 +54,6 @@ func TestStepsAndProgressShareThePaths(t *testing.T) {
 	wantLast := map[string]StepStatus{"then[0]": StepDone, "then[1].all[0]": StepDone, "then[1].all[1]": StepFailed, "then[2]": StepSkipped}
 	if !reflect.DeepEqual(last, wantLast) {
 		t.Errorf("progress %v", last)
-	}
-	got := StepsOf(stepsRef, vars, r)
-	want[0].Status, want[1].Status, want[2].Status, want[3].Status = StepDone, StepDone, StepFailed, StepSkipped
-	want[2].Reason = "the receiver is offline"
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("steps of the result %+v", got)
 	}
 }
 

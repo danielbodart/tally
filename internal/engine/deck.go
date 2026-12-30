@@ -90,10 +90,6 @@ func (d *deck) save() {
 
 // stop stops the timers of the deck.
 func (d *deck) stop() {
-	d.strip.gen++
-	if d.strip.timer != nil {
-		d.strip.timer.Stop()
-	}
 	d.stopStrip()
 	d.big.gen++
 	if d.big.timer != nil {

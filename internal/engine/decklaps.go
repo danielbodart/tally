@@ -57,10 +57,10 @@ func (d *deck) scheduleLaps() {
 	})
 }
 
-// followLap starts the ring of a key at the top when the key begins to wait.
+// followLap starts the ring of a key at the top when the key begins to run.
 func (k *deckKey) followLap(f view.Face) {
-	switch waits := k.model.waits(f); {
-	case !waits:
+	switch {
+	case !k.model.showsRunning(f):
 		k.from = time.Time{}
 	case k.from.IsZero():
 		k.from = k.deck.e.now()

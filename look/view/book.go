@@ -36,7 +36,7 @@ type Item struct {
 	X, Y, W, H int  // px, with the gap round the face inside
 	// Face is the face of an item, which can be wider than it is high.
 	// Face.Hold is not read: Hold and
-	// Waiting say what moves, and the surface moves it by itself.
+	// Running say what moves, and the surface moves it by itself.
 	Face Face
 	// Cap, when it is not "", is a small key with only this text, in place of
 	// Face: the key of a keyboard. It can be wider than it is high. Dim makes
@@ -47,9 +47,9 @@ type Item struct {
 	Step *StepRow
 	// Hold tells that a long touch acts. The ring grows round the item then.
 	Hold bool
-	// Waiting tells that the item runs: the ring of theme.RunningTone goes
+	// Running tells that the item runs: the ring of theme.RunningTone goes
 	// round it.
-	Waiting bool
+	Running bool
 }
 
 // StepRow is an entry of the work queue. Title, on the first row, names

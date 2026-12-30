@@ -4,7 +4,6 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
@@ -66,12 +65,6 @@ type player struct {
 	// repeated tells that the key that is down did a repeat.
 	repeated bool
 
-	// running counts the presses of the player that run. stay tells that
-	// they keep its display on.
-	running   int
-	stay      bool
-	stayTimer clock.Timer
-
 	shown view.Book
 	due   bool // a new book is on its way
 }
@@ -113,9 +106,6 @@ func (p *player) start() {
 func (p *player) stop() {
 	p.closeApp()
 	p.nav.stop()
-	if p.stayTimer != nil {
-		p.stayTimer.Stop()
-	}
 	for _, i := range p.items() {
 		i.warn.stop()
 	}
@@ -158,7 +148,7 @@ func (p *player) show() {
 }
 
 func (p *player) book() view.Book {
-	b := view.Book{Turn: p.turn, Stay: p.stay}
+	b := view.Book{Turn: p.turn, Stay: p.works()}
 	if p.app != nil {
 		b.Pages, b.Keys = p.app.pages(), p.appKeys()
 		return b
@@ -202,35 +192,20 @@ func (p *player) input(ev any) {
 // log writes a line with the name of the surface.
 func (p *player) log(msg string) { p.e.log(p.cfg.Name + ": " + msg) }
 
-// playerPress is the reporter of a press of a player. failed, if it is not
-// nil, runs when the press failed.
+// playerPress is the reporter of a press of a player. from is the name of
+// the page that it was on, or 0 for a hard key. failed, if it is not nil,
+// runs when the press failed.
 type playerPress struct {
 	p      *player
+	from   byte
 	failed func()
 }
 
-// began keeps the display on, but not for a fast press: it would cost two
-// books.
-func (r playerPress) began(*press) {
-	p := r.p
-	p.running++
-	if p.running == 1 {
-		p.stayTimer = p.e.after(busyFrom, func() {
-			p.stay = p.running > 0
-			p.show()
-		})
-	}
-}
+func (r playerPress) began(pr *press) { r.p.follow(pr, r.from) }
 
 func (r playerPress) ended(pr *press, res core.Result) {
-	p := r.p
-	p.running--
-	if p.running == 0 {
-		p.stayTimer.Stop()
-		p.stay = false
-		p.show()
-	}
-	if res.Failed() && !pr.stopped && r.failed != nil {
+	r.p.follow(pr, r.from) // with no progress, a failure takes the work queue now
+	if res.Failed() && r.failed != nil {
 		r.failed()
 	}
 }

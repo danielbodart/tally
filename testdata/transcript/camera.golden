@@ -48,7 +48,7 @@
 > answer /run/current-system/sw/bin/studio video on = ""
 > answer /run/current-system/sw/bin/studio video status = "on\n"
 > press key 3
-  key 3: face icon=camera label="Camera" sub="Starting" tone="idle" hold=0.0001 ringTone="running" area=4,-4,-4
+  key 3: face icon=camera label="Camera" sub="running" tone="running" hold=0.0001 ringTone="running" area=4,-4,-4
   log camera: camera power on: /run/current-system/sw/bin/studio video on
   run /run/current-system/sw/bin/studio video on
   run /run/current-system/sw/bin/studio video status

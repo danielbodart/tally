@@ -61,7 +61,7 @@ func (c *keyModel) end() {
 	}
 }
 
-// waits tells that the ring goes round the key. f is its face.
-func (c *keyModel) waits(f view.Face) bool {
+// showsRunning tells that the ring goes round the key. f is its face.
+func (c *keyModel) showsRunning(f view.Face) bool {
 	return !f.Warn && f.Hold == 0 && (c.runs || c.now.Busy || f.Tone == theme.RunningTone)
 }

@@ -78,49 +78,6 @@ func TestListPanelsAreTheGoldens(t *testing.T) {
 	}, r.Panel)
 }
 
-func stripSteps(steps ...view.StripStep) ([view.MaxStripSteps]view.StripStep, int) {
-	var out [view.MaxStripSteps]view.StripStep
-	n := copy(out[:], steps)
-	return out, n
-}
-
-func stripCases() []goldenPanel {
-	st := func(name string, s view.StepStatus) view.StripStep { return view.StripStep{Name: name, Status: s} }
-	errSteps, errN := stripSteps(st("denon.power on", view.StepDone), st("denon.input SAT/CBL", view.StepFailed),
-		st("cec.on projector", view.StepSkipped), st("ir.send sky power", view.StepSkipped))
-	oneSteps, oneN := stripSteps(st("denon.volume +1", view.StepFailed))
-	var many [view.MaxStripSteps]view.StripStep
-	for i := range many {
-		many[i] = st("step number "+string(rune('1'+i)), view.StepDone)
-	}
-	many[5].Status, many[6].Status, many[7].Status = view.StepFailed, view.StepSkipped, view.StepSkipped
-	strip := func(s view.Strip) view.Panel { return view.Panel{Kind: view.PanelStrip, Strip: s} }
-	return []goldenPanel{
-		{"error", strip(view.Strip{Kind: view.StripError, Title: "Sky", Steps: errSteps, Count: errN, Total: errN, Focus: 1,
-			Reason: "denon playroom is offline"})},
-		{"error-one-step", strip(view.Strip{Kind: view.StripError, Title: "Volume", Steps: oneSteps, Count: oneN, Total: oneN, Focus: 0,
-			Reason: "a very long reason that the receiver gave, much too long for the rest of the strip to hold in one line"})},
-		{"error-many", strip(view.Strip{Kind: view.StripError, Title: "Movie night", Steps: many, Count: 8, Total: 11, Focus: 5, Reason: "no reply"})},
-	}
-}
-
-// The strip views as one image each, and each part as the panels draw
-// it: the four parts side by side are the one image.
-func TestStripViewsAreTheGoldens(t *testing.T) {
-	r := Renderer{M: measurer(t)}
-	checkPanelGoldens(t, "strip", stripCases(), func(p view.Panel) string { return r.Strip(p.Strip) })
-	for _, c := range stripCases() {
-		whole := r.Strip(c.panel.Strip)
-		for part := 0; part < 4; part++ {
-			c.panel.Strip.Part = part
-			got := r.Panel(c.panel)
-			if !strings.Contains(got, inner(whole)[len(`<rect width="800" height="100" fill="#050506"/>`):]) {
-				t.Fatalf("%s part %d does not hold the strip", c.name, part)
-			}
-		}
-	}
-}
-
 // Text from outside cannot break the strip: control characters, bytes
 // that are not UTF-8 and markup still give a picture.
 func TestStripDrawsHostileText(t *testing.T) {
@@ -129,9 +86,8 @@ func TestStripDrawsHostileText(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Renderer{M: measurer(t)}
-	s := view.Strip{Kind: view.StripError, Title: "a\x00<b>", Total: 1, Count: 1, Focus: 0,
-		Reason: "\x1b[31mno\x07 \xff\xfe</text>&\"'\tend\n"}
-	s.Steps[0] = view.StripStep{Name: "cmd \x01\x1f\x7f", Status: view.StepFailed}
+	s := view.Strip{Title: "a\x00<b>", Count: 1}
+	s.Steps[0] = view.StripStep{Name: "cmd \x01\x1f\x7f", Status: view.StepFailed, Detail: "\x1b[31mno\x07 \xff\xfe</text>&\"'\tend\n"}
 	got := r.Strip(s)
 	if strings.ContainsAny(got, "\x00\x01\x07\x1b\x1f\x7f\t\n") || strings.Contains(got, "\xff") {
 		t.Fatalf("raw text in the SVG: %q", got)

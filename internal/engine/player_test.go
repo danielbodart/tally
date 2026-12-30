@@ -226,7 +226,7 @@ func TestPlayerFollowsTheLiveSource(t *testing.T) {
 		t.Errorf("pc is live: %+v", b)
 	}
 	p.at("warm")
-	if it := p.book().Pages[0].Items[0]; !it.Waiting || p.book().Pages[0].Items[1].Waiting {
+	if it := p.book().Pages[0].Items[0]; !it.Running || p.book().Pages[0].Items[1].Running {
 		t.Errorf("a source that warms: %+v", it)
 	}
 }
@@ -555,7 +555,7 @@ func TestPlayerGetsTheSavedLook(t *testing.T) {
 }
 
 // A press that began on the player keeps its display on while it runs. A
-// fast press and a press of the deck do not.
+// press of the deck does not.
 func TestAPressKeepsTheDisplayOn(t *testing.T) {
 	p := newPlayerRig(t, workConfig)
 	stay := func(when string, want bool) {
@@ -565,25 +565,18 @@ func TestAPressKeepsTheDisplayOn(t *testing.T) {
 		}
 	}
 	pressKey(p.rig, 0)
-	p.advance(time.Second)
 	stay("a press of the deck", false)
 	p.touch(0, 0, false)
-	stay("at once", false)
-	p.advance(busyFrom)
 	stay("a press of the player", true)
 	p.touch(0, 0, false)
-	p.advance(busyFrom)
 	stay("a second press, which stops the first", true)
 	pressKey(p.rig, 0)
-	p.advance(time.Second)
 	stay("the deck stopped it", false)
 	p.touch(0, 0, false)
-	p.advance(busyFrom)
 	p.at("tv")
 	stay("the end", false)
 	p.at("idle")
 	p.touch(0, 0, false)
-	p.advance(busyFrom)
 	stay("it runs again", true)
 	p.advance(time.Minute)
 	stay("a failure", false)

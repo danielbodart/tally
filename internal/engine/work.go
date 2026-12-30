@@ -21,10 +21,8 @@ import (
 // queue forgets the press. A new press takes the queue at once.
 type work struct {
 	e *Engine
-	// run is the press, or nil for none. steps are its steps, with their
-	// status.
-	run   *press
-	steps []core.Step
+	// run is the press, or nil for none.
+	run *press
 	// ended tells that the press ended, and failed that it did not go well.
 	ended, failed bool
 	// lapFrom is when the ring of the entries that run starts: with the ring
@@ -57,45 +55,39 @@ const workPlaces = view.BigTiles
 // take gives the queue to a press.
 func (w *work) take(p *press) {
 	w.stop()
-	w.run, w.steps, w.ended, w.failed, w.finished = p, slices.Clone(p.steps), false, false, map[string]time.Time{}
+	w.run, w.ended, w.failed, w.finished = p, false, false, map[string]time.Time{}
 	w.lapFrom = w.e.now().Add(busyFrom)
 	w.changed()
 }
 
-// stepped takes the new status of a step of a press. What a step that checks
-// sees goes only to the log.
-func (w *work) stepped(p *press, path string, st core.StepStatus, r core.Result) {
-	if w.run != p {
-		return
+// stepped tells that a step of a press has a new status.
+func (w *work) stepped(p *press) {
+	if w.run == p {
+		w.changed()
 	}
-	for i := range w.steps {
-		if w.steps[i].Path != path {
-			continue
-		}
-		w.steps[i].Status, w.steps[i].Reason = st, ""
-		if st == core.StepFailed {
-			w.steps[i].Reason = core.Reason(r)
-		}
-	}
-	w.changed()
 }
 
-// end tells the result of a press.
+// end tells the result of a press. Without theme.strip.progress, a composite
+// press takes the queue only now, when it failed.
 func (w *work) end(p *press, r core.Result) {
 	if w.run != p {
-		return
+		if !r.Failed() || !p.ref.Composite() || !w.e.look.Theme.Strip.Errors {
+			return
+		}
+		w.stop()
+		w.run, w.finished = p, map[string]time.Time{}
 	}
 	w.ended, w.failed = true, r.Failed()
 	if w.failed {
-		w.failTimer = w.e.after(w.e.failFor(), w.clearEnded)
+		w.failTimer = w.e.after(w.e.failFor(), w.clearFailed)
 	}
 	w.changed()
 }
 
-// clearEnded forgets a press that ended: an input on any surface does it, as
-// it clears the failure marks.
-func (w *work) clearEnded() {
-	if w.ended {
+// clearFailed forgets a press that failed: an input on any surface does it, as
+// it clears the failure marks. The entries of a good end go by themselves.
+func (w *work) clearFailed() {
+	if w.failed {
 		w.forget()
 		w.changed()
 	}
@@ -103,7 +95,7 @@ func (w *work) clearEnded() {
 
 func (w *work) forget() {
 	w.stop()
-	w.run, w.steps, w.ended, w.failed, w.finished = nil, nil, false, false, nil
+	w.run, w.ended, w.failed, w.finished = nil, false, false, nil
 }
 
 func (w *work) stop() {
@@ -174,27 +166,16 @@ type shownWork struct {
 	// the ones that do not fit: they need the last place.
 	entries []workEntry
 	more    int
-	// done counts the entries of total that ended well.
-	done, total int
-	// reason is why the first one failed.
-	reason string
 }
 
 // shown gives the entries to show, none for no queue. When not all fit, the
 // failures, then the work that runs, then the work that waits have a place
 // before the work that ended well.
 func (w *work) shown() shownWork {
-	all := w.entries()
-	out := shownWork{total: len(all)}
-	for _, en := range all {
-		if endedWell(en.status) {
-			out.done++
-		}
+	var out shownWork
+	for _, en := range w.entries() {
 		if _, gone := w.gone(en); gone {
 			continue
-		}
-		if out.reason == "" {
-			out.reason = en.detail
 		}
 		out.entries = append(out.entries, en)
 	}
@@ -232,10 +213,13 @@ func (w *work) lap() float64 {
 // entries gives all entries in the order of the steps: a task is one entry,
 // and a step in no task is one entry. An entry with no work is not there.
 func (w *work) entries() []workEntry {
+	if w.run == nil {
+		return nil
+	}
 	var keys []string
 	groups := map[string][]core.Step{}
 	labels, hints := map[string]string{}, map[string]string{}
-	for _, st := range w.steps {
+	for _, st := range w.run.steps {
 		key, label := st.TaskPath, st.Task
 		if key == "" {
 			key, label = "step "+st.Path, st.Name
@@ -293,23 +277,6 @@ func entryStatus(steps []core.Step) (view.StepStatus, string, bool) {
 		return view.StepRunning, "", false
 	}
 	return view.StepPending, "", false
-}
-
-// stepStatus gives the status of one step.
-func stepStatus(s core.StepStatus) view.StepStatus {
-	switch s {
-	case core.StepPending:
-		return view.StepPending
-	case core.StepDone:
-		return view.StepDone
-	case core.StepFailed:
-		return view.StepFailed
-	case core.StepSkipped:
-		return view.StepSkipped
-	case core.StepUnchecked:
-		return view.StepUnchecked
-	}
-	return view.StepRunning
 }
 
 // endedWell tells if the status of an entry is the end of a task that
