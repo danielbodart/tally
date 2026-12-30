@@ -314,7 +314,7 @@ func TestSleepFollowsAnyStateOfItsSource(t *testing.T) {
 // nothing, so only this shows that their releases are swallowed.
 func (g *rig) swallowed(ev input.Event) bool {
 	var got bool
-	g.e.post(func() { got = g.e.swallow(ev) })
+	g.e.post(func() { got = g.e.deck.swallow(ev) })
 	g.settle()
 	return got
 }

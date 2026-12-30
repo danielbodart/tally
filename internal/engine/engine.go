@@ -22,9 +22,6 @@ import (
 // WarnFor is how long the failure face shows, in milliseconds.
 const WarnFor = module.FailFor / time.Millisecond
 
-// tickEvery is the redraw period of a playing now-playing panel.
-const tickEvery = time.Second
-
 // Surface shows views. Its methods never block: it keeps the newest view
 // of each key and panel and draws it when it can.
 type Surface interface {
@@ -99,42 +96,13 @@ type Engine struct {
 	busy, parked int
 	quiet        *sync.Cond
 
-	keys  [config.KeyCount]control
-	dials [config.DialCount]*dialControl
-
-	// look is what the deck shows outside the configuration mode; base
-	// is the look of the config without the saved overrides.
-	look, base config.Look
-	// keyViews and panelViews are the newest views of the controls. The
-	// configuration mode draws over them; they show again when it ends.
-	keyViews   [config.KeyCount]view.Key
-	panelViews [config.DialCount]view.Panel
-	// holds is the state of each dial's push, for the chord.
-	holds [config.DialCount]hold
-	// mode is the configuration mode, or nil.
-	mode *mode
-	// sleep is the state of the sleep with its source.
-	sleep sleep
-	// blink is the shared clock of the blinking keys.
-	blink blinker
-	// gest is the state of the gestures of each key.
-	gest [config.KeyCount]keyGesture
-	// waits are the waiting rings of the keys.
-	waits [config.KeyCount]keyBusy
-	// strip is the view over the strip: see strip.go.
-	strip stripState
+	// look is the look now. The configuration mode of the deck and the
+	// brightness change it.
+	look config.Look
 	// failed are the keys that show a failure mark: see failed.go.
 	failed []*commandKey
-	// pages are the pages and the controls of each: see pages.go. keys
-	// and dials are the controls of the page that shows.
-	pages pages
-	// bright is the built-in brightness: see brightness.go.
-	bright brightness
-	// ctl is the controls of the strip: see stripctl.go. big is the big
-	// view of a dial: see big.go.
-	ctl stripCtl
-	nav navState
-	big bigState
+	// deck is the Stream Deck: see deck.go.
+	deck *deck
 
 	// The parts of the modules: see host.go and bind.go.
 	exec  *core.Executor
@@ -155,15 +123,6 @@ type Engine struct {
 	guards   map[string][]module.Guard
 }
 
-type control interface {
-	draw()
-	// start begins to follow the control's state: its status and its
-	// triggers.
-	start()
-	press()
-	stop()
-}
-
 // New makes an engine. It draws nothing until Start.
 func New(cfg *config.Config, d Deps) *Engine {
 	if d.Log == nil {
@@ -171,14 +130,10 @@ func New(cfg *config.Config, d Deps) *Engine {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &Engine{cfg: cfg, d: d, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{})}
-	e.look, e.base = cfg.Look(), cfg.Look()
-	if d.Base != nil {
-		e.base = *d.Base
-	}
+	e.look = cfg.Look()
 	e.quiet = sync.NewCond(&e.mu)
 	e.initHost()
-	e.initPages()
-	e.initStrip()
+	e.deck = newDeck(e)
 	return e
 }
 
@@ -198,7 +153,7 @@ func (e *Engine) Start() {
 
 // Feed gives the engine an input event. It never blocks and is safe from
 // any goroutine.
-func (e *Engine) Feed(ev input.Event) { e.post(func() { e.input(ev) }) }
+func (e *Engine) Feed(ev input.Event) { e.post(func() { e.deck.input(ev) }) }
 
 // Stop stops the timers, closes the sources and stops the modules. In the
 // configuration mode it saves the edited values first. It waits for the
@@ -216,10 +171,7 @@ func (e *Engine) Stop() {
 		return
 	}
 	e.post(func() {
-		// A stop in the configuration mode keeps the session's values.
-		e.leave(true, "stop")
-		// A change of the brightness that waits to be saved.
-		e.saveNow()
+		e.deck.save()
 		e.stopControls()
 		e.mu.Lock()
 		e.stopped = true
@@ -243,32 +195,8 @@ func (e *Engine) Settle() {
 
 func (e *Engine) stopControls() {
 	e.cancel()
-	e.strip.gen++
-	if e.strip.timer != nil {
-		e.strip.timer.Stop()
-	}
 	e.stopSources()
-	e.stopStrip()
-	e.big.gen++
-	if e.big.timer != nil {
-		e.big.timer.Stop()
-	}
-	e.stopGestures(false)
-	e.stopBusy()
-	e.blink.gen++
-	if e.blink.timer != nil {
-		e.blink.timer.Stop()
-		e.blink.timer = nil
-	}
-	if e.mode != nil {
-		e.mode.stop()
-	}
-	for _, d := range e.pages.dials {
-		d.stop()
-	}
-	for _, k := range e.pages.keys {
-		k.stop()
-	}
+	e.deck.stop()
 }
 
 // post queues f for the loop. It never blocks. After Stop it drops f.
@@ -369,6 +297,9 @@ func (e *Engine) doVars(ref core.ActionRef, vars core.Vars, then func(core.Resul
 	})
 }
 
+// now gives the time of the engine's clock.
+func (e *Engine) now() time.Time { return e.d.Clock.Now() }
+
 // after calls f on the loop after d.
 func (e *Engine) after(d time.Duration, f func()) clock.Timer {
 	return e.d.Clock.AfterFunc(d, func() { e.post(f) })
@@ -379,184 +310,21 @@ func (e *Engine) log(msg string) { e.d.Log(msg) }
 func (e *Engine) start() {
 	e.mount()
 	e.followOverlays()
-	e.drawAll()
-	for _, k := range e.pages.keys {
-		k.start()
-	}
-	for _, d := range e.pages.dials {
-		d.start()
-	}
-	e.startStrip()
-	e.startSleep()
-	e.followPages()
+	e.deck.start()
 }
 
-// drawAll draws every key and panel from the state of its control.
-func (e *Engine) drawAll() {
-	for i, k := range e.keys {
-		if k == nil {
-			e.drawKey(i, view.Key{Kind: view.KeyBlank})
-			continue
-		}
-		k.draw()
-	}
-	for i, d := range e.dials {
-		if d == nil {
-			e.drawPanel(i, view.Panel{Kind: view.PanelBlank, Last: i == config.DialCount-1})
-			continue
-		}
-		d.draw()
-	}
-	if e.mode != nil || e.strip.on || e.big.on || e.shownControls() != nil {
-		e.drawStrip()
-	}
-}
-
-// drawKey keeps the view of a control's key and shows it. A face gets
-// the key area of the look that shows; the test pattern of the
-// configuration mode replaces every key.
-func (e *Engine) drawKey(i int, k view.Key) {
-	e.keyViews[i] = k
-	e.showKey(i)
-}
-
-func (e *Engine) showKey(i int) {
-	k := e.withBusy(i, e.withHold(i, e.blinkTone(e.keyViews[i])))
-	area, pattern := e.look.KeyArea, false
-	if e.mode != nil {
-		var l config.Look
-		l, pattern = e.mode.shown()
-		area = l.KeyArea
-	}
-	switch {
-	case pattern:
-		k = view.Key{Kind: view.KeyCalibration, Area: area}
-	case k.Kind == view.KeyFace:
-		k.Area = area
-	}
-	e.d.Surface.DrawKey(i, k)
-	e.syncBlink()
-}
-
-// drawPanel keeps the view of a dial's panel and shows it, unless the
-// configuration mode shows.
-func (e *Engine) drawPanel(i int, p view.Panel) {
-	e.panelViews[i] = p
-	switch {
-	case e.ctl.slide.on && e.mode == nil && !e.strip.on:
-		// The panel may be a part of the slide: the next frame shows it.
-		e.drawStrip()
-	case e.panelShows(i):
-		e.d.Surface.DrawPanel(i, p)
-	case e.big.on && e.big.dial == i:
-		e.drawStrip()
-	}
-}
-
-// input acts on key down (key up for a key with a gesture: see
-// gesture.go), dial down (dial up for the chord dials), dial turn and a
-// strip tap (the press of the dial below it). In the
-// configuration mode all input goes to the mode. While the deck sleeps,
-// and for a short time after a wake by the deck, input does nothing:
-// see sleep.go.
-func (e *Engine) input(ev input.Event) {
-	if ev.Kind == input.Lost {
-		e.holds = [config.DialCount]hold{}
-		e.sleep.forget()
-		e.stopGestures(false)
-		e.hideStrip()
-		e.closeBig(false)
-		if e.mode != nil {
-			e.leave(true, "the deck is gone")
-		}
-		return
-	}
-	if (ev.Kind == input.KeyDown || ev.Kind == input.KeyUp) && e.orphanRelease(ev.Index, ev.Kind == input.KeyDown) {
-		return
-	}
-	if e.swallow(ev) {
-		return
-	}
-	e.clearFailures(ev.Kind)
-	if e.stripInput(stripKind(ev.Kind)) {
-		if ev.Kind == input.DialDown && isChordDial(ev.Index) {
-			// The push closed the strip view. It can still be the first
-			// push of the chord.
-			e.chord(ev.Index, true)
-			e.holds[ev.Index].quiet = true
-		}
-		return
-	}
-	if e.mode != nil {
-		e.mode.touch()
-	}
-	if e.mode == nil && e.big.on {
-		switch {
-		case ev.Kind == input.StripTap:
-			// A tap closes the big view, and does nothing else.
-			e.closeBig(false)
-			return
-		case (ev.Kind == input.DialDown || ev.Kind == input.DialTurn) && ev.Index != e.big.dial:
-			e.closeBig(false)
-		}
-	}
-	switch ev.Kind {
-	case input.KeyDown, input.KeyUp:
-		if ev.Index < 0 || ev.Index >= len(e.keys) {
-			return
-		}
-		if e.mode != nil {
-			e.mode.key(ev.Kind == input.KeyDown)
-			return
-		}
-		e.keyInput(ev.Index, ev.Kind == input.KeyDown)
-	case input.DialDown, input.DialUp:
-		if ev.Index < 0 || ev.Index >= len(e.dials) {
-			return
-		}
-		if isChordDial(ev.Index) {
-			e.chord(ev.Index, ev.Kind == input.DialDown)
-			return
-		}
-		if ev.Kind == input.DialDown {
-			e.press(ev.Index)
-		}
-	case input.StripTap:
-		if e.stripTapsControls(ev.X) {
-			e.tapControls(ev.X)
-			return
-		}
-		if ev.Index >= 0 && ev.Index < len(e.dials) {
-			e.press(ev.Index)
-		}
-	case input.DialTurn:
-		if ev.Index < 0 || ev.Index >= len(e.dials) {
-			return
-		}
-		if e.mode != nil {
-			e.mode.turn(ev.Index, ev.Ticks)
-			return
-		}
-		if e.navTurn(ev.Index, ev.Ticks) {
-			return
-		}
-		if e.dials[ev.Index] != nil {
-			e.dials[ev.Index].turn(ev.Ticks)
-		}
-	}
-}
-
-// press is the press of a dial: its command, or in the configuration
-// mode the mode's action.
-func (e *Engine) press(i int) {
-	if e.mode != nil {
-		e.mode.press(i)
-		return
-	}
-	if e.navPress(i) {
-		return
-	}
-	if e.dials[i] != nil {
-		e.dials[i].press()
+// onLoop runs f on the loop and waits for it. It is false when ctx
+// ended first: the engine stopped.
+func (e *Engine) onLoop(ctx context.Context, f func()) bool {
+	done := make(chan struct{})
+	e.post(func() {
+		f()
+		close(done)
+	})
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }

@@ -190,7 +190,7 @@ func TestStripGoesInTheConfigurationMode(t *testing.T) {
 	g.e.Feed(input.Event{Kind: input.StripTap, Index: 0})
 	g.settle()
 	pressKey(g, 0)
-	g.e.post(func() { g.e.enter() })
+	g.e.post(func() { g.e.deck.enter() })
 	g.settle()
 	if p := g.s.panel(0); p.Kind != view.PanelWheel {
 		t.Fatalf("panel %+v", p)

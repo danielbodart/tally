@@ -37,11 +37,11 @@ type navState struct {
 }
 
 // shownNav gives the navigation that shows, or nil.
-func (e *Engine) shownNav() *config.Navigation {
-	if e.mode != nil {
+func (d *deck) shownNav() *config.Navigation {
+	if d.mode != nil {
 		return nil
 	}
-	c := e.shownControls()
+	c := d.shownControls()
 	if c == nil || c.Kind != config.ControlsNavigation {
 		return nil
 	}
@@ -49,24 +49,24 @@ func (e *Engine) shownNav() *config.Navigation {
 }
 
 // navTitle names the navigation in the log.
-func (e *Engine) navTitle() string {
-	return e.cfg.Strip.Sources[e.ctl.src].Label + " navigation"
+func (d *deck) navTitle() string {
+	return d.e.cfg.Strip.Sources[d.ctl.src].Label + " navigation"
 }
 
 // navTurn takes a turn of dial i while the navigation shows. It is
 // false for a dial that is not one of the navigation.
-func (e *Engine) navTurn(i, ticks int) bool {
-	d := e.shownNav()
-	if d == nil || (i != config.NavUpDown && i != config.NavLeftRight) || ticks == 0 {
+func (d *deck) navTurn(i, ticks int) bool {
+	nav := d.shownNav()
+	if nav == nil || (i != config.NavUpDown && i != config.NavLeftRight) || ticks == 0 {
 		return false
 	}
-	st := &e.nav
+	st := &d.nav
 	dir := 1
 	if ticks < 0 {
 		dir, ticks = -1, -ticks
 	}
 	if st.dial != i || st.dir != dir {
-		e.dropSteps()
+		d.dropSteps()
 		st.dial, st.dir = i, dir
 	}
 	st.left += ticks
@@ -75,85 +75,85 @@ func (e *Engine) navTurn(i, ticks int) bool {
 	if st.stop != nil {
 		st.stop.Stop()
 	}
-	st.stop = e.after(navStop, func() {
+	st.stop = d.e.after(navStop, func() {
 		if g == st.stopGn {
-			e.dropSteps()
+			d.dropSteps()
 		}
 	})
-	e.pumpSteps()
+	d.pumpSteps()
 	return true
 }
 
 // navPress takes a push of dial i while the navigation shows: OK or
 // Back.
-func (e *Engine) navPress(i int) bool {
-	d := e.shownNav()
-	if d == nil || (i != config.NavUpDown && i != config.NavLeftRight) {
+func (d *deck) navPress(i int) bool {
+	nav := d.shownNav()
+	if nav == nil || (i != config.NavUpDown && i != config.NavLeftRight) {
 		return false
 	}
-	e.dropSteps()
-	a := d.OK
+	d.dropSteps()
+	a := nav.OK
 	if i == config.NavLeftRight {
-		a = d.Back
+		a = nav.Back
 	}
-	e.runStep(*a)
+	d.runStep(*a)
 	return true
 }
 
 // pumpSteps sends the next step if the rate lets it, and sets a timer
 // for the step after it.
-func (e *Engine) pumpSteps() {
-	st := &e.nav
-	d := e.shownNav()
-	if d == nil || st.left == 0 {
+func (d *deck) pumpSteps() {
+	st := &d.nav
+	nav := d.shownNav()
+	if nav == nil || st.left == 0 {
 		return
 	}
-	now := e.d.Clock.Now()
+	now := d.e.now()
 	if wait := st.next.Sub(now); wait > 0 {
 		if st.pump == nil {
 			g := st.gen
-			st.pump = e.after(wait, func() {
+			st.pump = d.e.after(wait, func() {
 				if g == st.gen {
 					st.pump = nil
-					e.pumpSteps()
+					d.pumpSteps()
 				}
 			})
 		}
 		return
 	}
-	a := d.Up
+	a := nav.Up
 	switch {
 	case st.dial == config.NavUpDown && st.dir < 0:
-		a = d.Down
+		a = nav.Down
 	case st.dial == config.NavLeftRight && st.dir < 0:
-		a = d.Left
+		a = nav.Left
 	case st.dial == config.NavLeftRight:
-		a = d.Right
+		a = nav.Right
 	}
 	st.left--
-	st.next = now.Add(time.Duration(float64(time.Second) / d.Rate))
-	e.runStep(*a)
+	st.next = now.Add(time.Duration(float64(time.Second) / nav.Rate))
+	d.runStep(*a)
 	if st.left > 0 {
-		e.pumpSteps()
+		d.pumpSteps()
 	}
 }
 
 // runStep runs one step of the navigation, as a press: the log tells
 // it.
-func (e *Engine) runStep(a core.ActionRef) {
-	title := e.navTitle()
-	e.runPress(title, a, nil, func(r core.Result, stopped bool) {
+func (d *deck) runStep(a core.ActionRef) {
+	title := d.navTitle()
+	d.runPress(title, a, nil, func(r core.Result, stopped bool) {
 		if r.Failed() && !stopped {
-			e.logFailures(title, r)
+			d.e.logFailures(title, r)
 		}
 	})
 }
 
 // dropSteps drops the steps that wait, and logs how many.
-func (e *Engine) dropSteps() {
-	st := &e.nav
-	if st.left > 0 && e.cfg.Strip != nil && e.ctl.src >= 0 {
-		e.log(e.navTitle() + ": dropped " + strconv.Itoa(st.left) + " step(s) at the stop of the dial")
+func (d *deck) dropSteps() {
+	st := &d.nav
+	if st.left > 0 && d.e.cfg.Strip != nil && d.ctl.src >= 0 {
+		d.e.log(d.navTitle() + ": dropped " + strconv.Itoa(st.left) + " step(s) at the stop of the dial")
 	}
 	st.left = 0
 	st.gen++
@@ -164,9 +164,9 @@ func (e *Engine) dropSteps() {
 }
 
 // stopNav drops the steps and stops the timers of the navigation.
-func (e *Engine) stopNav() {
-	e.dropSteps()
-	st := &e.nav
+func (d *deck) stopNav() {
+	d.dropSteps()
+	st := &d.nav
 	st.stopGn++
 	if st.stop != nil {
 		st.stop.Stop()

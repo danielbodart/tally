@@ -42,10 +42,10 @@ type keyBusy struct {
 // waits, the ring shows from the first of their times. The end function
 // stops this wait; it does nothing after a second call, or after
 // stopBusy.
-func (e *Engine) beginBusy(i int, delay time.Duration) (end func()) {
-	b := &e.waits[i]
+func (d *deck) beginBusy(i int, delay time.Duration) (end func()) {
+	b := &d.waits[i]
 	b.n++
-	if from := e.d.Clock.Now().Add(delay); b.n == 1 || from.Before(b.from) {
+	if from := d.e.now().Add(delay); b.n == 1 || from.Before(b.from) {
 		b.from = from
 		if b.timer != nil {
 			b.timer.Stop()
@@ -57,12 +57,12 @@ func (e *Engine) beginBusy(i int, delay time.Duration) (end func()) {
 			if g != b.gen || t != b.ticks {
 				return
 			}
-			b.timer = e.after(frameEvery, tick)
-			e.showKey(i)
+			b.timer = d.e.after(frameEvery, tick)
+			d.showKey(i)
 		}
 		// The first frame comes at delay (at once: the caller draws),
 		// then every frameEvery.
-		b.timer = e.after(max(delay, frameEvery), tick)
+		b.timer = d.e.after(max(delay, frameEvery), tick)
 	}
 	g, done := b.gen, false
 	return func() {
@@ -72,18 +72,18 @@ func (e *Engine) beginBusy(i int, delay time.Duration) (end func()) {
 		done = true
 		b.n--
 		if b.n == 0 {
-			shown := !e.d.Clock.Now().Before(b.from)
-			e.resetBusy(i)
+			shown := !d.e.now().Before(b.from)
+			d.resetBusy(i)
 			if shown {
-				e.showKey(i)
+				d.showKey(i)
 			}
 		}
 	}
 }
 
 // resetBusy takes the waits of a key away, with no draw.
-func (e *Engine) resetBusy(i int) {
-	b := &e.waits[i]
+func (d *deck) resetBusy(i int) {
+	b := &d.waits[i]
 	b.gen++
 	b.n = 0
 	if b.timer != nil {
@@ -93,16 +93,16 @@ func (e *Engine) resetBusy(i int) {
 }
 
 // stopBusy takes the waits of all keys away.
-func (e *Engine) stopBusy() {
-	for i := range e.waits {
-		e.resetBusy(i)
+func (d *deck) stopBusy() {
+	for i := range d.waits {
+		d.resetBusy(i)
 	}
 }
 
 // busyOf gives the lap of a key's ring, 0 to 1, or 0 for none.
-func (e *Engine) busyOf(i int) float64 {
-	b := &e.waits[i]
-	now := e.d.Clock.Now()
+func (d *deck) busyOf(i int) float64 {
+	b := &d.waits[i]
+	now := d.e.now()
 	if b.n == 0 || now.Before(b.from) {
 		return 0
 	}
@@ -115,8 +115,8 @@ const minRing = 0.0001
 
 // withBusy puts the waiting ring on a key's view, when no other ring is
 // on it.
-func (e *Engine) withBusy(i int, k view.Key) view.Key {
-	if p := e.busyOf(i); p > 0 && k.Kind == view.KeyFace && k.Face.Hold == 0 && e.gest[i].hold == 0 && !k.Face.Warn {
+func (d *deck) withBusy(i int, k view.Key) view.Key {
+	if p := d.busyOf(i); p > 0 && k.Kind == view.KeyFace && k.Face.Hold == 0 && d.gest[i].hold == 0 && !k.Face.Warn {
 		k.Face.Hold = p
 	}
 	return k

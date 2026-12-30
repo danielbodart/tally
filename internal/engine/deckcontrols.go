@@ -35,8 +35,8 @@ import (
 // the tap. A tap shows on the block for a short time, and a failed
 // action draws the amber border for WarnFor.
 //
-// The big view of a dial (big.go) and the strip view of a press
-// (strip.go) show over the controls while they show.
+// The big view of a dial (deckbig.go) and the strip view of a press
+// (deckstrip.go) show over the controls while they show.
 
 const (
 	// slideFor is the time of the slide to other controls, as the
@@ -88,65 +88,65 @@ type stripCtl struct {
 type blockPlace struct{ src, ctl, block, item int }
 
 // initStrip gives the actions of the controls dial.
-func (e *Engine) initStrip() {
-	s := &e.ctl
+func (d *deck) initStrip() {
+	s := &d.ctl
 	s.src = -1
 	s.values = map[blockPlace]state.State{}
-	e.actions[core.ControlsNext] = controlsAction{e: e}
-	e.actions[core.ControlsFirst] = controlsAction{e: e, first: true}
-	if e.cfg.Strip == nil {
+	d.e.actions[core.ControlsNext] = controlsAction{deck: d}
+	d.e.actions[core.ControlsFirst] = controlsAction{deck: d, first: true}
+	if d.e.cfg.Strip == nil {
 		return
 	}
-	s.matched = make([]bool, len(e.cfg.Strip.Sources))
-	s.at = make([]int, len(e.cfg.Strip.Sources))
-	for n, src := range e.cfg.Strip.Sources {
+	s.matched = make([]bool, len(d.e.cfg.Strip.Sources))
+	s.at = make([]int, len(d.e.cfg.Strip.Sources))
+	for n, src := range d.e.cfg.Strip.Sources {
 		s.at[n] = src.First
 	}
-	s.src = e.pickedSource()
+	s.src = d.pickedSource()
 }
 
 // startStrip follows the "when" of each source and the status of each
 // block.
-func (e *Engine) startStrip() {
-	if e.cfg.Strip == nil {
+func (d *deck) startStrip() {
+	if d.e.cfg.Strip == nil {
 		return
 	}
-	for n, src := range e.cfg.Strip.Sources {
+	for n, src := range d.e.cfg.Strip.Sources {
 		if src.When.IsSet() {
-			e.watch(src.When.Source, func(st state.State) {
-				if holds := st.Name == src.When.State; holds != e.ctl.matched[n] {
-					e.ctl.matched[n] = holds
-					e.showSource(e.pickedSource())
+			d.e.watch(src.When.Source, func(st state.State) {
+				if holds := st.Name == src.When.State; holds != d.ctl.matched[n] {
+					d.ctl.matched[n] = holds
+					d.showSource(d.pickedSource())
 				}
 			})
 		}
 		for i, ct := range src.Controls {
 			for j, b := range ct.Blocks {
 				if b.Status.IsSet() {
-					e.bindBlock(blockPlace{n, i, j, -1}, b.Status)
+					d.bindBlock(blockPlace{n, i, j, -1}, b.Status)
 				}
 				for k, it := range b.Items {
-					e.bindBlock(blockPlace{n, i, j, k}, it.Status)
+					d.bindBlock(blockPlace{n, i, j, k}, it.Status)
 				}
 			}
 		}
 	}
 }
 
-func (e *Engine) bindBlock(at blockPlace, s config.Status) {
-	e.bindStatus(s, nil, func(st state.State) {
-		e.ctl.values[at] = st
-		if at.src == e.ctl.src && at.ctl == e.ctl.at[at.src] {
-			e.drawStrip()
+func (d *deck) bindBlock(at blockPlace, s config.Status) {
+	d.e.bindStatus(s, nil, func(st state.State) {
+		d.ctl.values[at] = st
+		if at.src == d.ctl.src && at.ctl == d.ctl.at[at.src] {
+			d.drawStrip()
 		}
 	})
 }
 
 // pickedSource gives the first source whose "when" holds, or that has
 // none, else -1.
-func (e *Engine) pickedSource() int {
-	for n, src := range e.cfg.Strip.Sources {
-		if !src.When.IsSet() || e.ctl.matched[n] {
+func (d *deck) pickedSource() int {
+	for n, src := range d.e.cfg.Strip.Sources {
+		if !src.When.IsSet() || d.ctl.matched[n] {
 			return n
 		}
 	}
@@ -154,75 +154,75 @@ func (e *Engine) pickedSource() int {
 }
 
 // showSource shows the first controls of source n at once.
-func (e *Engine) showSource(n int) {
-	s := &e.ctl
+func (d *deck) showSource(n int) {
+	s := &d.ctl
 	if s.src == n {
 		return
 	}
 	s.src = n
 	if n >= 0 {
-		s.at[n] = e.cfg.Strip.Sources[n].First
+		s.at[n] = d.e.cfg.Strip.Sources[n].First
 	}
-	e.stopSlide()
-	e.stopNav()
-	e.drawStrip()
+	d.stopSlide()
+	d.stopNav()
+	d.drawStrip()
 }
 
 // moveControls shows the controls at of the source that shows, with
 // the change of the config. It does nothing when they show already.
-func (e *Engine) moveControls(at int) { e.goControls(at, 0) }
+func (d *deck) moveControls(at int) { d.goControls(at, 0) }
 
 // goControls shows the controls at. The slide comes from below for dir
 // 1, from above for -1; dir 0 takes it from the order of the controls.
-func (e *Engine) goControls(at, dir int) {
-	s := &e.ctl
+func (d *deck) goControls(at, dir int) {
+	s := &d.ctl
 	if s.src < 0 {
 		return
 	}
-	n := len(e.cfg.Strip.Sources[s.src].Controls)
+	n := len(d.e.cfg.Strip.Sources[s.src].Controls)
 	at = max(0, min(n-1, at))
 	was := s.at[s.src]
 	if at == was {
 		return
 	}
-	from := e.controlsRow(s.src, was)
+	from := d.controlsRow(s.src, was)
 	s.at[s.src] = at
 	s.tapOn = false
-	e.stopNav()
-	if e.cfg.Strip.Change == config.ChangeSlide && e.mode == nil && !e.strip.on && !e.big.on {
+	d.stopNav()
+	if d.e.cfg.Strip.Change == config.ChangeSlide && d.mode == nil && !d.strip.on && !d.big.on {
 		if dir == 0 {
 			dir = 1
 			if at < was {
 				dir = -1
 			}
 		}
-		e.startSlide(from, was, dir)
+		d.startSlide(from, was, dir)
 	}
-	e.drawStrip()
+	d.drawStrip()
 }
 
-func (e *Engine) startSlide(from view.Row, was, dir int) {
-	sl := &e.ctl.slide
-	e.stopSlide()
-	sl.on, sl.from, sl.at, sl.dir, sl.start = true, from, was, dir, e.d.Clock.Now()
+func (d *deck) startSlide(from view.Row, was, dir int) {
+	sl := &d.ctl.slide
+	d.stopSlide()
+	sl.on, sl.from, sl.at, sl.dir, sl.start = true, from, was, dir, d.e.now()
 	g := sl.gen
 	var tick func()
 	tick = func() {
 		if g != sl.gen {
 			return
 		}
-		if e.d.Clock.Now().Sub(sl.start) >= slideFor {
+		if d.e.now().Sub(sl.start) >= slideFor {
 			sl.on, sl.timer = false, nil
 		} else {
-			sl.timer = e.after(slideEvery, tick)
+			sl.timer = d.e.after(slideEvery, tick)
 		}
-		e.drawStrip()
+		d.drawStrip()
 	}
-	sl.timer = e.after(slideEvery, tick)
+	sl.timer = d.e.after(slideEvery, tick)
 }
 
-func (e *Engine) stopSlide() {
-	sl := &e.ctl.slide
+func (d *deck) stopSlide() {
+	sl := &d.ctl.slide
 	sl.gen++
 	sl.on = false
 	if sl.timer != nil {
@@ -233,8 +233,8 @@ func (e *Engine) stopSlide() {
 
 // slideShift gives how far the slide came, 0 to 1, with the ease of the
 // mockup (cubic-bezier(.2, .8, .2, 1)).
-func (e *Engine) slideShift() float64 {
-	t := float64(e.d.Clock.Now().Sub(e.ctl.slide.start)) / float64(slideFor)
+func (d *deck) slideShift() float64 {
+	t := float64(d.e.now().Sub(d.ctl.slide.start)) / float64(slideFor)
 	return ease(max(0, min(1, t)))
 }
 
@@ -256,9 +256,9 @@ func ease(t float64) float64 {
 }
 
 // controlsRow gives the row of blocks of controls at of source n.
-func (e *Engine) controlsRow(n, at int) view.Row {
-	s := &e.ctl
-	src := e.cfg.Strip.Sources[n]
+func (d *deck) controlsRow(n, at int) view.Row {
+	s := &d.ctl
+	src := d.e.cfg.Strip.Sources[n]
 	ct := src.Controls[at]
 	var row view.Row
 	for j, b := range ct.Blocks {
@@ -317,14 +317,14 @@ func (e *Engine) controlsRow(n, at int) view.Row {
 }
 
 // tapControls takes a tap at x on the controls.
-func (e *Engine) tapControls(x int) {
-	s := &e.ctl
+func (d *deck) tapControls(x int) {
+	s := &d.ctl
 	if s.src < 0 {
 		return
 	}
 	at := s.at[s.src]
 	unit := x / view.UnitWidth
-	for j, b := range e.cfg.Strip.Sources[s.src].Controls[at].Blocks {
+	for j, b := range d.e.cfg.Strip.Sources[s.src].Controls[at].Blocks {
 		if unit < b.Start || unit >= b.Start+b.Span {
 			continue
 		}
@@ -332,10 +332,10 @@ func (e *Engine) tapControls(x int) {
 		switch b.Kind {
 		case view.BlockControls:
 			// The next controls; the last go round to the first.
-			e.goControls((at+1)%len(e.cfg.Strip.Sources[s.src].Controls), 1)
+			d.goControls((at+1)%len(d.e.cfg.Strip.Sources[s.src].Controls), 1)
 		case view.BlockButton:
-			e.showTap(place, 0)
-			e.runBlock(place, *b.Press, nil)
+			d.showTap(place, 0)
+			d.runBlock(place, *b.Press, nil)
 		case view.BlockCycle:
 			next := 0
 			if now, ok := s.values[place]; ok {
@@ -345,13 +345,13 @@ func (e *Engine) tapControls(x int) {
 					}
 				}
 			}
-			e.showTap(place, 0)
-			e.runBlock(place, *b.Press, core.Vars{"value": b.Values[next].Value})
+			d.showTap(place, 0)
+			d.runBlock(place, *b.Press, core.Vars{"value": b.Values[next].Value})
 		case view.BlockChoice:
 			w := b.Span * view.UnitWidth
 			part := min(len(b.Values)-1, (x-b.Start*view.UnitWidth)*len(b.Values)/w)
-			e.showTap(place, part)
-			e.runBlock(place, *b.Press, core.Vars{"value": b.Values[part].Value})
+			d.showTap(place, part)
+			d.runBlock(place, *b.Press, core.Vars{"value": b.Values[part].Value})
 		}
 		return
 	}
@@ -360,56 +360,56 @@ func (e *Engine) tapControls(x int) {
 // runBlock runs the action of a block. A failure draws the amber border
 // of the block for WarnFor. A composite action shows its steps on the
 // strip, as a press does.
-func (e *Engine) runBlock(place blockPlace, a core.ActionRef, vars core.Vars) {
-	name := e.cfg.Strip.Sources[place.src].Controls[place.ctl].Blocks[place.block].Label
+func (d *deck) runBlock(place blockPlace, a core.ActionRef, vars core.Vars) {
+	name := d.e.cfg.Strip.Sources[place.src].Controls[place.ctl].Blocks[place.block].Label
 	if name == "" {
-		name = e.cfg.Strip.Sources[place.src].Label
+		name = d.e.cfg.Strip.Sources[place.src].Label
 	}
-	e.runPress(name, a, vars, func(r core.Result, stopped bool) {
+	d.runPress(name, a, vars, func(r core.Result, stopped bool) {
 		if !r.Failed() || stopped {
 			return
 		}
-		e.logFailures("strip "+e.cfg.Strip.Sources[place.src].ID+" "+name, r)
-		s := &e.ctl
+		d.e.logFailures("strip "+d.e.cfg.Strip.Sources[place.src].ID+" "+name, r)
+		s := &d.ctl
 		s.warn, s.warnOn = place, true
 		s.warnGen++
 		g := s.warnGen
 		if s.warnTimer != nil {
 			s.warnTimer.Stop()
 		}
-		s.warnTimer = e.after(WarnFor*time.Millisecond, func() {
+		s.warnTimer = d.e.after(WarnFor*time.Millisecond, func() {
 			if g == s.warnGen {
 				s.warnOn = false
-				e.drawStrip()
+				d.drawStrip()
 			}
 		})
-		e.drawStrip()
+		d.drawStrip()
 	})
 }
 
 // showTap shows a tap on a block for tapFor.
-func (e *Engine) showTap(place blockPlace, part int) {
-	s := &e.ctl
+func (d *deck) showTap(place blockPlace, part int) {
+	s := &d.ctl
 	s.tap, s.tapPart, s.tapOn = place, part, true
 	s.tapGen++
 	g := s.tapGen
 	if s.tapTimer != nil {
 		s.tapTimer.Stop()
 	}
-	s.tapTimer = e.after(tapFor, func() {
+	s.tapTimer = d.e.after(tapFor, func() {
 		if g == s.tapGen {
 			s.tapOn = false
-			e.drawStrip()
+			d.drawStrip()
 		}
 	})
-	e.drawStrip()
+	d.drawStrip()
 }
 
-func (e *Engine) stopStrip() {
-	e.stopQueue()
-	s := &e.ctl
-	e.stopSlide()
-	e.stopNav()
+func (d *deck) stopStrip() {
+	d.stopQueue()
+	s := &d.ctl
+	d.stopSlide()
+	d.stopNav()
 	s.tapGen++
 	s.warnGen++
 	for _, t := range []clock.Timer{s.tapTimer, s.warnTimer} {
@@ -424,46 +424,46 @@ func (e *Engine) stopStrip() {
 // controls, as one frame. A dial with no block of the controls over it
 // shows its small panel. During a slide, the panels that change move
 // together; see stays.
-func (e *Engine) drawStrip() {
-	if e.mode != nil || e.strip.on {
+func (d *deck) drawStrip() {
+	if d.mode != nil || d.strip.on {
 		return
 	}
 	var f view.Frame
-	if e.big.on {
-		v := e.bigView()
+	if d.big.on {
+		v := d.bigView()
 		for i := range view.Panels {
 			v.Part = i
 			f.Panels[i] = view.Panel{Kind: view.PanelBig, Big: v, Last: i == view.Panels-1}
 		}
-		e.d.Surface.DrawStrip(f)
+		d.surface.DrawStrip(f)
 		return
 	}
-	s := &e.ctl
-	ct := e.shownControls()
+	s := &d.ctl
+	ct := d.shownControls()
 	var row view.Row
 	if ct != nil {
-		row = e.controlsRow(s.src, s.at[s.src])
+		row = d.controlsRow(s.src, s.at[s.src])
 	}
 	for i := range view.Panels {
-		f.Panels[i] = e.controlsPanel(ct, row, i)
+		f.Panels[i] = d.controlsPanel(ct, row, i)
 	}
 	if s.slide.on && ct != nil {
-		from := &e.cfg.Strip.Sources[s.src].Controls[s.slide.at]
+		from := &d.e.cfg.Strip.Sources[s.src].Controls[s.slide.at]
 		for i := range view.Panels {
-			f.From[i] = e.controlsPanel(from, s.slide.from, i)
+			f.From[i] = d.controlsPanel(from, s.slide.from, i)
 			f.Moving[i] = !stays(s.slide.from, row, i)
 		}
-		f.Shift, f.Dir = e.slideShift(), s.slide.dir
+		f.Shift, f.Dir = d.slideShift(), s.slide.dir
 	}
-	e.d.Surface.DrawStrip(f)
+	d.surface.DrawStrip(f)
 }
 
 // controlsPanel gives what panel i shows for controls ct with the blocks
 // row: its part of the row, or the small panel of its dial when no block
 // is over it.
-func (e *Engine) controlsPanel(ct *config.Controls, row view.Row, i int) view.Panel {
+func (d *deck) controlsPanel(ct *config.Controls, row view.Row, i int) view.Panel {
 	if ct == nil || !ct.Uses(i) {
-		return e.panelViews[i]
+		return d.panelViews[i]
 	}
 	return view.Panel{Kind: view.PanelControls, Controls: view.Controls{Row: row, Part: i}, Last: i == view.Panels-1}
 }
@@ -504,39 +504,39 @@ func blocksOver(r view.Row, i int) []view.Block {
 
 // panelShows tells if the small panel of dial i shows on the strip: no
 // view is over the strip, and no block of the controls is over the dial.
-func (e *Engine) panelShows(i int) bool {
-	if e.mode != nil || e.strip.on || e.big.on {
+func (d *deck) panelShows(i int) bool {
+	if d.mode != nil || d.strip.on || d.big.on {
 		return false
 	}
-	c := e.shownControls()
+	c := d.shownControls()
 	return c == nil || !c.Uses(i)
 }
 
 // stripTapsControls tells if a tap at x goes to the controls: a block
 // of the controls is over the dial at x.
-func (e *Engine) stripTapsControls(x int) bool {
-	c := e.shownControls()
-	return e.mode == nil && c != nil && c.Uses(x/(2*view.UnitWidth))
+func (d *deck) stripTapsControls(x int) bool {
+	c := d.shownControls()
+	return d.mode == nil && c != nil && c.Uses(x/(2*view.UnitWidth))
 }
 
 // shownControls gives the controls that the strip shows, or nil.
-func (e *Engine) shownControls() *config.Controls {
-	s := &e.ctl
-	if e.cfg.Strip == nil || s.src < 0 {
+func (d *deck) shownControls() *config.Controls {
+	s := &d.ctl
+	if d.e.cfg.Strip == nil || s.src < 0 {
 		return nil
 	}
-	return &e.cfg.Strip.Sources[s.src].Controls[s.at[s.src]]
+	return &d.e.cfg.Strip.Sources[s.src].Controls[s.at[s.src]]
 }
 
 // controlsAction is controls.next and controls.first.
 type controlsAction struct {
-	e     *Engine
+	deck  *deck
 	first bool
 }
 
 func (a controlsAction) Do(ctx context.Context, _ core.Exec, args []string) core.Result {
 	var err error
-	if !a.e.onLoop(ctx, func() { err = a.e.controlsDo(a.first, args) }) {
+	if !a.deck.e.onLoop(ctx, func() { err = a.deck.controlsDo(a.first, args) }) {
 		return core.Result{Code: 1, Stderr: "stopped"}
 	}
 	if err != nil {
@@ -545,15 +545,15 @@ func (a controlsAction) Do(ctx context.Context, _ core.Exec, args []string) core
 	return core.Result{}
 }
 
-func (e *Engine) controlsDo(first bool, args []string) error {
-	if e.cfg.Strip == nil {
+func (d *deck) controlsDo(first bool, args []string) error {
+	if d.e.cfg.Strip == nil {
 		return errors.New("the config has no strip controls")
 	}
-	if e.ctl.src < 0 {
+	if d.ctl.src < 0 {
 		return nil
 	}
 	if first {
-		e.moveControls(e.cfg.Strip.Sources[e.ctl.src].First)
+		d.moveControls(d.e.cfg.Strip.Sources[d.ctl.src].First)
 		return nil
 	}
 	n := 1
@@ -564,6 +564,6 @@ func (e *Engine) controlsDo(first bool, args []string) error {
 		}
 		n = v
 	}
-	e.moveControls(e.ctl.at[e.ctl.src] + n)
+	d.moveControls(d.ctl.at[d.ctl.src] + n)
 	return nil
 }

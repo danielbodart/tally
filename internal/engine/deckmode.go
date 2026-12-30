@@ -101,7 +101,7 @@ type section struct {
 
 // mode is the state of the configuration mode.
 type mode struct {
-	e *Engine
+	deck *deck
 	// entry is the look when the mode began; edit is the edited look.
 	entry, edit config.Look
 	// zoom is in percent; zoomFrom holds the key values that it scales.
@@ -146,51 +146,51 @@ type tuning struct {
 var previews = []view.PanelKind{view.PanelLevel, view.PanelBalance, view.PanelNowPlaying}
 
 // enter starts the configuration mode.
-func (e *Engine) enter() {
-	m := &mode{e: e, entry: e.look, edit: e.look, zoom: 100, zoomFrom: e.look.Theme,
+func (d *deck) enter() {
+	m := &mode{deck: d, entry: d.e.look, edit: d.e.look, zoom: 100, zoomFrom: d.e.look.Theme,
 		pick: map[string]int{}, custom: map[string]string{}}
 	m.sections = m.build()
 	m.index = make([]int, len(m.sections))
 	// A key hold ends without its action; its release does nothing.
-	e.stopGestures(true)
-	e.hideStrip()
-	e.closeBig(false)
-	e.stopSlide()
-	e.mode = m
-	e.log("configuration mode: on")
+	d.stopGestures(true)
+	d.hideStrip()
+	d.closeBig(false)
+	d.stopSlide()
+	d.mode = m
+	d.e.log("configuration mode: on")
 	m.touch()
 	m.draw()
 }
 
 // leave ends the configuration mode. With save, the edited look shows
 // from now on and is saved; else the look of the entry shows again.
-func (e *Engine) leave(save bool, why string) {
-	m := e.mode
+func (d *deck) leave(save bool, why string) {
+	m := d.mode
 	if m == nil {
 		return
 	}
 	m.stop()
-	e.mode = nil
+	d.mode = nil
 	if save {
-		if m.edit != e.look {
-			e.look = m.edit
+		if m.edit != d.e.look {
+			d.e.look = m.edit
 			// The mode saves the brightness too.
-			e.bright.saving = false
-			e.emitBrightness()
-			if e.d.Save != nil {
-				if err := e.d.Save(e.look); err != nil {
-					e.log("configuration mode: cannot save: " + err.Error())
+			d.bright.saving = false
+			d.emitBrightness()
+			if d.e.d.Save != nil {
+				if err := d.e.d.Save(d.e.look); err != nil {
+					d.e.log("configuration mode: cannot save: " + err.Error())
 				}
 			}
 		}
-		e.log("configuration mode: saved (" + why + ")")
+		d.e.log("configuration mode: saved (" + why + ")")
 	} else {
-		e.log("configuration mode: discarded (" + why + ")")
+		d.e.log("configuration mode: discarded (" + why + ")")
 	}
-	e.d.Surface.SetLayout(e.look.Theme)
-	e.d.Surface.SetBrightness(int(e.look.Brightness))
-	e.leftMode(save && m.edit.Brightness != m.entry.Brightness)
-	e.drawAll()
+	d.surface.SetLayout(d.e.look.Theme)
+	d.surface.SetBrightness(int(d.e.look.Brightness))
+	d.leftMode(save && m.edit.Brightness != m.entry.Brightness)
+	d.drawAll()
 }
 
 func (m *mode) stop() {
@@ -207,9 +207,9 @@ func (m *mode) stop() {
 func (m *mode) touch() {
 	m.idle.stop()
 	g := m.idle.gen
-	m.idle.timer = m.e.after(IdleFor, func() {
-		if m.e.mode == m && m.idle.gen == g {
-			m.e.leave(true, "no input for "+IdleFor.String())
+	m.idle.timer = m.deck.e.after(IdleFor, func() {
+		if m.deck.mode == m && m.idle.gen == g {
+			m.deck.leave(true, "no input for "+IdleFor.String())
 		}
 	})
 }
@@ -219,9 +219,9 @@ func (m *mode) chordHeld() {
 	m.armed = true
 	m.discard.stop()
 	g := m.discard.gen
-	m.discard.timer = m.e.after(DiscardAfter, func() {
-		if m.e.mode == m && m.discard.gen == g && m.armed {
-			m.e.leave(false, "chord held")
+	m.discard.timer = m.deck.e.after(DiscardAfter, func() {
+		if m.deck.mode == m && m.discard.gen == g && m.armed {
+			m.deck.leave(false, "chord held")
 		}
 	})
 }
@@ -242,7 +242,7 @@ func (m *mode) nix() bool { return m.compare || m.held > 0 }
 // shown gives the look that the deck shows, and if the test pattern shows.
 func (m *mode) shown() (config.Look, bool) {
 	if m.nix() {
-		return m.e.base, false
+		return m.deck.base, false
 	}
 	return m.edit, m.pattern
 }
@@ -377,7 +377,7 @@ func (m *mode) pickEntry(s *setting, i int) {
 }
 
 func (m *mode) colourOf(s *setting) string   { return s.colour.Of(m.edit.Theme.Colors) }
-func (m *mode) colourBase(s *setting) string { return s.colour.Of(m.e.base.Theme.Colors) }
+func (m *mode) colourBase(s *setting) string { return s.colour.Of(m.deck.base.Theme.Colors) }
 
 func (m *mode) setColour(s *setting, hex string) string {
 	l := m.edit
@@ -517,8 +517,8 @@ func (m *mode) refuse(why string) {
 	}
 	m.refusalGen++
 	g := m.refusalGen
-	m.refusalTimer = m.e.after(WarnFor*time.Millisecond, func() {
-		if m.e.mode == m && m.refusalGen == g {
+	m.refusalTimer = m.deck.e.after(WarnFor*time.Millisecond, func() {
+		if m.deck.mode == m && m.refusalGen == g {
 			m.refusal, m.refusalTimer = "", nil
 			m.draw()
 		}
@@ -576,7 +576,7 @@ func (m *mode) build() []section {
 	area := func(label string, min float64, get func(*view.KeyArea) *int) setting {
 		return setting{label: label, kind: kindNumber, min: min, max: config.MaxInset, step: 1, unit: "px", saved: true,
 			get:  func(m *mode) float64 { return float64(*get(&m.edit.KeyArea)) },
-			base: func(m *mode) float64 { return float64(*get(&m.e.base.KeyArea)) },
+			base: func(m *mode) float64 { return float64(*get(&m.deck.base.KeyArea)) },
 			set: func(m *mode, v float64) string {
 				l := m.edit
 				*get(&l.KeyArea) = int(v)
@@ -620,7 +620,7 @@ func (m *mode) build() []section {
 		{"Deck", []setting{
 			{label: "Brightness", kind: kindNumber, min: 0, max: 100, step: 5, unit: "%", saved: true,
 				get:  func(m *mode) float64 { return m.edit.Brightness },
-				base: func(m *mode) float64 { return m.e.base.Brightness },
+				base: func(m *mode) float64 { return m.deck.base.Brightness },
 				set: func(m *mode, v float64) string {
 					l := m.edit
 					l.Brightness = v
@@ -629,7 +629,7 @@ func (m *mode) build() []section {
 			},
 			onOff("Compare", func(m *mode) *bool { return &m.compare }, "Edited", "Nix"),
 			{label: "Reset all", kind: kindAction, act: func(m *mode) {
-				m.edit, m.zoom, m.zoomFrom, m.compare = m.e.base, 100, m.e.base.Theme, false
+				m.edit, m.zoom, m.zoomFrom, m.compare = m.deck.base, 100, m.deck.base.Theme, false
 			}},
 		}},
 	}
@@ -674,7 +674,7 @@ func themeSettings() []setting {
 	choice := func(label string, names []string, get func(*theme.Layout) float64, set func(*theme.Layout, int)) setting {
 		s := setting{label: label, kind: kindChoice, names: names, saved: true,
 			get:  func(m *mode) float64 { return get(&m.edit.Theme) },
-			base: func(m *mode) float64 { return get(&m.e.base.Theme) },
+			base: func(m *mode) float64 { return get(&m.deck.base.Theme) },
 			set: func(m *mode, v float64) string {
 				l := m.edit
 				set(&l.Theme, int(v))
@@ -726,7 +726,7 @@ func abs(v int) int {
 func themeSetting(f config.ThemeField) setting {
 	s := setting{label: f.Label, kind: kindNumber, min: f.Min, max: f.Max, step: f.Step, unit: f.Unit, saved: true,
 		get:  func(m *mode) float64 { return f.Get(&m.edit.Theme) },
-		base: func(m *mode) float64 { return f.Get(&m.e.base.Theme) },
+		base: func(m *mode) float64 { return f.Get(&m.deck.base.Theme) },
 		set: func(m *mode, v float64) string {
 			l := m.edit
 			f.Set(&l.Theme, v)
@@ -817,12 +817,12 @@ func format(v float64, unit string) string {
 
 // draw shows the mode: the look on the keys and the four panels.
 func (m *mode) draw() {
-	e := m.e
+	d := m.deck
 	l, pattern := m.shown()
-	e.d.Surface.SetLayout(l.Theme)
-	e.d.Surface.SetBrightness(int(l.Brightness))
-	for i := range e.keyViews {
-		e.showKey(i)
+	d.surface.SetLayout(l.Theme)
+	d.surface.SetBrightness(int(l.Brightness))
+	for i := range d.keyViews {
+		d.showKey(i)
 	}
 	nix := m.nix()
 
@@ -830,7 +830,7 @@ func (m *mode) draw() {
 	for i := range m.sections {
 		names[i] = m.sections[i].name
 	}
-	e.d.Surface.DrawPanel(0, view.Panel{Kind: view.PanelWheel, Wheel: wheel("Settings", names, m.sec, func(i int) bool {
+	d.surface.DrawPanel(0, view.Panel{Kind: view.PanelWheel, Wheel: wheel("Settings", names, m.sec, func(i int) bool {
 		return m.sectionChanged(&m.sections[i])
 	}, nil, nix)})
 
@@ -843,15 +843,15 @@ func (m *mode) draw() {
 	if m.inColours() {
 		chips = func(i int) string { return sec.settings[i].colour.Of(l.Theme.Colors) }
 	}
-	e.d.Surface.DrawPanel(1, view.Panel{Kind: view.PanelWheel, Wheel: wheel(sec.name, labels, m.index[m.sec], func(i int) bool {
+	d.surface.DrawPanel(1, view.Panel{Kind: view.PanelWheel, Wheel: wheel(sec.name, labels, m.index[m.sec], func(i int) bool {
 		return m.changed(&sec.settings[i])
 	}, chips, nix)})
 
 	s := m.current()
 	if s.kind == kindColor {
-		e.d.Surface.DrawPanel(2, view.Panel{Kind: view.PanelWheel, Wheel: m.palette(s, nix)})
+		d.surface.DrawPanel(2, view.Panel{Kind: view.PanelWheel, Wheel: m.palette(s, nix)})
 	} else {
-		e.d.Surface.DrawPanel(2, view.Panel{Kind: view.PanelValue, Value: m.value(s, nix)})
+		d.surface.DrawPanel(2, view.Panel{Kind: view.PanelValue, Value: m.value(s, nix)})
 	}
 
 	var p view.Panel
@@ -865,7 +865,7 @@ func (m *mode) draw() {
 		p = m.sample(previews[m.preview])
 	}
 	p.Last = true
-	e.d.Surface.DrawPanel(3, p)
+	d.surface.DrawPanel(3, p)
 }
 
 // wheel is a list panel. chips, if not nil, gives the colour chip of
@@ -945,7 +945,7 @@ func (m *mode) value(s *setting, nix bool) view.Value {
 // sample is the sample panel of a kind: the view of the first dial of
 // that kind when it has data, else sample data.
 func (m *mode) sample(k view.PanelKind) view.Panel {
-	for _, p := range m.e.panelViews {
+	for _, p := range m.deck.panelViews {
 		if p.Kind != k {
 			continue
 		}

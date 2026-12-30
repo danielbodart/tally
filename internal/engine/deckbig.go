@@ -45,73 +45,73 @@ type bigState struct {
 // holdFor is the one hold time of the strip (theme.strip.holdMs): of a
 // big view with no holdMs of its own, and of a finished task of the work
 // queue.
-func (e *Engine) holdFor() time.Duration {
-	return time.Duration(e.look.Theme.Strip.HoldFor * float64(time.Millisecond))
+func (d *deck) holdFor() time.Duration {
+	return time.Duration(d.e.look.Theme.Strip.HoldFor * float64(time.Millisecond))
 }
 
 // bigOpen tells if the big view of the dial shows.
-func (c *dialControl) bigOpen() bool { return c.e.big.on && c.e.big.dial == c.i }
+func (c *dialControl) bigOpen() bool { return c.deck.big.on && c.deck.big.dial == c.i }
 
 // openBig shows the big view of a dial, or starts its hold time again.
-func (e *Engine) openBig(c *dialControl) {
-	b := &e.big
+func (d *deck) openBig(c *dialControl) {
+	b := &d.big
 	if b.on && b.dial != c.i {
-		e.closeBig(false)
+		d.closeBig(false)
 	}
 	if !b.on {
-		e.stopSlide()
+		d.stopSlide()
 	}
 	b.on, b.dial = true, c.i
 	b.hold = time.Duration(c.d.Big.Hold) * time.Millisecond
 	if c.d.Big.Hold == 0 {
-		b.hold = e.holdFor()
+		b.hold = d.holdFor()
 	}
-	b.until = e.d.Clock.Now().Add(b.hold)
-	e.tickBig()
-	e.drawStrip()
+	b.until = d.e.now().Add(b.hold)
+	d.tickBig()
+	d.drawStrip()
 }
 
 // tickBig draws the bar of the hold time each bigTick, and ends the
 // view at the end of the hold time.
-func (e *Engine) tickBig() {
-	b := &e.big
+func (d *deck) tickBig() {
+	b := &d.big
 	b.gen++
 	if b.timer != nil {
 		b.timer.Stop()
 	}
 	g := b.gen
-	left := b.until.Sub(e.d.Clock.Now())
-	b.timer = e.after(min(bigTick, max(left, 0)), func() {
+	left := b.until.Sub(d.e.now())
+	b.timer = d.e.after(min(bigTick, max(left, 0)), func() {
 		if g != b.gen || !b.on {
 			return
 		}
-		if !e.d.Clock.Now().Before(b.until) {
-			e.endBig()
+		if !d.e.now().Before(b.until) {
+			d.endBig()
 			return
 		}
-		e.tickBig()
-		e.drawStrip()
+		d.tickBig()
+		d.drawStrip()
 	})
 }
 
 // endBig ends the view at the end of its hold time: a list dial selects
 // the item under the highlight, if it is not the item now.
-func (e *Engine) endBig() {
-	c := e.dials[e.big.dial]
+func (d *deck) endBig() {
+	c := d.dials[d.big.dial]
 	if c != nil && c.d.List != nil {
 		l := c.d.Panel.List
 		if n := l.Count(c.now); n > 0 && c.cursor != l.Current(c.now) {
-			e.closeBig(true)
+			d.closeBig(true)
 			return
 		}
 	}
-	e.closeBig(false)
+	d.closeBig(false)
 }
 
 // closeBig takes the big view away. With pick, a list dial selects the
 // item under the highlight first.
-func (e *Engine) closeBig(pick bool) {
-	b := &e.big
+func (d *deck) closeBig(pick bool) {
+	b := &d.big
 	if !b.on {
 		return
 	}
@@ -121,7 +121,7 @@ func (e *Engine) closeBig(pick bool) {
 		b.timer.Stop()
 		b.timer = nil
 	}
-	c := e.dials[b.dial]
+	c := d.dials[b.dial]
 	if c != nil && c.d.List != nil {
 		if pick {
 			c.selectAt(c.cursor)
@@ -129,37 +129,37 @@ func (e *Engine) closeBig(pick bool) {
 		c.rest()
 		c.draw()
 	}
-	e.drawStrip()
+	d.drawStrip()
 }
 
 // bigTurn takes a turn of a dial with a big view.
 func (c *dialControl) bigTurn(ticks int) {
 	if c.d.List == nil {
 		c.turns.Add(ticks)
-		c.e.openBig(c)
+		c.deck.openBig(c)
 		return
 	}
 	l := c.d.Panel.List
 	n := l.Count(c.now)
 	if n == 0 {
-		c.e.openBig(c)
+		c.deck.openBig(c)
 		return
 	}
 	if !c.bigOpen() {
 		c.cursor = max(l.Current(c.now), 0)
 		c.browsing = true
 		c.idle.stop()
-		c.e.big.win = 0
+		c.deck.big.win = 0
 		if n > view.BigTiles && c.cursor >= view.BigTiles {
-			c.e.big.win = c.cursor - (view.BigTiles - 1)
+			c.deck.big.win = c.cursor - (view.BigTiles - 1)
 		}
-		c.e.openBig(c)
+		c.deck.openBig(c)
 		return
 	}
 	mod := func(v int) int { return ((v % n) + n) % n }
 	c.cursor = mod(c.cursor + ticks)
 	if n > view.BigTiles {
-		b := &c.e.big
+		b := &c.deck.big
 		if mod(c.cursor-b.win) > view.BigTiles-1 {
 			if ticks > 0 {
 				b.win = mod(c.cursor - (view.BigTiles - 1))
@@ -168,7 +168,7 @@ func (c *dialControl) bigTurn(ticks int) {
 			}
 		}
 	}
-	c.e.openBig(c)
+	c.deck.openBig(c)
 }
 
 // bigPress takes a push of a dial with a big view.
@@ -177,11 +177,11 @@ func (c *dialControl) bigPress() {
 		if c.d.Press != nil {
 			c.act(*c.d.Press, nil, "press", nil)
 		}
-		c.e.openBig(c)
+		c.deck.openBig(c)
 		return
 	}
 	if c.bigOpen() {
-		c.e.closeBig(true)
+		c.deck.closeBig(true)
 		return
 	}
 	c.bigTurn(0)
@@ -198,15 +198,15 @@ func (c *dialControl) selectAt(i int) {
 }
 
 // bigView gives the big view that shows.
-func (e *Engine) bigView() view.Big {
-	b := &e.big
-	c := e.dials[b.dial]
+func (d *deck) bigView() view.Big {
+	b := &d.big
+	c := d.dials[b.dial]
 	if c == nil {
 		return view.Big{}
 	}
 	var v view.Big
 	if b.hold > 0 {
-		v.Left = jsfmt.RoundTo(max(0, float64(b.until.Sub(e.d.Clock.Now()))/float64(b.hold)), 100)
+		v.Left = jsfmt.RoundTo(max(0, float64(b.until.Sub(d.e.now()))/float64(b.hold)), 100)
 	}
 	if c.d.List != nil {
 		v.Kind = view.BigList

@@ -120,8 +120,8 @@ type stepLog struct {
 // on, and a second press of the key starts its steps again. then gets
 // stopped = true for a press that a newer one stopped: its end changes
 // nothing that the user sees.
-func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) {
-	s := &e.strip
+func (d *deck) runPress(title string, ref core.ActionRef, vars core.Vars, then func(r core.Result, stopped bool)) {
+	s := &d.strip
 	s.runs++
 	id := s.runs
 	steps := core.Steps(ref, vars)
@@ -129,25 +129,25 @@ func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then
 	for _, st := range steps {
 		lg.names[st.Path] = st.Name
 	}
-	ctx := e.ctx
+	ctx := d.e.ctx
 	var run *pressRun
-	if e.look.Theme.Strip.Progress && ref.Composite() {
+	if d.e.look.Theme.Strip.Progress && ref.Composite() {
 		if old := s.owner; old != nil {
 			old.stopped = true
 			old.cancel()
-			e.log(old.title + ": stopped: a new press (" + title + ") took the work queue")
+			d.e.log(old.title + ": stopped: a new press (" + title + ") took the work queue")
 		}
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(e.ctx)
+		ctx, cancel = context.WithCancel(d.e.ctx)
 		run = &pressRun{id: id, title: title, cancel: cancel}
 		s.owner = run
-		e.stopQueue()
+		d.stopQueue()
 		s.q.run, s.q.steps, s.q.title, s.q.ended, s.q.finished = id, steps, title, false, map[string]time.Time{}
-		e.showQueue()
+		d.showQueue()
 	}
-	e.spawn(func() func() {
-		r := e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
-			e.post(func() { e.stepChanged(id, lg, path, st, r) })
+	d.e.spawn(func() func() {
+		r := d.e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
+			d.e.post(func() { d.stepChanged(id, lg, path, st, r) })
 		})
 		return func() {
 			stopped := false
@@ -159,7 +159,7 @@ func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then
 				}
 			}
 			if !stopped {
-				e.endPress(id, title, ref, vars, r)
+				d.endPress(id, title, ref, vars, r)
 			}
 			then(r, stopped)
 		}
@@ -169,9 +169,9 @@ func (e *Engine) runPress(title string, ref core.ActionRef, vars core.Vars, then
 // stepChanged logs the new status of a step, and shows it while the
 // work queue of its press shows. A step that checks tells what it sees
 // in r.Notice.
-func (e *Engine) stepChanged(id int, lg *stepLog, path string, st core.StepStatus, r core.Result) {
-	e.logStep(lg, path, st, r)
-	q := &e.strip.q
+func (d *deck) stepChanged(id int, lg *stepLog, path string, st core.StepStatus, r core.Result) {
+	d.logStep(lg, path, st, r)
+	q := &d.strip.q
 	if q.run != id {
 		return
 	}
@@ -187,18 +187,18 @@ func (e *Engine) stepChanged(id int, lg *stepLog, path string, st core.StepStatu
 			q.steps[i].Reason = core.Reason(r)
 		}
 	}
-	e.showQueue()
+	d.showQueue()
 }
 
 // logStep writes one line of the action log: "Sky: cec.on projector:
 // confirmed in 31.2 s". A failure is not here: the failure log of the
 // press tells it.
-func (e *Engine) logStep(lg *stepLog, path string, st core.StepStatus, r core.Result) {
-	now := e.d.Clock.Now()
+func (d *deck) logStep(lg *stepLog, path string, st core.StepStatus, r core.Result) {
+	now := d.e.now()
 	_, sent := lg.sent[path]
 	line := func(what string) {
 		if lg.all || sent || st == core.StepUnchecked {
-			e.log(lg.title + ": " + lg.names[path] + ": " + what)
+			d.e.log(lg.title + ": " + lg.names[path] + ": " + what)
 		}
 	}
 	since := func(t time.Time) string {
@@ -233,27 +233,27 @@ func (e *Engine) logStep(lg *stepLog, path string, st core.StepStatus, r core.Re
 
 // endPress shows the error of a failed press, or ends the work queue of
 // the press.
-func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Vars, r core.Result) {
-	s := &e.strip
+func (d *deck) endPress(id int, title string, ref core.ActionRef, vars core.Vars, r core.Result) {
+	s := &d.strip
 	if id != 0 && s.q.run == id {
 		// The queue shows each entry until its hold time ends; a failure
 		// stays until an input, or for theme.strip.failMs.
 		s.q.ended = true
-		e.showQueue()
+		d.showQueue()
 		if s.q.run == id && r.Failed() {
-			s.q.failTimer = e.after(e.failFor(), func() {
+			s.q.failTimer = d.e.after(d.e.failFor(), func() {
 				if s.q.run != id {
 					return
 				}
-				e.stopQueue()
+				d.stopQueue()
 				if s.on && s.v.Queue {
-					e.hideStrip()
+					d.hideStrip()
 				}
 			})
 		}
 		return
 	}
-	if r.Failed() && ref.Composite() && e.look.Theme.Strip.Errors && e.mode == nil {
+	if r.Failed() && ref.Composite() && d.e.look.Theme.Strip.Errors && d.mode == nil {
 		steps := core.StepsOf(ref, vars, r)
 		reason := ""
 		for _, st := range steps {
@@ -266,12 +266,12 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 			// A failure with no failed step, such as a stop.
 			reason = core.Reason(r)
 		}
-		e.showSteps(view.StripError, title, steps, reason)
+		d.showSteps(view.StripError, title, steps, reason)
 		s.gen++
 		g := s.gen
-		s.timer = e.after(time.Duration(e.look.Theme.Strip.ErrorFor*float64(time.Millisecond)), func() {
+		s.timer = d.e.after(time.Duration(d.e.look.Theme.Strip.ErrorFor*float64(time.Millisecond)), func() {
 			if g == s.gen {
-				e.hideStrip()
+				d.hideStrip()
 			}
 		})
 	}
@@ -279,11 +279,11 @@ func (e *Engine) endPress(id int, title string, ref core.ActionRef, vars core.Va
 
 // queueEntries gives the entries of the work queue in the order of the
 // steps: a task is one entry, and a step in no task is one entry.
-func (e *Engine) queueEntries() []queueEntry {
+func (d *deck) queueEntries() []queueEntry {
 	var keys []string
 	groups := map[string][]core.Step{}
 	labels, hints := map[string]string{}, map[string]string{}
-	for _, st := range e.strip.q.steps {
+	for _, st := range d.strip.q.steps {
 		key, label := st.TaskPath, st.Task
 		if key == "" {
 			key, label = "step "+st.Path, st.Name
@@ -376,18 +376,18 @@ func queueRank(s view.StepStatus) int {
 // work that waits take the first places, in their order, and the last
 // place shows "+N". When no entry is left, the queue closes, and the
 // controls show again.
-func (e *Engine) showQueue() {
-	q := &e.strip.q
-	if e.mode != nil || q.run == 0 {
+func (d *deck) showQueue() {
+	q := &d.strip.q
+	if d.mode != nil || q.run == 0 {
 		return
 	}
-	now := e.d.Clock.Now()
-	hold := e.holdFor()
+	now := d.e.now()
+	hold := d.holdFor()
 	var shown []queueEntry
 	var next time.Time
 	done, total := 0, 0
 	failed, reason := false, ""
-	for _, en := range e.queueEntries() {
+	for _, en := range d.queueEntries() {
 		if en.hidden {
 			continue
 		}
@@ -419,18 +419,18 @@ func (e *Engine) showQueue() {
 	}
 	if !next.IsZero() {
 		g := q.gen
-		q.timer = e.after(next.Sub(now), func() {
+		q.timer = d.e.after(next.Sub(now), func() {
 			if g == q.gen {
-				e.showQueue()
+				d.showQueue()
 			}
 		})
 	}
 	if len(shown) == 0 {
 		if q.ended {
-			e.stopQueue()
+			d.stopQueue()
 		}
-		if e.strip.on && e.strip.v.Queue {
-			e.hideStrip()
+		if d.strip.on && d.strip.v.Queue {
+			d.hideStrip()
 		}
 		return
 	}
@@ -459,13 +459,13 @@ func (e *Engine) showQueue() {
 		v.Steps[i] = view.StripStep{Name: en.label, Status: en.status, Detail: en.detail, Hint: en.hint}
 	}
 	v.Count = len(shown)
-	e.showStrip(v)
+	d.showStrip(v)
 }
 
 // stopQueue forgets the work queue: at its end, at a new queue, and at a
 // touch that closes it.
-func (e *Engine) stopQueue() {
-	q := &e.strip.q
+func (d *deck) stopQueue() {
+	q := &d.strip.q
 	q.run, q.steps, q.ended, q.finished = 0, nil, false, nil
 	q.gen++
 	for _, t := range []*clock.Timer{&q.timer, &q.failTimer} {
@@ -479,11 +479,11 @@ func (e *Engine) stopQueue() {
 // showSteps shows a strip view of steps. The focus is the first failed
 // step, else the first step that runs. Only MaxStripSteps steps show: a
 // focus step after them takes the last place.
-func (e *Engine) showSteps(kind view.StripKind, title string, steps []core.Step, reason string) {
-	if e.mode != nil {
+func (d *deck) showSteps(kind view.StripKind, title string, steps []core.Step, reason string) {
+	if d.mode != nil {
 		return
 	}
-	s := &e.strip
+	s := &d.strip
 	s.gen++
 	if s.timer != nil {
 		s.timer.Stop()
@@ -511,12 +511,12 @@ func (e *Engine) showSteps(kind view.StripKind, title string, steps []core.Step,
 		v.Focus = view.MaxStripSteps - 1
 		v.Steps[v.Focus] = view.StripStep{Name: steps[focus].Name, Status: view.StepStatus(steps[focus].Status)}
 	}
-	e.showStrip(v)
+	d.showStrip(v)
 }
 
 // showStrip shows a strip view over the four panels.
-func (e *Engine) showStrip(v view.Strip) {
-	s := &e.strip
+func (d *deck) showStrip(v view.Strip) {
+	s := &d.strip
 	s.gen++
 	if s.timer != nil {
 		s.timer.Stop()
@@ -529,12 +529,12 @@ func (e *Engine) showStrip(v view.Strip) {
 		p.Part = i
 		f.Panels[i] = view.Panel{Kind: view.PanelStrip, Strip: p, Last: i == view.Panels-1}
 	}
-	e.d.Surface.DrawStrip(f)
+	d.surface.DrawStrip(f)
 }
 
 // hideStrip takes the strip view away: the panels show again.
-func (e *Engine) hideStrip() {
-	s := &e.strip
+func (d *deck) hideStrip() {
+	s := &d.strip
 	s.gen++
 	if s.timer != nil {
 		s.timer.Stop()
@@ -544,25 +544,25 @@ func (e *Engine) hideStrip() {
 		return
 	}
 	s.on = false
-	e.drawStrip()
+	d.drawStrip()
 }
 
 // stripInput closes the strip view at a touch of the strip, a dial push
 // or a dial turn. It tells if the event did only that: a touch and a
 // push do nothing else.
-func (e *Engine) stripInput(kind int) bool {
-	if !e.strip.on || e.mode != nil {
+func (d *deck) stripInput(kind int) bool {
+	if !d.strip.on || d.mode != nil {
 		return false
 	}
 	switch kind {
 	case stripTouch, stripPush:
 		// A touch closes the work queue: it does not come back.
-		e.stopQueue()
-		e.hideStrip()
+		d.stopQueue()
+		d.hideStrip()
 		return true
 	case stripTurn:
-		e.stopQueue()
-		e.hideStrip()
+		d.stopQueue()
+		d.hideStrip()
 	}
 	return false
 }

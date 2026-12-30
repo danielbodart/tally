@@ -43,20 +43,20 @@ type hold struct {
 }
 
 // chord takes the push (down) or release of a chord dial.
-func (e *Engine) chord(i int, down bool) {
-	h := &e.holds[i]
+func (d *deck) chord(i int, down bool) {
+	h := &d.holds[i]
 	if down {
-		now := e.d.Clock.Now()
+		now := d.e.now()
 		*h = hold{down: true, at: now}
-		o := &e.holds[otherChordDial(i)]
+		o := &d.holds[otherChordDial(i)]
 		if !o.down || o.chord || now.Sub(o.at) > ChordWindow {
 			return
 		}
 		h.chord, o.chord = true, true
-		if e.mode == nil {
-			e.enter()
+		if d.mode == nil {
+			d.enter()
 		} else {
-			e.mode.chordHeld()
+			d.mode.chordHeld()
 		}
 		return
 	}
@@ -66,12 +66,12 @@ func (e *Engine) chord(i int, down bool) {
 	h.down = false
 	if !h.chord {
 		if !h.quiet {
-			e.press(i)
+			d.press(i)
 		}
 		return
 	}
-	if m := e.mode; m != nil && m.armed {
-		e.leave(true, "chord")
+	if m := d.mode; m != nil && m.armed {
+		d.leave(true, "chord")
 	}
 }
 

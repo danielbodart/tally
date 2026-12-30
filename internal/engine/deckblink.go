@@ -36,33 +36,33 @@ func blinks(k view.Key) bool {
 }
 
 // blinkTone gives a key view in the phase of the blink.
-func (e *Engine) blinkTone(k view.Key) view.Key {
-	if e.blink.off && blinks(k) {
+func (d *deck) blinkTone(k view.Key) view.Key {
+	if d.blink.off && blinks(k) {
 		k.Face.Tone = "idle"
 	}
 	return k
 }
 
 // blinkRate is the rate of the look that shows.
-func (e *Engine) blinkRate() theme.BlinkLayout {
-	if e.mode != nil {
-		l, _ := e.mode.shown()
+func (d *deck) blinkRate() theme.BlinkLayout {
+	if d.mode != nil {
+		l, _ := d.mode.shown()
 		return l.Theme.Blink
 	}
-	return e.look.Theme.Blink
+	return d.e.look.Theme.Blink
 }
 
 // shouldBlink tells if the clock must run.
-func (e *Engine) shouldBlink() bool {
-	if e.sleep.asleep {
+func (d *deck) shouldBlink() bool {
+	if d.sleep.asleep {
 		return false
 	}
-	if e.mode != nil {
-		if _, pattern := e.mode.shown(); pattern {
+	if d.mode != nil {
+		if _, pattern := d.mode.shown(); pattern {
 			return false
 		}
 	}
-	for _, k := range e.keyViews {
+	for _, k := range d.keyViews {
 		if blinks(k) {
 			return true
 		}
@@ -72,64 +72,64 @@ func (e *Engine) shouldBlink() bool {
 
 // syncBlink starts the clock when a key blinks, and stops it when none
 // does. A key view that changes calls it.
-func (e *Engine) syncBlink() {
-	run := e.shouldBlink()
+func (d *deck) syncBlink() {
+	run := d.shouldBlink()
 	switch {
-	case run && e.blink.timer == nil:
-		e.blink.off = false
-		e.scheduleBlink()
-	case !run && e.blink.timer != nil:
-		e.stopBlink()
-	case run && e.blinkRate() != e.blink.rate:
+	case run && d.blink.timer == nil:
+		d.blink.off = false
+		d.scheduleBlink()
+	case !run && d.blink.timer != nil:
+		d.stopBlink()
+	case run && d.blinkRate() != d.blink.rate:
 		// The configuration mode changed the rate: the phase that shows
 		// starts again with the new time.
-		e.scheduleBlink()
+		d.scheduleBlink()
 	}
 }
 
 // stopBlink stops the clock. The blinking keys show their state again.
-func (e *Engine) stopBlink() {
-	e.blink.gen++
-	if e.blink.timer != nil {
-		e.blink.timer.Stop()
-		e.blink.timer = nil
+func (d *deck) stopBlink() {
+	d.blink.gen++
+	if d.blink.timer != nil {
+		d.blink.timer.Stop()
+		d.blink.timer = nil
 	}
-	if e.blink.off {
-		e.blink.off = false
-		e.showBlinking()
+	if d.blink.off {
+		d.blink.off = false
+		d.showBlinking()
 	}
 }
 
 // scheduleBlink sets the clock for the end of the phase that shows.
-func (e *Engine) scheduleBlink() {
-	if e.blink.timer != nil {
-		e.blink.timer.Stop()
+func (d *deck) scheduleBlink() {
+	if d.blink.timer != nil {
+		d.blink.timer.Stop()
 	}
-	e.blink.gen++
-	g := e.blink.gen
-	r := e.blinkRate()
-	e.blink.rate = r
-	d := r.On
-	if e.blink.off {
-		d = r.Off
+	d.blink.gen++
+	g := d.blink.gen
+	r := d.blinkRate()
+	d.blink.rate = r
+	wait := r.On
+	if d.blink.off {
+		wait = r.Off
 	}
-	e.blink.timer = e.after(time.Duration(d*float64(time.Millisecond)), func() {
-		if g != e.blink.gen {
+	d.blink.timer = d.e.after(time.Duration(wait*float64(time.Millisecond)), func() {
+		if g != d.blink.gen {
 			return
 		}
-		e.blink.off = !e.blink.off
-		e.showBlinking()
-		if g == e.blink.gen {
-			e.scheduleBlink()
+		d.blink.off = !d.blink.off
+		d.showBlinking()
+		if g == d.blink.gen {
+			d.scheduleBlink()
 		}
 	})
 }
 
 // showBlinking sends the blinking keys again, in the phase that shows.
-func (e *Engine) showBlinking() {
-	for i, k := range e.keyViews {
+func (d *deck) showBlinking() {
+	for i, k := range d.keyViews {
 		if blinks(k) {
-			e.showKey(i)
+			d.showKey(i)
 		}
 	}
 }

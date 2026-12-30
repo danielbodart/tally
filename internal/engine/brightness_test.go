@@ -142,11 +142,11 @@ func TestBrightnessWaitsForTheMode(t *testing.T) {
 		}
 		g.settle()
 	}
-	g.e.post(func() { g.e.enter() })
+	g.e.post(func() { g.e.deck.enter() })
 	g.settle()
 	set("30")
 	set("+5")
-	g.e.post(func() { g.e.leave(false, "test") })
+	g.e.post(func() { g.e.deck.leave(false, "test") })
 	g.settle()
 	if p := g.s.panel(0); p.Level.Value != 35 {
 		t.Fatalf("after the mode %v, want 35", p.Level.Value)
@@ -156,12 +156,12 @@ func TestBrightnessWaitsForTheMode(t *testing.T) {
 		t.Fatalf("saves %+v", got)
 	}
 	// A saved edit in the mode wins.
-	g.e.post(func() { g.e.enter() })
+	g.e.post(func() { g.e.deck.enter() })
 	g.settle()
 	set("80")
 	g.e.post(func() {
-		g.e.mode.edit.Brightness = 60
-		g.e.leave(true, "test")
+		g.e.deck.mode.edit.Brightness = 60
+		g.e.deck.leave(true, "test")
 	})
 	g.settle()
 	if p := g.s.panel(0); p.Level.Value != 60 {

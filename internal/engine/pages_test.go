@@ -127,15 +127,15 @@ func TestPagesBackSkipsAPageThatNoLongerHolds(t *testing.T) {
 		t.Fatalf("back to a page that no longer holds: %q", label(g, 0))
 	}
 	// A loop of page.show keeps 16 pages at most.
-	g.e.post(func() { _ = g.e.pageDo(false, []string{"menu"}) })
+	g.e.post(func() { _ = g.e.deck.pageDo(false, []string{"menu"}) })
 	for i := 0; i < 20; i++ {
 		pressKey(g, 1)
 		pressKey(g, 0)
-		g.e.post(func() { _ = g.e.pageDo(false, []string{"menu"}) })
+		g.e.post(func() { _ = g.e.deck.pageDo(false, []string{"menu"}) })
 	}
 	g.settle()
 	var n int
-	g.e.post(func() { n = len(g.e.pages.history) })
+	g.e.post(func() { n = len(g.e.deck.pages.history) })
 	g.settle()
 	if n != maxPageHistory {
 		t.Fatalf("history %d", n)

@@ -40,20 +40,20 @@ type sleep struct {
 
 // startSleep watches the source of the sleep, if the config has one.
 // The watch ends with the bindings at the stop.
-func (e *Engine) startSleep() {
-	q := e.cfg.Sleep
+func (d *deck) startSleep() {
+	q := d.e.cfg.Sleep
 	if !q.IsSet() {
 		return
 	}
-	e.watch(q.Source, func(s state.State) { e.follow(s.Name) })
+	d.e.watch(q.Source, func(s state.State) { d.follow(s.Name) })
 }
 
 // follow takes a new state of the sleep's source: the deck sleeps in the
 // sleep's state, and wakes in any other. The log tells the state, for
 // example "deck sleeps: the display is off".
-func (e *Engine) follow(name string) {
-	q := e.cfg.Sleep
-	s := &e.sleep
+func (d *deck) follow(name string) {
+	q := d.e.cfg.Sleep
+	s := &d.sleep
 	why := "the " + q.Source.String() + " is " + name
 	if name == "" {
 		why = "the " + q.Source.String() + " is not " + q.State
@@ -63,18 +63,18 @@ func (e *Engine) follow(name string) {
 			return
 		}
 		// The configuration mode saves and ends, as on a lost deck.
-		if e.mode != nil {
-			e.leave(true, why)
+		if d.mode != nil {
+			d.leave(true, why)
 		}
 		// A chord dial that is down cannot press at its release.
-		e.holds = [config.DialCount]hold{}
+		d.holds = [config.DialCount]hold{}
 		// A key hold ends without its action; its release does nothing.
-		e.stopGestures(true)
+		d.stopGestures(true)
 		s.asleep, s.quiet = true, false
-		e.d.Surface.SetAsleep(true)
+		d.surface.SetAsleep(true)
 		// The blink stops, so that no timer runs while the deck sleeps.
-		e.syncBlink()
-		e.log("deck sleeps: " + why)
+		d.syncBlink()
+		d.e.log("deck sleeps: " + why)
 		return
 	}
 	if !s.asleep {
@@ -82,26 +82,26 @@ func (e *Engine) follow(name string) {
 		return
 	}
 	s.asleep = false
-	e.d.Surface.SetAsleep(false)
-	e.syncBlink()
-	e.log("deck wakes: " + why)
+	d.surface.SetAsleep(false)
+	d.syncBlink()
+	d.e.log("deck wakes: " + why)
 }
 
 // swallow tells if an input event must not act: while the deck sleeps
 // (the event wakes it), in the quiet time after a wake by the deck, and
 // for the release of a push that was swallowed.
-func (e *Engine) swallow(ev input.Event) bool {
-	s := &e.sleep
-	q := e.cfg.Sleep
-	now := e.d.Clock.Now()
+func (d *deck) swallow(ev input.Event) bool {
+	s := &d.sleep
+	q := d.e.cfg.Sleep
+	now := d.e.now()
 	if s.asleep {
 		s.asleep, s.quiet = false, true
 		s.woke, s.until = now, now.Add(ms(q.QuietMs))
 		s.extend(ev, now, q)
 		s.mark(ev)
-		e.d.Surface.SetAsleep(false)
-		e.syncBlink()
-		e.log("deck wakes: " + cause(ev))
+		d.surface.SetAsleep(false)
+		d.syncBlink()
+		d.e.log("deck wakes: " + cause(ev))
 		return true
 	}
 	if s.quiet {

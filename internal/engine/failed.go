@@ -82,21 +82,21 @@ func containsKey(l []*commandKey, c *commandKey) bool {
 // queue that ended: the strip shows its controls again. A touch, a push
 // and a turn close the queue by the rules of the strip view (see
 // stripInput).
-func (e *Engine) clearFailures(k input.Kind) {
+func (d *deck) clearFailures(k input.Kind) {
 	switch k {
 	case input.KeyDown, input.DialDown, input.DialTurn, input.StripTap:
 	default:
 		return
 	}
-	marks := e.failed
-	e.failed = nil
+	marks := d.e.failed
+	d.e.failed = nil
 	for _, c := range marks {
 		c.clearFailed()
 	}
-	if k == input.KeyDown && e.strip.q.run != 0 && e.strip.q.ended && e.mode == nil {
-		e.stopQueue()
-		if e.strip.on && e.strip.v.Queue {
-			e.hideStrip()
+	if k == input.KeyDown && d.strip.q.run != 0 && d.strip.q.ended && d.mode == nil {
+		d.stopQueue()
+		if d.strip.on && d.strip.v.Queue {
+			d.hideStrip()
 		}
 	}
 }
