@@ -59,12 +59,10 @@ func (x *Executor) run(ctx context.Context, ref ActionRef, vars Vars, progress P
 	}
 	if progress != nil {
 		progress(path, StepRunning, Result{})
-		r := x.leaf(ctx, ref, vars)
-		st := StepDone
-		if r.Failed() {
-			st = StepFailed
-		}
-		progress(path, st, r)
+		r := x.leaf(WithNote(ctx, func(st StepStatus, detail string) {
+			progress(path, st, Result{Notice: detail})
+		}), ref, vars)
+		progress(path, EndOf(r), r)
 		return r
 	}
 	return x.leaf(ctx, ref, vars)
@@ -268,7 +266,15 @@ func (x *Executor) wait(ctx context.Context, w Wait) Result {
 		}
 		return Result{Name: name}
 	}
-	s, err := x.waitState(ctx, w.Source, func(s state.State) bool { return s.Name == w.State }, w.Timeout, w.Every)
+	// A wait on a source checks: it shows each state that it sees.
+	Checking(ctx, "")
+	s, err := x.waitState(ctx, w.Source, func(s state.State) bool {
+		if s.Name == w.State {
+			return true
+		}
+		Checking(ctx, s.Name)
+		return false
+	}, w.Timeout, w.Every)
 	if err != nil {
 		return Result{Name: name, Code: 1, Stderr: err.Error()}
 	}
@@ -277,10 +283,17 @@ func (x *Executor) wait(ctx context.Context, w Wait) Result {
 
 // sleep waits for d, parked. It is false when ctx ended.
 func (x *Executor) sleep(ctx context.Context, d time.Duration) bool {
-	unpark := x.park()
+	return SleepParked(ctx, x.clock(), x.park, d)
+}
+
+// SleepParked waits for d on clk, parked (see Executor.Park): a test
+// that settles does not wait for it, and moves the clock. It is false
+// when ctx ended first.
+func SleepParked(ctx context.Context, clk clock.Clock, park func() (unpark func()), d time.Duration) bool {
+	unpark := park()
 	done := make(chan struct{})
 	var once sync.Once
-	t := x.clock().AfterFunc(d, func() {
+	t := clk.AfterFunc(d, func() {
 		once.Do(func() {
 			unpark()
 			close(done)

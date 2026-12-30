@@ -172,11 +172,13 @@ func (h *Host) OnLoop(f func()) {
 	h.Settle()
 }
 
-// Settle waits until the host has no work but parked work.
+// Settle waits until the host has no work but parked work. A test
+// goroutine that runs an action (Run) is not work, but its parked
+// sleeps count: so the test is "no more busy than parked".
 func (h *Host) Settle() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for h.busy != h.parked {
+	for h.busy > h.parked {
 		h.cond.Wait()
 	}
 }
@@ -285,6 +287,11 @@ func (h *Host) Post(f func()) {
 	case h.wake <- struct{}{}:
 	default:
 	}
+}
+
+// Sleep waits on the fake clock, parked, as the engine's does.
+func (h *Host) Sleep(ctx context.Context, d time.Duration) bool {
+	return core.SleepParked(ctx, h.timers, h.Park, d)
 }
 
 func (h *Host) Spawn(work func(ctx context.Context) func()) {
@@ -442,6 +449,15 @@ func (h *Host) Do(ref core.ActionRef, then func(core.Result)) {
 
 // Run runs an action from the test goroutine and gives its result.
 func (h *Host) Run(ref core.ActionRef) core.Result { return h.exec.Run(h.ctx, ref, nil) }
+
+// DoNoted runs an action as Do does, and gives note what its leaf
+// tells by core.Sent and core.Checking.
+func (h *Host) DoNoted(ref core.ActionRef, note core.Note, then func(core.Result)) {
+	h.Spawn(func(ctx context.Context) func() {
+		r := h.exec.Run(core.WithNote(ctx, note), ref, nil)
+		return func() { then(r) }
+	})
+}
 
 func (h *Host) Fire(topic string) {
 	h.fires = append(h.fires, topic)

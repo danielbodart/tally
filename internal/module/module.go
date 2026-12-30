@@ -122,6 +122,10 @@ type Host interface {
 	Spawn(work func(ctx context.Context) func())
 	// After runs f on the loop after d.
 	After(d time.Duration, f func()) clock.Timer
+	// Sleep waits for d on the clock, parked: a Settle does not wait
+	// for it, so a test that settles can move the clock. It is false
+	// when ctx ended first. It is safe from any goroutine.
+	Sleep(ctx context.Context, d time.Duration) bool
 	// Source gives a source by name. Call it in Mount.
 	Source(name string, s core.Source)
 	// Action gives an action by name. Call it in Mount.

@@ -22,6 +22,15 @@ const (
 	// StepSkipped is a step of then after a failure, or the step of an
 	// if that does not run.
 	StepSkipped
+	// StepSent is a step whose command went out: the action now checks
+	// that it took effect (see Sent).
+	StepSent
+	// StepChecking is a step that checks its effect, with a detail such
+	// as "warming" (see Checking).
+	StepChecking
+	// StepUnchecked is a step that ended well but cannot check its
+	// effect, such as an IR code: "no check" (see Result.Unchecked).
+	StepUnchecked
 )
 
 // Step is one leaf of an action: a leaf action or a wait. Its Path is
@@ -31,9 +40,57 @@ type Step struct {
 	Path, Name string
 	Status     StepStatus
 	// Reason is why a failed step failed: the last line of its error
-	// output, else its code.
+	// output, else its code. For a step that checks, it is the detail of
+	// the check, such as "warming".
 	Reason string
 }
+
+// Finished tells if a step will not change again.
+func (s StepStatus) Finished() bool {
+	switch s {
+	case StepDone, StepFailed, StepSkipped, StepUnchecked:
+		return true
+	}
+	return false
+}
+
+// EndOf gives the status of a leaf that ended with r.
+func EndOf(r Result) StepStatus {
+	switch {
+	case r.Failed():
+		return StepFailed
+	case r.Unchecked:
+		return StepUnchecked
+	}
+	return StepDone
+}
+
+// stepNote is the key of the Note of a leaf in its context.
+type stepNote struct{}
+
+// Note tells what a leaf action does now, for the work queue on the
+// strip and the action log. Actions call it through Sent and Checking.
+type Note func(status StepStatus, detail string)
+
+// WithNote gives a context whose leaf actions tell note what they do.
+func WithNote(ctx context.Context, note Note) context.Context {
+	return context.WithValue(ctx, stepNote{}, note)
+}
+
+func noteOf(ctx context.Context, status StepStatus, detail string) {
+	if n, ok := ctx.Value(stepNote{}).(Note); ok && n != nil {
+		n(status, detail)
+	}
+}
+
+// Sent tells that the command of an action went out, and that the
+// action now checks that it took effect. An action that checks calls
+// it; the step then shows "sent" until the action ends.
+func Sent(ctx context.Context) { noteOf(ctx, StepSent, "") }
+
+// Checking tells what the check of an action sees now, such as
+// "warming". It is safe to call it often: the engine shows the last.
+func Checking(ctx context.Context, detail string) { noteOf(ctx, StepChecking, detail) }
 
 // Composite tells if an action has more than one step: an all or a
 // then with two leaves or more, or an if (its test is a step too). A
@@ -136,6 +193,8 @@ func StepsOf(ref ActionRef, vars Vars, r Result) []Step {
 			st.Status = StepSkipped
 		case r.Failed():
 			st.Status, st.Reason = StepFailed, Reason(r)
+		case r.Unchecked:
+			st.Status = StepUnchecked
 		}
 		out = append(out, st)
 	}
