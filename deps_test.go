@@ -146,6 +146,12 @@ var never = []struct {
 // only its adapter file. Another module cannot.
 var codecs = []struct{ driver, module string }{{"driver/ir", "internal/modules/ir"}}
 
+// simulator is the simulator of the play room (docs/simulator.md). It
+// is wiring: it takes the place of the drivers of the room. It may read
+// the wire format of a codec driver, as a real device reads the IR
+// frames. It imports no other driver.
+const simulator = "internal/app/sim"
+
 // codecDrivers gives the drivers of codecs.
 func codecDrivers() []string {
 	var out []string
@@ -211,7 +217,8 @@ func violations(files []goFile) []string {
 				bad(f, imp, "a module never imports another module")
 			}
 			// The deck driver belongs to the deck adapter, below.
-			if p != "" && under(p, "driver") && !under(p, "driver/streamdeck") && !under(f.pkg, "driver") {
+			simCodec := under(f.pkg, simulator) && slices.ContainsFunc(codecDrivers(), func(d string) bool { return under(p, d) })
+			if p != "" && under(p, "driver") && !under(p, "driver/streamdeck") && !under(f.pkg, "driver") && !simCodec {
 				if !under(f.pkg, "internal/modules") {
 					bad(f, imp, "only a module imports a driver")
 				} else if f.name != "net.go" && !f.tagged && !hasSystemSuffix(f.name) && !codecOf(p, f.pkg) {
@@ -340,6 +347,7 @@ func TestViolations(t *testing.T) {
 		{m("driver/ir", "ir.go", "syscall"), "driver/ir uses no system integration"},
 		{m("internal/modules/ir", "ir.go", "driver/lirc"), "only the adapter file"},
 		{m("internal/modules/cec", "cec.go", "driver/ir"), "only the adapter file"},
+		{m("internal/app/sim", "cec.go", "driver/cec"), "only a module imports a driver"},
 	} {
 		got := strings.Join(violations([]goFile{c.file}), "\n")
 		if !strings.Contains(got, c.want) {
@@ -359,6 +367,7 @@ func TestViolations(t *testing.T) {
 		m("internal/modules/atem/atemtest", "atemtest.go", "internal/modules/atem", "internal/testkit"),
 		m("internal/module/modtest", "modtest.go", "internal/module"),
 		m("internal/app", "app_linux.go", "internal/modules/audio", "internal/cli"),
+		m("internal/app/sim", "ir.go", "driver/ir", "internal/modules/ir"),
 		m("look/render/raster", "text.go", "look/render/internal/sfnt", "look/fonts"),
 		m("look/render", "render.go", "look/view", "look/theme", "jsfmt"),
 	} {

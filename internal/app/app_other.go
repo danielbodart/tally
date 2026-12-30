@@ -26,19 +26,29 @@ import (
 // Linux still checks. The IR emitters stay "absent": only Linux has
 // LIRC. The decks need a transport of the system; on
 // Windows that is the next step (docs/building-blocks.md, "Windows").
-func New(func(string)) cli.System {
+func New(log func(string)) cli.System { return With(log, Standard()) }
+
+// Standard gives the play-room drivers of the other systems: Denon
+// over telnet, and no CEC and no IR.
+func Standard() Drivers {
+	return Drivers{Denon: denon.Options{Dial: denon.Net}, CEC: cec.Kernel(), IR: ir.Options{}}
+}
+
+// With gives the wiring of the other systems with the play-room
+// drivers of d.
+func With(_ func(string), d Drivers) cli.System {
 	return cli.System{
 		Modules: []module.Module{
 			command.New(command.Options{}),
 			atem.New(atem.Options{Dial: atem.Net}),
-			denon.New(denon.Options{Dial: denon.Net}),
+			denon.New(d.Denon),
 			camera.New(camera.Options{}),
 			audio.New(audio.Options{}),
 			headset.New(headset.Options{}),
 			media.New(media.Options{}),
 			display.New(display.Options{}),
-			cec.New(cec.Kernel()),
-			ir.New(ir.Options{}),
+			cec.New(d.CEC),
+			ir.New(d.IR),
 		},
 		Decks: surface.HID{},
 	}

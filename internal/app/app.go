@@ -13,3 +13,18 @@
 // this package. To compose tally in Go with other modules, copy a file
 // of this package into your own main.go: see examples/avdeck.
 package app
+
+import (
+	"github.com/danielbodart/tally/internal/modules/cec"
+	"github.com/danielbodart/tally/internal/modules/denon"
+	"github.com/danielbodart/tally/internal/modules/ir"
+)
+
+// Drivers are the drivers of the play-room modules. Standard gives the
+// real ones of the system. The simulator of the room (package sim)
+// gives its own, so tally runs with no Denon, CEC bus or IR unit.
+type Drivers struct {
+	Denon denon.Options
+	CEC   cec.Options
+	IR    ir.Options
+}

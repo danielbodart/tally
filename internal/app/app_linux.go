@@ -24,20 +24,29 @@ import (
 // HDMI-CEC over the kernel CEC API (/dev/cec*), the IR emitters over
 // LIRC (/dev/lirc*), and the decks over hidraw. It does no I/O: each
 // driver opens when its module mounts.
-func New(log func(string)) cli.System {
+func New(log func(string)) cli.System { return With(log, Standard()) }
+
+// Standard gives the play-room drivers of Linux: Denon over telnet,
+// CEC over /dev/cec*, IR over /dev/lirc*.
+func Standard() Drivers {
+	return Drivers{Denon: denon.Options{Dial: denon.Net}, CEC: cec.Kernel(), IR: ir.LIRC()}
+}
+
+// With gives the wiring of Linux with the play-room drivers of d.
+func With(log func(string), d Drivers) cli.System {
 	players, closeBus := media.Linux(log)
 	return cli.System{
 		Modules: []module.Module{
 			command.New(command.Options{}),
 			atem.New(atem.Options{Dial: atem.Net}),
-			denon.New(denon.Options{Dial: denon.Net}),
+			denon.New(d.Denon),
 			camera.New(camera.Linux(log)),
 			audio.New(audio.Linux(log)),
 			headset.New(headset.Linux(log)),
 			media.New(players),
 			display.New(display.Linux(log)),
-			cec.New(cec.Kernel()),
-			ir.New(ir.LIRC()),
+			cec.New(d.CEC),
+			ir.New(d.IR),
 		},
 		Decks: surface.HID{},
 		Close: closeBus,
