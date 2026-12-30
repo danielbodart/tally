@@ -86,6 +86,7 @@ What is built:
   | Denon volume, mute, sound mode, `denon.raw` | No check yet. |
 
 - **Key colours**: a live source shows its logo in its brand colour. Google TV is white. The PC shows the Steam logo: READY in grey, and Steam grey (`#C7D5E0`) when live.
+  A live key has a white border and the word LIVE in white, with a small green dot before it (`theme.key.liveDot`). The dot is the same as the live dot in the input view.
 - **All off**: a hold puts the devices in standby. The key shows ON while the Denon, the projector, Sky, Google TV, the Blu-ray player or the Switch is on. It shows OFF when they are all off.
   The PC does not count, because the Pi never turns off. While the hold runs, the key shows "…" and the strip shows "ALL OFF · PI STAYS ON".
 - **Lights**: a key with the word OFFLINE. It has no action yet.
