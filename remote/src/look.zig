@@ -3,6 +3,7 @@
 const std = @import("std");
 const vector = @import("vector.zig");
 const wire = @import("wire.zig");
+const pixels = @import("pixels.zig");
 const W = wire.max_w;
 const H = wire.max_h;
 const Screen = *[W * H]u16;
@@ -85,13 +86,13 @@ pub fn textMiddle(out: Screen, font: Font, x: i32, y: i32, s: []const u8, color:
 /// The bar at the bottom while tally does not answer. The last book stays above it.
 pub fn gone(out: Screen) void {
     const top = H - 26;
-    @memset(out[top * W ..], 0);
+    pixels.fill(out[top * W ..], 0);
     draw(out, .mark, 8, top + 8, null);
     _ = text(out, .title, 23, top + 19, "NO CONNECTION", white);
 }
 /// The screen before the first book.
 pub fn nothing(out: Screen, is_gone: bool) void {
-    @memset(out, 0);
+    pixels.fill(out, 0);
     draw(out, .panel, 0, 0, null);
     textMiddle(out, .value, W / 2, 143, if (is_gone) "No connection" else "Waiting for tally", white);
     textMiddle(out, .soft, W / 2, 166, if (is_gone) "tally does not answer" else "The pages come soon", dim);

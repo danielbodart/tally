@@ -166,6 +166,7 @@ pub const Link = struct {
             l.peer = f.session;
             l.root = null;
             l.feedback = null;
+            l.drop(); // its Root starts the load again
         }
         l.heard = t;
         switch (f.message) {
@@ -239,7 +240,7 @@ pub const Link = struct {
         }
         if (!l.store.fits(block.len)) {
             l.store.markBook(l.shown);
-            l.store.markBook(l.root.?.book);
+            if (l.root) |r| l.store.markBook(r.book);
             l.store.mark(l.keys);
             l.store.clean();
         }
@@ -250,6 +251,9 @@ pub const Link = struct {
     /// Ends the load. The last book stays, and the next Root starts again.
     fn stop(l: *Link, why: []const u8) void {
         if (!@import("builtin").is_test) @import("sys.zig").print("load: {s}\n", .{why});
+        l.drop();
+    }
+    fn drop(l: *Link) void {
         for (&l.slots) |*s| s.id = 0;
         l.loading = false;
         l.look = false;
@@ -682,6 +686,31 @@ test "a tally that started again: its book shows, and it takes the events" {
     try testing.expect(r.link.event(.{ .kind = .tap, .touch = 5 }, r.peer.now, r.peer.now));
     r.peer.run(r.link, 250_000);
     try testing.expectEqual(1, r.peer.events.items.len);
+    try r.expectShown(r.peer.book);
+}
+test "tally starts again during a load, and the store is full" {
+    const r = try Rig.init(.{ .blocks = undefined });
+    defer r.deinit();
+    const shown = makeBook(r.peer.blocks, 1, 1, 1);
+    r.peer.book = shown;
+    r.link.start(9, 0);
+    r.peer.run(r.link, 300_000);
+    var n: u32 = 0;
+    while (r.link.store.fits(4)) : (n += 1) _ = r.link.store.put(wire.idOf(std.mem.asBytes(&n)), std.mem.asBytes(&n));
+    r.peer.gen = 2;
+    r.peer.book = makeBook(r.peer.blocks, 2, 1, 1);
+    const block = r.peer.blocks.get(r.peer.book).?;
+    var b: [wire.max_frame]u8 = undefined;
+    r.link.receive(wire.encode(77, .{ .root = .{ .gen = 2, .book = r.peer.book, .next = 1 } }, &b), r.peer.now);
+    try testing.expect(r.link.loading);
+    // A part of the block comes from the new session, before its Root.
+    r.link.receive(wire.encode(78, .{ .part = .{ .id = r.peer.book, .offset = 0, .total = @intCast(block.len), .bytes = block } }, &b), r.peer.now);
+    try testing.expect(!r.link.loading);
+    try r.expectShown(shown);
+    r.peer.session = 78;
+    r.peer.gen = 1;
+    r.peer.sayRoot();
+    r.peer.run(r.link, 200_000);
     try r.expectShown(r.peer.book);
 }
 test "a block that tally does not know ends the load until the next Root" {

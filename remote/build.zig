@@ -36,10 +36,11 @@ pub fn build(b: *std.Build) void {
             .single_threaded = true,
         }),
     });
+    bench.root_module.addAnonymousImport("faces.txt", .{ .root_source_file = b.path("tools/faces.txt") });
     b.step("bench", "Build the bench of the drawing, for the remote").dependOn(&b.addInstallArtifact(bench, .{}).step);
 
     const step = b.step("test", "Run the unit tests on this computer");
-    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "vector", "wire", "store", "link", "keys", "player", "look" }) |name| {
+    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "vector", "wire", "store", "link", "keys", "player", "look", "pixels" }) |name| {
         const t = b.addTest(.{
             .name = name,
             .root_module = b.createModule(.{

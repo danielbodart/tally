@@ -2,6 +2,7 @@
 //! Go writes the shapes (look/render/raster/vector.go gives the format). Each edge adds the area that it
 //! covers to a line of cells, and a running sum over the cells then gives the cover of each pixel.
 const std = @import("std");
+const pixels = @import("pixels.zig");
 
 pub const Target = struct { px: [*]u16, w: i32, h: i32, stride: usize };
 
@@ -228,7 +229,7 @@ fn paint(t: Target, s: Sink, row: i32, color: u16, alpha: u8) void {
         var end = x + 1;
         while (end < x1 and c[end] == 0) end += 1;
         if (cover == 32) {
-            @memset(out[x..end], color);
+            pixels.fill(out[x..end], color);
         } else if (cover != 0) {
             for (out[x..end]) |*p| p.* = mix(p.*, color, cover);
         }

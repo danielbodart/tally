@@ -3,6 +3,7 @@
 const std = @import("std");
 const wire = @import("wire.zig");
 const vector = @import("vector.zig");
+const pixels = @import("pixels.zig");
 const Id = wire.Id;
 
 /// The blocks lie one after the other. When the space is full, `clean` drops the ones that nothing uses, and
@@ -115,6 +116,8 @@ pub const Faces = struct {
     count: usize = 0,
     round: u32 = 0, // all zero at the start, so that the program file does not hold the pixels
     draws: u32 = 0,
+    clock: ?*const fn () i64 = null, // measures the time that the drawing took, in microseconds
+    draw_us: i64 = 0,
 
     const Slot = struct { id: Id = 0, at: u32 = 0, w: u16 = 0, h: u16 = 0, round: u32 = 0 };
 
@@ -143,12 +146,14 @@ pub const Faces = struct {
         f.slots[n] = .{ .id = id, .at = at, .w = face.w, .h = face.h, .round = f.round };
         f.count += 1;
         f.draws += 1;
+        const start = if (f.clock) |now| now() else 0;
         const px = f.px[at..][0..size];
-        @memset(px, 0);
+        pixels.fill(px, 0);
         for (0..face.shapes.len()) |i| {
             const s = face.shapes.at(i);
             _ = vector.fill(.{ .px = px.ptr, .w = face.w, .h = face.h, .stride = face.w }, store.get(s.shape) orelse continue, s.x, s.y, s.color, s.alpha);
         }
+        if (f.clock) |now| f.draw_us += now() - start;
         return .{ .px = px.ptr, .w = face.w, .h = face.h };
     }
     /// Where the slot before n ends.

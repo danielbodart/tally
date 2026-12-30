@@ -45,6 +45,12 @@ pub const Motor = struct {
         m.ms = ms;
         m.gap = @as(i64, gap_ms) * 1000;
     }
+    /// At once, after a crash: the chip goes to its rest state.
+    pub fn stop(m: *Motor) void {
+        var off = settings[settings.len - 1];
+        var w = [1]sys.I2c{.{ .addr = addr, .len = 2, .buf = &off }};
+        if (m.bus) |bus| _ = sys.i2c(bus, &w);
+    }
     pub fn refuse(m: *Motor) void {
         m.twice(30, 60);
     }

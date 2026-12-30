@@ -3,7 +3,7 @@
 //! It runs from RAM and writes nothing to flash.
 //! The display goes off after 30 seconds without use. A key wakes it and also works; a touch only wakes it.
 //! On battery, deep sleep follows 2 seconds later. A key or motion ends it.
-//! Arguments, all optional: milliseconds to run (0: no limit), screen, keys, touch, infrared, milliseconds
+//! Arguments, all optional: milliseconds to run (0: no limit; less: crash after that time, for a test), screen, keys, touch, infrared, milliseconds
 //! until the display goes off, another place for the power files, the own port, the address of tally, its port.
 const std = @import("std");
 const sys = @import("sys.zig");
@@ -23,12 +23,34 @@ comptime {
     _ = @import("kuser.zig");
 }
 
-/// A small crash message: Zig's own report needs threads and atomics.
+/// The screen, for the crash.
+var crash_screen: ?*Screen = null;
+var crashed = false;
+
+/// Says why the program ends, and switches off what would stay on. Zig's own report needs threads and atomics.
 fn crash(msg: []const u8, _: ?usize) noreturn {
-    sys.write(1, "crash: ");
-    sys.write(1, msg);
-    sys.write(1, "\n");
+    @setRuntimeSafety(false);
+    if (!crashed) { // not again, if this fails too
+        crashed = true;
+        sys.write(1, "crash: ");
+        sys.write(1, msg);
+        sys.write(1, "\n");
+        if (crash_screen) |s| s.sleep();
+        motor.stop();
+    }
     std.os.linux.exit_group(2);
+}
+fn onSignal(signal: std.os.linux.SIG) callconv(.c) void {
+    crash(switch (signal) {
+        .SEGV => "signal SEGV",
+        .BUS => "signal BUS",
+        .ILL => "signal ILL",
+        else => "signal FPE",
+    }, null);
+}
+fn catchSignals() void {
+    const action: std.os.linux.Sigaction = .{ .handler = .{ .handler = onSignal }, .mask = std.os.linux.sigemptyset(), .flags = 0 };
+    for ([_]std.os.linux.SIG{ .SEGV, .BUS, .ILL, .FPE }) |signal| _ = std.os.linux.sigaction(signal, &action, null);
 }
 pub const panic = std.debug.FullPanic(crash);
 pub const std_options: std.Options = .{ .enable_segfault_handler = false };
@@ -86,6 +108,18 @@ const Remote = struct {
     wake_at: i64 = 0,
     new_session: bool = false, // after a deep sleep
     find: ?struct { until: i64, next: i64, light: bool = false } = null, // "find me"
+
+    fds: [4]sys.PollFd, // keys, touch, motion, network
+    key_state: i32, // a second connection to the keys, for their state
+    // The touch driver of Linux 6.18 can miss a signal of the sensor. Then the lift never comes, or the
+    // sensor stays silent. "inhibited" on and off lets go of the touch and reads the sensor again.
+    inhibit: ?i32,
+    touched: i64, // the last touch event, or the last time the sensor was read again
+    last: i64, // the last step
+    on_battery: bool,
+    battery_since: i64,
+    source_at: i64, // when the power source was read
+    retry_at: i64, // deep sleep after one that failed
 
     /// The display must go on. The panel needs 0.15 s to start, so the key of the wake goes out first if tally
     /// answers at once.
@@ -208,6 +242,7 @@ const Remote = struct {
     fn touch(r: *Remote, t: i64) void {
         const x = scale(r.raw[0], r.max[0], W);
         const y = scale(r.raw[1], r.max[1], H);
+        if (!r.contact) player.lifted();
         if (r.dead_touch) {
             r.dead_touch = r.contact;
         } else if (r.contact and r.endFind()) {
@@ -280,6 +315,8 @@ const Remote = struct {
     fn draw(r: *Remote, t: i64) void {
         const moving = player.busy() and !r.info_on;
         const out = r.screen.begin();
+        const draws = faces.draws;
+        const draw_us = faces.draw_us;
         r.dirty = false;
         if (r.info_on) {
             info.draw(out, r.state, link.round_trip, r.screen.rate());
@@ -290,7 +327,7 @@ const Remote = struct {
             player.draw(out, t);
             if (r.state == .gone) look.gone(out);
         }
-        r.screen.show(moving);
+        r.screen.show(moving, faces.draws - draws, faces.draw_us - draw_us);
     }
     /// Goes to deep sleep. The time in it and before it counts for the page after the wake.
     fn deepSleep(r: *Remote) power_.Wake {
@@ -310,52 +347,9 @@ const Remote = struct {
         if (slept.wake != .alarm) r.wakeUp(t);
         return slept.wake;
     }
-};
 
-pub fn main(init: std.process.Init.Minimal) void {
-    var args = init.args.iterate();
-    _ = args.skip();
-    const run_ms = std.fmt.parseInt(i64, args.next() orelse "0", 10) catch 0;
-    const screen = Screen.open(args.next() orelse "/dev/fb0") orelse return sys.print("cannot open the screen\n", .{});
-    const keys_path = args.next() orelse "/dev/input/event0";
-    const key_fd = sys.open(keys_path, 0) orelse return sys.print("cannot open the keys\n", .{});
-    const touch_fd = sys.open(args.next() orelse "/dev/input/event2", 0) orelse return sys.print("cannot open the touch panel\n", .{});
-    sender.fd = sys.open(args.next() orelse "/dev/ir", 1) orelse return sys.print("cannot open the infrared transmitter\n", .{});
-    defer sender.finish();
-    const idle_ms = std.fmt.parseInt(i64, args.next() orelse "30000", 10) catch 30_000;
-    const power: power_.Power = .{ .root = args.next() orelse "" };
-    const own_port = std.fmt.parseInt(u16, args.next() orelse "5578", 10) catch 5578;
-    const address = std.Io.net.Ip4Address.parse(args.next() orelse "192.168.2.2", 0) catch return sys.print("wrong address\n", .{});
-    udp = .open(own_port, address.bytes, std.fmt.parseInt(u16, args.next() orelse "5578", 10) catch 5578);
-    info.power = power;
-    motor = .{ .fd = power.open("/dev/drv2605", 1), .bus = power.open("/dev/i2c-1", 2) };
-    motor.check("at the start");
-
-    const start = sys.now();
-    var r: Remote = .{ .screen = screen, .power = power, .max = .{ absMax(touch_fd, 0, 782), absMax(touch_fd, 1, 1009) }, .used = start, .off_at = start };
-    // A picture that stays on after the program ends looks like a freeze.
-    defer r.screen.sleep();
-    sys.print("start: pan={} drm={} touch 0-{d} x 0-{d}\n", .{ r.screen.can_pan, r.screen.drm, r.max[0], r.max[1] });
-
-    var fds = [_]sys.PollFd{ .{ .fd = key_fd }, .{ .fd = touch_fd }, .{ .fd = power.openMotion() }, .{ .fd = udp.fd } };
-    var last = start;
-    var on_battery = power.onBattery();
-    var battery_since = start;
-    var source_at = start; // when the power source was read
-    var retry_at = start;
-    // The touch driver of Linux 6.18 can miss a signal of the sensor. Then the lift never comes, or the
-    // sensor stays silent. "inhibited" on and off lets go of the touch and reads the sensor again.
-    const key_state = sys.open(keys_path, 0o4000) orelse key_fd;
-    const inhibit = sys.open("/sys/class/input/event2/device/inhibited", 1);
-    var touched = start; // the last touch event, or the last time the sensor was read again
-    info.battery(on_battery);
-    link.me.battery = info.charge() orelse 255;
-    link.me.on_power = !on_battery;
-    link.start(sys.random(), start);
-
-    while (true) {
-        const t = sys.now();
-        if (run_ms > 0 and t - start > run_ms * 1000) break;
+    /// What tally sent, and the timers of the link.
+    fn stepLink(r: *Remote, t: i64) void {
         for (0..64) |_| {
             var b: [64]u8 = undefined;
             link.receive(udp.receive(&b) orelse break, sys.now());
@@ -368,19 +362,22 @@ pub fn main(init: std.process.Init.Minimal) void {
         }
         if (link.buzz) |b| r.buzz(b, t);
         link.buzz = null;
+    }
+    /// The parts that change with the time.
+    fn stepUse(r: *Remote, t: i64) void {
         r.stepFind(t);
         motor.step(t);
         sender.step(t);
         keys.step(r.state, t);
         while (keys.next()) |a| r.act(a, t);
-        switch (player.step(t, t - last)) {
-            .hold => |s| Remote.event(.hold, s, t),
+        switch (player.step(t, t - r.last)) {
+            .hold => |s| event(.hold, s, t),
             else => {},
         }
-        last = t;
+        r.last = t;
         r.stepPad(t);
-        if (inhibit) |fd| if (t - touched > 2_000_000) {
-            touched = t;
+        if (r.inhibit) |fd| if (t - r.touched > 2_000_000) {
+            r.touched = t;
             if (r.contact) r.cancelTouch(t);
             sys.write(fd, "1");
             sys.write(fd, "0");
@@ -389,96 +386,208 @@ pub fn main(init: std.process.Init.Minimal) void {
             info.update(t);
             r.dirty = true;
         }
-        if (r.screen.on and t - r.used > idle_ms * 1000 and !sender.active() and !player.busy()) r.displayOff(t);
-        if (t - source_at > 1_000_000) {
-            source_at = t;
-            const now_battery = power.onBattery();
-            if (now_battery != on_battery) {
-                battery_since = t;
+    }
+    /// Reads the power source once a second, and goes to deep sleep when it is time.
+    fn stepPower(r: *Remote, t: i64) void {
+        if (t - r.source_at > 1_000_000) {
+            r.source_at = t;
+            const now_battery = r.power.onBattery();
+            if (now_battery != r.on_battery) {
+                r.battery_since = t;
                 sys.print("power: {s}\n", .{if (now_battery) "battery" else "external"});
                 motor.check("after a power change");
             }
-            on_battery = now_battery;
-            if (r.screen.on) info.battery(on_battery);
-            link.status(info.charge() orelse 255, !on_battery, t);
+            r.on_battery = now_battery;
+            if (r.screen.on) info.battery(now_battery);
+            link.status(info.charge() orelse 255, !now_battery, t);
         }
-        if (!r.wake_due and r.find == null and power_.due(.{
-            .battery_for = if (on_battery) t - battery_since else 0,
+        if (r.wake_due or r.find != null or !power_.due(.{
+            .battery_for = if (r.on_battery) t - r.battery_since else 0,
             .display_on = r.screen.on,
             .off_for = t - r.off_at,
             .unused_for = t - r.used,
-            .key_down = !r.screen.on and keyDown(key_state),
+            .key_down = !r.screen.on and keyDown(r.key_state),
             // A long cable can carry data but too little power: the remote then reports "battery".
             .touching = r.contact,
             .sending = sender.active() or sender.idle_at > t,
-            .retry_in = retry_at - t,
-        })) {
-            const wake = r.deepSleep();
-            last = sys.now();
-            touched = last;
-            source_at = 0;
-            if (wake == .failed) retry_at = last + 30_000_000;
+            .retry_in = r.retry_at - t,
+        })) return;
+        const wake = r.deepSleep();
+        r.last = sys.now();
+        r.touched = r.last;
+        r.source_at = 0;
+        if (wake == .failed) r.retry_at = r.last + 30_000_000;
+    }
+    /// How long to wait for the next input, in ms. `more`: there are faces to draw.
+    fn pause(r: *Remote, t: i64, more: bool) i32 {
+        if (more) return 0;
+        if (r.screen.on and !r.info_on and player.moving()) {
+            if (r.screen.drm) return 0; // the wait for the refresh sets the pace
+            // 12 ms for one frame: the panel shows about 85 frames each second.
+            return @intCast(12 - std.math.clamp(@divTrunc(sys.now() - t, 1000), 0, 12));
         }
-        // Without a book, the first moment decides between two pictures.
-        if (r.screen.on and (r.dirty or player.dirty) and !(player.count() == 0 and r.state == .waiting and !r.info_on)) r.draw(t);
-        const more = r.screen.on and player.prepare();
-
-        // 12 ms for one frame: the panel shows about 85 frames each second.
-        const spent: i32 = @intCast(std.math.clamp(@divTrunc(sys.now() - t, 1000), 0, 12));
-        // The wait for the refresh sets the pace on a DRM driver.
-        sys.poll(&fds, if (more) 0 else if (r.screen.on and !r.info_on and player.moving())
-            (if (r.screen.drm) 0 else 12 - spent)
-        else if (sender.active() or pad.busy() or keys.busy() or link.busy(t) or motor.more > 0 or r.wake_due)
-            10
-        else if (r.screen.on and player.blinks())
-            20
-        else if (r.info_on or r.find != null) 50 else 100);
-        for (&fds, 0..) |*f, i| {
-            if (f.revents & 0x11 == 0 or i == 3) continue; // data, or the other end is closed
+        if (sender.active() or pad.busy() or keys.busy() or link.busy(t) or motor.more > 0 or r.wake_due) return 10;
+        if (r.screen.on and player.blinks()) return 20;
+        return if (r.info_on or r.find != null) 50 else 100;
+    }
+    fn readInputs(r: *Remote) void {
+        for (r.fds[0..3], 0..) |*f, i| { // the network has its own step
+            if (f.revents & 0x11 == 0) continue; // data, or the other end is closed
             var ev: [16]sys.Event = undefined;
             const got = (sys.read(f.fd, std.mem.sliceAsBytes(&ev)) orelse 0) / @sizeOf(sys.Event);
             if (got == 0) {
                 f.fd = -1; // the end of a test file
                 continue;
             }
-            const now = sys.now();
+            const t = sys.now();
             if (i == 2) {
-                // Motion only wakes the display, and only on battery.
-                if (!r.screen.on and on_battery) for (ev[0..got]) |e| {
-                    if (e.type == 3 and e.code == 40 and e.value == 1 and now - r.off_at > 2_000_000) r.wakeUp(now);
-                };
+                r.motionEvents(ev[0..got], t);
                 continue;
             }
-            r.used = now;
-            if (i == 1) touched = now;
-            for (ev[0..got]) |e| switch (e.type) {
-                1 => if (i == 1 and e.code == 330) {
-                    r.contact = e.value != 0;
-                } else {
-                    if (e.value == 1 and !r.screen.on) {
-                        r.wakeUp(now);
-                        r.stepPad(now); // OK on a trackpad is a click, also for a wake
-                    }
-                    r.key(e.code, e.value, now);
-                    while (keys.next()) |a| r.act(a, now);
-                },
-                3 => if (i == 1) switch (e.code) {
-                    0, 1 => r.raw[e.code] = e.value,
-                    24 => r.contact = e.value > 0,
-                    else => {},
-                },
-                0 => if (i == 1) {
-                    if (!r.screen.on and r.contact) {
-                        r.wakeUp(now);
-                        r.dead_touch = true;
-                    }
-                    r.touch(now);
-                },
-                else => {},
-            };
+            r.used = t;
+            if (i == 1) r.touched = t;
+            for (ev[0..got]) |e| {
+                // Star and Home come from the touch driver too.
+                if (e.type == 1 and !(i == 1 and e.code == 330)) r.keyEvent(e, t) else if (i == 1) r.touchEvent(e, t);
+            }
         }
+    }
+    /// Motion only wakes the display, and only on battery.
+    fn motionEvents(r: *Remote, events: []const sys.Event, t: i64) void {
+        if (r.screen.on or !r.on_battery) return;
+        for (events) |e| if (e.type == 3 and e.code == 40 and e.value == 1 and t - r.off_at > 2_000_000) r.wakeUp(t);
+    }
+    fn keyEvent(r: *Remote, e: sys.Event, t: i64) void {
+        if (e.value == 1 and !r.screen.on) {
+            r.wakeUp(t);
+            r.stepPad(t); // OK on a trackpad is a click, also for a wake
+        }
+        r.key(e.code, e.value, t);
+        while (keys.next()) |a| r.act(a, t);
+    }
+    fn touchEvent(r: *Remote, e: sys.Event, t: i64) void {
+        switch (e.type) {
+            1 => r.contact = e.value != 0,
+            3 => switch (e.code) {
+                0, 1 => r.raw[e.code] = e.value,
+                24 => r.contact = e.value > 0,
+                else => {},
+            },
+            0 => {
+                if (!r.screen.on and r.contact) {
+                    r.wakeUp(t);
+                    r.dead_touch = true;
+                }
+                r.touch(t);
+            },
+            else => {},
+        }
+    }
+    /// The inputs of a test are at their end, and nothing is left to do.
+    fn ended(r: *Remote) bool {
+        return r.fds[0].fd < 0 and r.fds[1].fd < 0 and !player.busy() and !(r.screen.on and (r.dirty or player.dirty)) and
+            !sender.active() and !keys.busy() and link.waiting == 0;
+    }
+};
+
+const Arguments = struct {
+    run_ms: i64,
+    screen: [*:0]const u8,
+    keys: [*:0]const u8,
+    touch: [*:0]const u8,
+    infrared: [*:0]const u8,
+    idle_us: i64,
+    power: power_.Power,
+    own_port: u16,
+    tally: [4]u8,
+    port: u16,
+
+    fn read(init: std.process.Init.Minimal) ?Arguments {
+        var args = init.args.iterate();
+        _ = args.skip();
+        // The fields of a struct literal are read in this order.
+        return .{
+            .run_ms = number(i64, args.next(), 0),
+            .screen = args.next() orelse "/dev/fb0",
+            .keys = args.next() orelse "/dev/input/event0",
+            .touch = args.next() orelse "/dev/input/event2",
+            .infrared = args.next() orelse "/dev/ir",
+            .idle_us = number(i64, args.next(), 30_000) * 1000,
+            .power = .{ .root = args.next() orelse "" },
+            .own_port = number(u16, args.next(), 5578),
+            .tally = (std.Io.net.Ip4Address.parse(args.next() orelse "192.168.2.2", 0) catch return null).bytes,
+            .port = number(u16, args.next(), 5578),
+        };
+    }
+    fn number(comptime T: type, s: ?[]const u8, default: T) T {
+        return std.fmt.parseInt(T, s orelse return default, 10) catch default;
+    }
+};
+
+/// Opens the devices. Null, with a line in the log, if one that it needs is not there.
+fn open(a: Arguments) ?Remote {
+    const screen = Screen.open(a.screen, a.power) orelse return missing("the screen");
+    const key_fd = sys.open(a.keys, 0) orelse return missing("the keys");
+    const touch_fd = sys.open(a.touch, 0) orelse return missing("the touch panel");
+    sender.fd = sys.open(a.infrared, 1) orelse return missing("the infrared transmitter");
+    udp = .open(a.own_port, a.tally, a.port);
+    info.power = a.power;
+    motor = .{ .fd = a.power.open("/dev/drv2605", 1), .bus = a.power.open("/dev/i2c-1", 2) };
+    motor.check("at the start");
+    const t = sys.now();
+    return .{
+        .screen = screen,
+        .power = a.power,
+        .max = .{ absMax(touch_fd, 0, 782), absMax(touch_fd, 1, 1009) },
+        .used = t,
+        .off_at = t,
+        .fds = .{ .{ .fd = key_fd }, .{ .fd = touch_fd }, .{ .fd = a.power.openMotion() }, .{ .fd = udp.fd } },
+        .key_state = sys.open(a.keys, 0o4000) orelse key_fd,
+        .inhibit = a.power.open("/sys/class/input/event2/device/inhibited", 1),
+        .touched = t,
+        .last = t,
+        .on_battery = a.power.onBattery(),
+        .battery_since = t,
+        .source_at = t,
+        .retry_at = t,
+    };
+}
+fn missing(what: []const u8) ?Remote {
+    sys.print("cannot open {s}\n", .{what});
+    return null;
+}
+
+pub fn main(init: std.process.Init.Minimal) void {
+    const args = Arguments.read(init) orelse return sys.print("wrong address\n", .{});
+    var r = open(args) orelse return;
+    crash_screen = &r.screen;
+    catchSignals();
+    defer sender.finish();
+    // A picture that stays on after the program ends looks like a freeze.
+    defer r.screen.sleep();
+    sys.print("start: pan={} drm={} touch 0-{d} x 0-{d}\n", .{ r.screen.can_pan, r.screen.drm, r.max[0], r.max[1] });
+    faces.clock = sys.now;
+    info.battery(r.on_battery);
+    link.me.battery = info.charge() orelse 255;
+    link.me.on_power = !r.on_battery;
+    const start = r.last;
+    link.start(sys.random(), start);
+
+    while (!r.ended()) {
+        const t = sys.now();
+        if (args.run_ms > 0 and t - start > args.run_ms * 1000) break;
+        if (args.run_ms < 0 and t - start > -args.run_ms * 1000) @panic("a test");
+        r.stepLink(t);
+        r.stepUse(t);
+        if (r.screen.on and t - r.used > args.idle_us and !sender.active() and !player.busy()) r.displayOff(t);
+        r.stepPower(t);
+        // Without a book, the first moment decides between two pictures.
+        const undecided = player.count() == 0 and r.state == .waiting and !r.info_on;
+        if (r.screen.on and (r.dirty or player.dirty) and !undecided) r.draw(t);
+        const more = r.screen.on and player.prepare();
+        sys.poll(&r.fds, r.pause(t, more));
+        r.readInputs();
         if (r.wake_due and (keys.lates == 0 or sys.now() >= r.wake_at)) r.wakeNow();
-        if (fds[0].fd < 0 and fds[1].fd < 0 and !player.busy() and !(r.screen.on and (r.dirty or player.dirty)) and !sender.active() and !keys.busy() and link.waiting == 0) break;
     }
     r.screen.report("end");
 }

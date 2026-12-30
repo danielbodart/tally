@@ -182,7 +182,7 @@ def codes(data):
 
 
 class Remote:
-    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key"):
+    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000):
         self.folder, self.out, self.name, self.news, self.log, self.at = folder, out, name, news, "", 0
         path = lambda n: os.path.join(folder, n)
         open(path("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
@@ -192,10 +192,11 @@ class Remote:
         for f, v in {chip + "powersource": "battery" if battery else "usb", chip + "vbat": "4.05 0x0290", "sys/power/state": "", "dev/drv2605": "",
                      "sys/bus/i2c/devices/1-0019/xyz": "160 364 -1000", "proc/uptime": "11563.37 52477.74",
                      "proc/meminfo": "MemTotal: 61000 kB\nMemAvailable: 44032 kB", "mnt/data/x": "",
+                     "sys/class/backlight/ap3156_backlight/brightness": "", "sys/class/leds/tps6507x:white/brightness": "", "sys/class/input/event2/device/inhibited": "",
                      "sys/bus/i2c/devices/1-0034/time": "1000", "sys/bus/i2c/devices/1-0034/wakeup_event": event}.items():
             os.makedirs(os.path.dirname(path("root/" + f)), exist_ok=True)
             open(path("root/" + f), "w").write(v + ("\n" if v else ""))
-        self.pipes = []
+        self.pipes, self.code = [], 0
         for n in ("keys", "touch"):
             os.mkfifo(path(n))
             self.pipes.append(os.open(path(n), os.O_RDWR))
@@ -203,7 +204,7 @@ class Remote:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         exe = os.path.join(HERE, "..", "zig-out", "bin", "tally-remote")
-        args = ["50000", path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1])]
+        args = [str(limit), path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1])]
         self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
@@ -259,6 +260,10 @@ class Remote:
         with open(os.path.join(self.folder, name), "rb") as f:
             return f.read()
 
+    def dark(self):
+        """The last values of the backlight and of the key light are 0."""
+        return all(self.file("root/sys/class/" + f + "/brightness")[-2:] in (b"60", b"20", b"00") for f in ("backlight/ap3156_backlight", "leds/tps6507x:white"))
+
     def infrared(self):
         return codes(self.file("ir"))
 
@@ -301,7 +306,7 @@ class Remote:
             self.process.kill()
             code = "the program did not end"
         self.reader.join(5)
-        assert code == 0 and "crash" not in self.log, f"exit {code}"
+        assert code == self.code and (code or "crash" not in self.log), f"exit {code}"
 
 
 def started(t, r, **book):
@@ -647,9 +652,59 @@ def sim(_, r):
     r.wait("2 pages, page 1")
 
 
+def rest(t, r):
+    """After a finger that was cancelled, the next touch works."""
+    started(t, r)
+    r.finger(120, 60, True)  # between two items: the sensor says nothing more, and the program resets it
+    r.wait("touch: no signal for 2 s")
+    r.lift()
+    r.tap(60, 60)
+    r.wait(lambda: [e[2] for e in t.touches()] == [1])
+    r.finger(60, 60, True)
+    r.key(INFO)
+    r.wait("info screen on")
+    r.lift()
+    r.key(BACK)
+    r.wait("info screen off")
+    r.tap(180, 60)
+    r.wait(lambda: [e[2] for e in t.touches()] == [1, 2])
+    r.finger(60, 60, True)
+    t.muted = True
+    end = time.monotonic() + 6
+    while "gone" not in r.log and time.monotonic() < end:  # the finger moves a little, so the sensor is not reset
+        r.finger(60, 61, True)
+        time.sleep(0.2)
+    r.wait("tally: gone")
+    r.lift()
+    t.muted = False
+    r.wait("tally: connected")
+    r.tap(60, 180)
+    r.wait(lambda: [e[2] for e in t.touches()] == [1, 2, 3])
+
+
+def crash(t, r):
+    r.code = 2
+    started(t, r)
+    assert not r.dark()
+    r.wait("crash: a test")
+    r.process.wait(5)
+    assert r.dark(), "a light stays on"
+
+
+def signal(t, r):
+    """A signal of the processor also ends in the log."""
+    r.code = 2
+    started(t, r)
+    r.process.send_signal(11)
+    r.wait("crash: signal SEGV")
+    r.process.wait(5)
+    assert r.dark(), "a light stays on"
+
+
 SHORT_IDLE, ON_BATTERY = {"idle": 700}, {"idle": 300, "battery": True}
 CASES = {first: {}, alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
-         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300}}
+         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300},
+         rest: {}, crash: {"limit": -2000}, signal: {}}
 
 
 def run(qemu, out, case, options, peer=None):

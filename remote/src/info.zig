@@ -2,6 +2,7 @@
 const std = @import("std");
 const sys = @import("sys.zig");
 const look = @import("look.zig");
+const pixels = @import("pixels.zig");
 const State = @import("link.zig").State;
 const Power = @import("power.zig").Power;
 
@@ -85,7 +86,7 @@ pub const Info = struct {
     }
     /// `rate`: pictures per second in the last scroll, 0 when not known. `round_trip`: from a Hello to its answer.
     pub fn draw(i: *const Info, p: *[240 * 320]u16, state: State, round_trip: ?i64, rate: u32) void {
-        @memcpy(p, &still);
+        pixels.copy(p, &still);
         var b: [40]u8 = undefined;
         const line = struct {
             fn f(page: *[240 * 320]u16, x: i32, y: i32, s: []const u8) void {

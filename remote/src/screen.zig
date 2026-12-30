@@ -2,6 +2,8 @@
 const std = @import("std");
 const sys = @import("sys.zig");
 const wire = @import("wire.zig");
+const Power = @import("power.zig").Power;
+const pixels = @import("pixels.zig");
 const W = wire.max_w;
 const H = wire.max_h;
 const pages = 3;
@@ -23,7 +25,10 @@ pub const Screen = struct {
     light_due: bool = true, // the lights go on only after a new picture is there
 
     frames: u32 = 0,
-    draw_us: i64 = 0,
+    draw_us: i64 = 0, // without the faces
+    faces: u32 = 0, // that a frame had to draw first
+    faces_us: i64 = 0,
+    worst_faces: i64 = 0, // in one frame
     show_us: i64 = 0,
     copy_us: i64 = 0,
     worst: i64 = 0,
@@ -32,7 +37,7 @@ pub const Screen = struct {
     gap_us: i64 = 0, // time between frames in motion
     gaps: u32 = 0,
 
-    pub fn open(path: [*:0]const u8) ?Screen {
+    pub fn open(path: [*:0]const u8, power: Power) ?Screen {
         const fb = sys.open(path, 2) orelse return null;
         const map = sys.mapShared(fb, W * H * 2 * pages) orelse return null;
         var fix: [32]u32 = @splat(0); // struct fb_fix_screeninfo starts with a 16-byte name
@@ -48,8 +53,8 @@ pub const Screen = struct {
             .can_pan = has_pages and !drm,
             .scanout = if (drm and has_pages) .open() else .{ .page = 0 },
             .vinfo = vinfo,
-            .light = sys.open("/sys/class/backlight/ap3156_backlight/brightness", 1),
-            .key_light = sys.open("/sys/class/leds/tps6507x:white/brightness", 1),
+            .light = power.open("/sys/class/backlight/ap3156_backlight/brightness", 1),
+            .key_light = power.open("/sys/class/leds/tps6507x:white/brightness", 1),
         };
         // The panel keeps the boot logo until it is blanked and unblanked once.
         s.sleep();
@@ -78,8 +83,9 @@ pub const Screen = struct {
         s.page = if (s.can_pan) (s.page + 1) % pages else 0;
         return if (s.drm) &back else @ptrCast(s.map + s.page * W * H);
     }
-    /// Shows that frame. `moving`: the time from the last one counts for the speed.
-    pub fn show(s: *Screen, moving: bool) void {
+    /// Shows that frame. `moving`: the time from the last one counts for the speed. `faces` were not drawn
+    /// before, and took `faces_us` of the time.
+    pub fn show(s: *Screen, moving: bool, faces: u32, faces_us: i64) void {
         const drawn = sys.now();
         if (s.can_pan) {
             s.vinfo[5] = @intCast(s.page * H);
@@ -90,7 +96,7 @@ pub const Screen = struct {
             _ = sys.ioctl(s.fb, 0x40044620, @intFromPtr(&crtc)); // FBIO_WAITFORVSYNC
             const v = sys.now();
             s.scanout.update(s.map);
-            for (0..pages) |n| if (n == s.scanout.page orelse n) @memcpy((s.map + n * W * H)[0 .. W * H], &back);
+            for (0..pages) |n| if (n == s.scanout.page orelse n) pixels.copy((s.map + n * W * H)[0 .. W * H], &back);
             s.copy_us += sys.now() - v;
         }
         const t = sys.now();
@@ -100,9 +106,12 @@ pub const Screen = struct {
         }
         s.shown = t;
         s.frames += 1;
-        s.draw_us += drawn - s.began;
+        s.draw_us += drawn - s.began - faces_us;
+        s.faces += faces;
+        s.faces_us += faces_us;
+        s.worst_faces = @max(s.worst_faces, faces_us);
         s.show_us += t - drawn;
-        s.worst = @max(s.worst, t - s.began);
+        s.worst = @max(s.worst, t - s.began - faces_us);
         if (s.light_due) s.lights(true);
         s.light_due = false;
     }
@@ -113,7 +122,7 @@ pub const Screen = struct {
     }
     pub fn report(s: Screen, name: []const u8) void {
         const n = @max(s.frames, 1);
-        sys.print("{s}: {d} frames, draw {d} us, show {d} us, worst {d} us, copy {d} us, a frame each {d} us\n", .{ name, s.frames, @divTrunc(s.draw_us, n), @divTrunc(s.show_us, n), s.worst, @divTrunc(s.copy_us, n), @divTrunc(s.gap_us, @max(s.gaps, 1)) });
+        sys.print("{s}: {d} frames, draw {d} us, show {d} us, worst {d} us, copy {d} us, a frame each {d} us; {d} missing faces, {d} us, worst frame {d} us\n", .{ name, s.frames, @divTrunc(s.draw_us, n), @divTrunc(s.show_us, n), s.worst, @divTrunc(s.copy_us, n), @divTrunc(s.gap_us, @max(s.gaps, 1)), s.faces, s.faces_us, s.worst_faces });
     }
 };
 

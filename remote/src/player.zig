@@ -9,6 +9,7 @@ const Faces = store_.Faces;
 const Picture = store_.Picture;
 const Scroll = @import("scroll.zig").Scroll;
 const look = @import("look.zig");
+const pixels = @import("pixels.zig");
 const Id = wire.Id;
 pub const W = wire.max_w;
 pub const H = wire.max_h;
@@ -172,7 +173,7 @@ pub const Player = struct {
         return null;
     }
     pub fn touch(p: *Player, contact: bool, x: i32, y: i32, t: i64) Did {
-        if (p.lost) p.lost = contact;
+        if (!contact) p.lifted();
         if (p.lost or p.count() == 0) return .none;
         if (contact or p.down) p.dirty = true;
         if (contact and !p.down) {
@@ -233,7 +234,7 @@ pub const Player = struct {
     }
     /// The finger that is down does nothing more.
     pub fn cancel(p: *Player) void {
-        p.lost = p.lost or p.down;
+        p.lost = p.lost or p.down; // until `lifted`
         p.down = false;
         p.pressed = null;
         p.dirty = true;
@@ -241,6 +242,10 @@ pub const Player = struct {
             s.down = false;
             s.speed = 0;
         }
+    }
+    /// No finger is down any more, also when somebody else took its touch.
+    pub fn lifted(p: *Player) void {
+        p.lost = false;
     }
     fn holdUs(p: *const Player) i64 {
         const g = p.pageAt(p.at) orelse return 1;
@@ -323,7 +328,7 @@ pub const Player = struct {
 
     pub fn draw(p: *Player, out: Screen, t: i64) void {
         p.dirty = false;
-        @memset(out, 0);
+        pixels.fill(out, 0);
         const n = p.count();
         if (n == 0) return;
         p.faces.next();
@@ -334,7 +339,7 @@ pub const Player = struct {
         const shown = if (n > 1 and @abs(p.off) > W / 2) p.beside(side) else p.at;
         const g = p.pageAt(shown) orelse return;
         const top = viewHeight(g);
-        @memset(out[@intCast(top * W)..], 0);
+        pixels.fill(out[@intCast(top * W)..], 0);
         if (p.faces.get(p.store, g.title)) |title| blit(out, title, 0, top, H);
         if (n > 1 and g.bar >= 7) for (0..n) |i|
             look.draw(out, .page_dot, W - 10 - @as(i32, @intCast(n - i)) * 14, top + @divTrunc(@as(i32, g.bar) - 6, 2), if (i == shown) look.white else look.off_dot);
@@ -376,7 +381,7 @@ fn blit(out: Screen, img: Picture, x: i32, y: i32, bottom: i32) void {
     const n: usize = @intCast(x1 - x0);
     while (row < @min(y + img.h, bottom)) : (row += 1) {
         const from: usize = @intCast((row - y) * img.w + x0 - x);
-        @memcpy(out[@intCast(row * W + x0)..][0..n], img.px[from..][0..n]);
+        pixels.copy(out[@intCast(row * W + x0)..][0..n], img.px[from..][0..n]);
     }
 }
 /// The ring of an item: it grows from the top centre, clockwise. `full` has the whole ring, and this copies
@@ -389,9 +394,16 @@ fn reveal(out: Screen, full: Picture, x: i32, y: i32, bottom: i32, part: i64) vo
     const to: i32 = @intCast((@min(part, 1 << 16) * 2 * (w + h)) >> 16);
     var row: i32 = @max(-y, 0);
     while (row < @min(h, bottom - y)) : (row += 1) {
+        if (row >= band and row < h - band and w > 2 * band) { // only the two sides, and each one whole
+            for ([_]i32{ 0, w - band }) |col| if (place(if (col == 0) 0 else w - 1, row, w, h) < to) {
+                const from = std.math.clamp(x + col, 0, W);
+                const n: usize = @intCast(std.math.clamp(x + col + band, 0, W) - from);
+                if (n > 0) pixels.copy(out[@intCast((y + row) * W + from)..][0..n], full.px[@intCast(row * w + from - x)..][0..n]);
+            };
+            continue;
+        }
         var col: i32 = 0;
         while (col < w) : (col += 1) {
-            if (col == band and row >= band and row < h - band and w > 2 * band) col = w - band;
             if (x + col < 0 or x + col >= W or place(col, row, w, h) >= to) continue;
             out[@intCast((y + row) * W + x + col)] = full.px[@intCast(row * w + col)];
         }
@@ -405,7 +417,7 @@ fn place(col: i32, row: i32, w: i32, h: i32) i32 {
     const dn = h - 1 - row;
     const least = @min(@min(l, r), @min(up, dn));
     const half = @divTrunc(w, 2);
-    if (least == up) return @mod(col - half, 2 * (w + h));
+    if (least == up) return if (col >= half) col - half else col - half + 2 * (w + h);
     if (least == r) return half + row;
     if (least == dn) return half + h + r;
     return half + h + w + dn;
