@@ -34,9 +34,6 @@ type Item struct {
 	// it darker, for a key that is not a letter.
 	Cap string
 	Dim bool
-	// Line, when it is not "", is a line of text in place of Face, such as
-	// the text that a person types. Its start is cut if it is too long.
-	Line string
 	// Hold tells that a long touch acts. The ring grows round the item then.
 	Hold bool
 	// Waiting tells that tally waits for the device: a ring in the colour of

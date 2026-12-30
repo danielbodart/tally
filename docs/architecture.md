@@ -87,6 +87,11 @@ A public package imports no package of `internal/`. `building-blocks.md` ("Publi
 | `internal/golden` | Test helper: reads `testdata/golden`; `ComparePixels` is the pixel rule; `Diff.Residual`; `ReadPNG`. |
 | `driver/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, `New` (a `Transport` of another system), the `Deck` methods, `Event`, `Model`. `List` also gives other Elgato models, for the "found <models>" log. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
+| `internal/player` | The adapter of a player, such as the Harmony remote ([harmony-remote.md](harmony-remote.md)). `Show` takes a `view.Book` and never blocks. It draws the book into blocks, and gives the touches and keys. |
+| `internal/player/wire` | The messages and the blocks between tally and a player. It has no I/O. |
+| `internal/player/link` | One session with a player over a `Carrier`: the newest book, each event once and in order, the movement of a trackpad. |
+| `internal/player/udp` | The `Carrier` over the USB cable. |
+| `internal/player/playertest` | Tests only: a player in Go that can draw its screen, and a net that loses, repeats and delays frames. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |
 | `internal/testkit` | Fakes for tests: the surface, the topics, the covers and the log. They write text lines to a `Tape`. `testkit.Main` is the `TestMain` of each package: it fails when a goroutine of the tests lives on. It imports no module. |
 | `internal/modules/*/*test` | Tests only: the fakes of a module's drivers, in the module, so a delete of the module deletes them too. `commandtest.Runner`, `atemtest.Fade` and `Dial`, `lirctest.Device`, `cameratest.Cameras`, `mediatest.Media` and `Player`, `audiotest.Audio`, `cectest.Bus`. The fake headset dongle is in the tests of `engine`, `cli` and `transcript`. |

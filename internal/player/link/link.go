@@ -1,0 +1,359 @@
+// Package link keeps one session with a player (package wire). It makes
+// the player show the newest book, and it gives the events of the player:
+// each key and touch once and in order, and the movement on a trackpad.
+// It has no I/O: a Carrier takes the frames, and a clock gives the time.
+//
+// Frames can get lost, come twice or come late. Nothing here waits for an
+// answer: tally tells the newest book again and again, and the player asks
+// again for what it does not have.
+package link
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/internal/player/wire"
+)
+
+const (
+	// Every is the time between two Roots while the player is connected.
+	Every = time.Second
+	// Silence is how long a connected player says nothing before it is lost.
+	Silence = 3 * time.Second
+	// MaxAge is the greatest age of an event that still acts.
+	MaxAge = 500 * time.Millisecond
+	// ageUnit is the unit of wire.Event.Age.
+	ageUnit = 10 * time.Millisecond
+)
+
+// Carrier takes frames to and from the player. It can lose them.
+type Carrier interface {
+	// Send sends a frame. It does not wait for the player.
+	Send(frame []byte) error
+	// Receive gives the frames of the player. It closes at the end.
+	Receive() <-chan []byte
+	Close() error
+}
+
+// Output is what the session tells: a Connected, Lost, WrongVersion,
+// Event, Dropped or Pointer.
+type Output interface{ output() }
+
+// Connected tells that a player is there: a new one, one that started
+// again, or one that was lost. Its keys and buttons are up at this time.
+type Connected struct{ wire.Hello }
+
+// Lost tells that the player says nothing any more. A player that sleeps
+// is also silent, so this is no error. All keys and buttons are up then.
+type Lost struct{}
+
+// WrongVersion tells that the program on the player has another version
+// of the format. The session does not use that player.
+type WrongVersion struct{ Version byte }
+
+// Event is a key or a touch.
+type Event struct{ wire.Event }
+
+// Dropped is an event that came too late to act.
+type Dropped struct{ wire.Event }
+
+// Pointer is what changed on a trackpad since the last one.
+type Pointer struct {
+	X, Y, Wheel int
+	Taps, Holds int
+	Buttons     byte          // the buttons that are down now, as in wire.Pointer
+	Elapsed     time.Duration // the time on the player between the two
+}
+
+func (Connected) output()    {}
+func (Lost) output()         {}
+func (WrongVersion) output() {}
+func (Event) output()        {}
+func (Dropped) output()      {}
+func (Pointer) output()      {}
+
+// Blocks are the blocks of a book by their ids.
+type Blocks map[wire.ID][]byte
+
+type book struct {
+	gen    byte // 0 is no book
+	id     wire.ID
+	blocks Blocks
+}
+
+// Session is one session of tally with a player.
+type Session struct {
+	carrier Carrier
+	clk     clock.Clock
+	id      byte
+	out     func(Output)
+
+	mu            sync.Mutex
+	newest, shown book // shown has no blocks if tally does not know it
+	player        player
+	retired       map[byte]time.Time // the old sessions of the player, and their ends
+	badVersion    byte
+	beat, silence clock.Timer // nil while no player is connected
+	closed        bool
+	queue         []Output
+
+	outMu sync.Mutex // keeps the order of the outputs
+}
+
+// player is the session of the player.
+type player struct {
+	known     bool
+	connected bool
+	session   byte
+	heard     time.Time
+	hello     wire.Hello
+	next      byte // the Seq of the event that tally expects
+	pointer   *wire.Pointer
+}
+
+// New makes a session. Give each one another id than the last one, so that
+// the player can tell them apart. out gets the outputs one at a time. It
+// must be fast, and it may call Show.
+func New(c Carrier, clk clock.Clock, id byte, out func(Output)) *Session {
+	return &Session{carrier: c, clk: clk, id: id, out: out, retired: map[byte]time.Time{}}
+}
+
+// Run reads the frames until ctx or the carrier ends. It closes the carrier.
+func (s *Session) Run(ctx context.Context) {
+	defer s.close()
+	frames := s.carrier.Receive()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case f, ok := <-frames:
+			if !ok {
+				return
+			}
+			s.receive(f)
+		}
+	}
+}
+
+func (s *Session) close() {
+	s.mu.Lock()
+	s.closed = true
+	s.stopTimers()
+	s.mu.Unlock()
+	_ = s.carrier.Close()
+}
+
+// Show makes a book the newest one. blocks has every block of it, and does
+// not change after this.
+func (s *Session) Show(id wire.ID, blocks Blocks) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.newest.gen != 0 && s.newest.id == id {
+		return
+	}
+	s.newest = book{gen: after(s.newest.gen), id: id, blocks: blocks}
+	if s.player.connected {
+		s.sendRoot()
+	}
+}
+
+// after gives the number after n: 1 to 255, then 1 again.
+func after(n byte) byte { return n%255 + 1 }
+
+// ahead tells if the number b comes after a, at most half a round away.
+func ahead(a, b byte) bool {
+	d := (int(b) - int(a) + 255) % 255
+	return d > 0 && d < 128
+}
+
+func (s *Session) receive(frame []byte) {
+	session, m, err := wire.Decode(frame)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	s.take(session, m)
+	s.mu.Unlock()
+	s.deliver()
+}
+
+// deliver gives the outputs that wait. It holds no lock that Show needs.
+func (s *Session) deliver() {
+	s.outMu.Lock()
+	defer s.outMu.Unlock()
+	s.mu.Lock()
+	q := s.queue
+	s.queue = nil
+	s.mu.Unlock()
+	for _, o := range q {
+		s.out(o)
+	}
+}
+
+// take does a message of the player. Call it with mu held.
+func (s *Session) take(session byte, m wire.Message) {
+	if s.closed {
+		return
+	}
+	p := &s.player
+	hello, isHello := m.(wire.Hello)
+	if isHello && !s.meet(session, hello) {
+		return
+	}
+	if !p.known || session != p.session {
+		return
+	}
+	switch m.(type) {
+	case wire.Hello, wire.Want, wire.Event, wire.Pointer:
+	default:
+		return // a message to a player
+	}
+	p.heard = s.clk.Now()
+	if !p.connected {
+		p.connected = true
+		s.queue = append(s.queue, Connected{p.hello})
+		s.beat = s.clk.AfterFunc(Every, s.onBeat)
+		s.silence = s.clk.AfterFunc(Silence, s.onSilence)
+	}
+	switch m := m.(type) {
+	case wire.Hello:
+		s.sendRoot()
+	case wire.Want:
+		s.answer(m)
+	case wire.Event:
+		s.event(m)
+	case wire.Pointer:
+		s.pointer(m)
+	}
+}
+
+// meet does the part of a Hello that names the session of the player. It
+// is false for a Hello of an old session or of another version.
+func (s *Session) meet(session byte, h wire.Hello) bool {
+	if h.Version != wire.Version {
+		if s.badVersion != h.Version {
+			s.badVersion = h.Version
+			s.queue = append(s.queue, WrongVersion{h.Version})
+		}
+		return false
+	}
+	p := &s.player
+	now := s.clk.Now()
+	if !p.known || p.session != session {
+		if end, ok := s.retired[session]; ok && now.Sub(end) < Silence {
+			return false // it was late on its way
+		}
+		if p.known {
+			s.retired[p.session] = now
+		}
+		s.stopTimers()
+		*p = player{known: true, session: session, next: h.First}
+		s.badVersion = 0
+	} else if ahead(p.next, h.First) {
+		// The last session of tally acknowledged these events.
+		p.next = h.First
+	}
+	p.hello = h
+	if s.shown.gen != h.Shown {
+		s.shown = book{}
+		if s.newest.gen == h.Shown {
+			s.shown = s.newest
+		}
+	}
+	return true
+}
+
+func (s *Session) stopTimers() {
+	if s.beat != nil {
+		s.beat.Stop()
+		s.silence.Stop()
+		s.beat, s.silence = nil, nil
+	}
+}
+
+func (s *Session) onBeat() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.beat == nil {
+		return
+	}
+	s.sendRoot()
+	s.beat = s.clk.AfterFunc(Every, s.onBeat)
+}
+
+func (s *Session) onSilence() {
+	s.mu.Lock()
+	if s.silence != nil {
+		if left := Silence - s.clk.Now().Sub(s.player.heard); left > 0 {
+			s.silence = s.clk.AfterFunc(left, s.onSilence)
+		} else {
+			s.stopTimers()
+			s.player.connected = false
+			s.queue = append(s.queue, Lost{})
+		}
+	}
+	s.mu.Unlock()
+	s.deliver()
+}
+
+// send sends a message. A frame that does not go is as good as a lost one.
+func (s *Session) send(m wire.Message) { _ = s.carrier.Send(wire.Encode(s.id, m)) }
+
+func (s *Session) sendRoot() {
+	if s.newest.gen != 0 {
+		s.send(wire.Root{Gen: s.newest.gen, Book: s.newest.id, Next: s.player.next})
+	}
+}
+
+func (s *Session) answer(w wire.Want) {
+	b, ok := s.newest.blocks[w.ID]
+	if !ok {
+		b, ok = s.shown.blocks[w.ID]
+	}
+	if !ok {
+		s.send(wire.Part{ID: w.ID, Offset: w.Offset})
+		return
+	}
+	at := int(w.Offset)
+	for range min(int(w.Count), wire.Window) {
+		if at >= len(b) {
+			return
+		}
+		end := min(at+wire.PartSize, len(b))
+		s.send(wire.Part{ID: w.ID, Offset: uint16(at), Total: uint16(len(b)), Bytes: b[at:end]})
+		at = end
+	}
+}
+
+func (s *Session) event(e wire.Event) {
+	if e.Seq != 0 && e.Seq == s.player.next {
+		s.player.next = after(e.Seq)
+		if time.Duration(e.Age)*ageUnit > MaxAge {
+			s.queue = append(s.queue, Dropped{e})
+		} else {
+			s.queue = append(s.queue, Event{e})
+		}
+	}
+	s.send(wire.Ack{Next: s.player.next})
+}
+
+func (s *Session) pointer(m wire.Pointer) {
+	old := s.player.pointer
+	if old != nil && int16(m.Seq-old.Seq) <= 0 {
+		return
+	}
+	s.player.pointer = &m
+	if old == nil {
+		return
+	}
+	d := Pointer{
+		X: int(int16(m.X - old.X)), Y: int(int16(m.Y - old.Y)), Wheel: int(int16(m.Wheel - old.Wheel)),
+		Taps: int(m.Taps - old.Taps), Holds: int(m.Holds - old.Holds),
+		Buttons: m.Buttons, Elapsed: time.Duration(m.Millis-old.Millis) * time.Millisecond,
+	}
+	if (d != Pointer{Buttons: old.Buttons, Elapsed: d.Elapsed}) {
+		s.queue = append(s.queue, d)
+	}
+}

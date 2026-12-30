@@ -1,0 +1,138 @@
+// Package player shows a view.Book on a player: a remote with its own
+// screen (docs/harmony-remote.md, "The screen is a player"). It draws the
+// book into the blocks of package wire, and gives them to a session of
+// package link.
+//
+// Show only keeps the newest book and wakes the drawer. So the engine
+// never waits, and a book that a newer one replaced is never drawn.
+package player
+
+import (
+	"context"
+	"math/rand/v2"
+	"sync"
+
+	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/internal/player/link"
+	"github.com/danielbodart/tally/internal/player/wire"
+	"github.com/danielbodart/tally/look/render"
+	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/view"
+)
+
+// Vectors gives the shapes of an SVG: a *raster.Rasterizer.
+type Vectors interface {
+	Vectors(svg string, scale float64) ([]raster.Placed, error)
+}
+
+// Input is what a person does on the player, or a change of the link: a
+// Touch, a Key, or a link.Connected, link.Lost, link.WrongVersion,
+// link.Dropped or link.Pointer.
+type Input any
+
+// Touch is a tap or a hold of an item.
+type Touch struct {
+	Page, Item byte // view.Page.Name and view.Item.ID
+	Hold       bool
+}
+
+// Key is an event of a hard key.
+type Key struct {
+	Code uint16
+	Kind wire.Kind // KeyPress, KeyHold, KeyRepeat or KeyRelease
+}
+
+// keptPages is how many ids of pages the adapter knows. A touch can come
+// from a page that is not the newest one.
+const keptPages = 1000
+
+// Player is the adapter of one player.
+type Player struct {
+	drawer  *drawer
+	session *link.Session
+	out     func(Input)
+	log     func(string)
+	dirty   chan struct{} // the drawer has work
+
+	mu     sync.Mutex
+	newest view.Book
+	names  map[wire.ID]byte // the Name of each page that tally sent
+}
+
+// New makes the adapter of the player at a carrier. out gets the inputs one
+// at a time. It must be fast, and it may call Show. log writes one line.
+func New(r render.Renderer, v Vectors, c link.Carrier, clk clock.Clock, out func(Input), log func(string)) *Player {
+	p := &Player{drawer: newDrawer(r, v, log), out: out, log: log, dirty: make(chan struct{}, 1), names: map[wire.ID]byte{}}
+	p.session = link.New(c, clk, byte(rand.IntN(256)), p.input)
+	return p
+}
+
+// Show makes a book the newest one. It never blocks. The book must not
+// change after this.
+func (p *Player) Show(b view.Book) {
+	p.mu.Lock()
+	p.newest = b
+	p.mu.Unlock()
+	select {
+	case p.dirty <- struct{}{}:
+	default:
+	}
+}
+
+// Run draws and talks until ctx or the carrier ends. It closes the carrier.
+func (p *Player) Run(ctx context.Context) {
+	ctx, stop := context.WithCancel(ctx)
+	drawn := make(chan struct{})
+	go func() {
+		defer close(drawn)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-p.dirty:
+				p.draw()
+			}
+		}
+	}()
+	p.session.Run(ctx)
+	stop()
+	<-drawn
+}
+
+func (p *Player) draw() {
+	p.mu.Lock()
+	b := p.newest
+	p.mu.Unlock()
+	d, ok := p.drawer.book(b)
+	if !ok {
+		return
+	}
+	p.mu.Lock()
+	if len(p.names) > keptPages {
+		clear(p.names)
+	}
+	for id, name := range d.pages {
+		p.names[id] = name
+	}
+	p.mu.Unlock()
+	p.session.Show(d.id, d.blocks)
+}
+
+func (p *Player) input(o link.Output) {
+	e, ok := o.(link.Event)
+	switch {
+	case !ok:
+		p.out(o)
+	case e.Kind == wire.Tap || e.Kind == wire.Hold:
+		p.mu.Lock()
+		name, ok := p.names[e.Page]
+		p.mu.Unlock()
+		if !ok {
+			p.log("player: a touch on an unknown page")
+			return
+		}
+		p.out(Touch{Page: name, Item: e.Touch, Hold: e.Kind == wire.Hold})
+	default:
+		p.out(Key{Code: e.Code, Kind: e.Kind})
+	}
+}

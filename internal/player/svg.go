@@ -1,0 +1,127 @@
+package player
+
+import (
+	"math"
+	"strings"
+
+	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/theme"
+	"github.com/danielbodart/tally/look/view"
+)
+
+// The parts that only a player has: small keys, the title of a page and
+// the trackpad.
+
+const (
+	capGap    = 1.5
+	capRadius = 7.0
+	capRing   = 3.0
+	// capText is the size of the text of a small key to its height. dimText
+	// is how much smaller it is on a dim key.
+	capText, dimText = 0.48, 0.7
+	// capPad is the least space from the text to the sides of a small key.
+	capPad = 4.0
+	weight = 600
+
+	padSize, hintsH = 240, 54
+	padRadius       = 14.0
+	padColor        = "#17181B"
+	dotColor        = "#33363C"
+)
+
+func n(v float64) string { return jsfmt.N(v) }
+
+func svg(w, h int, body string) drawing {
+	ws, hs := n(float64(w)), n(float64(h))
+	return drawing{w: w, h: h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="` + ws + `" height="` + hs +
+		`" viewBox="0 0 ` + ws + ` ` + hs + `">` + body + `</svg>`}
+}
+
+func rect(x, y, w, h, r float64, paint string) string {
+	return `<rect x="` + n(x) + `" y="` + n(y) + `" width="` + n(w) + `" height="` + n(h) + `" rx="` + n(r) + `" ` + paint + `/>`
+}
+
+func fill(color string) string { return `fill="` + color + `"` }
+
+var escaper = strings.NewReplacer("&", "&#38;", "<", "&#60;", ">", "&#62;", `"`, "&#34;", "'", "&#39;")
+
+func text(s string, x, y, size, spacing float64, weight int, color string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	return `<text x="` + n(x) + `" y="` + n(y) + `" font-family="` + theme.FontFamily + `" font-size="` + n(size) +
+		`" font-weight="` + n(float64(weight)) + `" letter-spacing="` + n(spacing) + `" fill="` + color + `">` + escaper.Replace(s) + `</text>`
+}
+
+func (d *drawer) centred(s string, x, y, size float64, weight int, color string) string {
+	return text(s, x-d.r.M.Width(s, size, weight, 0)/2, y, size, 0, weight, color)
+}
+
+// square draws a face as the deck does, in the middle of w x h px. ring is
+// the colour of a whole ring, or "" for none.
+func (d *drawer) square(f view.Face, w, h int, ring string) drawing {
+	r := d.r
+	if ring != "" {
+		f.Hold, f.RingTone, r.Layout.Colors.Warn = 1, "", ring
+	}
+	size := max(1, min(w, h)-2*inset)
+	return drawing{svg: r.Face(f, size), w: w, h: h, x: (w - size) * raster.VectorUnit / 2, y: (h - size) * raster.VectorUnit / 2}
+}
+
+// cap draws a small key with a text.
+func (d *drawer) cap(v view.Item, ring string) drawing {
+	idle, _ := d.r.Layout.Colors.Tone("idle")
+	bg, ink := idle.BG, idle.Label
+	w, h := float64(v.W), float64(v.H)
+	size := math.Round(h * capText)
+	if v.Dim {
+		dim, _ := d.r.Layout.Colors.Tone("dim")
+		bg, ink = dim.BG, idle.Sub
+		size = math.Round(size * dimText)
+	}
+	if tw, room := d.r.M.Width(v.Cap, size, weight, 0), w-2*(capGap+capPad); tw > room {
+		size = max(1, math.Floor(size*room/tw*2)/2)
+	}
+	body := rect(capGap, capGap, w-2*capGap, h-2*capGap, capRadius, fill(bg)) +
+		d.centred(v.Cap, w/2, h/2+size*0.35, size, weight, ink)
+	if ring != "" {
+		in := capGap + capRing/2
+		body += rect(in, in, w-2*in, h-2*in, capRadius-capRing/2, `fill="none" stroke="`+ring+`" stroke-width="`+n(capRing)+`"`)
+	}
+	return svg(v.W, v.H, body)
+}
+
+// title draws the words at the bottom of the screen.
+func (d *drawer) title(s string) drawing {
+	return svg(screenW, barH, text(strings.ToUpper(s), 8, 19, 17, 1, weight, d.quiet()))
+}
+
+// quiet is the colour of the words that are only a help.
+func (d *drawer) quiet() string {
+	idle, _ := d.r.Layout.Colors.Tone("idle")
+	return idle.Sub
+}
+
+func (d *drawer) pad() drawing {
+	body := rect(inset, inset, padSize-2*inset, padSize-2*inset, padRadius, fill(padColor))
+	for y := 24.0; y < padSize; y += 24 {
+		for x := 24.0; x < padSize; x += 24 {
+			body += rect(x-1, y-1, 2, 2, 1, fill(dotColor))
+		}
+	}
+	return svg(padSize, padSize, body)
+}
+
+func (d *drawer) hints() drawing {
+	idle, _ := d.r.Layout.Colors.Tone("idle")
+	body := ""
+	for i, h := range [][2]string{{"Tap", "left"}, {"Hold", "right"}, {"2 fingers", "scroll"}} {
+		x := 40 + 80*float64(i)
+		body += d.centred(h[0], x, 23, 17, 600, idle.Label) + d.centred(h[1], x, 41, 15, 500, d.quiet())
+	}
+	return svg(screenW, hintsH, body)
+}
