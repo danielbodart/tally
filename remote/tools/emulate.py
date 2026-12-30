@@ -623,11 +623,14 @@ def glitch(t, r):
 
 
 def sim(_, r):
-    """A walk through examples/avdeck/layout.json: the PC, its trackpad and its keyboard."""
+    """A walk through examples/avdeck/layout.json: the PC with its steps, its trackpad and its keyboard."""
     r.wait(r"book \d+: ", 20)
     r.shot()
     r.tap(60, 280)
-    r.wait("2 pages, page 0", 20)
+    r.wait("pages, page 1", 20)
+    time.sleep(0.5)
+    r.shot("progress", still=False)
+    r.wait("2 pages, page 0", 40)
     r.shot("live")
     r.slide((200, 100), (40, 100))
     r.shot("pc")

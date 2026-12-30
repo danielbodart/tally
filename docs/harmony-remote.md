@@ -489,7 +489,7 @@ Your user then needs write access to `/dev/uinput`. See [`simulator.md`](simulat
 The program for the remote also runs in `qemu-arm` with the simulator:
 
 1. Copy `examples/avdeck/layout.json` to `sofa.json`. In the copy, add `"listen": "127.0.0.1:5579"` and `"remote": "127.0.0.1:5580"` to the surface `sofa`.
-2. Start the simulator: `go run . sim --config sofa.json --no-deck`.
+2. Start the simulator: `go run . sim --config sofa.json --no-deck --speed 10`.
 3. Run `python3 remote/tools/emulate.py QEMU OUT_DIR sim --peer 127.0.0.1:5579`. It walks through the pages, and saves the screens as PNG files.
 
 ## Order of work

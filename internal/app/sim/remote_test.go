@@ -277,6 +277,10 @@ func TestARemoteInTheRoom(t *testing.T) {
 	r.until("the sources", r.pages(1))
 	r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == "READY" })
 	before := picture()
+	power := wire.Key{Code: 116, Flags: wire.KeyShort, Hold: 25, Protocol: wire.IRSky, Frames: 5, Signal: 0x81A0C}
+	if keys := r.remote.Keys(); !slices.Contains(keys, power) {
+		t.Errorf("keys %+v, want Power with the signal of Sky for a tally that does not answer", keys)
+	}
 
 	r.remote.Touch(wire.Tap, pcItem+1)
 	r.until("the PC is live in the room", func() bool { return r.logged("denon: input AUX2") && r.sofa.sub(pcItem) == "LIVE" })
