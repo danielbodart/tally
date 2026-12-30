@@ -128,7 +128,7 @@ func (c *checker) obj(v any, path, place string, allowed ...string) *jsonx.Objec
 }
 
 // coreFields are the top-level fields of the core.
-var coreFields = []string{"$schema", "version", "brightness", "keyArea", "keys", "dials", "pages", "theme", "sleep"}
+var coreFields = []string{"$schema", "version", "brightness", "keyArea", "keys", "dials", "pages", "strip", "theme", "sleep"}
 
 func check(v any, mods *module.Registry) (_ *Config, err error) {
 	defer jsonx.Catch(&err)
@@ -158,6 +158,7 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 		cfg.Dials[i] = c.dial(d, "config.dials["+itoa(i)+"]")
 	}
 	cfg.Pages = c.pages(o.Get("pages"), "config.pages")
+	cfg.Strip = c.strip(o.Get("strip"), "config.strip")
 	c.pageRefs(cfg)
 	env := module.CheckEnv{
 		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
@@ -718,7 +719,7 @@ func withFace(extra ...string) []string {
 }
 
 // genericKeyFields are the fields of the generic key.
-var genericKeyFields = withFace("id", "press", "longPress", "doubleTap", "status", "states", "refresh", "image", "imageOverlay")
+var genericKeyFields = withFace("id", "title", "press", "longPress", "doubleTap", "status", "states", "refresh", "image", "imageOverlay")
 
 func (c *checker) key(v any, path string) Key {
 	if v == nil {
@@ -738,6 +739,7 @@ func (c *checker) key(v any, path string) Key {
 	}
 	o = c.obj(o, path, "key", genericKeyFields...)
 	k := &CommandKey{ID: c.id(o.Get("id"), path+".id"), Press: c.action(o.Get("press"), path+".press")}
+	k.Title = jsonx.Str(orEmpty(o.Get("title")), path+".title")
 	k.Gestures = c.gestures(o, path)
 	k.Status = c.status(o.Get("status"), path+".status")
 	k.Face = faceSpec(o, path)
@@ -816,7 +818,7 @@ func (c *checker) dial(v any, path string) *Dial {
 	if v == nil {
 		return nil
 	}
-	o := c.obj(v, path, "dial", "id", "turn", "directions", "step", "press", "status", "refresh", "panel", "list")
+	o := c.obj(v, path, "dial", "id", "turn", "directions", "step", "press", "status", "refresh", "panel", "list", "big")
 	if o.Has("list") {
 		for _, f := range []string{"turn", "directions", "step", "press", "status", "panel"} {
 			if o.Has(f) {
@@ -841,6 +843,12 @@ func (c *checker) dial(v any, path string) *Dial {
 	if lv := o.Get("list"); jsonx.Defined(lv) {
 		d.List, d.Status, d.Panel = c.list(lv, path+".list")
 	}
+	if bv := o.Get("big"); jsonx.Defined(bv) {
+		d.Big = big(bv, path+".big")
+		if d.Panel.Kind != panel.Level && d.Panel.Kind != panel.List {
+			jsonx.Fail(path+".big", `needs a "level" panel or a "list": the big view shows a level or a row of items`)
+		}
+	}
 	if len(d.Refresh) > 0 && !d.Status.IsSet() {
 		jsonx.Fail(path+".refresh", "needs a status to run")
 	}
@@ -852,7 +860,7 @@ func (c *checker) dial(v any, path string) *Dial {
 // action}. It gives the list, the source as the dial's status, and the
 // list panel.
 func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
-	o := jsonx.Obj(v, path, "source", "label", "item", "value", "current", "select", "live")
+	o := jsonx.Obj(v, path, "source", "label", "item", "value", "current", "select", "live", "items")
 	if !o.Has("source") || !o.Has("select") {
 		jsonx.Fail(path, `needs "source" and "select": the source of the items, and the action of a press, such as {"action": "denon.input", "args": ["{value}"]}`)
 	}
@@ -870,6 +878,29 @@ func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
 		}
 	}
 	l := &List{Select: c.actionRef(o.Get("select"), path+".select")}
+	if iv := o.Get("items"); jsonx.Defined(iv) {
+		for _, f := range []string{"item", "value"} {
+			if o.Has(f) {
+				jsonx.Fail(path+"."+f, `cannot be set with "items": the items give the text and the value`)
+			}
+		}
+		il, ok := iv.([]any)
+		if !ok || len(il) == 0 {
+			jsonx.Fail(path+".items", `must be a list of items, such as [{"value": "BD", "label": "Blu-ray"}]`)
+		}
+		for i, it := range il {
+			ip := path + ".items[" + itoa(i) + "]"
+			io := jsonx.Obj(it, ip, "value", "label")
+			item := ListItem{Value: jsonx.Str(io.Get("value"), ip+".value")}
+			item.Label = item.Value
+			if lb := jsonx.OptStr(io.Get("label"), ip+".label"); lb != nil {
+				item.Label = *lb
+			}
+			l.Items = append(l.Items, item)
+		}
+		l.Current = jsonx.Str(orEmpty(o.Get("current")), path+".current")
+		p.List = panel.DefaultList
+	}
 	if lv := o.Get("live"); jsonx.Defined(lv) {
 		lo, ok := lv.(*jsonx.Object)
 		if !ok || lo.Len() == 0 {
@@ -880,6 +911,21 @@ func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
 		}
 	}
 	return l, src, p
+}
+
+// big reads the big view of a dial: {"holdMs": ..., "detail": ...,
+// "hint": ..., "icon": ...}.
+func big(v any, path string) *Big {
+	o := jsonx.Obj(v, path, "holdMs", "detail", "hint", "icon")
+	b := &Big{Hold: DefaultHold, Detail: jsonx.Str(orEmpty(o.Get("detail")), path+".detail"),
+		Hint: jsonx.Str(orEmpty(o.Get("hint")), path+".hint")}
+	if h := o.Get("holdMs"); jsonx.Defined(h) {
+		b.Hold = millis(h, path+".holdMs", 500, 60000)
+	}
+	var f face.Spec
+	icon(o.Get("icon"), path+".icon", &f)
+	b.Icon = f.Icon
+	return b
 }
 
 // list checks a list of at most max entries and pads it with null.

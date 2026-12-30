@@ -16,10 +16,18 @@ const (
 	// PageSource is the source of the page that shows: the state is its
 	// id, or "base".
 	PageSource = "page"
+	// ControlsNext shows the next controls of the strip; an argument
+	// "-1" shows the controls before, "+2" two on. It stops at the first
+	// and the last controls.
+	ControlsNext = "controls.next"
+	// ControlsFirst shows the first controls of the source that shows.
+	ControlsFirst = "controls.first"
 )
 
 // BuiltinActions are the names of the built-in actions.
-func BuiltinActions() []string { return []string{Brightness, PageShow, PageBack} }
+func BuiltinActions() []string {
+	return []string{Brightness, PageShow, PageBack, ControlsNext, ControlsFirst}
+}
 
 // BuiltinSources are the names of the built-in sources.
 func BuiltinSources() []string { return []string{Brightness, PageSource} }

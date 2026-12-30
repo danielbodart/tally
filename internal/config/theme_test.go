@@ -178,7 +178,7 @@ func TestThemeIsCheckedAfterTheDials(t *testing.T) {
 
 func TestTopLevelMessageListsTheme(t *testing.T) {
 	_, err := parseText((`{"themes": {}}`))
-	if err == nil || err.Error() != "config.themes: unknown field; expected one of $schema, version, brightness, keyArea, keys, dials, pages, theme, sleep, audio, media, atem, camera" {
+	if err == nil || err.Error() != "config.themes: unknown field; expected one of $schema, version, brightness, keyArea, keys, dials, pages, strip, theme, sleep, audio, media, atem, camera" {
 		t.Errorf("got %v", err)
 	}
 }

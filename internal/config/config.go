@@ -102,7 +102,10 @@ func (g Gestures) Any() bool { return g.LongPress != nil || g.DoubleTap != nil }
 // the state of its status.
 type CommandKey struct {
 	// ID names the key for the modules' sections. "" is none.
-	ID    string
+	ID string
+	// Title names the key on the strip views of its press. "" is its
+	// label, else its slot.
+	Title string
 	Press Action
 	Gestures
 	Status  Status
@@ -132,6 +135,9 @@ type Dial struct {
 	Status  Status
 	Refresh []Trigger
 	Panel   panel.Spec
+	// Big, when it is not nil, shows the big view of the dial over the
+	// whole strip at a turn or a push, for a time.
+	Big *Big
 	// List, when it is not nil, makes the dial a list dial: a turn moves
 	// a cursor over the items of the status (the list convention of
 	// panel.ListSpec), and a press selects the item at the cursor. Status
@@ -149,6 +155,30 @@ type List struct {
 	// a dot marks each item whose status has the state LiveState. The
 	// dots then do not mark the item now.
 	Live []LiveItem
+	// Items, if it is not empty, are the items of the list, from the
+	// config. The status then gives the value of the item now: in the
+	// field Current, or in the state name when Current is "".
+	Items   []ListItem
+	Current string
+}
+
+// Big is the big view of a dial.
+type Big struct {
+	// Hold is how long the view stays after the last turn or push, in
+	// milliseconds.
+	Hold int
+	// Detail is the caption below the bar at the left: a template with
+	// {field}. Hint is the caption at the right.
+	Detail, Hint string
+	Icon         *theme.Icon
+}
+
+// DefaultHold is the hold time of a big view, in milliseconds.
+const DefaultHold = 2000
+
+// ListItem is one item of a list from the config.
+type ListItem struct {
+	Value, Label string
 }
 
 // LiveItem is the status of one item of a list, for its dot.
@@ -156,6 +186,10 @@ type LiveItem struct {
 	Value  string
 	Status Status
 }
+
+// RunningState is the state of a key while its own press runs, if the
+// key has a state of that name.
+const RunningState = "running"
 
 // LiveState is the state name of a live item.
 const LiveState = "live"
@@ -181,6 +215,9 @@ type Config struct {
 	Sections map[string]any
 	// Pages are the pages, in the order of the file.
 	Pages []Page
+	// Strip is the controls of the touch strip, or nil: the strip then
+	// shows the panels of the dials.
+	Strip *Strip
 }
 
 // BasePage is the name of the page of the config's own keys and dials:
@@ -326,6 +363,22 @@ func (c *Config) Names() map[string]bool {
 	for _, p := range c.Pages {
 		if p.When.IsSet() {
 			status(Status{SourceRef: p.When.Source})
+		}
+	}
+	if c.Strip != nil {
+		for _, src := range c.Strip.Sources {
+			if src.When.IsSet() {
+				status(Status{SourceRef: src.When.Source})
+			}
+			for _, ct := range src.Controls {
+				for _, b := range ct.Blocks {
+					status(b.Status)
+					action(b.Press)
+					for _, it := range b.Items {
+						status(it.Status)
+					}
+				}
+			}
 		}
 	}
 	for k, v := range c.Sections {

@@ -99,6 +99,7 @@ func (c *checker) pageRefs(cfg *Config) {
 	}
 	keys(cfg.Keys[:], func(i int) string { return "config.keys[" + itoa(i) + "]" })
 	dials(cfg.Dials[:], func(i int) string { return "config.dials[" + itoa(i) + "]" })
+	cfg.Strip.actions(action)
 	for _, p := range cfg.Pages {
 		at := "config.pages." + p.ID
 		keys(p.Keys[:], func(i int) string { return at + ".keys[" + itoa(i) + "]" })
