@@ -211,6 +211,7 @@ A preset is fixed data in `look/theme/presets.go`: the colours of each tone and 
 `theme.Colors.Preset` names the preset. `""` is `native`, the default. The main colours of `Colors` apply on top of the preset.
 `KeyLayout.LiveStyle` is `fill`, `outline` or `""`. `""` follows the preset. Use `Layout.LiveStyle()` to read it.
 `KeyLayout.OnStyle` is `tone`, `corners` or `""`, the same way. Use `Layout.OnStyle()` to read it. `look/render/onstyle.go` draws the corners.
+`KeyLayout.LiveDot` adds a dot in the strip's level colour before the state word of an `active` key in the outline style. `look/render/key.go` draws it in the face SVG, so the PNG gets it from the rasteriser.
 A value that is the same as the preset's value is stored as `""`. So it follows the preset when the preset changes.
 The `native` preset is the design. Its renders must stay byte for byte the same: G1 to G5 and G7 check this.
 

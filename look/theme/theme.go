@@ -276,6 +276,11 @@ type KeyLayout struct {
 	// OnTone or OnCorners. "" is the on style of the preset. Use
 	// Layout.OnStyle to read it and Layout.SetOnStyle to change it.
 	OnStyle string
+	// LiveDot draws a small dot in the strip's level colour before the
+	// state word of a key in the "active" tone, in the outline live
+	// style. The dot and the word are centred as one group. It is the
+	// mark of the live input on the strip.
+	LiveDot bool
 	// The weights of the label and of the state word. On a cover, each
 	// is one step heavier, up to 700.
 	LabelWeight, SubWeight int

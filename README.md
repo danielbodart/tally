@@ -1051,6 +1051,7 @@ The sizes are in pixels of the design. A key is 120 px, also when the key area m
 | `borderWidth` | 5 | 1 to 10 | The width of the ring, of the FAILED border, of an outline and of the accent bar. The theme of the first design sets 3. |
 | `liveStyle` | the preset's | `"fill"` or `"outline"` | How the lit tones show. See [Presets](#presets). |
 | `onStyle` | the preset's | `"tone"` or `"corners"` | How the `on` tone shows in the outline style. See [Presets](#presets). |
+| `liveDot` | `false` | `true` or `false` | Draws a small dot before the state word of a key in the `active` tone, in the outline style. The dot has the `level` colour of the strip. The dot and the word are centred as one group. The size of the dot follows `subSize`. A key with no state word gets no dot. |
 | `labelWeight` | 600 | 500, 600 or 700 | The font weight of the label. |
 | `subWeight` | 500 | 500, 600 or 700 | The font weight of the state word. |
 

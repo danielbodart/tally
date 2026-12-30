@@ -126,7 +126,7 @@ func TestThemeRefusals(t *testing.T) {
 		{`{"theme": {"gestures": {"longPress": 300, "holdFrom": 300}}}`, "config.theme.gestures.holdFrom: 300 is not shorter than longPress (300): the ring must start before the long press acts"},
 		{`{"theme": {"key": []}}`, "config.theme.key: must be an object"},
 		{`{"theme": {"key": {"iconAloneSize": 100}}}`, "config.theme.key: iconAloneSize 100 does not fit: an icon alone, iconToLabel and a state word need 119.9 px, but the face is 104 px high inside padY (120 − 2 × 8)"},
-		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, iconAloneSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, borderWidth, labelWeight, subWeight, padding, liveStyle, onStyle"},
+		{`{"theme": {"key": {"size": 120}}}`, "config.theme.key.size: unknown field; expected one of iconSize, minIconSize, iconAloneSize, labelSize, minLabelSize, subSize, strokeWidth, padX, padY, iconToLabel, labelToSub, linePitch, letterSpacing, cornerRadius, borderWidth, labelWeight, subWeight, padding, liveStyle, onStyle, liveDot"},
 		{`{"theme": {"panel": {"width": 200}}}`, "config.theme.panel.width: unknown field; expected one of padTop, padRight, padBottom, padLeft, captionSize, captionWeight, captionSpacing, bigSize, valueSize, figureWeight, captionToValue, badgeGap, barHeight, markerSize, tickWidth, tickOverhang, padX, padY, nowPlaying"},
 		{`{"theme": {"panel": {"nowPlaying": {"fill": "#FFFFFF"}}}}`, "config.theme.panel.nowPlaying.fill: unknown field; expected one of padTop, padRight, padBottom, padLeft, titleSize, titleWeight, artistSize, artistWeight, captionToTitle, titleToArtist, tagSize, tagWeight, tagPadX, tagPadY, tagRadius, tagGap, barHeight, padX, padY"},
 		{`{"theme": {"key": {"labelSize": "20"}}}`, "config.theme.key.labelSize: must be a number"},
@@ -216,6 +216,9 @@ func TestThemePreset(t *testing.T) {
 	if f.Theme.Key.LiveStyle != theme.LiveOutline || f.Theme.LiveStyle() != theme.LiveOutline {
 		t.Errorf("outline %+v", f.Theme.Key)
 	}
+	if d := mustParse(t, `{"theme": {"key": {"liveDot": true}}}`); !d.Theme.Key.LiveDot {
+		t.Errorf("live dot %+v", d.Theme.Key)
+	}
 	// The night preset has corners; "corners" with night is stored as "".
 	if o := mustParse(t, `{"theme": {"key": {"onStyle": "corners"}}}`); o.Theme.Key.OnStyle != theme.OnCorners {
 		t.Errorf("on style %+v", o.Theme.Key)
@@ -233,6 +236,7 @@ func TestThemePreset(t *testing.T) {
 		{`{"theme": {"preset": 1}}`, "config.theme.preset: must be a string"},
 		{`{"theme": {"key": {"liveStyle": "line"}}}`, `config.theme.key.liveStyle: must be "fill" or "outline"`},
 		{`{"theme": {"key": {"onStyle": "wavy"}}}`, `config.theme.key.onStyle: must be "tone" or "corners"`},
+		{`{"theme": {"key": {"liveDot": "yes"}}}`, `config.theme.key.liveDot: must be true or false`},
 	} {
 		_, err := parseText((c.text))
 		if err == nil || err.Error() != c.want {

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/danielbodart/tally/look/theme"
@@ -140,6 +141,15 @@ func TestOverridesJSONPreset(t *testing.T) {
 	back, err = ParseOverrides(OverridesJSON(base, l), base)
 	if err != nil || back != l {
 		t.Errorf("round trip %+v\n %+v %v", back, l, err)
+	}
+	// The live dot is saved when it differs from base.
+	dot := l
+	dot.Theme.Key.LiveDot = true
+	if got := string(OverridesJSON(base, dot)); !strings.Contains(got, `"liveDot": true`) {
+		t.Errorf("no live dot:\n%s", got)
+	}
+	if back, err := ParseOverrides(OverridesJSON(base, dot), base); err != nil || back != dot {
+		t.Errorf("live dot round trip %+v %v", back, err)
 	}
 	// Night with the tone on style: it differs from night's corners.
 	l.Theme.SetOnStyle(theme.OnTone)

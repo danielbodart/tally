@@ -226,6 +226,14 @@ func (r Renderer) toneColour(tone, accent string) (string, bool) {
 	return t.BG, true
 }
 
+// The live dot before the state word, in em of the state word: its
+// radius, and the space from the dot to the word. At a state word of
+// 17 px, the dot is 3.6 px in radius and the space is 4.75 px.
+const (
+	liveDotR   = 3.6 / 17
+	liveDotGap = 4.75 / 17
+)
+
 // design is a face on the 120 px key.
 func (r Renderer) design(face view.Face) string {
 	const size = 120.0
@@ -377,12 +385,27 @@ func (r Renderer) design(face view.Face) string {
 		if labelHeight != 0 {
 			y += k.LabelToSub
 		}
-		if face.Badge == view.BadgeBattery && !face.Warn {
-			b.WriteString(r.stateSVG(k, colors, subRun, (size-r.stateWidth(k, subRun, subSize, subWeight))/2, y+subCap, subSize, subWeight, subColor))
+		battery := face.Badge == view.BadgeBattery && !face.Warn
+		var w float64
+		if battery {
+			w = r.stateWidth(k, subRun, subSize, subWeight)
 		} else {
-			w := r.M.Width(sub, subSize, subWeight, k.LetterSpacing)
+			w = r.M.Width(sub, subSize, subWeight, k.LetterSpacing)
+		}
+		// The live dot and the word are one group in the centre.
+		x := (size - w) / 2
+		if k.LiveDot && face.Tone == "active" && outline != "" {
+			dotR, dotGap := liveDotR*subSize, liveDotGap*subSize
+			x = (size - (2*dotR + dotGap + w)) / 2
+			b.WriteString(`<circle cx="` + jsfmt.N(x+dotR) + `" cy="` + jsfmt.N(y+subCap/2) + `" r="` + jsfmt.N(dotR) +
+				`" fill="` + r.lcd().Level + `"/>`)
+			x += 2*dotR + dotGap
+		}
+		if battery {
+			b.WriteString(r.stateSVG(k, colors, subRun, x, y+subCap, subSize, subWeight, subColor))
+		} else {
 			b.WriteString(textSVG(textRun{
-				text: sub, x: (size - w) / 2, baseline: y + subCap,
+				text: sub, x: x, baseline: y + subCap,
 				size: subSize, weight: subWeight, fill: subColor, letterSpacing: k.LetterSpacing,
 			}))
 		}
