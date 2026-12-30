@@ -167,6 +167,15 @@ func borderSVG(k theme.KeyLayout, color string) string {
 // along the edge, corners the colour of the corners of the on style;
 // "" is none.
 func (r Renderer) faceTone(face view.Face) (tone theme.Tone, bar, outline, corners string) {
+	tone, bar, outline, corners = r.presetTone(face)
+	if face.IconColor != "" {
+		tone.Icon = face.IconColor
+	}
+	return tone, bar, outline, corners
+}
+
+// presetTone is faceTone before the icon colour of the face.
+func (r Renderer) presetTone(face view.Face) (tone theme.Tone, bar, outline, corners string) {
 	l := r.layout()
 	colors := l.Colors
 	tone, _ = colors.Tone(face.Tone)

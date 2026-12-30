@@ -64,6 +64,9 @@ type Face struct {
 	// The preset of the theme tells what it does in each tone; the
 	// native preset does not use it.
 	Accent string
+	// IconColor, when it is not "", is the colour of the icon
+	// ("#RRGGBB"), over the colour of the tone.
+	IconColor string
 }
 
 // BadgeKind tells which mark a face has in its top-right corner.
