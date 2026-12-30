@@ -137,7 +137,15 @@ func (r Renderer) block(bk view.Block) string {
 		posW := r.M.Width(jsfmt.Upper(bk.Pos), 12, 600, captionSpacing)
 		b.WriteString(r.caps(ellipsize(r.M, jsfmt.Upper(bk.Caption), 12, 600, w-24-posW-8, captionSpacing), x+12, y+22, 12, lcd.Muted, false))
 		b.WriteString(r.caps(bk.Pos, x+w-12, y+22, 12, lcd.Text, true))
-		b.WriteString(r.plainText(ellipsize(r.M, jsfmt.Upper(bk.Label), 28, 700, w-24, 0), x+12, y+h-12, 28, 700, lcd.Text, false))
+		// The rows of a list panel: the controls one turn back, the
+		// controls now large, and the controls one turn on.
+		if bk.Above != "" {
+			b.WriteString(r.plainText(ellipsize(r.M, bk.Above, 14, 500, w-24, 0), x+12, y+39, 14, 500, lcd.Muted, false))
+		}
+		b.WriteString(r.plainText(ellipsize(r.M, jsfmt.Upper(bk.Label), 24, 700, w-24, 0), x+12, y+64, 24, 700, lcd.Text, false))
+		if bk.Below != "" {
+			b.WriteString(r.plainText(ellipsize(r.M, bk.Below, 14, 500, w-24, 0), x+12, y+h-8, 14, 500, lcd.Muted, false))
+		}
 	case view.BlockButton:
 		fill := blockFill
 		if bk.Pressed >= 0 {

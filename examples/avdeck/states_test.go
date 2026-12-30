@@ -462,19 +462,26 @@ func (d *deck) strip() view.Controls {
 	return d.rec.panels[0].Controls
 }
 
+// offNavigation shows the controls after the navigation of the source,
+// so dial 3 lists the inputs again.
+func (d *deck) offNavigation() {
+	d.feed(turn(0, 1))
+	d.clk.Advance(time.Second)
+	d.e.Settle()
+}
+
 // Google TV is live: the strip shows its first controls.
 func TestStateIdle(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
-	if c := d.strip().Row.Blocks[0]; c.Caption != "Google TV" || c.Label != "Navigate" || c.Pos != "2/6" {
+	if c := d.strip().Row.Blocks[0]; c.Caption != "Google TV" || c.Label != "Navigation" || c.Pos != "2/5" || c.Above != "Quick access" || c.Below != "Transport" {
 		t.Errorf("controls block %+v", c)
 	}
 	d.check("idle")
 }
 
 // Sky live does not change the keys: the input keys stay. The strip
-// shows the controls of the Sky puck: its IR keys. A tap on a button
-// sends its code.
+// shows the navigation of the Sky puck. A push of dial 4 sends Back.
 func TestStateSkyLive(t *testing.T) {
 	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
 	d.set(room("SAT/CBL"))
@@ -486,10 +493,8 @@ func TestStateSkyLive(t *testing.T) {
 	}
 	d.check("sky-live")
 	d.auto()
-	d.feed(tap(250))
-	if len(d.ir.Sent()) == 0 {
-		t.Errorf("a tap on Back sent no IR")
-	}
+	d.feed(push(3)...)
+	d.until(func() bool { return len(d.ir.Sent()) > 0 })
 }
 
 // The receiver has the Blu-ray input, but the player is asleep: the key
@@ -518,7 +523,7 @@ func TestStateBlurayLive(t *testing.T) {
 	d.feed(turn(0, 1))
 	d.clk.Advance(time.Second)
 	d.e.Settle()
-	if c := d.strip(); c.Shift != 0 || c.Row.Blocks[0].Label != "Navigate" {
+	if c := d.strip(); c.Shift != 0 || c.Row.Blocks[0].Label != "Navigation" {
 		t.Errorf("after a turn of the controls dial: %+v", c.Row.Blocks[0])
 	}
 }
@@ -558,6 +563,7 @@ func TestStateVolumeView(t *testing.T) {
 func TestStateInputView(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
+	d.offNavigation()
 	d.feed(turn(2, 1))
 	d.rec.mu.Lock()
 	b := d.rec.panels[0].Big
@@ -580,50 +586,73 @@ func TestStateInputView(t *testing.T) {
 	}
 }
 
-// One step back from the first controls, the strip shows "Dials": the
-// small panels of the dials, as on the desk. The dials then act as small
-// panels: a turn of the volume shows no big view.
-func TestDialsControls(t *testing.T) {
+// One step back from the first controls, the strip shows "Quick access":
+// the controls block over dial 1, and the small panels of the other
+// dials. A turn of the volume still shows the big view, which then goes
+// back to the small panel.
+func TestQuickAccess(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
 	d.feed(turn(0, -1))
+	d.clk.Advance(time.Second)
+	d.e.Settle()
 	d.rec.mu.Lock()
-	vol, list := d.rec.panels[1].Kind, d.rec.panels[2].Kind
+	ctl, vol, list, bright := d.rec.panels[0], d.rec.panels[1].Kind, d.rec.panels[2].Kind, d.rec.panels[3].Kind
 	d.rec.mu.Unlock()
-	if vol != view.PanelLevel || list != view.PanelList {
-		t.Fatalf("panels %v %v", vol, list)
+	if c := ctl.Controls.Row.Blocks[0]; ctl.Kind != view.PanelControls || c.Label != "Quick access" || c.Above != "" || c.Below != "Navigation" {
+		t.Fatalf("dial 1 shows %+v", ctl)
 	}
-	d.check("dials-controls")
+	if vol != view.PanelLevel || list != view.PanelList || bright != view.PanelLevel {
+		t.Fatalf("panels %v %v %v", vol, list, bright)
+	}
+	d.check("quick-access")
 	d.feed(turn(1, 1))
 	d.rec.mu.Lock()
 	k := d.rec.panels[0].Kind
 	d.rec.mu.Unlock()
-	if k == view.PanelBig {
-		t.Errorf("a big view over the Dials")
+	if k != view.PanelBig {
+		t.Errorf("no big view over Quick access: %v", k)
+	}
+	d.clk.Advance(2 * time.Second)
+	d.e.Settle()
+	d.rec.mu.Lock()
+	vol = d.rec.panels[1].Kind
+	d.rec.mu.Unlock()
+	if vol != view.PanelLevel {
+		t.Errorf("after the big view, dial 2 shows %v", vol)
 	}
 	// The controls dial goes back to the first controls.
 	d.feed(push(0)...)
-	if c := d.strip().Row.Blocks[0]; c.Label != "Navigate" {
+	d.clk.Advance(time.Second)
+	d.e.Settle()
+	if c := d.strip().Row.Blocks[0]; c.Label != "Navigation" {
 		t.Errorf("after a push %+v", c)
 	}
 }
 
-// The D-pad gives dials 3 and 4 to the navigation of the Sky puck. A
-// step goes at once; the steps after it wait for the rate, and drop when
-// the dial stops. Each step and each drop goes to the log.
-func TestDpad(t *testing.T) {
+// The navigation gives dials 3 and 4 to the Sky puck. Dial 2 shows its
+// volume panel, and a turn of it shows the big volume view. A turn to
+// the right steps up. A step goes at once; the steps after it wait for
+// the rate, and drop when the dial stops. Each step and each drop goes
+// to the log.
+func TestNavigation(t *testing.T) {
 	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
 	d.set(room("SAT/CBL"))
 	d.auto()
 	// The strip shows the Sky controls when the bus says the puck is on.
 	d.until(func() bool { return d.strip().Row.Blocks[0].Caption == "Sky" })
-	d.feed(turn(0, 1))
-	d.until(func() bool { c := d.strip(); return c.Shift == 0 && c.Row.Blocks[0].Label == "D-pad" })
-	d.check("dpad")
+	d.until(func() bool { c := d.strip(); return c.Shift == 0 && c.Row.Blocks[0].Label == "Navigation" })
+	d.rec.mu.Lock()
+	vol := d.rec.panels[1].Kind
+	d.rec.mu.Unlock()
+	if vol != view.PanelLevel {
+		t.Fatalf("dial 2 shows %v", vol)
+	}
+	d.check("navigation")
 	count := func(step string) int {
 		n := 0
 		for _, l := range d.log.all() {
-			if l == "Sky D-pad: ir.send sky "+step+": sent, no check" {
+			if l == "Sky navigation: ir.send sky "+step+": sent, no check" {
 				n++
 			}
 		}
@@ -631,15 +660,16 @@ func TestDpad(t *testing.T) {
 	}
 	d.feed(turn(2, 3))
 	d.until(func() bool {
-		return count("down") > 0 && slices.ContainsFunc(d.log.all(), func(s string) bool { return strings.Contains(s, "dropped") })
+		return count("up") > 0 && slices.ContainsFunc(d.log.all(), func(s string) bool { return strings.Contains(s, "dropped") })
 	})
-	if n := count("down"); n < 1 || n > 2 {
-		t.Errorf("%d steps down went; log %q", n, d.log.all())
+	if n := count("up"); n < 1 || n > 2 || count("down") != 0 {
+		t.Errorf("%d steps up went; log %q", n, d.log.all())
 	}
 	d.feed(push(2)...)
 	d.feed(turn(3, -1))
 	d.feed(push(3)...)
-	d.until(func() bool { return count("ok") == 1 && count("left") == 1 && count("back") == 1 })
+	d.feed(turn(2, -1))
+	d.until(func() bool { return count("ok") == 1 && count("left") == 1 && count("back") == 1 && count("down") == 1 })
 	// Other controls give dial 3 its job back: the input list.
 	d.rec.mu.Lock()
 	bigs := d.rec.bigs
@@ -652,10 +682,34 @@ func TestDpad(t *testing.T) {
 	})
 }
 
+// A turn of the volume over the navigation shows the big view over the
+// whole strip.
+func TestVolumeBigOverTheNavigation(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
+	d.set(room("SAT/CBL"))
+	d.until(func() bool { c := d.strip(); return c.Shift == 0 && c.Row.Blocks[0].Label == "Navigation" })
+	d.feed(turn(1, -3))
+	d.rec.mu.Lock()
+	p := d.rec.panels[0]
+	d.rec.mu.Unlock()
+	if p.Kind != view.PanelBig || p.Big.Kind != view.BigLevel {
+		t.Fatalf("the strip shows %+v", p.Kind)
+	}
+	d.check("volume-big")
+	d.clk.Advance(2 * time.Second)
+	d.e.Settle()
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	if d.rec.panels[1].Kind != view.PanelLevel || d.rec.panels[2].Kind != view.PanelControls {
+		t.Errorf("after the hold time: %v %v", d.rec.panels[1].Kind, d.rec.panels[2].Kind)
+	}
+}
+
 // A tap on the input view closes it, with no select.
 func TestInputViewTapCloses(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
+	d.offNavigation()
 	d.feed(turn(2, 1), turn(2, 2), tap(100))
 	d.clk.Advance(3 * time.Second)
 	d.e.Settle()

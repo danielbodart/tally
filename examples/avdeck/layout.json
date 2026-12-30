@@ -306,27 +306,15 @@
   ],
   "strip": {
     "change": "slide",
-    "dials": true,
+    "quickAccess": true,
     "sources": {
       "sky": {
         "label": "Sky",
         "when": {"source": {"source": "key", "args": ["Sky"]}, "state": "live"},
         "controls": [
           {
-            "name": "Navigate",
-            "blocks": [
-              {"kind": "controls", "span": 2},
-              {"label": "Back", "icon": "back", "press": {"action": "ir.send", "args": ["sky", "back"]}},
-              {"label": "Left", "icon": "left", "press": {"action": "ir.send", "args": ["sky", "left"]}},
-              {"label": "Up", "icon": "up", "press": {"action": "ir.send", "args": ["sky", "up"]}},
-              {"label": "OK", "icon": "ok", "press": {"action": "ir.send", "args": ["sky", "ok"]}},
-              {"label": "Down", "icon": "down", "press": {"action": "ir.send", "args": ["sky", "down"]}},
-              {"label": "Right", "icon": "right", "press": {"action": "ir.send", "args": ["sky", "right"]}}
-            ]
-          },
-          {
-            "name": "D-pad",
-            "dpad": {
+            "name": "Navigation",
+            "navigation": {
               "up": {"action": "ir.send", "args": ["sky", "up"]},
               "down": {"action": "ir.send", "args": ["sky", "down"]},
               "left": {"action": "ir.send", "args": ["sky", "left"]},
@@ -335,7 +323,7 @@
               "back": {"action": "ir.send", "args": ["sky", "back"]},
               "rate": 4
             },
-            "note": "The rate of 4 steps a second is not measured: read the D-pad lines of the log."
+            "note": "The rate of 4 steps a second is not measured: read the navigation lines of the log."
           },
           {
             "name": "Play",
@@ -380,21 +368,8 @@
         "when": {"source": {"source": "key", "args": ["GoogleTV"]}, "state": "live"},
         "controls": [
           {
-            "name": "Navigate",
-            "blocks": [
-              {"kind": "controls", "span": 2},
-              {"label": "Back", "icon": "back", "press": {"action": "cec.key", "args": ["googletv", "back"]}},
-              {"label": "Left", "icon": "left", "press": {"action": "cec.key", "args": ["googletv", "left"]}},
-              {"label": "Up", "icon": "up", "press": {"action": "cec.key", "args": ["googletv", "up"]}},
-              {"label": "OK", "icon": "ok", "press": {"action": "cec.key", "args": ["googletv", "select"]}},
-              {"label": "Down", "icon": "down", "press": {"action": "cec.key", "args": ["googletv", "down"]}},
-              {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["googletv", "right"]}}
-            ],
-            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)"
-          },
-          {
-            "name": "D-pad",
-            "dpad": {
+            "name": "Navigation",
+            "navigation": {
               "up": {"action": "cec.key", "args": ["googletv", "up"]},
               "down": {"action": "cec.key", "args": ["googletv", "down"]},
               "left": {"action": "cec.key", "args": ["googletv", "left"]},
@@ -494,21 +469,8 @@
             ]
           },
           {
-            "name": "Navigate",
-            "blocks": [
-              {"kind": "controls", "span": 2},
-              {"label": "Back", "icon": "back", "press": {"action": "cec.key", "args": ["bluray", "back"]}},
-              {"label": "Left", "icon": "left", "press": {"action": "cec.key", "args": ["bluray", "left"]}},
-              {"label": "Up", "icon": "up", "press": {"action": "cec.key", "args": ["bluray", "up"]}},
-              {"label": "OK", "icon": "ok", "press": {"action": "cec.key", "args": ["bluray", "select"]}},
-              {"label": "Down", "icon": "down", "press": {"action": "cec.key", "args": ["bluray", "down"]}},
-              {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["bluray", "right"]}}
-            ],
-            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)"
-          },
-          {
-            "name": "D-pad",
-            "dpad": {
+            "name": "Navigation",
+            "navigation": {
               "up": {"action": "cec.key", "args": ["bluray", "up"]},
               "down": {"action": "cec.key", "args": ["bluray", "down"]},
               "left": {"action": "cec.key", "args": ["bluray", "left"]},

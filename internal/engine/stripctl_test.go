@@ -38,7 +38,8 @@ func newStripRig(t *testing.T, change string) (*rig, *outputs) {
 }
 
 // controls gives the controls view over the strip, and checks that each
-// of the 4 parts shows the same view.
+// part that shows the controls shows the same view. A part with no block
+// over it shows the panel of its dial.
 func (g *rig) controls(t *testing.T) view.Controls {
 	t.Helper()
 	p := g.s.panel(0)
@@ -47,6 +48,9 @@ func (g *rig) controls(t *testing.T) view.Controls {
 	}
 	for i := 1; i < 4; i++ {
 		q := g.s.panel(i)
+		if q.Kind != view.PanelControls {
+			continue
+		}
 		q.Controls.Part = 0
 		if q.Controls != p.Controls {
 			t.Fatalf("part %d differs", i)
@@ -74,9 +78,18 @@ func TestControlsFollowTheirSource(t *testing.T) {
 	if b := c.Row.Blocks[3]; b.Kind != view.BlockChoice || b.Start != 4 || b.Span != 4 || b.On != 0 {
 		t.Errorf("choice %+v", b)
 	}
+	if b := c.Row.Blocks[0]; b.Above != "" || b.Below != "Two" {
+		t.Errorf("the names above and below: %+v", b)
+	}
 	g.feed(input.Event{Kind: input.DialTurn, Index: 0, Ticks: 3})
-	if b := g.controls(t).Row.Blocks[0]; b.Label != "Two" || b.Pos != "2/2" {
+	if b := g.controls(t).Row.Blocks[0]; b.Label != "Two" || b.Pos != "2/2" || b.Above != "One" || b.Below != "" {
 		t.Errorf("after a turn: %+v", b)
+	}
+	// "Two" has no block over dials 3 and 4: they show their panels.
+	for i := 2; i < 4; i++ {
+		if k := g.s.panel(i).Kind; k != view.PanelBlank {
+			t.Errorf("part %d shows %v", i, k)
+		}
 	}
 	g.down(0)
 	g.up(0)
@@ -246,5 +259,73 @@ func TestBigListView(t *testing.T) {
 	g.advance(2 * time.Second)
 	if got := g.r.took(); !slices.Contains(got, "pick E") {
 		t.Fatalf("the end of the hold sent %q", got)
+	}
+}
+
+// navConfig has a controls dial, a volume dial with a big view, a list
+// dial and a fourth dial, and one source with a navigation.
+const navConfig = `{"dials": [
+	{"id": "controls", "turn": {"action": "controls.next", "args": ["{direction}1"]}, "directions": {"left": "-", "right": "+"}},
+	{"panel": {"kind": "level", "label": "Volume"}, "status": ["vol"], "turn": ["vol"], "big": {}},
+	{"panel": {"kind": "level", "label": "Three"}, "status": ["vol"], "turn": ["three"], "press": ["three-push"]},
+	{"panel": {"kind": "level", "label": "Four"}, "status": ["vol"], "turn": ["four"]}],
+	"strip": {"sources": {"idle": {"label": "TV", "controls": [
+		{"name": "Navigation", "navigation": {"up": ["up"], "down": ["down"], "left": ["left"], "right": ["right"],
+			"ok": ["ok"], "back": ["back"], "rate": 50}},
+		{"name": "Other", "blocks": [{"kind": "controls", "span": 2}]}]}}}}`
+
+// The navigation takes dials 3 and 4: a turn to the right steps up or
+// right, a turn to the left down or left, a push is OK or Back. Dial 2
+// has no block over it: it shows its panel, and a turn of it shows its
+// big view. Other controls give the dials back.
+func TestNavigationDials(t *testing.T) {
+	o := &outputs{m: map[string]string{"vol": "ready\nvalue=40\nmax=100"}}
+	g := newRig(t, navConfig, map[string]func([]string) command.Output{"*": o.answer})
+	g.e.Start()
+	g.settle()
+	if k := g.s.panel(1).Kind; k != view.PanelLevel {
+		t.Fatalf("dial 2 shows %v", k)
+	}
+	if k := g.s.panel(2).Kind; k != view.PanelControls {
+		t.Fatalf("dial 3 shows %v", k)
+	}
+	steps := func() []string {
+		var out []string
+		for _, c := range g.r.took() {
+			switch c {
+			case "up", "down", "left", "right", "ok", "back", "three", "three-push":
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	for _, ev := range []input.Event{turnDial(2, 1), turnDial(2, -1), turnDial(3, 1), turnDial(3, -1)} {
+		g.feed(ev)
+		g.advance(time.Second)
+	}
+	g.down(2)
+	g.up(2)
+	g.down(3)
+	g.up(3)
+	if got, want := steps(), []string{"up", "down", "right", "left", "ok", "back"}; !slices.Equal(got, want) {
+		t.Errorf("steps %q, want %q", got, want)
+	}
+	g.feed(turnDial(1, 1))
+	if p := g.s.panel(0); p.Kind != view.PanelBig {
+		t.Errorf("a turn of dial 2 shows %v", p.Kind)
+	}
+	g.advance(3 * time.Second)
+	if k := g.s.panel(1).Kind; k != view.PanelLevel {
+		t.Errorf("after the big view, dial 2 shows %v", k)
+	}
+	g.feed(turnDial(0, 1))
+	g.feed(turnDial(2, 1))
+	g.down(2)
+	g.up(2)
+	if got := steps(); !slices.Equal(got[len(got)-2:], []string{"three", "three-push"}) {
+		t.Errorf("after other controls: %q", got)
+	}
+	if k := g.s.panel(2).Kind; k != view.PanelLevel {
+		t.Errorf("dial 3 shows %v over Other", k)
 	}
 }

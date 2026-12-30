@@ -59,9 +59,11 @@ type stripCtl struct {
 	values map[blockPlace]state.State
 	// slide is the change that runs.
 	slide struct {
-		on    bool
-		from  view.Row
-		dir   int
+		on   bool
+		from view.Row
+		dir  int
+		// at is the controls that the slide comes from.
+		at    int
 		start time.Time
 		timer clock.Timer
 		gen   int
@@ -156,7 +158,7 @@ func (e *Engine) showSource(n int) {
 		s.at[n] = e.cfg.Strip.Sources[n].First
 	}
 	e.stopSlide()
-	e.stopDpad()
+	e.stopNav()
 	e.drawStrip()
 }
 
@@ -177,29 +179,26 @@ func (e *Engine) goControls(at, dir int) {
 	if at == was {
 		return
 	}
-	ctls := e.cfg.Strip.Sources[s.src].Controls
 	from := e.controlsRow(s.src, was)
 	s.at[s.src] = at
 	s.tapOn = false
-	e.stopDpad()
-	// The small panels of the dials do not slide: they show at once.
-	blocks := ctls[was].Kind != config.ControlsDials && ctls[at].Kind != config.ControlsDials
-	if blocks && e.cfg.Strip.Change == config.ChangeSlide && e.mode == nil && !e.strip.on && !e.big.on {
+	e.stopNav()
+	if e.cfg.Strip.Change == config.ChangeSlide && e.mode == nil && !e.strip.on && !e.big.on {
 		if dir == 0 {
 			dir = 1
 			if at < was {
 				dir = -1
 			}
 		}
-		e.startSlide(from, dir)
+		e.startSlide(from, was, dir)
 	}
 	e.drawStrip()
 }
 
-func (e *Engine) startSlide(from view.Row, dir int) {
+func (e *Engine) startSlide(from view.Row, was, dir int) {
 	sl := &e.ctl.slide
 	e.stopSlide()
-	sl.on, sl.from, sl.dir, sl.start = true, from, dir, e.d.Clock.Now()
+	sl.on, sl.from, sl.at, sl.dir, sl.start = true, from, was, dir, e.d.Clock.Now()
 	g := sl.gen
 	var tick func()
 	tick = func() {
@@ -284,6 +283,13 @@ func (e *Engine) controlsRow(n, at int) view.Row {
 		case view.BlockControls:
 			v.Caption, v.Label = src.Label, ct.Name
 			v.Pos = strconv.Itoa(at+1) + "/" + strconv.Itoa(len(src.Controls))
+			// The controls one turn of the controls dial away.
+			if at > 0 {
+				v.Above = src.Controls[at-1].Name
+			}
+			if at+1 < len(src.Controls) {
+				v.Below = src.Controls[at+1].Name
+			}
 		case view.BlockCycle, view.BlockChoice:
 			for i, c := range b.Values {
 				v.Parts[i], v.Colors[i] = c.Label, c.Color
@@ -417,7 +423,7 @@ func (e *Engine) showTap(place blockPlace, part int) {
 func (e *Engine) stopStrip() {
 	s := &e.ctl
 	e.stopSlide()
-	e.stopDpad()
+	e.stopNav()
 	s.tapGen++
 	s.warnGen++
 	for _, t := range []clock.Timer{s.tapTimer, s.warnTimer} {
@@ -429,34 +435,57 @@ func (e *Engine) stopStrip() {
 
 // drawStrip draws what the strip shows below the configuration mode
 // and the strip view of a press: the big view of a dial, else the
-// controls, else the panels of the dials.
+// controls. A dial with no block of the controls over it shows its
+// small panel. During a slide, a dial whose controls have blocks before
+// and after slides; any other dial shows its end at once.
 func (e *Engine) drawStrip() {
 	if e.mode != nil || e.strip.on {
 		return
 	}
-	switch {
-	case e.big.on:
+	if e.big.on {
 		v := e.bigView()
 		for i := 0; i < config.DialCount; i++ {
 			v.Part = i
 			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelBig, Big: v, Last: i == config.DialCount-1})
 		}
-	case e.cfg.Strip != nil && !e.dialsShow():
-		v := e.controlsView()
-		for i := 0; i < config.DialCount; i++ {
-			v.Part = i
-			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelControls, Controls: v, Last: i == config.DialCount-1})
-		}
-	default:
-		for i, p := range e.panelViews {
-			e.d.Surface.DrawPanel(i, p)
+		return
+	}
+	ct := e.shownControls()
+	v := e.controlsView()
+	var from *config.Controls
+	if e.ctl.slide.on && ct != nil {
+		from = &e.cfg.Strip.Sources[e.ctl.src].Controls[e.ctl.slide.at]
+	}
+	for i := 0; i < config.DialCount; i++ {
+		switch {
+		case ct == nil || !ct.Uses(i):
+			e.d.Surface.DrawPanel(i, e.panelViews[i])
+		case from != nil && !from.Uses(i):
+			p := view.Controls{Row: e.controlsRow(e.ctl.src, e.ctl.at[e.ctl.src]), Part: i}
+			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelControls, Controls: p, Last: i == config.DialCount-1})
+		default:
+			p := v
+			p.Part = i
+			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelControls, Controls: p, Last: i == config.DialCount-1})
 		}
 	}
 }
 
-// panelsShow tells if the panels of the dials show on the strip.
-func (e *Engine) panelsShow() bool {
-	return e.mode == nil && !e.strip.on && !e.big.on && (e.cfg.Strip == nil || e.dialsShow())
+// panelShows tells if the small panel of dial i shows on the strip: no
+// view is over the strip, and no block of the controls is over the dial.
+func (e *Engine) panelShows(i int) bool {
+	if e.mode != nil || e.strip.on || e.big.on {
+		return false
+	}
+	c := e.shownControls()
+	return c == nil || !c.Uses(i)
+}
+
+// stripTapsControls tells if a tap at x goes to the controls: a block
+// of the controls is over the dial at x.
+func (e *Engine) stripTapsControls(x int) bool {
+	c := e.shownControls()
+	return e.mode == nil && c != nil && c.Uses(x/(2*view.UnitWidth))
 }
 
 // shownControls gives the controls that the strip shows, or nil.
@@ -466,13 +495,6 @@ func (e *Engine) shownControls() *config.Controls {
 		return nil
 	}
 	return &e.cfg.Strip.Sources[s.src].Controls[s.at[s.src]]
-}
-
-// dialsShow tells that the controls "Dials" show: the small panels of
-// the dials, which act as they do with no strip controls.
-func (e *Engine) dialsShow() bool {
-	c := e.shownControls()
-	return c != nil && c.Kind == config.ControlsDials
 }
 
 // controlsAction is controls.next and controls.first.

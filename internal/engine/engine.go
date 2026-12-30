@@ -127,9 +127,9 @@ type Engine struct {
 	bright brightness
 	// ctl is the controls of the strip: see stripctl.go. big is the big
 	// view of a dial: see big.go.
-	ctl  stripCtl
-	dpad dpadState
-	big  bigState
+	ctl stripCtl
+	nav navState
+	big bigState
 
 	// The parts of the modules: see host.go and bind.go.
 	exec  *core.Executor
@@ -402,7 +402,7 @@ func (e *Engine) drawAll() {
 		}
 		d.draw()
 	}
-	if !e.panelsShow() {
+	if e.mode != nil || e.strip.on || e.big.on || e.shownControls() != nil {
 		e.drawStrip()
 	}
 }
@@ -438,7 +438,7 @@ func (e *Engine) showKey(i int) {
 func (e *Engine) drawPanel(i int, p view.Panel) {
 	e.panelViews[i] = p
 	switch {
-	case e.panelsShow():
+	case e.panelShows(i):
 		e.d.Surface.DrawPanel(i, p)
 	case e.big.on && e.big.dial == i:
 		e.drawStrip()
@@ -513,7 +513,7 @@ func (e *Engine) input(ev input.Event) {
 			e.press(ev.Index)
 		}
 	case input.StripTap:
-		if e.mode == nil && e.cfg.Strip != nil && !e.dialsShow() {
+		if e.stripTapsControls(ev.X) {
 			e.tapControls(ev.X)
 			return
 		}
@@ -528,7 +528,7 @@ func (e *Engine) input(ev input.Event) {
 			e.mode.turn(ev.Index, ev.Ticks)
 			return
 		}
-		if e.dpadTurn(ev.Index, ev.Ticks) {
+		if e.navTurn(ev.Index, ev.Ticks) {
 			return
 		}
 		if e.dials[ev.Index] != nil {
@@ -544,7 +544,7 @@ func (e *Engine) press(i int) {
 		e.mode.press(i)
 		return
 	}
-	if e.dpadPress(i) {
+	if e.navPress(i) {
 		return
 	}
 	if e.dials[i] != nil {

@@ -31,8 +31,20 @@ func parts(p ...string) ([view.MaxParts]string, int) {
 }
 
 func blockCases() []goldenPanel {
+	// The controls of the Blu-ray player, in order: each controls block
+	// names the controls above and below it.
+	order := []string{"Transport", "Navigation", "Menus", "Sound", "Picture"}
 	ctl := func(name, pos string) view.Block {
-		return view.Block{Kind: view.BlockControls, Span: 2, Caption: "Blu-ray", Label: name, Pos: pos}
+		b := view.Block{Kind: view.BlockControls, Span: 2, Caption: "Blu-ray", Label: name, Pos: pos}
+		for i, o := range order {
+			if o == name && i > 0 {
+				b.Above = order[i-1]
+			}
+			if o == name && i+1 < len(order) {
+				b.Below = order[i+1]
+			}
+		}
+		return b
 	}
 	btn := func(label, ic string) view.Block {
 		b := view.Block{Kind: view.BlockButton, Span: 1, Label: label}

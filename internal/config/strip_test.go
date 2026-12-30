@@ -99,41 +99,49 @@ func TestKeyTitle(t *testing.T) {
 	}
 }
 
-// "dials" puts the controls "Dials" first, and the source starts on the
-// controls after it. A D-pad has six actions and a rate, and the strip
-// labels its two dials.
-func TestDialsAndDpad(t *testing.T) {
-	c := mustParse(t, `{"strip": {"dials": true, "sources": {"idle": {"controls": [
+// "quickAccess" puts the controls "Quick access" first: only the
+// controls block, so the other dials show their small panels. The source
+// starts on the controls after it. A navigation has six actions and a
+// rate, and the strip labels its two dials; dial 2 shows its panel.
+func TestQuickAccessAndNavigation(t *testing.T) {
+	c := mustParse(t, `{"strip": {"quickAccess": true, "sources": {"idle": {"controls": [
 		{"name": "Main", "blocks": [{"label": "A", `+tapCmd+`}]},
-		{"name": "D-pad", "dpad": {"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"], "back": ["b"], "rate": 2.5}}]}}}}`)
+		{"name": "Navigation", "navigation": {"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"], "back": ["b"], "rate": 2.5}}]}}}}`)
 	src := c.Strip.Sources[0]
-	if !c.Strip.Dials || src.First != 1 || len(src.Controls) != 3 || src.Controls[0].Kind != ControlsDials || src.Controls[0].Name != "Dials" {
+	if !c.Strip.QuickAccess || src.First != 1 || len(src.Controls) != 3 || src.Controls[0].Name != QuickAccessName {
 		t.Fatalf("source %+v", src)
 	}
-	d := src.Controls[2]
-	if d.Kind != ControlsDpad || d.Dpad == nil || d.Dpad.Rate != 2.5 || d.Dpad.Back == nil {
-		t.Fatalf("dpad %+v", d)
+	if q := src.Controls[0]; q.Kind != ControlsBlocks || !q.Uses(0) || q.Uses(1) || q.Uses(2) || q.Uses(3) {
+		t.Errorf("quick access %+v", q)
 	}
-	if b := d.Blocks; len(b) != 3 || b[1].Kind != view.BlockDial || b[1].Start != 2*DpadUpDown || b[2].Start != 2*DpadLeftRight {
+	d := src.Controls[2]
+	if d.Kind != ControlsNavigation || d.Navigation == nil || d.Navigation.Rate != 2.5 || d.Navigation.Back == nil {
+		t.Fatalf("navigation %+v", d)
+	}
+	if b := d.Blocks; len(b) != 3 || b[1].Kind != view.BlockDial || b[1].Start != 2*NavUpDown || b[2].Start != 2*NavLeftRight {
 		t.Errorf("blocks %+v", b)
 	}
-	c = mustParse(t, `{"strip": {"sources": {"idle": {"controls": [{"dpad": {"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"], "back": ["b"]}}]}}}}`)
-	if r := c.Strip.Sources[0].Controls[0].Dpad.Rate; r != DefaultDpadRate || c.Strip.Sources[0].First != 0 {
+	if !d.Uses(0) || d.Uses(1) || !d.Uses(2) || !d.Uses(3) {
+		t.Errorf("navigation uses the wrong dials")
+	}
+	c = mustParse(t, `{"strip": {"sources": {"idle": {"controls": [{"navigation": {"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"], "back": ["b"]}}]}}}}`)
+	if r := c.Strip.Sources[0].Controls[0].Navigation.Rate; r != DefaultNavRate || c.Strip.Sources[0].First != 0 {
 		t.Errorf("rate %v", r)
 	}
 }
 
-func TestDpadRefusesBadOnes(t *testing.T) {
-	dp := func(body string) string {
-		return `{"strip": {"sources": {"idle": {"controls": [{"dpad": {` + body + `}}]}}}}`
+func TestNavigationRefusesBadOnes(t *testing.T) {
+	nav := func(body string) string {
+		return `{"strip": {"sources": {"idle": {"controls": [{"navigation": {` + body + `}}]}}}}`
 	}
 	all := `"up": ["u"], "down": ["d"], "left": ["l"], "right": ["r"], "ok": ["o"]`
 	cases := map[string]struct{ text, want string }{
-		"no back":   {dp(all), `needs "back"`},
-		"slow rate": {dp(all + `, "back": ["b"], "rate": 0.1`), "must be"},
-		"blocks too": {`{"strip": {"sources": {"idle": {"controls": [{"dpad": {` + all + `, "back": ["b"]}, "blocks": []}]}}}}`,
-			`a D-pad has no "blocks"`},
-		"dials not bool": {`{"strip": {"dials": 1, "sources": {"idle": {"controls": [{"blocks": [{"label": "A", ` + tapCmd + `}]}]}}}}`, "must be"},
+		"no back":   {nav(all), `needs "back"`},
+		"slow rate": {nav(all + `, "back": ["b"], "rate": 0.1`), "must be"},
+		"blocks too": {`{"strip": {"sources": {"idle": {"controls": [{"navigation": {` + all + `, "back": ["b"]}, "blocks": []}]}}}}`,
+			`a navigation has no "blocks"`},
+		"old dpad":              {`{"strip": {"sources": {"idle": {"controls": [{"dpad": {` + all + `, "back": ["b"]}}]}}}}`, "dpad"},
+		"quick access not bool": {`{"strip": {"quickAccess": 1, "sources": {"idle": {"controls": [{"blocks": [{"label": "A", ` + tapCmd + `}]}]}}}}`, "must be"},
 	}
 	for name, tc := range cases {
 		_, err := parseText(tc.text)

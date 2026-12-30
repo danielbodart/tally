@@ -22,7 +22,8 @@ type BlockKind int
 const (
 	BlockNone BlockKind = iota
 	// BlockControls shows the source, the name of the controls and their
-	// place, such as "Sound 2/5". A tap shows the next controls.
+	// place, such as "Sound 2/5", with the names of the controls above
+	// and below. A tap shows the next controls.
 	BlockControls
 	// BlockButton is one action, with an icon or a label.
 	BlockButton
@@ -36,7 +37,7 @@ const (
 	BlockText
 	// BlockStatus is a list of short state lines, each with a dot.
 	BlockStatus
-	// BlockDial labels the zone of a dial that steps a D-pad: Label is
+	// BlockDial labels the zone of a dial that steps a navigation: Label is
 	// what a turn does, Caption what a push does, Icon and Icon2 the two
 	// directions.
 	BlockDial
@@ -54,8 +55,9 @@ type Block struct {
 	// Caption is the source of a controls block, or the caption of a
 	// text block.
 	Caption string
-	// Pos is the place of the controls, such as "2/5".
-	Pos string
+	// Pos is the place of the controls, such as "2/5". Above and Below
+	// name the controls one turn back and one turn on, or "".
+	Pos, Above, Below string
 	// Value is the value now of a cycle.
 	Value string
 	// Parts are the values of a cycle, the parts of a choice, or the
