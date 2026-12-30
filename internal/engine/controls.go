@@ -87,8 +87,10 @@ type commandKey struct {
 	name string
 	k    *config.CommandKey
 	now  state.State
-	src  *binding
-	w    warner
+	// has tells that the status gave a state.
+	has bool
+	src *binding
+	w   warner
 	// refusal shows the face of a refused press (refusalFace) for
 	// WarnFor; see Engine.refused.
 	refusal     warner
@@ -108,7 +110,7 @@ func newCommandKey(e *Engine, i int, name string, k *config.CommandKey) *command
 // default state. A face with an image loads it; the face without it
 // shows until then.
 func (c *commandKey) took(s state.State) {
-	c.now = s
+	c.now, c.has = s, true
 	c.followBusy()
 	c.feedKeySource()
 	c.draw()
@@ -150,7 +152,13 @@ func (c *commandKey) feedKeySource() {
 	if b == nil {
 		return
 	}
-	c.e.emitted(b, state.State{Name: face.SelectState(c.k.States, c.now), Values: c.now.Values})
+	c.e.emitted(b, c.keyState())
+}
+
+// keyState is the state of the key's source: the name of the configured
+// state that the state picks, and its fields.
+func (c *commandKey) keyState() state.State {
+	return state.State{Name: face.SelectState(c.k.States, c.now), Values: c.now.Values}
 }
 
 func (c *commandKey) flashFace(f func(view.Face, module.Ctx) view.Face) {
@@ -262,6 +270,9 @@ type dialControl struct {
 	cursor   int
 	browsing bool
 	idle     discardTimer
+	// live tells, by value, that an item of a list is live (its status
+	// in List.Live has the state "live"). nil is no live dots.
+	live map[string]bool
 }
 
 func newDialControl(e *Engine, i int, name string, d *config.Dial) *dialControl {
@@ -412,7 +423,11 @@ func (c *dialControl) view() view.Panel {
 	}
 	v := panel.View(c.d.Panel, c.now, elapsed)
 	if c.d.List != nil {
-		v.List = panel.ListView(c.d.Panel, c.now, c.cursor, c.browsing)
+		var live func(string) bool
+		if c.live != nil {
+			live = func(value string) bool { return c.live[value] }
+		}
+		v.List = panel.ListView(c.d.Panel, c.now, c.cursor, c.browsing, live)
 	}
 	p := c.e.overlayPanel(c.name, v, c.now)
 	p.Last, p.Warn = c.i == config.DialCount-1, c.w.on
@@ -426,6 +441,18 @@ func (c *dialControl) draw() {
 }
 func (c *dialControl) start() {
 	c.src = c.e.bindStatus(c.d.Status, c.d.Refresh, func(s state.State) { c.accept(s, true) })
+	if c.d.List == nil || len(c.d.List.Live) == 0 {
+		return
+	}
+	c.live = map[string]bool{}
+	for _, it := range c.d.List.Live {
+		c.e.bindStatus(it.Status, nil, func(s state.State) {
+			if live := s.Name == config.LiveState; live != c.live[it.Value] {
+				c.live[it.Value] = live
+				c.draw()
+			}
+		})
+	}
 }
 
 func (c *dialControl) binding() *binding { return c.src }

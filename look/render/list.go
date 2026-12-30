@@ -32,8 +32,12 @@ func (r Renderer) text(t view.Text) string {
 // the cursor large, and the item after it. A bar marks the cursor: in
 // the level colour on the item now, in amber while the cursor is on
 // another item (a press selects it). A dot in the level colour marks the
-// item now in the other rows.
+// item now, or with HasLive each item that is live.
 func (r Renderer) list(l view.List) string {
+	prevDot, curDot, nextDot := l.PrevNow, l.CurNow, l.NextNow
+	if l.HasLive {
+		prevDot, curDot, nextDot = l.PrevLive, l.CurLive, l.NextLive
+	}
 	lcd := r.lcd()
 	right := panelW - editor.padX
 	var b strings.Builder
@@ -61,7 +65,7 @@ func (r Renderer) list(l view.List) string {
 			b.WriteString(nowDot(panelW-10, baseline-5))
 		}
 	}
-	row(l.Prev, editor.prevBase, l.PrevNow)
+	row(l.Prev, editor.prevBase, prevDot)
 	bar := lcd.Right
 	if l.CurNow {
 		bar = lcd.Level
@@ -69,13 +73,13 @@ func (r Renderer) list(l view.List) string {
 	b.WriteString(`<rect x="` + jsfmt.String(editor.barX) + `" y="` + jsfmt.String(editor.barY) + `" width="` + jsfmt.String(editor.barW) +
 		`" height="` + jsfmt.String(editor.barH) + `" rx="` + jsfmt.String(editor.barW/2) + `" fill="` + bar + `"/>`)
 	maxW := right - editor.padX
-	if l.CurNow {
+	if curDot {
 		maxW -= 14
 	}
 	b.WriteString(r.plainText(ellipsize(r.M, l.Cur, editor.curSize, 700, maxW, 0), editor.padX, editor.curBase, editor.curSize, 700, lcd.Text, false))
-	if l.CurNow {
+	if curDot {
 		b.WriteString(nowDot(panelW-12, editor.curBase-8))
 	}
-	row(l.Next, editor.nextBase, l.NextNow)
+	row(l.Next, editor.nextBase, nextDot)
 	return b.String()
 }

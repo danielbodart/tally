@@ -83,7 +83,19 @@ type checker struct {
 	mods *module.Registry
 	// ids gives the path of each id that a key or a dial has.
 	ids map[string]string
+	// keyRefs are the key sources that the config uses, for keyRefs:
+	// the id of each key and the path of its first use.
+	keyRefs []keyRef
 }
+
+// keyRef is one use of the source "key".
+type keyRef struct{ id, path string }
+
+// KeySource is the built-in source of the state of a key:
+// {"source": "key", "args": ["<id>"]}. Its state is the name of the
+// key's state that the key shows (see module.KeySource), with the
+// fields of the state.
+const KeySource = "key"
 
 // coreMoved are the "moved; use ..." texts of the core forms.
 var coreMoved = map[string]string{
@@ -200,6 +212,7 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	}
 	cfg.Theme = layout(o.Get("theme"), "config.theme", theme.Defaults())
 	cfg.Sleep = c.sleep(o.Get("sleep"), "config.sleep")
+	c.checkKeyRefs(cfg)
 	return cfg, nil
 }
 
@@ -336,6 +349,9 @@ func (c *checker) sourceRef(v any, path string) core.SourceRef {
 		case v.Has("source"):
 			o := jsonx.Obj(v, path, "source", "args")
 			name := jsonx.Str(o.Get("source"), path+".source")
+			if name == KeySource {
+				return c.keySource(o.Get("args"), path)
+			}
 			if !c.hasSource(name) {
 				jsonx.Fail(path+".source", `unknown source "`+name+`"; no module of this tally gives it`)
 			}
@@ -349,6 +365,56 @@ func (c *checker) sourceRef(v any, path string) core.SourceRef {
 	}
 	jsonx.Fail(path, statusForms)
 	return core.SourceRef{}
+}
+
+// keySource reads the args of the source "key": the id of one key. The
+// key is checked at the end (see checkKeyRefs), when all ids are known.
+func (c *checker) keySource(args any, path string) core.SourceRef {
+	var l []string
+	if jsonx.Defined(args) {
+		l = jsonx.Argv(args, path+".args")
+	}
+	if len(l) != 1 {
+		jsonx.Fail(path+".args", `the source "key" needs one argument: the id of a key, such as ["Sky"]`)
+	}
+	c.keyRefs = append(c.keyRefs, keyRef{id: l[0], path: path + ".args"})
+	return module.KeySource(l[0])
+}
+
+// checkKeyRefs checks each use of the source "key": a key has the id,
+// and its own status uses no key source. So no key shows a state that
+// comes back to it.
+func (c *checker) checkKeyRefs(cfg *Config) {
+	for _, r := range c.keyRefs {
+		var key *CommandKey
+		for _, k := range cfg.AllKeys() {
+			if ck, ok := k.(*CommandKey); ok && ck.ID == r.id {
+				key = ck
+			}
+		}
+		if key == nil {
+			jsonx.Fail(r.path, `no key has the id "`+r.id+`"`)
+		}
+		if !key.Status.IsSet() {
+			jsonx.Fail(r.path, `the key "`+r.id+`" has no status: it has no state to show`)
+		}
+		if usesKeySource(key.Status) {
+			jsonx.Fail(r.path, `the key "`+r.id+`" shows the state of another key: use the source of that key`)
+		}
+	}
+}
+
+// usesKeySource tells if a status reads the state of a key.
+func usesKeySource(s Status) bool {
+	if strings.HasPrefix(s.Name, module.KeySourcePrefix) {
+		return true
+	}
+	for _, r := range s.First {
+		if strings.HasPrefix(r.Name, module.KeySourcePrefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *checker) hasSource(name string) bool {
@@ -482,6 +548,9 @@ func (c *checker) namedSource(v any, path string) core.SourceRef {
 	name, ok := v.(string)
 	if !ok {
 		return c.sourceRef(v, path)
+	}
+	if name == KeySource {
+		c.keySource(nil, path)
 	}
 	if !c.hasSource(name) {
 		jsonx.Fail(path, `unknown source "`+name+`"; no module of this tally gives it`)
@@ -783,7 +852,7 @@ func (c *checker) dial(v any, path string) *Dial {
 // action}. It gives the list, the source as the dial's status, and the
 // list panel.
 func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
-	o := jsonx.Obj(v, path, "source", "label", "item", "value", "current", "select")
+	o := jsonx.Obj(v, path, "source", "label", "item", "value", "current", "select", "live")
 	if !o.Has("source") || !o.Has("select") {
 		jsonx.Fail(path, `needs "source" and "select": the source of the items, and the action of a press, such as {"action": "denon.input", "args": ["{value}"]}`)
 	}
@@ -800,7 +869,17 @@ func (c *checker) list(v any, path string) (*List, Status, panel.Spec) {
 			}
 		}
 	}
-	return &List{Select: c.actionRef(o.Get("select"), path+".select")}, src, p
+	l := &List{Select: c.actionRef(o.Get("select"), path+".select")}
+	if lv := o.Get("live"); jsonx.Defined(lv) {
+		lo, ok := lv.(*jsonx.Object)
+		if !ok || lo.Len() == 0 {
+			jsonx.Fail(path+".live", `must be an object from the value of an item to a status, such as {"BD": {"source": "key", "args": ["Blu-ray"]}}`)
+		}
+		for _, value := range lo.Keys() {
+			l.Live = append(l.Live, LiveItem{Value: value, Status: c.status(lo.Get(value), path+".live."+value)})
+		}
+	}
+	return l, src, p
 }
 
 // list checks a list of at most max entries and pads it with null.

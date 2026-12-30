@@ -76,8 +76,15 @@ func (e *Engine) open(key string, ref core.SourceRef) *binding {
 	}
 	b := &binding{ref: ref, watchers: map[int]func(state.State){}, triggers: map[string]bool{}}
 	e.bindings[key] = b
-	if strings.HasPrefix(ref.Name, module.KeySourcePrefix) {
-		// The source of a key: the key emits it (feedKeySource).
+	if slot, ok := strings.CutPrefix(ref.Name, module.KeySourcePrefix); ok {
+		// The source of a key: the key emits it (feedKeySource). A key
+		// that has a state already gives it now, so a late watch (an
+		// if, a wait) does not wait for the next change.
+		for _, k := range e.pages.keys {
+			if k.name == slot && k.has {
+				b.has, b.now = true, k.keyState()
+			}
+		}
 		return b
 	}
 	src := e.sources[ref.Name]

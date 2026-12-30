@@ -457,7 +457,7 @@ func samplePanels(d *config.Dial) []samplePanel {
 			l.ItemField+".2", "Third item", l.ValueField+".2", "3",
 			l.ItemField+".3", "Fourth item", l.ValueField+".3", "4")
 		list := func(cursor int, browsing bool) view.Panel {
-			return view.Panel{Kind: view.PanelList, List: panel.ListView(p, items, cursor, browsing)}
+			return view.Panel{Kind: view.PanelList, List: panel.ListView(p, items, cursor, browsing, nil)}
 		}
 		return []samplePanel{{"now", list(0, false)}, {"browsing", list(2, true)},
 			{"empty", out(state.New("offline"))}}

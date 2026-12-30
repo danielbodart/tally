@@ -96,7 +96,9 @@ func (l ListSpec) Current(s state.State) int {
 // ListView gives the view of a list panel with the cursor on item
 // cursor. browsing tells that the user moved the cursor: a press then
 // selects that item. A list with no items shows the state's name.
-func ListView(p Spec, s state.State, cursor int, browsing bool) view.List {
+// live, if it is not nil, tells if the item with a value is live: the
+// dots then mark the live items.
+func ListView(p Spec, s state.State, cursor int, browsing bool, live func(value string) bool) view.List {
 	l := p.List
 	n := l.Count(s)
 	v := view.List{Caption: p.Label, Count: n}
@@ -118,6 +120,12 @@ func ListView(p Spec, s state.State, cursor int, browsing bool) view.List {
 		v.Next, v.NextNow = l.Item(s, cursor+1), cursor+1 == now
 	}
 	v.Browsing = browsing && cursor != now
+	if live != nil {
+		v.HasLive = true
+		v.CurLive = live(l.Value(s, cursor))
+		v.PrevLive = cursor > 0 && live(l.Value(s, cursor-1))
+		v.NextLive = cursor < n-1 && live(l.Value(s, cursor+1))
+	}
 	return v
 }
 
@@ -198,7 +206,7 @@ func View(p Spec, s state.State, elapsed float64) view.Panel {
 			LeftColor: p.LeftColor, RightColor: p.RightColor}
 	case List:
 		v.Kind = view.PanelList
-		v.List = ListView(p, s, p.List.Current(s), false)
+		v.List = ListView(p, s, p.List.Current(s), false, nil)
 	case Text:
 		v.Kind = view.PanelText
 		v.Text = view.Text{Caption: p.Label, Text: p.Text, Hint: p.Hint}

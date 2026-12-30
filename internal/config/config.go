@@ -145,7 +145,20 @@ type List struct {
 	// Select runs on a press, with the vars {value}, {item} and {index}
 	// of the item at the cursor.
 	Select core.ActionRef
+	// Live, if it is not empty, gives a status for some items, by value:
+	// a dot marks each item whose status has the state LiveState. The
+	// dots then do not mark the item now.
+	Live []LiveItem
 }
+
+// LiveItem is the status of one item of a list, for its dot.
+type LiveItem struct {
+	Value  string
+	Status Status
+}
+
+// LiveState is the state name of a live item.
+const LiveState = "live"
 
 // Config is the whole layout.
 type Config struct {
@@ -301,6 +314,9 @@ func (c *Config) Names() map[string]bool {
 			triggers(d.Refresh)
 			if d.List != nil {
 				action(&d.List.Select)
+				for _, it := range d.List.Live {
+					status(it.Status)
+				}
 			}
 		}
 	}

@@ -213,6 +213,32 @@ This key shows `live` when the receiver shows the Sky input. Else it shows the p
 
 Each rule's source runs as a status of its own: other keys can use the same source. The key waits until each rule up to the one that matches has a state. A refresh runs the source of each rule again. A `first` cannot be in a rule.
 
+#### The state of another key
+
+The source `key` gives the state of another key, by its `id`: `{"source": "key", "args": ["Sky"]}`.
+
+- The name of the state is the name of the key's state that the key shows, such as `live`. It is `default` when the key uses its `default` state. The fields are the fields of the state.
+- Use it to show one state on two controls, or to test it in an `if`. Thus a rule such as "Sky is live" is in one place.
+- The key must have an `id` and a `status`.
+- The status of that key cannot use the source `key`. So no state comes back to its key.
+
+This key is bright when Sky is live, else dim. A press shows the page `sky` only when Sky is live:
+
+```json
+{
+  "label": "Controls",
+  "status": { "first": [
+    { "source": "key", "args": ["Sky"], "when": ["live"] },
+    { "source": "denon.power" }
+  ] },
+  "states": { "live": {}, "default": { "tone": "dim" } },
+  "press": {
+    "if": { "source": { "source": "key", "args": ["Sky"] }, "state": "live" },
+    "then": { "action": "page.show", "args": ["sky"] }
+  }
+}
+```
+
 A failed status shows the default state, and tally writes the failure to the journal. Some keys or dials can use the same status. Then the status runs one time, and tally writes one line with no key name: `status: deck-output-status exited 1: ...`.
 
 ### Actions
@@ -768,6 +794,7 @@ A list dial shows a list of items from a source. A turn moves a cursor over the 
 | `item` | `label` | The name of the fields that give the text of each item. |
 | `value` | `value` | The name of the fields that give the value of each item. |
 | `current` | `index` | The name of the field that gives the place of the item now. |
+| `live` | | An object from the value of an item to a status. A dot marks each item whose status shows the state `live`. Then the dot does not mark the item now. |
 
 A source gives a list in this form. All sources of tally that give a list use it:
 
@@ -776,6 +803,15 @@ A source gives a list in this form. All sources of tally that give a list use it
 - `<current>`: the place of the item now, for example the input that is live. A list with no such field has no item now.
 
 The panel shows the caption and the place of the cursor, such as `3/6`. It shows the item at the cursor in large text, with the items before and after it. A green dot marks the item now. A bar marks the cursor: green on the item now, amber on another item. Then a press selects that item.
+
+With `live`, the dot marks the live items, and the bar still marks the item now. For example, the receiver can have the Sky input while the Sky puck is asleep. Then the Sky item has the green bar, but no dot:
+
+```json
+"live": {
+  "SAT/CBL": { "source": "key", "args": ["Sky"] },
+  "BD": { "source": "key", "args": ["Blu-ray"] }
+}
+```
 
 The cursor stops at the first and the last item. After `theme.list.idleMs` with no turn, the cursor goes back to the item now. While the cursor rests, it follows the item now.
 

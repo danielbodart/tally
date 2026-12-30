@@ -262,8 +262,13 @@ type List struct {
 	Index, Count    int
 	Prev, Cur, Next string
 	// PrevNow, CurNow and NextNow mark the item now, such as the input
-	// that is live.
+	// that the receiver has.
 	PrevNow, CurNow, NextNow bool
+	// HasLive tells that the dots mark the items that are live
+	// (PrevLive, CurLive and NextLive), not the item now. The bar still
+	// marks the item now.
+	HasLive                     bool
+	PrevLive, CurLive, NextLive bool
 	// Browsing tells that the cursor is on another item than the item
 	// now: a press selects it.
 	Browsing bool
