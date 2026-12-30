@@ -17,8 +17,6 @@ const (
 	// inset is the black edge of a face: two faces side by side have twice
 	// as much between them.
 	inset = 2
-	// screenW is the width of the screen, barH the height of the title.
-	screenW, barH = 240, 26
 
 	hardHold = 500 * time.Millisecond
 	// unit is the unit of the times of package wire.
@@ -61,10 +59,16 @@ type drawer struct {
 }
 
 func newDrawer(r render.Renderer, v Vectors, log func(string)) *drawer {
-	if r.Layout == (theme.Layout{}) {
-		r.Layout = theme.Defaults()
+	d := &drawer{r: r, v: v, log: log, cache: map[drawing]drawn{}, told: map[string]bool{}}
+	d.setLayout(r.Layout)
+	return d
+}
+
+func (d *drawer) setLayout(l theme.Layout) {
+	if l == (theme.Layout{}) {
+		l = theme.Defaults()
 	}
-	return &drawer{r: r, v: v, log: log, cache: map[drawing]drawn{}, told: map[string]bool{}}
+	d.r.Layout = l
 }
 
 // once logs a line the first time.
@@ -124,7 +128,7 @@ func millis(v float64) time.Duration { return time.Duration(v * float64(time.Mil
 func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 	l := d.r.Layout
 	p := wire.Page{Name: v.Name, Hold: units(millis(l.Gestures.LongPress)),
-		BlinkOn: units(millis(l.Blink.On)), BlinkOff: units(millis(l.Blink.Off)), Bar: barH}
+		BlinkOn: units(millis(l.Blink.On)), BlinkOff: units(millis(l.Blink.Off)), Bar: view.TitleHeight}
 	where := "page " + strconv.Itoa(int(v.Name))
 	if v.Title != "" {
 		p.Title = d.face(where+", title", d.title(v.Title), blocks)
@@ -145,7 +149,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 			d.once("%s has at most %d items, not %d", where, maxItems, len(v.Items))
 			break
 		}
-		if i.X < 0 || i.Y < 0 || i.W <= 0 || i.H <= 0 || i.W > 240 || i.H > 320 || i.Y+i.H > math.MaxUint16 || i.X+i.W > screenW {
+		if i.X < 0 || i.Y < 0 || i.W <= 0 || i.H <= 0 || i.W > view.BookWidth || i.H > view.BookHeight || i.Y+i.H > math.MaxUint16 || i.X+i.W > view.BookWidth {
 			d.once("%s, item %d is not on the screen", where, i.ID)
 			continue
 		}
@@ -158,7 +162,10 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
 	draw := func(ring string) drawing { return d.cap(v, ring) }
-	if v.Cap == "" {
+	switch {
+	case v.Step != nil:
+		draw = func(string) drawing { return d.step(*v.Step, v.W, v.H) }
+	case v.Cap == "":
 		f := d.plain(where, v)
 		draw = func(ring string) drawing { return d.key(f, v.W, v.H, ring) }
 		v.Face = f
@@ -181,7 +188,7 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 		alt(draw(d.r.Layout.Colors.WarnColor()), 0)
 		out.Motion |= wire.Holdable // also with the ring of Waiting
 	}
-	if v.Cap == "" && v.Face.Blink && !v.Face.Warn {
+	if v.Cap == "" && v.Step == nil && v.Face.Blink && !v.Face.Warn {
 		// The off phase of internal/engine/blink.go.
 		f := v.Face
 		f.Tone = "idle"

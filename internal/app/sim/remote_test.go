@@ -204,18 +204,10 @@ func newAVRoom(t *testing.T, denonInput string) *avRoom {
 	must(err)
 	net := playertest.NewNet(r.clk, 3, playertest.Faults{Loss: 0.1, Repeat: 0.1, Delay: 2 * time.Millisecond, Jitter: 5 * time.Millisecond})
 	r.sofa = &shown{Player: player.New(render.Renderer{M: m, Layout: cfg.Theme}, r.ras, net.Tally(), r.clk, func(in player.Input) {
-		switch in := in.(type) {
-		case link.Connected:
-			r.eng.FeedPlayer("sofa", engine.PlayerConnected{})
-		case link.Pointer:
-			r.eng.FeedPlayer("sofa", module.Pointer{X: in.X, Y: in.Y})
-		case player.Touch:
-			r.eng.FeedPlayer("sofa", module.Touch{Page: in.Page, Item: in.Item, Hold: in.Hold})
-		case player.Key:
-			if in.Kind == wire.KeyPress {
-				r.eng.FeedPlayer("sofa", module.Key{Code: in.Code, Kind: module.KeyPress})
-			}
+		if _, ok := in.(link.Connected); ok {
+			in = engine.PlayerConnected{}
 		}
+		r.eng.FeedPlayer("sofa", in)
 	}, r.log)}
 	tape := &testkit.Tape{}
 	r.deck = &deckTape{Surface: testkit.NewSurface(tape), keys: map[int]view.Key{}}
@@ -341,6 +333,36 @@ func TestNoSourceIsLiveOnTheWay(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The press of a source on the remote opens the page "Progress", and its end
+// shows the sources again. A person that swipes away in the meantime stays
+// on that page.
+func TestTheRemoteShowsTheWork(t *testing.T) {
+	r := newAVRoom(t, "AUX2")
+	at := func() string {
+		pages, open := r.remote.Shown()
+		if open >= len(pages) {
+			return ""
+		}
+		return map[byte]string{1: "sources", 199: "progress"}[pages[open].Name]
+	}
+	r.until("the sources", r.pages(1))
+	r.remote.Touch(wire.Tap, blurayItem+1)
+	r.until("the progress", func() bool { return at() == "progress" })
+	r.until("the Blu-ray player is live", func() bool { return r.sofa.sub(blurayItem) == "LIVE" })
+	r.until("the sources again", func() bool { return at() == "sources" })
+	r.until("the end", func() bool { return r.deck.left().Kind != view.PanelStrip })
+
+	r.remote.Touch(wire.Tap, pcItem+1)
+	r.until("the progress", func() bool { return at() == "progress" })
+	r.remote.Open(0)
+	r.until("the end", func() bool {
+		if s := at(); s != "sources" {
+			t.Fatalf("the remote goes to %q", s)
+		}
+		return r.sofa.sub(pcItem) == "LIVE" && r.deck.left().Kind != view.PanelStrip
+	})
 }
 
 // The deck shows the steps of each press that has more than one, whichever

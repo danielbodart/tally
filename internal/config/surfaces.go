@@ -25,6 +25,9 @@ type Surface struct {
 	// Hard are the hard keys when the live source has no entry in Sources.
 	Hard    []HardKey
 	Sources []SurfaceSource
+	// ProgressPage tells that the page of the work queue does not open by
+	// itself.
+	ProgressPage bool
 }
 
 // Harmony is the kind of a Harmony remote on its USB cable.
@@ -37,7 +40,7 @@ const (
 )
 
 // surfaceCaps are the kinds of surfaces and their abilities.
-var surfaceCaps = map[string]core.Caps{Harmony: {Touch: true, HardKeys: true}}
+var surfaceCaps = map[string]core.Caps{Harmony: {Touch: true}}
 
 // SurfaceSource is what a surface has for one source of the strip.
 type SurfaceSource struct {
@@ -47,7 +50,8 @@ type SurfaceSource struct {
 	Hard []HardKey
 	// Navigation is the navigation of the strip that Hard uses, or nil.
 	Navigation *Navigation
-	// Groups are the items of the page of the source. None is no page.
+	// Groups are the items of the page of the source: its own, then those of
+	// the surface. None is no page.
 	Groups [][]SurfaceItem
 }
 
@@ -95,13 +99,19 @@ func (c *checker) surfaces(v any, path string, cfg *Config) []Surface {
 		if !idRE.MatchString(name) {
 			jsonx.Fail(path+"."+name, `must be letters, digits, _, . or -, such as "sofa"`)
 		}
-		out = append(out, c.surface(name, o.Get(name), path+"."+name, cfg))
+		s := c.surface(name, o.Get(name), path+"."+name, cfg)
+		for _, other := range out {
+			if other.Listen == s.Listen {
+				jsonx.Fail(path+"."+name+".listen", `the surface "`+other.Name+`" has the same address: each one needs its own`)
+			}
+		}
+		out = append(out, s)
 	}
 	return out
 }
 
 func (c *checker) surface(name string, v any, path string, cfg *Config) Surface {
-	o := jsonx.Obj(v, path, "kind", "listen", "remote", "home", "hard", "sources", "note")
+	o := jsonx.Obj(v, path, "kind", "listen", "remote", "home", "hard", "items", "sources", "progress", "note")
 	jsonx.Str(orEmpty(o.Get("note")), path+".note")
 	s := Surface{Name: name, Kind: jsonx.Str(orEmpty(o.Get("kind")), path+".kind"),
 		Listen: address(o.Get("listen"), path+".listen", DefaultListen), Remote: address(o.Get("remote"), path+".remote", DefaultRemote)}
@@ -125,6 +135,19 @@ func (c *checker) surface(name string, v any, path string, cfg *Config) Surface 
 		}
 	}
 	s.Hard = c.hard(o.Get("hard"), path+".hard", cfg, nil, nil)
+	if v := o.Get("progress"); jsonx.Defined(v) {
+		switch jsonx.Str(v, path+".progress") {
+		case "open":
+		case "page":
+			s.ProgressPage = true
+		default:
+			jsonx.Fail(path+".progress", `must be "open" or "page"`)
+		}
+	}
+	var items [][]SurfaceItem
+	if v := o.Get("items"); jsonx.Defined(v) {
+		items = c.groups(v, path+".items", cfg, caps)
+	}
 	src := o.Get("sources")
 	if !jsonx.Defined(src) {
 		return s
@@ -134,7 +157,9 @@ func (c *checker) surface(name string, v any, path string, cfg *Config) Surface 
 		jsonx.Fail(path+".sources", `must be an object from a source id of the strip to its hard keys and items, such as {"sky": {"hard": {...}, "items": [...]}}`)
 	}
 	for _, id := range so.Keys() {
-		s.Sources = append(s.Sources, c.surfaceSource(id, so.Get(id), path+".sources."+id, cfg, s.Hard, caps))
+		src := c.surfaceSource(id, so.Get(id), path+".sources."+id, cfg, s.Hard, caps)
+		src.Groups = append(src.Groups, items...)
+		s.Sources = append(s.Sources, src)
 	}
 	return s
 }
@@ -374,7 +399,7 @@ func (c *checker) checkApp(name, path string, caps core.Caps) {
 		jsonx.Fail(path, `unknown app "`+name+`"; known: `+strings.Join(known, ", "))
 	}
 	if !caps.Has(apps[i].Needs) {
-		jsonx.Fail(path, `this surface cannot run the app "`+name+`": it has no touchscreen or no hard keys`)
+		jsonx.Fail(path, `this surface cannot run the app "`+name+`": it has no touchscreen`)
 	}
 }
 

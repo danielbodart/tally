@@ -162,7 +162,7 @@ These are Dan's decisions.
 3. **A swipe to the left or right shows the next page.** It is equal to one turn of the controls dial of the deck.
    The pages wrap round, as the dial does.
 4. **A page is at least 80% full.** One screen shows about 5 keys. A group of controls starts a new page only when the page before it is that full.
-   If not, the group stacks below on the same page. A key that shows in part at the bottom tells that there is more.
+   If not, the group stacks below on the same page. The page of the steps is an exception, because it comes and goes. A key that shows in part at the bottom tells that there is more.
 5. **The skip keys have two functions.** A short press is Previous or Next. A hold is Rewind or Forward.
 6. **The first page has the keys of the deck**, two across. The order is row 1 and then row 2 of the deck, from left to right.
 7. **A small black gap** of 4 pixels is between two keys, as on the deck. Each key is thus 116 × 116.
@@ -226,7 +226,9 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 | `listen`, `remote` | The UDP addresses of tally and of the remote on the cable. The defaults are `192.168.2.2:5578` and `192.168.2.1:5578`. The remote has no password, so use only the address of the cable. |
 | `home` | The ids of the keys of the first page, in order. The default is the first page of the deck. |
 | `hard` | An object from a hard key to its functions, for all sources. |
-| `sources.<id>` | A source of the strip: `navigation`, `hard` and `items`. |
+| `items` | Items that the page of each source in `sources` gets, after its own. |
+| `sources.<id>` | A source of the strip: `navigation`, `hard` and `items`. `{}` is a page with only the items of the surface. |
+| `progress` | `open` (the default): the page of the steps opens by itself. `page`: it is only there. |
 
 - A hard key has `press`, `hold`, `repeat` and `signal`. `press` is an action, or `{"key": "All-off"}` for the press of that key, or its long press if it has no press.
 - `signal` is the IR signal that the remote sends when tally does not answer.
@@ -238,6 +240,7 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 ### The keys, the failures and the apps
 
 - A key shows the ring that goes round while its press runs for more than 200 ms, and while the device starts.
+  The ring always has the colour `pending`.
 - The key of a failed press shows the failure, as on the deck. A failed hard key makes the remote vibrate.
 - When nothing is live, only the hard keys of the surface work.
 - Exit closes the trackpad and the keyboard. Back also closes the trackpad. On the keyboard, Back deletes.
@@ -245,6 +248,18 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - The computer must have the UK keyboard layout.
 - An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all mouse buttons.
 - The volume keys work while an app is open.
+
+### The page Progress
+
+This page has the steps of the press that runs, one below the other. They have the look, the words and the hints of the strip of the deck.
+It needs `theme.strip.progress`, as the strip does.
+
+- A press of a source on the remote opens the page. 1.5 s after a good end, the remote goes back to the page before it.
+- After a failure, the page stays until a tap or a hard key, but not longer than the mark on the key (`theme.strip.failMs`).
+  A swipe goes away from it. The page itself stays until then.
+- If a person swipes away while the press runs, nothing pulls them back.
+- A press on the deck, or of a key that is no source, adds the page and does not open it.
+- Four steps fit on the screen. If there are more, the work that failed or runs comes first, and the work that is done comes last.
 
 ### The trackpad and the swipe
 
@@ -267,7 +282,6 @@ The gestures of the trackpad:
 - Do Top menu and Pop-up of the Blu-ray player also get a hard key, such as Menu? They are on the page of the source now.
 - Which hard key goes back to the first page? Home and Star have functions on Sky.
 - Which page shows when the remote wakes?
-- How do the tasks and the hints of the deck show on the remote?
 - Must a page show the state of the room when nothing is live?
 
 ## Messages
@@ -284,13 +298,14 @@ Thus a design that works on the cable also fits the radio.
 ### Principles
 
 1. **Totals, not steps.** A message gives the total movement, or the count of clicks. The receiver takes the difference from the last one.
-   So a lost message costs nothing when the next one comes.
+   So a lost message costs nothing when the next one comes. After a silence of 3 s, tally starts to count again, so that no old tap clicks.
 2. **A repeat does no harm.** The sender sends the last state three more times, 30 ms apart, because no later message replaces it.
 3. **A session number.** It changes when the program starts. The receiver then starts to count again, and does nothing for the first message.
 4. **A sequence number.** The receiver ignores a message that is older than the last one.
-5. **A hello.** The other side says hello each second. The remote answers at once, and learns where to send. After 3 s with no hello, the remote shows "No computer".
+5. **A hello.** The other side says hello each second. The remote answers at once, and learns where to send. After 3 s with no hello, the remote shows "No connection".
 
-A key press must be sure and must come once. Its message needs an answer. A count of presses for each key gives this with principles 1 and 2.
+A key press must be sure and must come once. So each event has a number, `Seq`. The remote sends it again until the `Ack` of tally names the next number.
+tally does each number once.
 
 ### The messages
 
@@ -327,8 +342,8 @@ The remote keeps these things, and tally names them by an id:
 - tally makes the shapes from its own SVG (`look/render/raster/vector.go`). The remote gets no SVG and no font.
 - The id of a shape comes from its bytes. The remote asks only for a shape that it does not have. Thus each letter goes over the radio once.
 - The remote draws a face one time, and keeps the picture. A scroll or a swipe only copies pictures.
-- **The remote does the movement by itself**, because the radio is too slow for each picture: the scroll, the swipe, the ring of a hold, the ring that goes round, a blink, the shake of a failure.
-  tally sends only what moves, from where, to where and how long.
+- **The remote does the movement by itself**, because the radio is too slow for each picture: the scroll, the swipe, the ring of a hold, the ring that goes round, a blink.
+  tally sends only which of these an item has.
 - A finger gets its answer on the remote at once: the line round the key, and the vibration. tally then gets the id of the touch, and decides what it does.
 - A new program is necessary only for a new sort of movement or touch.
 
@@ -451,7 +466,7 @@ mise install
 ```
 
 - The binary is `remote/zig-out/bin/tally-remote`. It is static and needs no libc. It runs on Linux 2.6.37 and 6.18.
-- `go run ./remote/tools/assets remote/src/assets` draws the images of the prototype again, with the look of tally.
+- `go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt` makes the shapes of the remote's own screens and the faces of its tests again.
 - The simulated cases run that binary in `qemu-arm`, with files in place of the devices. They need `qemu-arm` or Nix.
 - They do not simulate the screen driver, the touch chip, the radio or the battery. Test these on the remote.
 
@@ -483,6 +498,6 @@ The program for the remote also runs in `qemu-arm` with the simulator:
 2. Agree on the pages and the look, with a prototype on the remote. The prototype exists.
 3. Write the messages, with the shared examples for Go and Zig. Done.
 4. Connect the remote to `tally sim` over the cable. The code exists. Test it on the remote.
-5. Add the tasks and the hints. The pages and the failures exist.
+5. Add the tasks and the hints. Done: the page Progress.
 6. Measure the battery for a night. Then add the start from flash.
 7. Add the radio when the dongle is here. Measure its delay before the design of the trackpad is final.

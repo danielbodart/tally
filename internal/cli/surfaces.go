@@ -9,13 +9,13 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
-	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/udp"
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -37,11 +37,11 @@ func listenUDP(addr, remote string) (link.Carrier, error) {
 type remote struct {
 	cfg  config.Surface
 	env  *env
-	r    render.Renderer
 	v    player.Vectors
 	feed func(ev any)
 
 	mu     sync.Mutex
+	r      render.Renderer
 	book   view.Book
 	player *player.Player // nil until tally listens
 }
@@ -78,6 +78,16 @@ func (m *remote) Show(b view.Book) {
 	}
 }
 
+// SetLayout keeps the look for the next player, and gives it to this one.
+func (m *remote) SetLayout(l theme.Layout) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.r.Layout = l
+	if m.player != nil {
+		m.player.SetLayout(l)
+	}
+}
+
 // Fail makes the player buzz.
 func (m *remote) Fail() {
 	m.mu.Lock()
@@ -102,8 +112,8 @@ func (m *remote) run(ctx context.Context) {
 		}
 		told = false
 		m.log("waits for the remote on " + m.cfg.Listen)
-		p := player.New(m.r, m.v, c, m.env.clock, m.input, m.log)
 		m.mu.Lock()
+		p := player.New(m.r, m.v, c, m.env.clock, m.input, m.log)
 		m.player = p
 		p.Show(m.book)
 		m.mu.Unlock()
@@ -127,20 +137,9 @@ func (m *remote) input(in player.Input) {
 			strconv.Itoa(wire.Version) + ": install the program of this tally")
 	case link.Dropped:
 		m.log("dropped a key or a touch that came too late")
-	case link.Pointer:
-		m.feed(module.Pointer{X: in.X, Y: in.Y, Wheel: in.Wheel, Taps: in.Taps, Holds: in.Holds, Buttons: in.Buttons})
-	case player.Touch:
-		m.feed(module.Touch{Page: in.Page, Item: in.Item, Hold: in.Hold})
-	case player.Key:
-		if k, ok := keyKinds[in.Kind]; ok {
-			m.feed(module.Key{Code: in.Code, Kind: k})
-		}
+	default:
+		m.feed(in)
 	}
-}
-
-var keyKinds = map[wire.Kind]module.KeyKind{
-	wire.KeyPress: module.KeyPress, wire.KeyHold: module.KeyHold,
-	wire.KeyRepeat: module.KeyRepeat, wire.KeyRelease: module.KeyRelease,
 }
 
 // battery gives the charge for the log. 255 is not known.

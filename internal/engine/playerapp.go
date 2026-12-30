@@ -13,8 +13,8 @@ import (
 type playerApp struct {
 	session module.Session
 	book    view.Book
-	// back is the page to show at the end.
-	back int
+	// back is the name of the page to show at the end.
+	back byte
 }
 
 // appPage is the name of the first page of an app. The names of the
@@ -22,7 +22,7 @@ type playerApp struct {
 const appPage = 200
 
 // openApp opens an app from an item of a page.
-func (p *player) openApp(a module.App, back int) error {
+func (p *player) openApp(a module.App, back byte) error {
 	app := &playerApp{back: back}
 	s, err := a.Open(host{p.e}, func(b view.Book) {
 		app.book = b

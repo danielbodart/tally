@@ -17,6 +17,7 @@ import (
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/playertest"
 	"github.com/danielbodart/tally/internal/player/wire"
+	"github.com/danielbodart/tally/look/theme"
 )
 
 const sofaConfig = `{"version": 2, "keys": [{"id": "TV", "label": "TV", "press": ["watch-tv"]}],
@@ -106,5 +107,17 @@ func TestARemoteOfTheDaemon(t *testing.T) {
 	}
 	if n := strings.Count(f.stderr.text(), "cannot listen"); n != 1 {
 		t.Errorf("%d lines for the cable, want 1", n)
+	}
+}
+
+// A layout that comes before tally listens is for the player that it makes
+// then.
+func TestRemoteKeepsTheLayout(t *testing.T) {
+	m := &remote{}
+	l := theme.Defaults()
+	l.Colors.Active = "#00FF00"
+	m.SetLayout(l)
+	if m.r.Layout != l {
+		t.Errorf("layout %+v", m.r.Layout)
 	}
 }

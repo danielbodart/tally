@@ -2,10 +2,12 @@ package engine
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -26,6 +28,8 @@ type Player interface {
 	Show(b view.Book)
 	// Fail tells that a press of a hard key failed.
 	Fail()
+	// SetLayout draws every book again with another layout.
+	SetLayout(l theme.Layout)
 }
 
 // The events of a player for FeedPlayer, beside module.Touch, module.Key
@@ -51,10 +55,10 @@ type player struct {
 	sources []*playerSource
 	// app is the app that is open, or nil.
 	app *playerApp
-	// turn and open are those of the book: open is the page that shows
-	// after the end of an app.
-	turn byte
-	open int
+	// turn is that of the book. open is the name of the page that the player
+	// opens at a new turn, and when the page that it shows goes.
+	turn, open byte
+	progress   progress
 
 	// repeating counts the presses that run of each hard key.
 	repeating map[uint16]int
@@ -86,7 +90,9 @@ func newPlayer(e *Engine, cfg *config.Surface, out Player) *player {
 	p := &player{e: e, cfg: cfg, out: out, repeating: map[uint16]int{}}
 	p.nav = stepper{e: e, keep: true, run: func(title string, a core.ActionRef) { p.run(title, a, nil) }}
 	p.initPages()
+	p.open = p.home.name
 	e.live.viewers = append(e.live.viewers, p.showSource)
+	e.work.viewers = append(e.work.viewers, p.followWork)
 	return p
 }
 
@@ -100,6 +106,7 @@ func (p *player) start() {
 func (p *player) stop() {
 	p.closeApp()
 	p.nav.stop()
+	p.stopProgress()
 	for _, i := range p.items() {
 		i.warn.stop()
 	}
@@ -118,7 +125,11 @@ func (p *player) source() *playerSource {
 func (p *player) showSource() {
 	p.nav.stop()
 	p.closeApp()
-	p.open = 0
+	if p.open == progressPage {
+		p.progress.back = p.home.name
+	} else {
+		p.open = p.home.name
+	}
 	p.show()
 }
 
@@ -138,15 +149,19 @@ func (p *player) show() {
 }
 
 func (p *player) book() view.Book {
-	b := view.Book{Turn: p.turn, Open: p.open}
+	b := view.Book{Turn: p.turn}
 	if p.app != nil {
-		b.Open = 0
 		b.Pages, b.Keys = p.app.pages(), p.appKeys()
 		return b
 	}
-	for _, pg := range p.pages() {
+	for n, pg := range p.pages() {
 		b.Pages = append(b.Pages, pg.view())
+		if n == 0 && p.progress.on {
+			// Beside the sources, so that it slides in from there.
+			b.Pages = append(b.Pages, p.progressView())
+		}
 	}
+	b.Open = max(0, slices.IndexFunc(b.Pages, func(pg view.Page) bool { return pg.Name == p.open }))
 	for _, h := range p.hard() {
 		b.Keys = append(b.Keys, hardView(h))
 	}

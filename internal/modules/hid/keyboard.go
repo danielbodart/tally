@@ -127,7 +127,7 @@ func (s *keyboard) book() view.Book {
 }
 
 func (s *keyboard) page(name byte, title string, keys []button, across, h int) view.Page {
-	w := 240 / across
+	w := view.BookWidth / across
 	p := view.Page{Name: name, Title: title}
 	for i, b := range keys {
 		it := view.Item{ID: byte(i + 1), X: i % across * w, Y: i / across * h, W: w, H: h, Cap: b.cap, Dim: b.dim}

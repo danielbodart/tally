@@ -138,6 +138,7 @@ var never = []struct {
 	{"internal/config", []string{"internal/modules", "driver", "internal/engine", "look/render", "internal/surface",
 		"internal/cli", "internal/app"}},
 	{"internal/cli", []string{"internal/modules", "driver", "internal/app"}},
+	{"internal/player", []string{"internal/engine", "internal/modules", "driver", "internal/config", "internal/surface", "internal/cli", "internal/app"}},
 }
 
 // codecs are the drivers with no system integration, and the one
@@ -331,6 +332,7 @@ func TestViolations(t *testing.T) {
 		{m("internal/engine", "engine.go", "driver/pulse"), "only a module imports a driver"},
 		{m("internal/config", "config.go", "internal/modules/headset"), "internal/config never imports internal/modules"},
 		{m("internal/cli", "cli.go", "internal/modules/media"), "only the wiring"},
+		{m("internal/player", "player.go", "internal/config"), "internal/player never imports internal/config"},
 		{m("driver/pulse", "pulse_linux.go", "internal/state"), "driver imports only"},
 		{m("driver/pulse", "pulse_linux.go", "internal/modules/audio"), "only the wiring"},
 		{m("internal/core", "core.go", "internal/config"), "internal/core imports only"},

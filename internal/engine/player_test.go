@@ -48,6 +48,8 @@ type fakeRemote struct {
 	book  view.Book
 	books int
 	fails int
+	// layouts are the calls of SetLayout.
+	layouts []theme.Layout
 }
 
 func (p *fakeRemote) Show(b view.Book) {
@@ -55,6 +57,12 @@ func (p *fakeRemote) Show(b view.Book) {
 	defer p.mu.Unlock()
 	p.book = b
 	p.books++
+}
+
+func (p *fakeRemote) SetLayout(l theme.Layout) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.layouts = append(p.layouts, l)
 }
 
 func (p *fakeRemote) Fail() {
@@ -528,5 +536,20 @@ func TestPlayerLeavesTheDeckAlone(t *testing.T) {
 			}
 		}
 		t.Fatalf("%d calls, want %d", len(with), len(without))
+	}
+}
+
+// The look that the configuration mode of the deck saves is for the players
+// too.
+func TestPlayerGetsTheSavedLook(t *testing.T) {
+	p := newPlayerRig(t, playerConfig)
+	p.chord()
+	p.turnDial(2, 1)
+	if n := len(p.out.layouts); n != 0 {
+		t.Errorf("%d layouts before the save", n)
+	}
+	p.chord()
+	if l := p.out.layouts; len(l) != 1 || l[0] != p.e.look.Theme || l[0] == p.e.cfg.Theme {
+		t.Errorf("layouts after the save: %+v", l)
 	}
 }

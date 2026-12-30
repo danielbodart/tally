@@ -16,9 +16,9 @@ import (
 // source. Two items are side by side, so that no place is blank.
 
 const (
-	itemSize = 120
+	itemSize = view.BookWidth / 2
 	// screenH is what one screen shows of a page, above its title.
-	screenH = 294
+	screenH = view.BookHeight - view.TitleHeight
 )
 
 // playerPage is one page.
@@ -158,9 +158,12 @@ func (p *player) touch(t module.Touch) {
 		p.appTouch(t)
 		return
 	}
-	for n, pg := range p.pages() {
+	if t.Page == progressPage {
+		return // the touch cleared the work: see input
+	}
+	for _, pg := range p.pages() {
 		if pg.name == t.Page && t.Item > 0 && int(t.Item) <= len(pg.items) {
-			pg.items[t.Item-1].touch(t.Hold, n)
+			pg.items[t.Item-1].touch(t.Hold, pg.name)
 			return
 		}
 	}
@@ -237,15 +240,19 @@ func (i *playerItem) blockFace(name string, f view.Face) view.Face {
 	return f
 }
 
-// touch does a tap or a hold. at is the page of the item in the book.
-func (i *playerItem) touch(hold bool, at int) {
+// touch does a tap or a hold. at is the name of the page of the item.
+func (i *playerItem) touch(hold bool, at byte) {
 	e := i.p.e
 	switch {
 	case i.model != nil:
 		long, _ := i.model.gestures()
 		switch {
 		case !hold:
+			before := e.work.run
 			i.model.press(playerPress{})
+			if e.work.run != before && e.live.isSource(i.model) {
+				i.p.openProgress(at)
+			}
 		case long:
 			i.model.longPress(playerPress{})
 		}

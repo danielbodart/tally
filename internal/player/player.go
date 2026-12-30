@@ -13,10 +13,12 @@ import (
 	"sync"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -26,20 +28,13 @@ type Vectors interface {
 }
 
 // Input is what a person does on the player, or a change of the link: a
-// Touch, a Key, or a link.Connected, link.Battery, link.Lost,
-// link.WrongVersion, link.Dropped or link.Pointer.
+// module.Touch, a module.Key or a module.Pointer, or a link.Connected,
+// link.Battery, link.Lost, link.WrongVersion or link.Dropped.
 type Input any
 
-// Touch is a tap or a hold of an item.
-type Touch struct {
-	Page, Item byte // view.Page.Name and view.Item.ID
-	Hold       bool
-}
-
-// Key is an event of a hard key.
-type Key struct {
-	Code uint16
-	Kind wire.Kind // KeyPress, KeyHold, KeyRepeat or KeyRelease
+var keyKinds = map[wire.Kind]module.KeyKind{
+	wire.KeyPress: module.KeyPress, wire.KeyHold: module.KeyHold,
+	wire.KeyRepeat: module.KeyRepeat, wire.KeyRelease: module.KeyRelease,
 }
 
 // keptPages is how many ids of pages the adapter knows. A touch can come
@@ -56,6 +51,7 @@ type Player struct {
 
 	mu     sync.Mutex
 	newest view.Book
+	layout *theme.Layout    // of the next drawing, or nil for the same one
 	names  map[wire.ID]byte // the Name of each page that tally sent
 }
 
@@ -73,6 +69,19 @@ func (p *Player) Show(b view.Book) {
 	p.mu.Lock()
 	p.newest = b
 	p.mu.Unlock()
+	p.redraw()
+}
+
+// SetLayout draws the newest book again with another layout. It never
+// blocks.
+func (p *Player) SetLayout(l theme.Layout) {
+	p.mu.Lock()
+	p.layout = &l
+	p.mu.Unlock()
+	p.redraw()
+}
+
+func (p *Player) redraw() {
 	select {
 	case p.dirty <- struct{}{}:
 	default:
@@ -105,8 +114,12 @@ func (p *Player) Run(ctx context.Context) {
 
 func (p *Player) draw() {
 	p.mu.Lock()
-	b := p.newest
+	b, l := p.newest, p.layout
+	p.layout = nil
 	p.mu.Unlock()
+	if l != nil {
+		p.drawer.setLayout(*l)
+	}
 	d, ok := p.drawer.book(b)
 	if !ok {
 		return
@@ -123,6 +136,10 @@ func (p *Player) draw() {
 }
 
 func (p *Player) input(o link.Output) {
+	if m, ok := o.(link.Pointer); ok {
+		p.out(module.Pointer{X: m.X, Y: m.Y, Wheel: m.Wheel, Taps: m.Taps, Holds: m.Holds, Buttons: m.Buttons})
+		return
+	}
 	e, ok := o.(link.Event)
 	switch {
 	case !ok:
@@ -135,8 +152,8 @@ func (p *Player) input(o link.Output) {
 			p.log("player: a touch on an unknown page")
 			return
 		}
-		p.out(Touch{Page: name, Item: e.Touch, Hold: e.Kind == wire.Hold})
-	default:
-		p.out(Key{Code: e.Code, Kind: e.Kind})
+		p.out(module.Touch{Page: name, Item: e.Touch, Hold: e.Kind == wire.Hold})
+	case keyKinds[e.Kind] != 0:
+		p.out(module.Key{Code: e.Code, Kind: keyKinds[e.Kind]})
 	}
 }

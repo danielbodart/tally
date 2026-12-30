@@ -57,8 +57,8 @@ func TestOnTheScreen(t *testing.T) {
 		for end := time.Now().Add(20 * time.Second); !ok(); runtime.Gosched() {
 			select {
 			case i := <-inputs:
-				if i, ok := i.(player.Touch); ok {
-					s.Input(module.Touch{Page: i.Page, Item: i.Item, Hold: i.Hold})
+				if i, ok := i.(module.Touch); ok {
+					s.Input(i)
 				}
 			default:
 				clk.Advance(time.Millisecond)

@@ -838,6 +838,21 @@
         "volumeDown": {"press": {"action": "denon.volume", "args": ["-1"]}, "repeat": true, "signal": {"protocol": "sony", "code": "0x13"}},
         "mute": {"press": {"action": "denon.mute", "args": ["toggle"]}, "signal": {"protocol": "sony", "code": "0x14"}}
       },
+      "items": [
+        {
+          "kind": "cycle",
+          "label": "Sound",
+          "status": {"source": "denon.sound-mode"},
+          "values": [
+            {"value": "MOVIE", "label": "Movie"},
+            {"value": "MUSIC", "label": "Music"},
+            {"value": "STEREO", "label": "Stereo"},
+            {"value": "GAME", "label": "Game"},
+            {"value": "DIRECT", "label": "Direct"}
+          ],
+          "press": {"action": "denon.raw", "args": ["MS{value}"]}
+        }
+      ],
       "sources": {
         "sky": {
           "note": "The signals are for a tally that does not answer. The remote sends them itself.",
@@ -859,22 +874,7 @@
             "green": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"protocol": "sky", "code": "0x008162F"}},
             "yellow": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"protocol": "sky", "code": "0x008162F"}},
             "blue": {"press": {"action": "ir.send", "args": ["sky", "colours"]}, "signal": {"protocol": "sky", "code": "0x008162F"}}
-          },
-          "items": [
-            {
-              "kind": "cycle",
-              "label": "Sound",
-              "status": {"source": "denon.sound-mode"},
-              "values": [
-                {"value": "MOVIE", "label": "Movie"},
-                {"value": "MUSIC", "label": "Music"},
-                {"value": "STEREO", "label": "Stereo"},
-                {"value": "GAME", "label": "Game"},
-                {"value": "DIRECT", "label": "Direct"}
-              ],
-              "press": {"action": "denon.raw", "args": ["MS{value}"]}
-            }
-          ]
+          }
         },
         "googletv": {
           "navigation": true,
@@ -886,22 +886,7 @@
             "rewind": {"press": {"action": "cec.key", "args": ["googletv", "previous"]}, "hold": {"action": "cec.key", "args": ["googletv", "rewind"]}},
             "forward": {"press": {"action": "cec.key", "args": ["googletv", "next"]}, "hold": {"action": "cec.key", "args": ["googletv", "fast-forward"]}},
             "info": {"press": {"action": "cec.key", "args": ["googletv", "info"]}}
-          },
-          "items": [
-            {
-              "kind": "cycle",
-              "label": "Sound",
-              "status": {"source": "denon.sound-mode"},
-              "values": [
-                {"value": "MOVIE", "label": "Movie"},
-                {"value": "MUSIC", "label": "Music"},
-                {"value": "STEREO", "label": "Stereo"},
-                {"value": "GAME", "label": "Game"},
-                {"value": "DIRECT", "label": "Direct"}
-              ],
-              "press": {"action": "denon.raw", "args": ["MS{value}"]}
-            }
-          ]
+          }
         },
         "bluray": {
           "navigation": true,
@@ -915,75 +900,17 @@
           },
           "items": [
             {"label": "Top menu", "icon": "menu", "press": {"action": "cec.key", "args": ["bluray", "0x10"]}},
-            {"label": "Pop-up", "icon": "menu", "press": {"action": "cec.key", "args": ["bluray", "0x11"]}},
-            {
-              "kind": "cycle",
-              "label": "Sound",
-              "status": {"source": "denon.sound-mode"},
-              "values": [
-                {"value": "MOVIE", "label": "Movie"},
-                {"value": "MUSIC", "label": "Music"},
-                {"value": "STEREO", "label": "Stereo"},
-                {"value": "GAME", "label": "Game"},
-                {"value": "DIRECT", "label": "Direct"}
-              ],
-              "press": {"action": "denon.raw", "args": ["MS{value}"]}
-            }
+            {"label": "Pop-up", "icon": "menu", "press": {"action": "cec.key", "args": ["bluray", "0x11"]}}
           ]
         },
-        "switch": {
-          "items": [
-            {
-              "kind": "cycle",
-              "label": "Sound",
-              "status": {"source": "denon.sound-mode"},
-              "values": [
-                {"value": "MOVIE", "label": "Movie"},
-                {"value": "MUSIC", "label": "Music"},
-                {"value": "STEREO", "label": "Stereo"},
-                {"value": "GAME", "label": "Game"},
-                {"value": "DIRECT", "label": "Direct"}
-              ],
-              "press": {"action": "denon.raw", "args": ["MS{value}"]}
-            }
-          ]
-        },
+        "switch": {},
         "pc": {
           "items": [
             {"app": "hid.trackpad", "label": "Trackpad", "icon": {"d": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 15h18 M12 15v5"}},
-            {"app": "hid.keyboard", "label": "Keyboard", "icon": {"d": "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M6 10h.01 M10 10h.01 M14 10h.01 M18 10h.01 M8 14h8"}},
-            {
-              "kind": "cycle",
-              "label": "Sound",
-              "status": {"source": "denon.sound-mode"},
-              "values": [
-                {"value": "MOVIE", "label": "Movie"},
-                {"value": "MUSIC", "label": "Music"},
-                {"value": "STEREO", "label": "Stereo"},
-                {"value": "GAME", "label": "Game"},
-                {"value": "DIRECT", "label": "Direct"}
-              ],
-              "press": {"action": "denon.raw", "args": ["MS{value}"]}
-            }
+            {"app": "hid.keyboard", "label": "Keyboard", "icon": {"d": "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M6 10h.01 M10 10h.01 M14 10h.01 M18 10h.01 M8 14h8"}}
           ]
         },
-        "playstation": {
-          "items": [
-            {
-              "kind": "cycle",
-              "label": "Sound",
-              "status": {"source": "denon.sound-mode"},
-              "values": [
-                {"value": "MOVIE", "label": "Movie"},
-                {"value": "MUSIC", "label": "Music"},
-                {"value": "STEREO", "label": "Stereo"},
-                {"value": "GAME", "label": "Game"},
-                {"value": "DIRECT", "label": "Direct"}
-              ],
-              "press": {"action": "denon.raw", "args": ["MS{value}"]}
-            }
-          ]
-        }
+        "playstation": {}
       }
     }
   },

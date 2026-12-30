@@ -92,6 +92,16 @@ func TestSurfaceItems(t *testing.T) {
 	}
 }
 
+// The items of the surface come after those of each source.
+func TestItemsOfTheSurface(t *testing.T) {
+	s := mustParse(t, surfaceOf(`{"kind": "harmony", "progress": "page", "items": [{"key": "Off"}],
+		"sources": {"tv": {"items": [{"key": "TV"}]}, "idle": {}}}`)).Surfaces[0]
+	tv, idle := s.Sources[0].Groups, s.Sources[1].Groups
+	if len(tv) != 2 || tv[0][0].Key != "TV" || tv[1][0].Key != "Off" || len(idle) != 1 || idle[0][0].Key != "Off" || !s.ProgressPage {
+		t.Errorf("tv %+v, idle %+v", tv, idle)
+	}
+}
+
 func TestSurfaceErrors(t *testing.T) {
 	hard := func(s string) string { return `{"kind": "harmony", "hard": {` + s + `}}` }
 	items := func(s string) string { return `{"kind": "harmony", "sources": {"tv": {"items": [` + s + `]}}}` }
@@ -100,6 +110,8 @@ func TestSurfaceErrors(t *testing.T) {
 		"no kind":        {`{}`, `config.surfaces.sofa.kind: must be "harmony"`},
 		"listen":         {`{"kind": "harmony", "listen": ":5578"}`, "must be an address and a port"},
 		"remote":         {`{"kind": "harmony", "remote": "sofa"}`, `config.surfaces.sofa.remote: must be an address and a port, such as "192.168.2.1:5578"`},
+		"progress":       {`{"kind": "harmony", "progress": "no"}`, `config.surfaces.sofa.progress: must be "open" or "page"`},
+		"two surfaces":   {`{"kind": "harmony"}, "bed": {"kind": "harmony"}`, `config.surfaces.bed.listen: the surface "sofa" has the same address`},
 		"no port":        {`{"kind": "harmony", "listen": "192.168.2.2"}`, "must be an address and a port"},
 		"home":           {`{"kind": "harmony", "home": ["TV", "Radio"]}`, `config.surfaces.sofa.home[1]: no key has the id "Radio"`},
 		"deck key":       {`{"kind": "harmony", "home": ["Dim"]}`, `has the action "deck.brightness", which acts on the deck`},
@@ -152,7 +164,7 @@ func TestSurfaceApps(t *testing.T) {
 	if err := check("x.pod", surfaceCaps[Harmony]); err == nil || err.Error() != `p: unknown app "x.pod"; known: x.pad` {
 		t.Errorf("wrong name: %v", err)
 	}
-	if err := check("x.pad", core.Caps{HardKeys: true}); err == nil || !strings.Contains(err.Error(), "cannot run the app") {
+	if err := check("x.pad", core.Caps{}); err == nil || !strings.Contains(err.Error(), "cannot run the app") {
 		t.Errorf("no touchscreen: %v", err)
 	}
 	if got := mods.Used(map[string]bool{"x.pad": true}); len(got) != 1 {

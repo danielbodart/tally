@@ -2,13 +2,12 @@ package core
 
 // Caps are the abilities of a surface that an app can need.
 type Caps struct {
-	Touch    bool // a touchscreen that also reports a finger while it moves
-	HardKeys bool // keys beside the screen
+	Touch bool // a touchscreen that also reports a finger while it moves
 }
 
 // Has tells if a surface with these abilities has all that needs has.
 func (c Caps) Has(needs Caps) bool {
-	return (c.Touch || !needs.Touch) && (c.HardKeys || !needs.HardKeys)
+	return c.Touch || !needs.Touch
 }
 
 // The Linux codes of some keys of a remote.

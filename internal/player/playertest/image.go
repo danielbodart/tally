@@ -7,10 +7,11 @@ import (
 
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/look/render/raster"
+	"github.com/danielbodart/tally/look/view"
 )
 
 // The screen of the player, in px.
-const Width, Height = 240, 320
+const Width, Height = view.BookWidth, view.BookHeight
 
 // Draw gives the screen with a page of the book that shows, scrolled down
 // by scroll px. alt shows the second face of each item that has one, as in

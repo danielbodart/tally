@@ -24,7 +24,7 @@ const (
 	capPad = 4.0
 	weight = 600
 
-	padSize, hintsH = 240, 54
+	padSize, hintsH = view.BookWidth, view.BookHeight - view.TitleHeight - view.BookWidth
 	padRadius       = 14.0
 	padColor        = "#17181B"
 	dotColor        = "#33363C"
@@ -72,6 +72,12 @@ func (d *drawer) key(f view.Face, w, h int, ring string) drawing {
 	return drawing{svg: r.WideFace(f, fw, fh), w: w, h: h, x: (w - fw) * raster.VectorUnit / 2, y: (h - fh) * raster.VectorUnit / 2}
 }
 
+// step draws a row of the work queue.
+func (d *drawer) step(s view.StepRow, w, h int) drawing {
+	const at = inset * raster.VectorUnit
+	return drawing{svg: d.r.Step(s, max(1, w-2*inset), max(1, h-2*inset)), w: w, h: h, x: at, y: at}
+}
+
 // cap draws a small key with a text.
 func (d *drawer) cap(v view.Item, ring string) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
@@ -97,7 +103,7 @@ func (d *drawer) cap(v view.Item, ring string) drawing {
 
 // title draws the words at the bottom of the screen.
 func (d *drawer) title(s string) drawing {
-	return svg(screenW, barH, text(strings.ToUpper(s), 8, 19, 17, 1, weight, d.quiet()))
+	return svg(view.BookWidth, view.TitleHeight, text(strings.ToUpper(s), 8, 19, 17, 1, weight, d.quiet()))
 }
 
 // quiet is the colour of the words that are only a help.
@@ -123,5 +129,5 @@ func (d *drawer) hints() drawing {
 		x := 40 + 80*float64(i)
 		body += d.centred(h[0], x, 23, 17, 600, idle.Label) + d.centred(h[1], x, 41, 15, 500, d.quiet())
 	}
-	return svg(screenW, hintsH, body)
+	return svg(view.BookWidth, hintsH, body)
 }

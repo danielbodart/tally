@@ -89,7 +89,7 @@ A public package imports no package of `internal/`. `building-blocks.md` ("Publi
 | `internal/golden` | Test helper: reads `testdata/golden`; `ComparePixels` is the pixel rule; `Diff.Residual`; `ReadPNG`. |
 | `driver/streamdeck` | Stream Deck + over hidraw. `List`, `Open`, `New` (a `Transport` of another system), the `Deck` methods, `Event`, `Model`. `List` also gives other Elgato models, for the "found <models>" log. |
 | `internal/surface` | The deck adapter: discovery, cache, render, encode, send, events. A drawing error logs "cannot draw <slot>: <reason>" and keeps the deck. A write error loses the deck. |
-| `internal/player` | The adapter of a player, such as the Harmony remote ([harmony-remote.md](harmony-remote.md)). `Show` takes a `view.Book` and never blocks. It draws the book into blocks, and gives the touches and keys. |
+| `internal/player` | The adapter of a player, such as the Harmony remote ([harmony-remote.md](harmony-remote.md)). `Show` takes a `view.Book` and never blocks. It draws the book into blocks, and gives the events of `internal/module` for the touches, the keys and the trackpad. |
 | `internal/player/wire` | The messages and the blocks between tally and a player. It has no I/O. |
 | `internal/player/link` | One session with a player over a `Carrier`: the newest book, each event once and in order, the movement of a trackpad. |
 | `internal/player/udp` | The `Carrier` over the USB cable. |
@@ -112,6 +112,7 @@ A public package imports no package of `internal/`. `building-blocks.md` ("Publi
 - A public package (outside `internal/`) imports no package of `internal/`.
 - `engine` imports `module` and `core`, never a module, a driver, `look/render`, `surface`, `cli` or `app`. It sends views.
 - `config` never imports a module, a driver, `engine`, `look/render`, `surface`, `cli` or `app`.
+- `internal/player` never imports a module, a driver, `engine`, `config`, `surface`, `cli` or `app`. It gives the events of `internal/module`.
 - Only the wiring imports a module: `internal/app`, `examples/*`, and tests. `cli` imports no module and no driver. `testkit` imports no module.
 - Only a module imports a driver. The simulator `internal/app/sim` can import a codec driver. The deck driver `driver/streamdeck` is the exception: only `internal/surface` imports it.
 - No package imports `x/image` or `go-text` (rule 1). Only `look/render/textwidth` and `look/render/raster` import `look/render/internal/sfnt`. Go itself enforces this.

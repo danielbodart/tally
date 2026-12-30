@@ -12,6 +12,12 @@ type Book struct {
 	Keys  []HardKey
 }
 
+// The screen of a surface with pages, in px. The title is at its bottom.
+const (
+	BookWidth, BookHeight = 240, 320
+	TitleHeight           = 26
+)
+
 // Page is one page of a Book. A page that is too tall scrolls.
 type Page struct {
 	Name  byte   // the same number for the same page when its content changes
@@ -35,11 +41,20 @@ type Item struct {
 	// it darker, for a key that is not a letter.
 	Cap string
 	Dim bool
+	// Step, when it is not nil, is a row of the work queue, in place of Face.
+	Step *StepRow
 	// Hold tells that a long touch acts. The ring grows round the item then.
 	Hold bool
 	// Waiting tells that tally waits for the device: a ring in the
 	// colour of the tone "pending" goes round the item.
 	Waiting bool
+}
+
+// StepRow is an entry of the work queue. Title, on the first row, names
+// what runs.
+type StepRow struct {
+	StripStep
+	Title string
 }
 
 // HardKey is the use of one key beside the screen. A key that is not in

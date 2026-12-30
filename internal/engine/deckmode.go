@@ -175,6 +175,9 @@ func (d *deck) leave(save bool, why string) {
 	if save {
 		if m.edit != d.e.look {
 			d.e.look = m.edit
+			for _, p := range d.e.players {
+				p.out.SetLayout(d.e.look.Theme)
+			}
 			// The mode saves the brightness too.
 			d.bright.saving = false
 			d.emitBrightness()
