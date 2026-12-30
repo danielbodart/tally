@@ -1,7 +1,6 @@
 """Runs zig-out/bin/tally-remote in qemu-arm, with files in place of the devices and a small tally in place of the real one.
   emulate.py QEMU OUT_DIR CASE                        one case of CASES. It saves the screens as OUT_DIR/CASE*.png
-  emulate.py QEMU OUT_DIR demo --peer HOST:PORT       the same program with examples/playerdemo as tally:
-                                                      go run ./examples/playerdemo -listen HOST:PORT
+  emulate.py QEMU OUT_DIR sim --peer HOST:PORT        the same program with `tally sim` as tally (docs/harmony-remote.md)
 Each case waits for what the program does, and not for a fixed time where that is possible."""
 import argparse, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
 
@@ -618,14 +617,14 @@ def glitch(t, r):
     assert r.sleeps() == 0
 
 
-def demo(_, r):
-    """A walk through examples/playerdemo: the PC, its trackpad and its keyboard."""
+def sim(_, r):
+    """A walk through examples/avdeck/layout.json: the PC, its trackpad and its keyboard."""
     r.wait(r"book \d+: ", 20)
     r.shot()
-    r.tap(180, 280)
-    time.sleep(0.8)
-    r.shot("warming", still=False)
-    r.wait("2 pages, page 1")
+    r.tap(60, 280)
+    r.wait("2 pages, page 0", 20)
+    r.shot("live")
+    r.slide((200, 100), (40, 100))
     r.shot("pc")
     r.tap(60, 60)
     r.wait("1 pages, page 0")
@@ -636,12 +635,16 @@ def demo(_, r):
     r.key(EXIT)
     r.wait("2 pages, page 1")
     r.tap(180, 60)
-    r.wait("1 pages, page 0")
-    r.shot("keyboard")
-    r.tap(30, 30)
+    r.wait("2 pages, page 0")
+    r.shot("letters")
     r.slide((100, 280), (100, 40), 12)
-    r.wait("speed:")
     r.shot("scrolled")
+    r.slide((200, 100), (40, 100))
+    r.shot("numbers")
+    r.tap(40, 30)
+    r.key(OK)
+    r.key(EXIT)
+    r.wait("2 pages, page 1")
 
 
 SHORT_IDLE, ON_BATTERY = {"idle": 700}, {"idle": 300, "battery": True}
@@ -670,7 +673,7 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("qemu")
     a.add_argument("out")
-    a.add_argument("case", choices=[c.__name__ for c in (*CASES, demo)])
+    a.add_argument("case", choices=[c.__name__ for c in (*CASES, sim)])
     a.add_argument("--peer", help="HOST:PORT of another tally")
     a = a.parse_args()
     peer = a.peer and (a.peer.rsplit(":", 1)[0], int(a.peer.rsplit(":", 1)[1]))

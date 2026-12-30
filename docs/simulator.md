@@ -41,7 +41,7 @@ The simulator starts the surfaces of the layout. `examples/avdeck/layout.json` h
 
 1. Connect the remote with a USB cable. The computer needs the address `192.168.2.2` on that network adapter.
 2. Start the program on the remote. See [Build, test and run](harmony-remote.md#build-test-and-run).
-3. Stop each other program that uses UDP port 5578, such as `examples/playerdemo`.
+3. Stop each other program that uses UDP port 5578.
 4. Run the simulator. To leave the Stream Deck to the desk tally, add `--no-deck`:
 
    ```sh

@@ -14,7 +14,7 @@ This document gives the state, the hardware facts, the design rules, the message
 These parts run on one remote, a Harmony Ultimate One:
 
 - The program is a player: it shows the pages that tally sends, and it sends the touches and the hard keys. See [The screen is a player](#the-screen-is-a-player).
-- `go run ./examples/playerdemo` shows the pages of the AV deck. **It switches no real device.**
+- `tally sim` shows the pages of the AV deck and controls a simulated room. **It switches no real device.**
 - The IR signals that tally names for a hard key. The remote sends them when tally does not answer.
 - The display and the key lights go off after 30 s. A key wakes them and also works. A touch only wakes them.
 - Deep sleep on battery. A key or a lift of the remote ends it.
@@ -308,8 +308,6 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 tally drops an event that is older than 500 ms.
 A firewall drops the frames that the remote starts. So tally calls the remote each second.
 
-`remote/tools/trackpad.py` is from the prototype. It uses an older message.
-
 ### The screen is a player
 
 **tally decides everything that the screen shows. The program on the remote is a player that knows no source and no page.**
@@ -457,15 +455,20 @@ ssh root@192.168.2.1 'cat > /tmp/tally-remote && chmod 755 /tmp/tally-remote' < 
 ssh root@192.168.2.1 '(setsid /tmp/tally-remote </dev/null >/tmp/remote.log 2>&1 &)'
 ```
 
-To test the pages with no play-room device, run the demo or the simulator:
+To test the pages with no play-room device, run the simulator:
 
 ```sh
-go run ./examples/playerdemo
 go run . sim --config examples/avdeck/layout.json --no-deck
 ```
 
-With `-mouse` (the demo) or `--mouse` (the simulator), the trackpad and the keyboard work on this computer.
+With `--mouse`, the trackpad and the keyboard work on this computer.
 Your user then needs write access to `/dev/uinput`. See [`simulator.md`](simulator.md).
+
+The program for the remote also runs in `qemu-arm` with the simulator:
+
+1. Copy `examples/avdeck/layout.json` to `sofa.json`. In the copy, add `"listen": "127.0.0.1:5579"` and `"remote": "127.0.0.1:5580"` to the surface `sofa`.
+2. Start the simulator: `go run . sim --config sofa.json --no-deck`.
+3. Run `python3 remote/tools/emulate.py QEMU OUT_DIR sim --peer 127.0.0.1:5579`. It walks through the pages, and saves the screens as PNG files.
 
 ## Order of work
 
