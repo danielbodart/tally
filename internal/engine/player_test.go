@@ -553,3 +553,38 @@ func TestPlayerGetsTheSavedLook(t *testing.T) {
 		t.Errorf("layouts after the save: %+v", l)
 	}
 }
+
+// A press that began on the player keeps its display on while it runs. A
+// fast press and a press of the deck do not.
+func TestAPressKeepsTheDisplayOn(t *testing.T) {
+	p := newPlayerRig(t, workConfig)
+	stay := func(when string, want bool) {
+		t.Helper()
+		if got := p.book().Stay; got != want {
+			t.Errorf("%s: the display stays on: %t", when, got)
+		}
+	}
+	pressKey(p.rig, 0)
+	p.advance(time.Second)
+	stay("a press of the deck", false)
+	p.touch(0, 0, false)
+	stay("at once", false)
+	p.advance(busyFrom)
+	stay("a press of the player", true)
+	p.touch(0, 0, false)
+	p.advance(busyFrom)
+	stay("a second press, which stops the first", true)
+	pressKey(p.rig, 0)
+	p.advance(time.Second)
+	stay("the deck stopped it", false)
+	p.touch(0, 0, false)
+	p.advance(busyFrom)
+	p.at("tv")
+	stay("the end", false)
+	p.at("idle")
+	p.touch(0, 0, false)
+	p.advance(busyFrom)
+	stay("it runs again", true)
+	p.advance(time.Minute)
+	stay("a failure", false)
+}

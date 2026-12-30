@@ -38,10 +38,10 @@ class Blocks(dict):
         height = height or max(y for _, _, y, *_ in items) + 118
         return self.add(struct.pack("<BBBBBBHI", name, 50, 30, 20, bar, len(items), height, self.faces[title]) + b)
 
-    def book(self, pages, keys=(), turn=0, open_=0):
+    def book(self, pages, keys=(), turn=0, open_=0, stay=False):
         """keys: (code, flags, hold in 20 ms, protocol, frames, signal)"""
         k = self.add(bytes([len(keys)]) + b"".join(struct.pack("<HBBBBI", *x) for x in keys))
-        return self.add(struct.pack("<BBBBI", 1, turn, open_, len(pages), k) + b"".join(struct.pack("<I", p) for p in pages))
+        return self.add(struct.pack("<BBBBIB", 2, turn, open_, len(pages), k, stay) + b"".join(struct.pack("<I", p) for p in pages))
 
 
 ALL = ("sky", "googletv", "bluray", "alloff", "switch", "pc", "playstation", "lights")
@@ -70,7 +70,7 @@ class Tally(threading.Thread):
         self.muted, self.acks, self.closed = False, True, False
         self.start()
 
-    def pages(self, live="sky", warming=None, turn=0, open_=0, keys=KEYS):
+    def pages(self, live="sky", warming=None, turn=0, open_=0, keys=KEYS, stay=False):
         """The book of the sources and of the sound modes."""
         faces = []
         for s in ALL:
@@ -85,7 +85,7 @@ class Tally(threading.Thread):
         b = self.blocks
         self.sources = b.page(1, "title-sources", rows(faces))
         self.sounds = b.page(2, "title-sky", rows([SOUNDS[0] + "-live", *SOUNDS[1:]]))
-        return b.book([self.sources, self.sounds], keys, turn, open_)
+        return b.book([self.sources, self.sounds], keys, turn, open_, stay)
 
     def show(self, book):
         self.gen, self.book = self.gen % 255 + 1, book
@@ -319,7 +319,7 @@ def first(t, r):
     r.wait("tally: gone" if t.muted else "tally: connected")
     r.shot("waiting")
     started(t, r)
-    assert t.hello[:4] == (1, 15, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
+    assert t.hello[:4] == (2, 15, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
     px = r.shot()
     assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
 
@@ -588,6 +588,32 @@ def wake(t, r):
     assert len(t.events) == 1
 
 
+def stay(t, r):
+    """A press that runs keeps the display on: not when tally is silent, and not longer than 20 times the time to dark."""
+    started(t, r, stay=True)
+    time.sleep(2.5)
+    assert "display off" not in r.log
+    ended = time.monotonic()
+    t.show(t.pages())
+    r.wait("display off")
+    assert time.monotonic() - ended > 0.5, "no time to dark after the end"
+    t.show(t.pages(stay=True))
+    r.key(PLAY)
+    r.wait("display on")
+    r.wait(t.shown)
+    time.sleep(1.5)
+    assert "display off" not in r.log[r.at:]
+    t.muted = True
+    r.wait("tally: gone")
+    r.wait("display off", 3)
+    t.muted = False
+    r.key(PLAY)
+    r.wait("display on")
+    pressed = time.monotonic()
+    r.wait("display off", 20)
+    assert 11 < time.monotonic() - pressed < 16, "the limit"
+
+
 def sleep(t, r):
     started(t, r)
     r.wait("deep sleep: end", 20)
@@ -706,7 +732,7 @@ def signal(t, r):
 
 SHORT_IDLE, ON_BATTERY = {"idle": 700}, {"idle": 300, "battery": True}
 CASES = {first: {}, alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
-         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300},
+         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 600}, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300},
          rest: {}, crash: {"limit": -2000}, signal: {}}
 
 

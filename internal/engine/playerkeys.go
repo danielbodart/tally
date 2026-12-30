@@ -57,9 +57,9 @@ func (p *player) hardKey(h *config.HardKey, kind module.KeyKind) {
 			p.step(h)
 		case h.Key != "":
 			if k := p.e.key(h.Key); k.k.Press != nil {
-				k.press(playerPress{p.out.Fail})
+				k.press(playerPress{p, p.out.Fail})
 			} else {
-				k.longPress(playerPress{p.out.Fail})
+				k.longPress(playerPress{p, p.out.Fail})
 			}
 		case h.Press != nil && !(p.repeated && p.repeating[h.Code] > 0):
 			// A repeat waits for the press before it, so that no presses
@@ -115,7 +115,7 @@ func (p *player) hardTitle(h *config.HardKey) string { return p.title() + " " + 
 
 // run runs the action of a hard key. ended may be nil.
 func (p *player) run(title string, a core.ActionRef, ended func()) {
-	p.e.runPress(playerPress{p.out.Fail}, title, a, nil, func(r core.Result, stopped bool) {
+	p.e.runPress(playerPress{p, p.out.Fail}, title, a, nil, func(r core.Result, stopped bool) {
 		if ended != nil {
 			ended()
 		}

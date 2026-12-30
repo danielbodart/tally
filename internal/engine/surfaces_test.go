@@ -17,8 +17,13 @@ type second struct {
 	events []string
 }
 
-func (s *second) draw()                         { s.subs = append(s.subs, s.key.face(0).Sub) }
-func (s *second) ended(p *press, _ core.Result) { s.events = append(s.events, "ended "+p.title) }
+func (s *second) draw()        { s.subs = append(s.subs, s.key.face(0).Sub) }
+func (s *second) began(*press) {}
+func (s *second) ended(p *press, _ core.Result) {
+	if !p.stopped {
+		s.events = append(s.events, "ended "+p.title)
+	}
+}
 
 // Two surfaces share the state of a key and the work queue. A press of
 // one stops the press of the other, and both show its steps.

@@ -101,7 +101,8 @@ const Remote = struct {
     pad_on: bool = false,
     touch_key_at: i64 = 0,
 
-    used: i64, // the last key or touch
+    used: i64, // the last key or touch, or what else keeps the display on
+    input_at: i64, // the last key or touch
     off_at: i64, // when the display went off
     away_us: i64 = 0, // the time off before the last deep sleep, and in it
     wake_due: bool = false,
@@ -445,6 +446,7 @@ const Remote = struct {
                 continue;
             }
             r.used = t;
+            r.input_at = t;
             if (i == 1) r.touched = t;
             for (ev[0..got]) |e| {
                 // Star and Home come from the touch driver too.
@@ -540,6 +542,7 @@ fn open(a: Arguments) ?Remote {
         .power = a.power,
         .max = .{ absMax(touch_fd, 0, 782), absMax(touch_fd, 1, 1009) },
         .used = t,
+        .input_at = t,
         .off_at = t,
         .fds = .{ .{ .fd = key_fd }, .{ .fd = touch_fd }, .{ .fd = a.power.openMotion() }, .{ .fd = udp.fd } },
         .key_state = sys.open(a.keys, 0o4000) orelse key_fd,
@@ -579,6 +582,8 @@ pub fn main(init: std.process.Init.Minimal) void {
         if (args.run_ms < 0 and t - start > -args.run_ms * 1000) @panic("a test");
         r.stepLink(t);
         r.stepUse(t);
+        // A press runs. The limit is 10 minutes: a fault in tally must not drain the battery.
+        if (r.screen.on and player.stays() and r.state == .ok and t - r.input_at < 20 * args.idle_us) r.used = t;
         if (r.screen.on and t - r.used > args.idle_us and !sender.active() and !player.busy()) r.displayOff(t);
         r.stepPower(t);
         // Without a book, the first moment decides between two pictures.

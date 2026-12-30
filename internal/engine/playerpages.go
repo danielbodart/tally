@@ -218,12 +218,12 @@ func (i *playerItem) touch(hold bool, at byte) {
 		switch {
 		case !hold:
 			before := e.work.run
-			i.model.press(playerPress{})
+			i.model.press(playerPress{p: i.p})
 			if e.work.run != before && e.live.isSource(i.model) {
 				i.p.openProgress(at)
 			}
 		case long:
-			i.model.longPress(playerPress{})
+			i.model.longPress(playerPress{p: i.p})
 		}
 	case hold:
 	case i.app != nil:
@@ -240,7 +240,7 @@ func (i *playerItem) touch(hold bool, at byte) {
 		if name == "" {
 			name = i.p.title()
 		}
-		e.runPress(playerPress{}, name, *i.cfg.Block.Press, vars, func(r core.Result, stopped bool) {
+		e.runPress(playerPress{p: i.p}, name, *i.cfg.Block.Press, vars, func(r core.Result, stopped bool) {
 			if r.Failed() && !stopped {
 				e.logFailures(i.p.cfg.Name+" "+name, r)
 				i.warn.warn()

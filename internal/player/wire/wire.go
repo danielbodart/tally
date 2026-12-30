@@ -23,7 +23,7 @@ import (
 
 // Version is the version of the format. Another version in a Hello means
 // that the program on the player must change.
-const Version = 1
+const Version = 2
 
 const (
 	// MaxData is the most data in one frame.

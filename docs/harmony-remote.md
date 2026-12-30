@@ -17,6 +17,8 @@ These parts run on one remote, a Harmony Ultimate One:
 - `tally sim` shows the pages of the AV deck and controls a simulated room. **It switches no real device.**
 - The IR signals that tally names for a hard key. The remote sends them when tally does not answer.
 - The display and the key lights go off after 30 s. A key wakes them and also works. A touch only wakes them.
+- While a press that began on the remote runs, the display stays on. The 30 s start again at the end of the press.
+  This stops when tally is silent for 3 s, and 10 minutes after the last key or touch. A press on the deck has no effect on it.
 - Deep sleep on battery. A key or a lift of the remote ends it.
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
@@ -338,6 +340,7 @@ The remote keeps these things, and tally names them by an id:
 |---|---|---|
 | Shape | The outline of one filled area: an icon, a letter, the border of a key | 16 to 800 bytes, about 110 on average |
 | Face | A list of shapes, each with a place and a colour | About 60 bytes (an estimate) |
+| Book | The pages, the table of the hard keys, and the flag `Stay`, which keeps the display on | 13 to 41 bytes |
 | Page | A list of faces, each with a place, a scroll range, and an id for a touch | Some bytes for each face |
 
 - tally makes the shapes from its own SVG (`look/render/raster/vector.go`). The remote gets no SVG and no font.

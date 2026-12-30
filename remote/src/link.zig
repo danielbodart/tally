@@ -491,7 +491,7 @@ fn makeBook(s: *Store, number: u32, pages: usize, items: usize) Id {
         id.* = put(s, wire.make.page(&b, .{ .name = @intCast(n) }, list[0..items]));
     }
     const keys = put(s, wire.make.keys(&b, &.{.{ .code = 103, .flags = .{ .short = true }, .signal = number }}));
-    return put(s, wire.make.book(&b, 0, 0, keys, ids[0..pages]));
+    return put(s, wire.make.book(&b, 0, 0, keys, .{}, ids[0..pages]));
 }
 
 const Rig = struct {
@@ -549,7 +549,7 @@ test "gets a book, and tells tally which one shows" {
     r.peer.gen = 2;
     var b: [100]u8 = undefined;
     const old = wire.Book.parse(r.peer.blocks.get(r.peer.book).?).?;
-    const next = wire.make.book(&b, 1, 1, old.keys, &.{ old.pages.at(0).id, old.pages.at(1).id });
+    const next = wire.make.book(&b, 1, 1, old.keys, .{}, &.{ old.pages.at(0).id, old.pages.at(1).id });
     _ = r.peer.blocks.put(wire.idOf(next), next);
     r.peer.book = wire.idOf(next);
     r.peer.sayRoot();

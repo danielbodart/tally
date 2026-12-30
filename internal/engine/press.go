@@ -29,7 +29,9 @@ type press struct {
 
 // reporter is the surface of a press. The loop calls it.
 type reporter interface {
-	// ended tells the result of a press that no newer press stopped.
+	began(p *press)
+	// ended tells the result of each press that began, also of one that a
+	// newer press stopped (p.stopped).
 	ended(p *press, r core.Result)
 }
 
@@ -59,6 +61,7 @@ func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars co
 		}
 		e.work.take(p)
 	}
+	by.began(p)
 	e.spawn(func() func() {
 		r := e.exec.RunSteps(ctx, ref, vars, func(path string, st core.StepStatus, r core.Result) {
 			e.post(func() {
@@ -70,8 +73,8 @@ func (e *Engine) runPress(by reporter, title string, ref core.ActionRef, vars co
 			cancel()
 			if !p.stopped {
 				e.work.end(p, r)
-				by.ended(p, r)
 			}
+			by.ended(p, r)
 			then(r, p.stopped)
 		}
 	})

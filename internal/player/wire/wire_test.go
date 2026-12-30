@@ -18,7 +18,7 @@ const file = "testdata/messages.txt"
 // fields shows.
 var (
 	messages = []Message{
-		Hello{Version: 1, Caps: CapTouch | CapHardKeys | CapIR | CapVibrate, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9},
+		Hello{Version: 2, Caps: CapTouch | CapHardKeys | CapIR | CapVibrate, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9},
 		Want{ID: 0x11223344, Offset: 0x0155, Count: 16},
 		Event{Seq: 7, Age: 3, Kind: Tap, Code: 0x0162, Page: 0xa1b2c3d4, Touch: 12},
 		Pointer{Seq: 0x0201, Buttons: 1, Taps: 4, Holds: 5, X: 0x0706, Y: 0x0908, Wheel: 0xffff, Millis: 0x0d0c},
@@ -28,7 +28,7 @@ var (
 		Feedback{Seq: 2, Buzz: BuzzFail},
 	}
 	blocks = []interface{ Bytes() []byte }{
-		Book{Turn: 3, Open: 1, Keys: 0x01020304, Pages: []ID{0x11121314, 0x21222324}},
+		Book{Turn: 3, Open: 1, Keys: 0x01020304, Flags: Stay, Pages: []ID{0x11121314, 0x21222324}},
 		Page{Name: 2, Hold: 50, BlinkOn: 30, BlinkOff: 20, Bar: 26, Height: 480, Title: 0x31323334, Items: []Item{
 			{Face: 0x41424344, X: 2, Y: 122, Touch: 1},
 			{Face: 0x51525354, Alt: 0x61626364, X: 122, Y: 362, Touch: 2, Motion: Lap | Holdable},

@@ -55,6 +55,10 @@ pub const Player = struct {
     pub fn count(p: *const Player) usize {
         return if (p.bookOf()) |b| b.pages.len() else 0;
     }
+    /// The book keeps the display on.
+    pub fn stays(p: *const Player) bool {
+        return if (p.bookOf()) |b| b.flags.stay else false;
+    }
     fn pageId(p: *const Player, n: usize) Id {
         return p.bookOf().?.pages.at(n).id;
     }
@@ -479,7 +483,7 @@ const Rig = struct {
     }
     fn show(r: Rig, turn: u8, open: u8, pages: []const Id) void {
         var b: [100]u8 = undefined;
-        r.p.show(r.put(wire.make.book(&b, turn, open, 0, pages)), 0);
+        r.p.show(r.put(wire.make.book(&b, turn, open, 0, .{}, pages)), 0);
     }
     fn swipe(r: Rig, from: i32, to: i32, t: i64) void {
         _ = r.p.touch(true, from, 100, t);

@@ -104,6 +104,9 @@ func (d *drawer) book(v view.Book) (b book, ok bool) {
 	}
 	b = book{blocks: link.Blocks{}, pages: map[wire.ID]byte{}}
 	w := wire.Book{Turn: v.Turn, Open: byte(min(max(v.Open, 0), len(pages)-1))}
+	if v.Stay {
+		w.Flags = wire.Stay
+	}
 	for _, p := range pages {
 		id, err := add(b.blocks, d.page(p, b.blocks).Bytes())
 		if err != nil { // 255 items fit in a block

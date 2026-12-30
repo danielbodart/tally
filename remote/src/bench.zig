@@ -53,7 +53,7 @@ fn showBook() void {
     items[1].alt = ids[8];
     items[1].motion = .{ .lap = true };
     const first = put(wire.make.page(&b, .{ .name = 1, .height = 480, .title = ids[9] }, &items));
-    player.show(put(wire.make.book(&b, 0, 0, 0, &.{ first, second })), 0);
+    player.show(put(wire.make.book(&b, 0, 0, 0, .{}, &.{ first, second })), 0);
     while (player.prepare()) {}
 }
 const Sort = enum { still, scroll, swipe, ring };

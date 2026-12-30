@@ -24,15 +24,27 @@ const MaxBlock = 4096
 // keys. A player shows a book only when it has every block of it, except
 // Keys, and keeps the last book until then.
 //
-// The bytes: Version, Turn, Open, the count of pages, Keys, then the pages.
+// The bytes: Version, Turn, Open, the count of pages, Keys, Flags, then the
+// pages.
 type Book struct {
 	// Turn makes the player go to the page Open when it changes. Else the
 	// player stays on the page with the same Name, and keeps its scroll.
 	Turn  byte
 	Open  byte // the index of a page
 	Keys  ID
+	Flags BookFlags
 	Pages []ID // 1 to 8
 }
+
+// BookFlags is what a book asks of the player.
+type BookFlags byte
+
+// Stay keeps a display that is on from going off, while a press that began
+// on this player runs. The normal time to dark starts when a book without it
+// shows. It does nothing while the player has no answer from tally, nor 10
+// minutes after the last key or touch: a fault in tally cannot drain the
+// battery.
+const Stay BookFlags = 1
 
 // Page is one screen, or more than one with a scroll.
 //
@@ -144,14 +156,14 @@ const (
 )
 
 const (
-	bookHead, pageHead, faceHead, keysHead = 8, 12, 5, 1
+	bookHead, pageHead, faceHead, keysHead = 9, 12, 5, 1
 	itemSize, placedSize, keySize          = 14, 11, 10
 	pageSize                               = 4
 )
 
 func (v Book) Bytes() []byte {
 	b := []byte{Version, v.Turn, v.Open, byte(len(v.Pages))}
-	b = le.AppendUint32(b, uint32(v.Keys))
+	b = append(le.AppendUint32(b, uint32(v.Keys)), byte(v.Flags))
 	for _, p := range v.Pages {
 		b = le.AppendUint32(b, uint32(p))
 	}
@@ -207,7 +219,7 @@ func ParseBook(b []byte) (Book, error) {
 	if err != nil || n < 1 || n > 8 || int(b[2]) >= n {
 		return Book{}, ErrBlock
 	}
-	v := Book{Turn: b[1], Open: b[2], Keys: ID(le.Uint32(b[4:]))}
+	v := Book{Turn: b[1], Open: b[2], Keys: ID(le.Uint32(b[4:])), Flags: BookFlags(b[8])}
 	for ; len(rest) > 0; rest = rest[pageSize:] {
 		v.Pages = append(v.Pages, ID(le.Uint32(rest)))
 	}

@@ -52,11 +52,13 @@ type stripState struct {
 // press on the strip.
 var _ reporter = (*deck)(nil)
 
+func (d *deck) began(*press) {}
+
 // ended shows the error of a failed press of the deck, if the work queue
 // does not show it.
 func (d *deck) ended(p *press, r core.Result) {
 	s := &d.strip
-	if d.e.work.run == p {
+	if p.stopped || d.e.work.run == p {
 		return
 	}
 	if r.Failed() && p.ref.Composite() && d.e.look.Theme.Strip.Errors && d.mode == nil {

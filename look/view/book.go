@@ -10,6 +10,8 @@ type Book struct {
 	Open  int
 	Pages []Page
 	Keys  []HardKey
+	// Stay keeps the display on: a press that began on the surface runs.
+	Stay bool
 }
 
 // The screen of a surface with pages, in px. The title is at its bottom.

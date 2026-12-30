@@ -3,7 +3,7 @@
 //! Nothing from the network is trusted: a wrong frame or block gives null.
 const std = @import("std");
 
-pub const version = 1;
+pub const version = 2;
 pub const max_data = 25; // in one frame
 pub const max_frame = 2 + max_data;
 pub const part_size = 17;
@@ -138,18 +138,21 @@ fn list(comptime T: type, b: []const u8, head: usize, count: usize) ?List(T) {
 }
 
 const PageId = struct { id: Id };
+/// `stay` keeps the display on: a press that began on this remote runs.
+pub const BookFlags = packed struct(u8) { stay: bool = false, _: u7 = 0 };
 pub const Book = struct {
     turn: u8,
     open: u8,
     keys: Id,
+    flags: BookFlags,
     pages: List(PageId),
 
     pub fn parse(b: []const u8) ?Book {
-        const Head = struct { version: u8, turn: u8, open: u8, count: u8, keys: Id };
+        const Head = struct { version: u8, turn: u8, open: u8, count: u8, keys: Id, flags: BookFlags };
         if (b.len < sizeOf(Head)) return null;
         const h = get(Head, b);
         if (h.version != version or h.count < 1 or h.count > max_pages or h.open >= h.count) return null;
-        return .{ .turn = h.turn, .open = h.open, .keys = h.keys, .pages = list(PageId, b, sizeOf(Head), h.count) orelse return null };
+        return .{ .turn = h.turn, .open = h.open, .keys = h.keys, .flags = h.flags, .pages = list(PageId, b, sizeOf(Head), h.count) orelse return null };
     }
 };
 
@@ -214,8 +217,8 @@ pub const make = struct {
         for (items) |i| at += put(i, buf[at..]);
         return buf[0..at];
     }
-    pub fn book(buf: []u8, turn: u8, open: u8, keys_id: Id, ids: []const Id) []const u8 {
-        var at = put(@as(struct { v: u8, turn: u8, open: u8, count: u8, keys: Id }, .{ .v = version, .turn = turn, .open = open, .count = @intCast(ids.len), .keys = keys_id }), buf);
+    pub fn book(buf: []u8, turn: u8, open: u8, keys_id: Id, flags: BookFlags, ids: []const Id) []const u8 {
+        var at = put(@as(struct { v: u8, turn: u8, open: u8, count: u8, keys: Id, flags: BookFlags }, .{ .v = version, .turn = turn, .open = open, .count = @intCast(ids.len), .keys = keys_id, .flags = flags }), buf);
         for (ids) |i| at += put(PageId{ .id = i }, buf[at..]);
         return buf[0..at];
     }
@@ -260,7 +263,8 @@ test "the examples of Go: each message and block, both ways" {
             try std.testing.expectEqual(3, v.turn);
             try std.testing.expectEqual(1, v.open);
             try std.testing.expectEqual(0x01020304, v.keys);
-            try std.testing.expectEqualSlices(u8, b, make.book(&out, 3, 1, 0x01020304, &.{ 0x11121314, 0x21222324 }));
+            try std.testing.expect(v.flags.stay);
+            try std.testing.expectEqualSlices(u8, b, make.book(&out, 3, 1, 0x01020304, .{ .stay = true }, &.{ 0x11121314, 0x21222324 }));
         } else if (std.mem.eql(u8, name, "page")) {
             const v = Page.parse(b).?;
             try std.testing.expectEqual(480, v.height);
