@@ -8,7 +8,6 @@ package denon
 import (
 	"context"
 	"errors"
-	"maps"
 	"sync"
 
 	wire "github.com/danielbodart/tally/driver/denon"
@@ -77,7 +76,7 @@ func StatusOf(s wire.State) Status {
 		return Status{}
 	}
 	st := Status{Online: true, Input: s.Input, HasVolume: s.HasVolume, Volume: s.Volume, HasMax: s.HasMax, Max: s.Max,
-		HasMute: s.HasMute, Muted: s.Muted, SoundMode: s.SoundMode, Names: maps.Clone(s.Names)}
+		HasMute: s.HasMute, Muted: s.Muted, SoundMode: s.SoundMode, Names: names(s)}
 	if s.HasPower {
 		st.Power = Standby
 		if s.On {
@@ -88,6 +87,19 @@ func StatusOf(s wire.State) Status {
 		st.Inputs = append(st.Inputs, Input{Code: in.Code, Label: in.Name})
 	}
 	return st
+}
+
+// names gives the name of each input that the receiver told of, by
+// code: the name from SSFUN, else the fixed name of the driver.
+func names(s wire.State) map[string]string {
+	out := make(map[string]string, len(s.Used)+len(s.Names))
+	for c := range s.Names {
+		out[c] = s.Name(c)
+	}
+	for c := range s.Used {
+		out[c] = s.Name(c)
+	}
+	return out
 }
 
 // set sends a new status. A status that the reader did not take yet

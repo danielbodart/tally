@@ -27,8 +27,10 @@
 //     or "false".
 //   - "denon.inputs": the inputs in use (SSSOD), with their names
 //     (SSFUN), for a list: "count", then "code.<i>" and "label.<i>" for
-//     i from 0, and "index" of the selected input. The name is "ready" or
-//     "offline".
+//     i from 0, and "index" of the selected input. The name is "ready",
+//     "loading" (connected, before the reply to SSSOD) or "offline". An
+//     input that SSFUN does not name, such as BT, has a fixed name, such
+//     as "Bluetooth".
 //   - "denon.sound-mode": the name is the sound mode, such as "STEREO";
 //     the field "mode" too.
 //   - the actions, with the same optional first argument:
@@ -118,7 +120,9 @@ type Status struct {
 	Muted     bool
 	SoundMode string
 
-	// Names are the names of the inputs (SSFUN), by code.
+	// Names are the names of the inputs, by code: the names from SSFUN,
+	// and the fixed names of the driver for the inputs that SSFUN does
+	// not name.
 	Names map[string]string
 	// Inputs are the inputs in use (SSSOD), with their names.
 	Inputs []Input
@@ -268,6 +272,9 @@ func (*mod) Samples(src string) []module.Sample {
 		add("muted", muted, volumeState)
 	case InputsSource:
 		add("ready", room, inputsState)
+		loading := room
+		loading.Inputs = nil
+		add("loading", loading, inputsState)
 	case SoundModeSource:
 		add("stereo", room, soundModeState)
 	default:
@@ -458,6 +465,10 @@ func (s Status) top() float64 {
 func inputsState(s Status) state.State {
 	if !s.Online {
 		return state.New("offline")
+	}
+	if len(s.Inputs) == 0 {
+		// Connected, and SSSOD did not reply yet.
+		return state.New("loading", "count", "0", "input", s.Input)
 	}
 	kv := []string{"count", strconv.Itoa(len(s.Inputs)), "input", s.Input}
 	for i, in := range s.Inputs {

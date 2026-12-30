@@ -31,9 +31,6 @@ type State struct {
 
 	// Names are the names of the inputs, from SSFUN, by code.
 	Names map[string]string
-	// NameOrder is the order of the codes in Names, as the receiver
-	// sent them.
-	NameOrder []string
 	// Used tells, by code, if an input is in use (USE) or deleted
 	// (DEL), from SSSOD.
 	Used map[string]bool
@@ -45,32 +42,43 @@ type State struct {
 // Source is one input of the input list.
 type Source struct {
 	Code string
-	// Name is the name from SSFUN, or the code when the receiver gave
-	// no name.
+	// Name is the name of the input: see State.Name.
 	Name string
 }
 
-// Name gives the name of an input: its name from SSFUN, or its code.
+// fixedNames are the names of the inputs that the user cannot rename:
+// SSFUN gives no line for them, and their codes are not easy to read.
+var fixedNames = map[string]string{
+	"BT":        "Bluetooth",
+	"TUNER":     "Tuner",
+	"IRADIO":    "Internet Radio",
+	"SERVER":    "Media Server",
+	"USB/IPOD":  "USB",
+	"FAVORITES": "Favorites",
+	"SIRIUSXM":  "SiriusXM",
+}
+
+// Name gives the name of an input: its name from SSFUN, else the
+// fixed name of the input, else its code.
 func (s State) Name(code string) string {
 	if n, ok := s.Names[code]; ok && n != "" {
+		return n
+	}
+	if n, ok := fixedNames[code]; ok {
 		return n
 	}
 	return code
 }
 
-// Inputs gives the inputs in use, in the order of SSSOD, with their
-// names. Before SSSOD replies, it gives the inputs of SSFUN.
+// Inputs gives the inputs in use (USE), in the order of SSSOD, with
+// their names. It is empty until SSSOD replies: SSFUN also names the
+// deleted inputs, so it cannot give the list.
 func (s State) Inputs() []Source {
 	out := []Source{}
-	order := s.UseOrder
-	if len(order) == 0 {
-		order = s.NameOrder
-	}
-	for _, c := range order {
-		if used, ok := s.Used[c]; ok && !used {
-			continue
+	for _, c := range s.UseOrder {
+		if s.Used[c] {
+			out = append(out, Source{Code: c, Name: s.Name(c)})
 		}
-		out = append(out, Source{Code: c, Name: s.Name(c)})
 	}
 	return out
 }
@@ -79,7 +87,6 @@ func (s State) Inputs() []Source {
 func (s State) Clone() State {
 	s.Names = maps.Clone(s.Names)
 	s.Used = maps.Clone(s.Used)
-	s.NameOrder = slices.Clone(s.NameOrder)
 	s.UseOrder = slices.Clone(s.UseOrder)
 	return s
 }
@@ -102,9 +109,6 @@ func (s *State) Apply(m Message) {
 	case InputName:
 		if s.Names == nil {
 			s.Names = map[string]string{}
-		}
-		if _, ok := s.Names[m.Code]; !ok {
-			s.NameOrder = append(s.NameOrder, m.Code)
 		}
 		s.Names[m.Code] = m.Name
 	case InputUse:

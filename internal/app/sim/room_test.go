@@ -298,6 +298,23 @@ func TestSwitchSleepsOffTheBus(t *testing.T) {
 	}
 }
 
+// The sim answers SSFUN and SSSOD as Dan's receiver did on 30 December
+// 2026 (docs/av-control.md, "Telnet findings").
+func TestDenonInputLists(t *testing.T) {
+	g := newRig(t)
+	fun := []string{"SSFUNDVD Playstation", "SSFUNBD Blu-ray", "SSFUNTV TV Audio", "SSFUNSAT/CBL Sky",
+		"SSFUNMPLAY Google TV", "SSFUNGAME Switch", "SSFUNAUX1 AUX1", "SSFUNCD CD", "SSFUNAUX2 PC"}
+	if got := g.room.denonLine("SSFUN ?"); !slices.Equal(got, fun) {
+		t.Errorf("SSFUN ?: %q", got)
+	}
+	sod := []string{"SSSODDVD USE", "SSSODBD USE", "SSSODTV USE", "SSSODSAT/CBL USE", "SSSODMPLAY USE", "SSSODBT USE",
+		"SSSODGAME USE", "SSSODAUX1 USE", "SSSODCD DEL", "SSSODAUX2 USE", "SSSODTUNER USE", "SSSODUSB/IPOD DEL",
+		"SSSODFAVORITES DEL", "SSSODIRADIO USE", "SSSODSIRIUSXM DEL", "SSSODSERVER USE"}
+	if got := g.room.denonLine("SSSOD ?"); !slices.Equal(got, sod) {
+		t.Errorf("SSSOD ?: %q", got)
+	}
+}
+
 func TestDenonIgnoresCommandsJustAfterOn(t *testing.T) {
 	g := newRig(t)
 	if got := g.room.denonLine("MV30"); got != nil {

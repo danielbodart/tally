@@ -275,6 +275,12 @@ func TestStates(t *testing.T) {
 	if s := g.now(volume); s.Name != "muted" {
 		t.Errorf("muted: %+v", s)
 	}
+	// Before the reply to SSSOD, the list has no items.
+	st.Inputs = nil
+	g.conns[playroom.Host].send(st)
+	if s := g.now(inputs); !s.Equal(state.New("loading", "count", "0", "input", "SAT/CBL")) {
+		t.Errorf("inputs before SSSOD: %+v", s)
+	}
 }
 
 func TestActions(t *testing.T) {

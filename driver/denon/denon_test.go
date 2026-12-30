@@ -72,7 +72,7 @@ func (g *rig) until(what string, ok func(Event) bool) Event {
 // ready waits until the client has the replies to all the queries.
 func (g *rig) ready() State {
 	g.t.Helper()
-	return g.until("the reply to SSSOD ?", func(e Event) bool { return e.Line == "SSSODUSB/IPOD DEL" }).State
+	return g.until("the reply to SSSOD ?", func(e Event) bool { return e.Line == "SSSODSERVER USE" }).State
 }
 
 // advance moves the fake clock in steps until ok gives true.
@@ -114,16 +114,33 @@ func TestConnectQueriesTheState(t *testing.T) {
 	for _, in := range s.Inputs() {
 		got = append(got, in.Code+"="+in.Name)
 	}
-	want := []string{"IRADIO=IRADIO", "SERVER=SERVER", "DVD=Playstation", "BD=Blu-ray", "TV=TV Audio", "SAT/CBL=Sky",
-		"MPLAY=Google TV", "BT=BT", "GAME=Switch", "AUX1=AUX1", "AUX2=PC", "TUNER=TUNER"}
+	want := []string{"DVD=Playstation", "BD=Blu-ray", "TV=TV Audio", "SAT/CBL=Sky", "MPLAY=Google TV", "BT=Bluetooth",
+		"GAME=Switch", "AUX1=AUX1", "AUX2=PC", "TUNER=Tuner", "IRADIO=Internet Radio", "SERVER=Media Server"}
 	if !slices.Equal(got, want) {
 		t.Errorf("inputs %q", got)
 	}
-	if s.Name("CD") != "CD" || s.Name("SAT/CBL") != "Sky" {
+	if s.Name("CD") != "CD" || s.Name("SAT/CBL") != "Sky" || s.Name("PHONO") != "PHONO" {
 		t.Errorf("names %v", s.Names)
 	}
 	if !strings.Contains(g.log(), "denon 127.0.0.1: connected") {
 		t.Errorf("log %q", g.log())
+	}
+}
+
+// The input list comes from SSSOD only: SSFUN alone gives no list, as
+// it also names the deleted inputs.
+func TestInputsNeedSSSOD(t *testing.T) {
+	var s State
+	s.Apply(InputName{Code: "CD", Name: "CD"})
+	s.Apply(InputName{Code: "AUX2", Name: "PC"})
+	if got := s.Inputs(); len(got) != 0 {
+		t.Errorf("inputs before SSSOD %+v", got)
+	}
+	s.Apply(InputUse{Code: "CD", Used: false})
+	s.Apply(InputUse{Code: "BT", Used: true})
+	s.Apply(InputUse{Code: "AUX2", Used: true})
+	if got := s.Inputs(); !slices.Equal(got, []Source{{"BT", "Bluetooth"}, {"AUX2", "PC"}}) {
+		t.Errorf("inputs %+v", got)
 	}
 }
 

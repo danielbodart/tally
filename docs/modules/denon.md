@@ -46,7 +46,7 @@ Each source has the state `offline` when tally has no connection.
 | `denon.input` | The code of the input, for example `SAT/CBL` | `code`, `label` (the name of the input in the receiver), `index` (its place in `denon.inputs`), `power` |
 | `denon.live <code>` | `live`, `idle`, `standby` or `offline` | `code`, `label`, `input` (the code of the input now) |
 | `denon.volume` | `on`, `muted`, `standby` or `offline` | `level`, `volume`, `db`, `max`, `muted` |
-| `denon.inputs` | `ready` or `offline` | `count`, `code.<i>`, `label.<i>`, `index`, `input` |
+| `denon.inputs` | `ready`, `loading` or `offline` | `count`, `code.<i>`, `label.<i>`, `index`, `input` |
 | `denon.sound-mode` | The sound mode, for example `STEREO` | `mode` |
 
 - `denon.live` is the source of an input key. The state is `live` when the receiver is on and has this input.
@@ -56,7 +56,10 @@ Each source has the state `offline` when tally has no connection.
   `volume` is the number of the receiver, from 0 to 98, in steps of 0.5. `db` is `volume` minus 80.
 - `denon.inputs` is the list of the inputs in use (`SSSOD`), with the names from the receiver (`SSFUN`).
   `i` starts at 0. `index` is the place of the input now.
-  An input with no name in the receiver has its code as its label.
+  The list has no deleted inputs (`DEL`).
+  The state is `loading` with no items until the receiver replies to `SSSOD`.
+  An input that `SSFUN` does not name has a fixed name, for example `BT` is "Bluetooth".
+  An input with no fixed name has its code as its label.
   The fields follow the list convention of a list dial. Set `"value": "code"` in the `list` of the dial. See "List dials" in the README.
 
 ## Actions
@@ -65,7 +68,7 @@ Each action takes the id of a receiver as an optional first argument, as the sou
 
 | Action | Argument | Command |
 |---|---|---|
-| `denon.power` | `on`, `standby` or `toggle` | `PWON`, `PWSTANDBY` |
+| `denon.power` | `on`, `standby` or `toggle` | `PWON`, `PWSTANDBY` (all zones go to standby) |
 | `denon.input` | The code of an input, for example `SAT/CBL` | `SI<code>` |
 | `denon.volume` | `+N`, `-N` or a level, for example `45.5` | `MV<level>` |
 | `denon.mute` | `on`, `off` or `toggle` | `MUON`, `MUOFF` |

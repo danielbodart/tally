@@ -42,7 +42,7 @@ func TestNet(t *testing.T) {
 	defer c.Close()
 	s := until(t, c, "the input list", func(s Status) bool { return len(s.Inputs) == 12 })
 	if !s.Online || s.Power != On || s.Input != "AUX2" || s.Volume != 25.5 || s.Max != 98 || s.Label("AUX2") != "PC" ||
-		s.Inputs[2] != (Input{"DVD", "Playstation"}) || s.Inputs[0] != (Input{"IRADIO", "IRADIO"}) {
+		s.Inputs[0] != (Input{"DVD", "Playstation"}) || s.Inputs[5] != (Input{"BT", "Bluetooth"}) || s.Label("BT") != "Bluetooth" {
 		t.Errorf("status %+v", s)
 	}
 	if err := c.Send(context.Background(), "SIGAME"); err != nil {

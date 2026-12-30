@@ -11,7 +11,9 @@ import (
 
 // denonInputs are the inputs of the play room's receiver, from SSFUN
 // and SSSOD, in the order of the real receiver (docs/av-control.md,
-// "Input map"). A name "" has no SSFUN line.
+// "Input map"). SSFUN gives the named inputs in the same order. A name
+// "" has no SSFUN line. driver/denon/denontest has the same list: the
+// sim cannot import a driver.
 func denonInputs() []struct {
 	code, name string
 	used       bool
@@ -20,11 +22,11 @@ func denonInputs() []struct {
 		code, name string
 		used       bool
 	}{
-		{"FAVORITES", "", false}, {"IRADIO", "", true}, {"SIRIUSXM", "", false}, {"SERVER", "", true},
 		{"DVD", "Playstation", true}, {"BD", "Blu-ray", true}, {"TV", "TV Audio", true},
 		{"SAT/CBL", "Sky", true}, {"MPLAY", "Google TV", true}, {"BT", "", true}, {"GAME", "Switch", true},
 		{"AUX1", "AUX1", true}, {"CD", "CD", false}, {"AUX2", "PC", true}, {"TUNER", "", true},
-		{"USB/IPOD", "", false},
+		{"USB/IPOD", "", false}, {"FAVORITES", "", false}, {"IRADIO", "", true}, {"SIRIUSXM", "", false},
+		{"SERVER", "", true},
 	}
 }
 

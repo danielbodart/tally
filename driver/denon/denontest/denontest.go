@@ -72,13 +72,10 @@ func New() (*Receiver, error) {
 
 // PlayRoom gives the inputs of the play room's receiver, from SSFUN and
 // SSSOD, in the order of the real receiver (docs/av-control.md, "Input
-// map"). The real receiver sends no end line after the lists.
+// map"). SSFUN gives the named inputs in the same order. The real
+// receiver sends no end line after the lists.
 func PlayRoom() []Input {
 	return []Input{
-		{Code: "FAVORITES", Used: false},
-		{Code: "IRADIO", Used: true},
-		{Code: "SIRIUSXM", Used: false},
-		{Code: "SERVER", Used: true},
 		{Code: "DVD", Name: "Playstation", Used: true},
 		{Code: "BD", Name: "Blu-ray", Used: true},
 		{Code: "TV", Name: "TV Audio", Used: true},
@@ -91,6 +88,10 @@ func PlayRoom() []Input {
 		{Code: "AUX2", Name: "PC", Used: true},
 		{Code: "TUNER", Used: true},
 		{Code: "USB/IPOD", Used: false},
+		{Code: "FAVORITES", Used: false},
+		{Code: "IRADIO", Used: true},
+		{Code: "SIRIUSXM", Used: false},
+		{Code: "SERVER", Used: true},
 	}
 }
 

@@ -31,6 +31,7 @@ func TestParse(t *testing.T) {
 		{"MSSMART2", Other{Line: "MSSMART2"}},
 		{"SSFUNSAT/CBL Sky", InputName{Code: "SAT/CBL", Name: "Sky"}},
 		{"SSFUNMPLAY Google TV", InputName{Code: "MPLAY", Name: "Google TV"}},
+		{"SSFUNAUX2 PC          ", InputName{Code: "AUX2", Name: "PC"}},
 		{"SSFUN END", Other{Line: "SSFUN END"}},
 		{"SSSODIRADIO USE", InputUse{Code: "IRADIO", Used: true}},
 		{"SSSODUSB/IPOD DEL", InputUse{Code: "USB/IPOD", Used: false}},

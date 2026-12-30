@@ -146,14 +146,15 @@ The names below are the names that Dan gave to the inputs in the Denon.
 | `TV` | TV Audio | `0.0.0.0` | The projector |
 
 `SSFUN ?` also gives two inputs that are not in the table: `AUX1` with the name "AUX1", and `CD` with the name "CD".
+The AV deck reads its input list from the Denon (`denon.inputs`), not from the config.
 
 The HDMI path is the CEC physical address.
 `1.x.0.0` means projector input 1, then Denon input x.
 
 `SSSOD ?` gives `USE` or `DEL` for each source:
 
-- In use: `IRADIO`, `SERVER`, `DVD`, `BD`, `TV`, `SAT/CBL`, `MPLAY`, `BT`, `GAME`, `AUX1`, `AUX2`, `TUNER`.
-- Deleted: `FAVORITES`, `SIRIUSXM`, `CD`, `USB/IPOD`.
+- In use: `DVD`, `BD`, `TV`, `SAT/CBL`, `MPLAY`, `BT`, `GAME`, `AUX1`, `AUX2`, `TUNER`, `IRADIO`, `SERVER`.
+- Deleted: `CD`, `USB/IPOD`, `FAVORITES`, `SIRIUSXM`.
 
 ## Denon AVR-X2300W
 
@@ -168,7 +169,7 @@ The telnet protocol sends lines of plain text over TCP.
 - The Denon sometimes refuses a fast reconnect after a close.
   So a client must reconnect with backoff (a longer wait after each failure).
 - When its state changes, the Denon sends the same lines as push events. For example, `SIGAME` or `MV50`.
-  This fact is read in the denonavr source. A test needs a real state change, so this fact is not tested.
+  Tested on 30 December 2026: the Denon pushes status lines with no query.
 - The Denon menu has Network Control set to "Always On". ECO mode does not matter.
 - In standby, the Denon keeps its last input. The HTTP status gave `Power OFF` with input `SAT/CBL`.
 - The Sky puck woke and claimed the active source, but the Denon stayed in standby.
@@ -212,6 +213,34 @@ Commands (read in the denonavr source, not tested):
 | Mute | `MUON`, `MUOFF` |
 | Sound mode | `MSSTEREO`, `MSDIRECT`, `MSMOVIE`, `MSMUSIC`, `MSGAME`, `MSAUTO` |
 | Quick select | `MSQUICK1` to `MSQUICK4` |
+
+### Telnet findings (tested on 30 December 2026)
+
+Dan's AVR-X2300W has firmware `AVR 3700-4058-3040` and `DTS 3.90.50.00`.
+
+The three input queries:
+
+| Query | What it gives | Reply |
+|---|---|---|
+| `SSFUN ?` | The name of each input that the user can rename. The Denon pads the names with spaces. | `SSFUNDVD Playstation`, `SSFUNBD Blu-ray`, `SSFUNTV TV Audio`, `SSFUNSAT/CBL Sky`, `SSFUNMPLAY Google TV`, `SSFUNGAME Switch`, `SSFUNAUX1 AUX1`, `SSFUNCD CD`, `SSFUNAUX2 PC` |
+| `SSSOD ?` | `USE` or `DEL` for each input. Only the inputs with `USE` show on the Denon. | `SSSODDVD USE`, `SSSODBD USE`, `SSSODTV USE`, `SSSODSAT/CBL USE`, `SSSODMPLAY USE`, `SSSODBT USE`, `SSSODGAME USE`, `SSSODAUX1 USE`, `SSSODCD DEL`, `SSSODAUX2 USE`, `SSSODTUNER USE`, `SSSODUSB/IPOD DEL`, `SSSODFAVORITES DEL`, `SSSODIRADIO USE`, `SSSODSIRIUSXM DEL`, `SSSODSERVER USE` |
+| `SSHDM ?` | The HDMI input of each input. tally does not use it. | `SSHDMDVD HD2`, `SSHDMBD HD3`, `SSHDMTV OFF`, `SSHDMSAT/CBL HD1`, `SSHDMMPLAY HD5`, `SSHDMGAME HD4`, `SSHDMAUX1 FRO`, `SSHDMCD OFF`, `SSHDMAUX2 HD6` |
+
+`BT`, `TUNER`, `IRADIO` and `SERVER` are in use and have no `SSFUN` name.
+The driver gives them fixed names: "Bluetooth", "Tuner", "Internet Radio" and "Media Server".
+
+Zones:
+
+- Zone 2 was on (`Z2ON`, `Z2TUNER`, `Z240`) while the main zone was on.
+- `ZMOFF` turns off only the main zone. Zone 2 stays on.
+- `PWSTANDBY` turns off all zones. The reply is `ZMOFF`, `PWSTANDBY`, `Z2OFF`.
+- `denon.power standby` sends `PWSTANDBY`. "All off" on the AV deck uses it.
+
+Other facts:
+
+- The Denon accepts one telnet connection at a time. A second connection gets "connection refused".
+- The Denon pushes status lines with no query.
+- `HD?`, `DC?`, `VSSC ?`, `VSVST ?`, `Z3?` and `SSTPN ?` get no reply on this model.
 
 ### Command rate (read)
 
