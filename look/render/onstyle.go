@@ -9,12 +9,13 @@ import (
 )
 
 // edge is the line along the edge of the face that borderSVG draws: a
-// rounded square from (in, in), side long, with corners of radius r.
-type edge struct{ in, side, r float64 }
+// rounded square from (in, in), side long, with corners of radius r. On a
+// wide face, the right half is wide px further to the right.
+type edge struct{ in, side, r, wide float64 }
 
-func edgeOf(k theme.KeyLayout) edge {
+func edgeOf(k theme.KeyLayout, width float64) edge {
 	in := k.Border / 2
-	return edge{in: in, side: float64(theme.KeySize) - k.Border, r: math.Max(0, k.Radius-in+0.5)}
+	return edge{in: in, side: float64(theme.KeySize) - k.Border, r: math.Max(0, k.Radius-in+0.5), wide: width - float64(theme.KeySize)}
 }
 
 // straight is the length of one straight part, arc of one corner.
@@ -52,7 +53,11 @@ func (e edge) at(s float64) (x, y float64) {
 	for range side % 4 {
 		dx, dy = -dy, dx
 	}
-	return e.in + c + dx, e.in + c + dy
+	x, y = e.in+c+dx, e.in+c+dy
+	if dx > 0 {
+		x += e.wide
+	}
+	return x, y
 }
 
 // run gives path data that follows the edge from the distance from to
@@ -75,8 +80,8 @@ func (e edge) run(from, to float64) string {
 // cornersSVG draws the corners of the on style: an L-shaped bracket at
 // each corner, on the line of borderSVG. Each arm runs a fifth of the
 // side past the corner.
-func cornersSVG(k theme.KeyLayout, color string) string {
-	e := edgeOf(k)
+func cornersSVG(k theme.KeyLayout, width float64, color string) string {
+	e := edgeOf(k, width)
 	arm := e.arc()/2 + e.side/5
 	var b strings.Builder
 	for i := range 4 {

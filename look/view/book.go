@@ -26,7 +26,8 @@ type Page struct {
 type Item struct {
 	ID         byte // what a touch gives back; 0 takes no finger
 	X, Y, W, H int  // px, with the gap round the face inside
-	// Face is the face of a square item. Face.Hold is not read: Hold and
+	// Face is the face of an item, which can be wider than it is high.
+	// Face.Hold is not read: Hold and
 	// Waiting say what moves, and the surface moves it by itself.
 	Face Face
 	// Cap, when it is not "", is a small key with only this text, in place of

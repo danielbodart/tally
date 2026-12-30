@@ -61,9 +61,9 @@ type HardKey struct {
 	// Step makes a short press a step of the navigation: "up", "down",
 	// "left", "right", "ok" or "back". It takes the place of Press.
 	Step string
-	// HoldKey makes a long press the long press of the key with this slot.
-	// It takes the place of Hold.
-	HoldKey string
+	// Key makes a short press the press of the key with this slot, or its
+	// long press if it has no press. It takes the place of Press.
+	Key string
 	// Repeat does the press again while the key is down.
 	Repeat bool
 	// Signal is what the surface sends by itself when tally is not there.
@@ -237,13 +237,13 @@ func (c *checker) hard(v any, path string, cfg *Config, base []HardKey, nav *Nav
 		}
 		k := c.hardKey(name, o.Get(name), p, cfg)
 		k.Code = code(name)
-		if s, ok := step(name); ok && k.Press == nil {
+		if s, ok := step(name); ok && k.Press == nil && k.Key == "" {
 			k.Step, k.Repeat = s.Step, s.Repeat
 		}
 		if k.Repeat && k.Press == nil && k.Step == "" {
 			jsonx.Fail(p+".repeat", `needs "press": the action to do again`)
 		}
-		if k.Repeat && (k.Hold != nil || k.HoldKey != "") {
+		if k.Repeat && k.Hold != nil {
 			jsonx.Fail(p, "a key that repeats cannot have a hold")
 		}
 		put(k)
@@ -254,21 +254,21 @@ func (c *checker) hard(v any, path string, cfg *Config, base []HardKey, nav *Nav
 func (c *checker) hardKey(name string, v any, path string, cfg *Config) HardKey {
 	o := jsonx.Obj(v, path, "press", "hold", "repeat", "signal", "note")
 	jsonx.Str(orEmpty(o.Get("note")), path+".note")
-	k := HardKey{Name: name, Press: c.surfaceAction(o.Get("press"), path+".press"),
+	k := HardKey{Name: name, Hold: c.surfaceAction(o.Get("hold"), path+".hold"),
 		Repeat: jsonx.Bool(o.Get("repeat"), path+".repeat")}
-	if ho, ok := o.Get("hold").(*jsonx.Object); ok && ho.Has("key") {
-		jsonx.Obj(ho, path+".hold", "key")
-		k.HoldKey = c.keyID(ho.Get("key"), path+".hold.key", cfg)
-		if keyOf(cfg, k.HoldKey).LongPress == nil {
-			jsonx.Fail(path+".hold.key", `the key "`+k.HoldKey+`" has no longPress`)
+	if po, ok := o.Get("press").(*jsonx.Object); ok && po.Has("key") {
+		jsonx.Obj(po, path+".press", "key")
+		k.Key = c.keyID(po.Get("key"), path+".press.key", cfg)
+		if ck := keyOf(cfg, k.Key); ck.Press == nil && ck.LongPress == nil {
+			jsonx.Fail(path+".press.key", `the key "`+k.Key+`" has no press and no longPress`)
 		}
 	} else {
-		k.Hold = c.surfaceAction(o.Get("hold"), path+".hold")
+		k.Press = c.surfaceAction(o.Get("press"), path+".press")
 	}
 	if s := o.Get("signal"); jsonx.Defined(s) {
 		k.Signal = signal(s, path+".signal")
 	}
-	if k.Press == nil && k.Hold == nil && k.HoldKey == "" && k.Signal == nil {
+	if k.Press == nil && k.Hold == nil && k.Key == "" && k.Signal == nil {
 		jsonx.Fail(path, `needs "press", "hold" or "signal"`)
 	}
 	return k

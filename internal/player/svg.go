@@ -61,15 +61,15 @@ func (d *drawer) centred(s string, x, y, size float64, weight int, color string)
 	return text(s, x-d.r.M.Width(s, size, weight, 0)/2, y, size, 0, weight, color)
 }
 
-// square draws a face as the deck does, in the middle of w x h px. ring is
-// the colour of a whole ring, or "" for none.
-func (d *drawer) square(f view.Face, w, h int, ring string) drawing {
+// key draws a face as the deck does, on w x h px. It can be wider than it is
+// high. ring is the colour of a whole ring, or "" for none.
+func (d *drawer) key(f view.Face, w, h int, ring string) drawing {
 	r := d.r
 	if ring != "" {
 		f.Hold, f.RingTone, r.Layout.Colors.Warn = 1, "", ring
 	}
-	size := max(1, min(w, h)-2*inset)
-	return drawing{svg: r.Face(f, size), w: w, h: h, x: (w - size) * raster.VectorUnit / 2, y: (h - size) * raster.VectorUnit / 2}
+	fw, fh := max(1, w-2*inset), max(1, min(w, h)-2*inset)
+	return drawing{svg: r.WideFace(f, fw, fh), w: w, h: h, x: (w - fw) * raster.VectorUnit / 2, y: (h - fh) * raster.VectorUnit / 2}
 }
 
 // cap draws a small key with a text.

@@ -34,16 +34,16 @@ func RingColor(tone theme.Tone, c theme.Colors) string {
 
 // ringSVG draws the faint ring and the ring to progress p (0 to 1) of
 // the way round, in colour ring, on a face with corners of radius.
-func ringSVG(p, radius, width float64, tone theme.Tone, ring string) string {
+func ringSVG(p, faceWidth, radius, width float64, tone theme.Tone, ring string) string {
 	inset := width / 2
 	r := math.Max(0, radius-inset)
-	full := ringPath(1, r, inset)
+	full := ringPath(1, faceWidth, r, inset)
 	var b strings.Builder
 	b.WriteString(`<path d="` + full + `" fill="none" stroke="` + tone.Label + `" stroke-opacity="` + jsfmt.String(ringTrack) +
 		`" stroke-width="` + jsfmt.String(width) + `"/>`)
 	d := full
 	if p < 1 {
-		d = ringPath(p, r, inset)
+		d = ringPath(p, faceWidth, r, inset)
 	}
 	b.WriteString(`<path d="` + d + `" fill="none" stroke="` + ring + `" stroke-width="` + jsfmt.String(width) +
 		`" stroke-linecap="round" stroke-linejoin="round"/>`)
@@ -51,12 +51,12 @@ func ringSVG(p, radius, width float64, tone theme.Tone, ring string) string {
 }
 
 // ringPath gives the path of the ring from the top centre, clockwise, to
-// p of the way round: a rounded square inset in from the 120 px face,
-// with corners of radius r. At p >= 1 it is closed.
-func ringPath(p, r, inset float64) string {
-	const mid = 60.0
-	lo, hi := inset, 120-inset
-	side := hi - lo - 2*r
+// p of the way round: a rounded rectangle inset in from the face, which is
+// width x 120 px, with corners of radius r. At p >= 1 it is closed.
+func ringPath(p, width, r, inset float64) string {
+	mid := width / 2
+	lo, hi, right := inset, 120-inset, width-inset
+	side, top := hi-lo-2*r, right-lo-2*r
 	arc := math.Pi * r / 2
 	// The parts in order: a line, or a quarter arc round a centre from
 	// an angle (0 is east, and the angle grows clockwise, as y grows
@@ -68,17 +68,17 @@ func ringPath(p, r, inset float64) string {
 		length         float64
 	}
 	parts := []part{
-		{x0: mid, y0: lo, x1: hi - r, y1: lo, length: side / 2},
-		{arc: true, cx: hi - r, cy: lo + r, a0: -math.Pi / 2, length: arc},
-		{x0: hi, y0: lo + r, x1: hi, y1: hi - r, length: side},
-		{arc: true, cx: hi - r, cy: hi - r, a0: 0, length: arc},
-		{x0: hi - r, y0: hi, x1: lo + r, y1: hi, length: side},
+		{x0: mid, y0: lo, x1: right - r, y1: lo, length: top / 2},
+		{arc: true, cx: right - r, cy: lo + r, a0: -math.Pi / 2, length: arc},
+		{x0: right, y0: lo + r, x1: right, y1: hi - r, length: side},
+		{arc: true, cx: right - r, cy: hi - r, a0: 0, length: arc},
+		{x0: right - r, y0: hi, x1: lo + r, y1: hi, length: top},
 		{arc: true, cx: lo + r, cy: hi - r, a0: math.Pi / 2, length: arc},
 		{x0: lo, y0: hi - r, x1: lo, y1: lo + r, length: side},
 		{arc: true, cx: lo + r, cy: lo + r, a0: math.Pi, length: arc},
-		{x0: lo + r, y0: lo, x1: mid, y1: lo, length: side / 2},
+		{x0: lo + r, y0: lo, x1: mid, y1: lo, length: top / 2},
 	}
-	total := 4*side + 4*arc
+	total := 2*side + 2*top + 4*arc
 	left := math.Max(0, math.Min(1, p)) * total
 	var b strings.Builder
 	b.WriteString("M" + jsfmt.N(mid) + " " + jsfmt.N(lo))

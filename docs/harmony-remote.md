@@ -166,6 +166,7 @@ These are Dan's decisions.
 5. **The skip keys have two functions.** A short press is Previous or Next. A hold is Rewind or Forward.
 6. **The first page has the keys of the deck**, two across. The order is row 1 and then row 2 of the deck, from left to right.
 7. **A small black gap** of 4 pixels is between two keys, as on the deck. Each key is thus 116 × 116.
+   A key that is alone in the last row of its group takes the whole row: 236 × 116. The icon and the words keep their size.
 8. **The look is the look of the deck**: the same faces, colours, states and fonts.
 9. **A page that is too tall scrolls up and down.**
 10. **tally drives the screen.** The program on the remote only plays what tally sends.
@@ -195,7 +196,7 @@ This table gives the surface `sofa` of `examples/avdeck/layout.json`. See [The c
 | All | Dial: Volume, push to mute | Volume +, Volume -, Mute | |
 | All | Dial: Input | | Nothing: the keys of the first page select the source |
 | All | Dial: Brightness (of the deck) | | Nothing |
-| All | Key: All off (hold) | Power, held | |
+| All | Key: All off (hold) | Power, a short press | |
 | Sky | Navigation | Arrows, OK, Back | |
 | Sky | Play: Play, Home, Colours, Options | Play and Pause, Home and Exit, a colour key, Menu. Star sends the + key | |
 | Google TV | Navigation | Arrows, OK, Back | |
@@ -227,7 +228,7 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 | `hard` | An object from a hard key to its functions, for all sources. |
 | `sources.<id>` | A source of the strip: `navigation`, `hard` and `items`. |
 
-- A hard key has `press`, `hold`, `repeat` and `signal`. `hold` is an action, or `{"key": "All-off"}` for the long press of that key.
+- A hard key has `press`, `hold`, `repeat` and `signal`. `press` is an action, or `{"key": "All-off"}` for the press of that key, or its long press if it has no press.
 - `signal` is the IR signal that the remote sends when tally does not answer.
 - `"navigation": true` gives the arrows, OK and Back the navigation of the source on the strip.
 - A hard key of a source wins over the same key of the surface.

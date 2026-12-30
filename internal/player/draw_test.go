@@ -114,6 +114,35 @@ func TestMotions(t *testing.T) {
 	}
 }
 
+// A wide item has a wide edge, and the same words and icon in its middle.
+func TestAWideItem(t *testing.T) {
+	sky, _ := theme.IconOf("sky")
+	f := view.Face{Icon: &sky, Sub: "LIVE", Tone: "active"}
+	r := newRig(t)
+	shapes := func(w int) []wire.Placed {
+		p, b := r.one(view.Page{Items: []view.Item{{W: w, H: 120, Face: f, Waiting: true}}})
+		for _, id := range []wire.ID{p.Items[0].Face, p.Items[0].Alt} {
+			if f, err := wire.ParseFace(b.blocks[id]); err != nil || int(f.Width) != w || f.Height != 120 {
+				t.Errorf("a face of %d x %d px, want %d x 120: %v", f.Width, f.Height, w, err)
+			}
+		}
+		return r.placed(b, p.Items[0].Face)
+	}
+	square, wide := shapes(120), shapes(240)
+	if len(wide) != len(square) {
+		t.Fatalf("%d shapes, want %d", len(wide), len(square))
+	}
+	// The key and its edge come first. All after them is in the middle.
+	for i := range square {
+		if move := int(wide[i].X - square[i].X); i >= 2 && (move < 59*raster.VectorUnit || move > 61*raster.VectorUnit) {
+			t.Errorf("shape %d moves by %d units", i, move)
+		}
+	}
+	if len(r.lines) > 0 {
+		t.Errorf("log %q", r.lines)
+	}
+}
+
 func rgb(hex string) uint16 {
 	v := func(i int) uint8 {
 		n := strings.IndexByte("0123456789ABCDEF", hex[i])
@@ -233,7 +262,7 @@ func TestHardKeys(t *testing.T) {
 		{Code: 1, Short: true, Signal: &view.Signal{Protocol: "nec", Code: 1}},
 	})
 	want := wire.Keys{
-		{Code: 116, Flags: wire.KeyLong, Hold: 50},
+		{Code: 116, Flags: wire.KeyLong, Hold: 25},
 		{Code: 103, Flags: wire.KeyShort | wire.KeyRepeats, Hold: 25, Protocol: wire.IRSky, Frames: 3, Signal: 0x81658},
 		{Code: 115, Flags: wire.KeyShort | wire.KeyLong, Hold: 25, Protocol: wire.IRSony, Frames: 1, Signal: 0x12},
 		{Code: 1, Flags: wire.KeyShort, Hold: 25},

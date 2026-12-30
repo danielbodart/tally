@@ -16,7 +16,7 @@ import (
 func surfaceOf(surface string) string {
 	const a = `["a"]`
 	return `{"keys": [{"id": "TV", "press": ["tv"]}, null, {"id": "Off", "longPress": ["off"]},
-		{"press": {"all": [["x"], {"action": "page.show", "args": ["base"]}]}}, {"label": "Plain"}, {"id": "Dim", "press": {"action": "deck.brightness", "args": ["+5"]}}],
+		{"press": {"all": [["x"], {"action": "page.show", "args": ["base"]}]}}, {"id": "Clock"}, {"id": "Dim", "press": {"action": "deck.brightness", "args": ["+5"]}}],
 	"strip": {"sources": {
 		"tv": {"controls": [{"name": "Nav", "navigation": {"up": ["up"], "down": ` + a + `, "left": ` + a + `, "right": ` + a + `, "ok": ` + a + `, "back": ["back"]}}]},
 		"idle": {"controls": [{"name": "Main", "blocks": [{"label": "A", "press": ` + a + `}]}]}}},
@@ -35,19 +35,19 @@ func hardKey(t *testing.T, keys []HardKey, name string) HardKey {
 func TestSurfaceDefaults(t *testing.T) {
 	s := mustParse(t, surfaceOf(`{"kind": "harmony"}`)).Surfaces[0]
 	// The keys of the deck in order, but those that act on the deck.
-	if want := []string{"TV", "Off", "key 4"}; s.Name != "sofa" || s.Listen != DefaultListen || s.Remote != DefaultRemote || !slices.Equal(s.Home, want) {
+	if want := []string{"TV", "Off", "Clock"}; s.Name != "sofa" || s.Listen != DefaultListen || s.Remote != DefaultRemote || !slices.Equal(s.Home, want) {
 		t.Errorf("surface %+v, want the home keys %q", s, want)
 	}
 }
 
 func TestSurfaceHardKeys(t *testing.T) {
 	c := mustParse(t, surfaceOf(`{"kind": "harmony", "home": ["Off"], "listen": "127.0.0.1:0",
-		"hard": {"power": {"hold": {"key": "Off"}}, "up": {"press": ["surface"]}, "info": {"press": ["info"]},
+		"hard": {"power": {"press": {"key": "Off"}}, "up": {"press": ["surface"]}, "info": {"press": ["info"]},
 			"volumeUp": {"press": ["louder"], "repeat": true, "signal": {"protocol": "sony", "code": "0x12"}}},
 		"sources": {"tv": {"navigation": true, "hard": {"info": {"press": ["tv-info"], "hold": ["tv-more"]}, "back": {"press": ["leave"]},
 			"left": {"signal": {"protocol": "sky", "code": "0x008165A", "frames": 5}}}}}}`))
 	s := c.Surfaces[0]
-	if k := hardKey(t, s.Hard, "power"); k.Code != 116 || k.HoldKey != "Off" || k.Press != nil {
+	if k := hardKey(t, s.Hard, "power"); k.Code != 116 || k.Key != "Off" || k.Press != nil {
 		t.Errorf("power %+v", k)
 	}
 	if k := hardKey(t, s.Hard, "volumeUp"); !k.Repeat || *k.Signal != (view.Signal{Protocol: "sony", Code: 0x12, Frames: 3}) {
@@ -71,7 +71,7 @@ func TestSurfaceHardKeys(t *testing.T) {
 	if k := hardKey(t, tv.Hard, "info"); k.Press.Args[0] != "tv-info" || k.Hold.Args[0] != "tv-more" {
 		t.Errorf("info %+v", k)
 	}
-	if k := hardKey(t, tv.Hard, "power"); k.HoldKey != "Off" {
+	if k := hardKey(t, tv.Hard, "power"); k.Key != "Off" {
 		t.Errorf("power %+v", k)
 	}
 }
@@ -107,7 +107,8 @@ func TestSurfaceErrors(t *testing.T) {
 		"nothing":        {hard(`"up": {}`), `needs "press", "hold" or "signal"`},
 		"repeat only":    {hard(`"up": {"repeat": true, "hold": ["x"]}`), `needs "press"`},
 		"repeat, hold":   {hard(`"up": {"repeat": true, "press": ["x"], "hold": ["x"]}`), "cannot have a hold"},
-		"hold key":       {hard(`"power": {"hold": {"key": "TV"}}`), `the key "TV" has no longPress`},
+		"press key":      {hard(`"power": {"press": {"key": "Radio"}}`), `config.surfaces.sofa.hard.power.press.key: no key has the id "Radio"`},
+		"no press":       {hard(`"power": {"press": {"key": "Clock"}}`), `the key "Clock" has no press and no longPress`},
 		"page.show":      {hard(`"up": {"press": {"action": "page.show", "args": ["base"]}}`), `"page.show" acts on the deck: another surface cannot use it`},
 		"controls":       {hard(`"up": {"hold": {"then": [["x"], {"action": "controls.next"}]}}`), `"controls.next" acts on the deck`},
 		"brightness":     {items(`{"label": "B", "press": {"action": "deck.brightness", "args": ["+5"]}}`), `"deck.brightness" acts on the deck`},

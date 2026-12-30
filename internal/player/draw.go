@@ -20,9 +20,7 @@ const (
 	// screenW is the width of the screen, barH the height of the title.
 	screenW, barH = 240, 26
 
-	hardHold  = 500 * time.Millisecond
-	powerHold = time.Second
-	powerKey  = 116
+	hardHold = 500 * time.Millisecond
 	// unit is the unit of the times of package wire.
 	unit = 20 * time.Millisecond
 
@@ -162,7 +160,7 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 	draw := func(ring string) drawing { return d.cap(v, ring) }
 	if v.Cap == "" {
 		f := d.plain(where, v)
-		draw = func(ring string) drawing { return d.square(f, v.W, v.H, ring) }
+		draw = func(ring string) drawing { return d.key(f, v.W, v.H, ring) }
 		v.Face = f
 	}
 	out.Face = d.face(where, draw(""), blocks)
@@ -187,7 +185,7 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 		// The off phase of internal/engine/blink.go.
 		f := v.Face
 		f.Tone = "idle"
-		alt(d.square(f, v.W, v.H, ""), wire.Blink)
+		alt(d.key(f, v.W, v.H, ""), wire.Blink)
 	}
 	return out
 }
@@ -205,7 +203,7 @@ func (d *drawer) plain(where string, v view.Item) view.Face {
 		}
 	}
 	if f.Accent != "" {
-		if err := d.draw(d.square(f, v.W, v.H, "")).err; err != nil {
+		if err := d.draw(d.key(f, v.W, v.H, "")).err; err != nil {
 			d.once("%s has no accent: %v", where, err)
 			f.Accent = ""
 		}
@@ -286,9 +284,6 @@ func (d *drawer) keys(keys []view.HardKey) wire.Keys {
 			break
 		}
 		w := wire.Key{Code: k.Code, Hold: units(hardHold)}
-		if k.Code == powerKey {
-			w.Hold = units(powerHold)
-		}
 		for flag, on := range map[wire.KeyFlags]bool{wire.KeyShort: k.Short, wire.KeyLong: k.Long, wire.KeyRepeats: k.Repeats} {
 			if on {
 				w.Flags |= flag

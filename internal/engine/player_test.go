@@ -33,7 +33,7 @@ const playerConfig = `{"sleep": {"source": "display", "state": "off"},
 	"pc": {"label": "PC", "when": {"source": "display", "state": "pc"}, "controls": [{"name": "Main", "blocks": [{"label": "A", "press": ["a"]}]}]},
 	"idle": {"controls": [{"name": "Main", "blocks": [{"kind": "text", "text": "Nothing"}]}]}}},
 "surfaces": {"sofa": {"kind": "harmony", "home": ["TV", "PC", "Bad"],
-	"hard": {"power": {"hold": {"key": "All-off"}}, "volumeUp": {"press": ["louder"], "repeat": true},
+	"hard": {"power": {"press": {"key": "All-off"}}, "volumeUp": {"press": ["louder"], "repeat": true},
 		"info": {"press": ["info"]}, "ok": {"press": ["enter"]}, "exit": {"press": ["exit"]}},
 	"sources": {
 		"tv": {"navigation": true, "hard": {"rewind": {"press": ["previous"], "hold": ["rewind"]}, "stop": {"press": ["bad"]},
@@ -187,12 +187,12 @@ func TestPlayerFollowsTheLiveSource(t *testing.T) {
 	if len(b.Pages) != 1 || b.Pages[0].Title != "Sources" || len(b.Pages[0].Items) != 3 || b.Turn != 0 || b.Open != 0 {
 		t.Fatalf("nothing live: %+v", b)
 	}
-	for i, want := range [][2]int{{0, 0}, {120, 0}, {0, 120}} {
-		if it := b.Pages[0].Items[i]; it.X != want[0] || it.Y != want[1] || it.W != 120 || it.H != 120 || it.ID != byte(i+1) {
+	for i, want := range [][3]int{{0, 0, 120}, {120, 0, 120}, {0, 120, 240}} { // the last one is alone in its row
+		if it := b.Pages[0].Items[i]; it.X != want[0] || it.Y != want[1] || it.W != want[2] || it.H != 120 || it.ID != byte(i+1) {
 			t.Errorf("item %d: %+v", i, it)
 		}
 	}
-	if p.hard(core.KeyUp) != nil || p.hard(116).Short || !p.hard(116).Long || !p.hard(115).Repeats {
+	if p.hard(core.KeyUp) != nil || !p.hard(116).Short || p.hard(116).Long || !p.hard(115).Repeats {
 		t.Errorf("hard keys %+v", b.Keys)
 	}
 	p.at("tv")
@@ -289,7 +289,7 @@ func TestPlayerHardKeys(t *testing.T) {
 	p.key("rewind", module.KeyPress)
 	p.key("rewind", module.KeyHold)
 	p.key("power", module.KeyPress)
-	p.key("power", module.KeyHold)
+	p.key("power", module.KeyHold) // it has no hold
 	p.ran("key ok", "key back", "info", "previous", "rewind", "off")
 	if p.out.fails != 0 {
 		t.Errorf("%d buzzes", p.out.fails)

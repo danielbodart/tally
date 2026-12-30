@@ -212,8 +212,8 @@ func newAVRoom(t *testing.T, denonInput string) *avRoom {
 		case player.Touch:
 			r.eng.FeedPlayer("sofa", module.Touch{Page: in.Page, Item: in.Item, Hold: in.Hold})
 		case player.Key:
-			if in.Kind == wire.KeyHold {
-				r.eng.FeedPlayer("sofa", module.Key{Code: in.Code, Kind: module.KeyHold})
+			if in.Kind == wire.KeyPress {
+				r.eng.FeedPlayer("sofa", module.Key{Code: in.Code, Kind: module.KeyPress})
 			}
 		}
 	}, r.log)}
@@ -271,7 +271,7 @@ func (r *avRoom) push(i int) {
 
 // A touch on the remote switches the simulated room to the PC, and the
 // remote shows that it is live. Then the trackpad moves the pointer, and a
-// hold of Power turns the room off.
+// press of Power turns the room off.
 func TestARemoteInTheRoom(t *testing.T) {
 	r := newAVRoom(t, "BD")
 	picture := func() []byte {
@@ -304,7 +304,7 @@ func TestARemoteInTheRoom(t *testing.T) {
 		r.remote.Point(func(p *wire.Pointer) { p.X += 9 })
 		return r.logged("hid: move")
 	})
-	r.remote.Key(wire.KeyHold, 116)
+	r.remote.Key(wire.KeyPress, 116)
 	r.until("all is off", func() bool { return r.logged("denon: standby") && r.sofa.sub(pcItem) == "READY" })
 	r.until("the sources again", func() bool { return r.pages(1)() && r.logged("the app is closed") })
 }

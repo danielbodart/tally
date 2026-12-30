@@ -19,8 +19,8 @@ func (p *player) hard() []config.HardKey {
 }
 
 func hardView(h config.HardKey) view.HardKey {
-	return view.HardKey{Code: h.Code, Short: h.Press != nil || h.Step != "" || h.Signal != nil,
-		Long: h.Hold != nil || h.HoldKey != "", Repeats: h.Repeat, Signal: h.Signal}
+	return view.HardKey{Code: h.Code, Short: h.Press != nil || h.Key != "" || h.Step != "" || h.Signal != nil,
+		Long: h.Hold != nil, Repeats: h.Repeat, Signal: h.Signal}
 }
 
 // key does an event of a hard key.
@@ -55,6 +55,12 @@ func (p *player) hardKey(h *config.HardKey, kind module.KeyKind) {
 		switch {
 		case h.Step != "":
 			p.step(h)
+		case h.Key != "":
+			if k := p.e.key(h.Key); k.k.Press != nil {
+				k.press(playerPress{p.out.Fail})
+			} else {
+				k.longPress(playerPress{p.out.Fail})
+			}
 		case h.Press != nil && !(p.repeated && p.repeating[h.Code] > 0):
 			// A repeat waits for the press before it, so that no presses
 			// are left when the key goes up.
@@ -62,10 +68,7 @@ func (p *player) hardKey(h *config.HardKey, kind module.KeyKind) {
 			p.run(p.hardTitle(h), *h.Press, func() { p.repeating[h.Code]-- })
 		}
 	case module.KeyHold:
-		switch {
-		case h.HoldKey != "":
-			p.e.key(h.HoldKey).longPress(playerPress{p.out.Fail})
-		case h.Hold != nil:
+		if h.Hold != nil {
 			p.run(p.hardTitle(h)+" hold", *h.Hold, nil)
 		}
 	case module.KeyRelease:

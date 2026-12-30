@@ -150,15 +150,15 @@ func TestRingPath(t *testing.T) {
 		p    float64
 		x, y float64
 	}{{0.25, 117.5, 60}, {0.5, 60, 117.5}, {0.75, 2.5, 60}} {
-		x, y := end(ringPath(c.p, 9.5, 2.5))
+		x, y := end(ringPath(c.p, 120, 9.5, 2.5))
 		if math.Abs(x-c.x) > 0.01 || math.Abs(y-c.y) > 0.01 {
 			t.Errorf("at %v the ring ends at %v,%v, want %v,%v", c.p, x, y, c.x, c.y)
 		}
 	}
-	if d := ringPath(1, 9.5, 2.5); !strings.HasSuffix(d, "Z") || !strings.HasPrefix(d, "M60 2.5") {
+	if d := ringPath(1, 120, 9.5, 2.5); !strings.HasSuffix(d, "Z") || !strings.HasPrefix(d, "M60 2.5") {
 		t.Errorf("full ring %s", d)
 	}
-	if d := ringPath(0.5, 0, 2.5); strings.Contains(d, "A") {
+	if d := ringPath(0.5, 120, 0, 2.5); strings.Contains(d, "A") {
 		t.Errorf("square ring has arcs: %s", d)
 	}
 }

@@ -61,13 +61,21 @@ func (r Renderer) Key(k view.Key) string {
 
 // Face gives a face alone, as size x size (tally render --faces). The
 // design is laid out on the 120 px key and scaled as one to the size.
-func (r Renderer) Face(f view.Face, size int) string {
-	drawn := r.design(f)
-	if size == theme.KeySize {
+func (r Renderer) Face(f view.Face, size int) string { return r.WideFace(f, size, size) }
+
+// WideFace is Face for a key that is wider than it is high. The icon and
+// the words are in the middle, as large as on a square key of that height.
+func (r Renderer) WideFace(f view.Face, width, height int) string {
+	k := jsfmt.RoundTo(float64(height)/float64(theme.KeySize), 1e6)
+	design := float64(theme.KeySize)
+	if width != height {
+		design = jsfmt.RoundTo(float64(width)/k, 100)
+	}
+	drawn := r.design(f, design)
+	if width == theme.KeySize && height == theme.KeySize {
 		return drawn
 	}
-	k := jsfmt.RoundTo(float64(size)/float64(theme.KeySize), 1e6)
-	return svg(num(size), num(size), `<g transform="scale(`+jsfmt.String(k)+`)">`+inner(drawn)+`</g>`)
+	return svg(num(width), num(height), `<g transform="scale(`+jsfmt.String(k)+`)">`+inner(drawn)+`</g>`)
 }
 
 // Panel gives an LCD panel, 200 x 100, with the warn border if set.

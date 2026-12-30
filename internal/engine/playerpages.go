@@ -13,7 +13,7 @@ import (
 )
 
 // The pages of a player: the home keys, then the pages of the live
-// source. Two items are side by side.
+// source. Two items are side by side, so that no place is blank.
 
 const (
 	itemSize = 120
@@ -35,6 +35,8 @@ type playerItem struct {
 	p    *player
 	cfg  config.SurfaceItem
 	x, y int
+	// w is the width: an item that is alone in its row takes all of it.
+	w int
 	// model is the key, or nil; app the app, or nil.
 	model *keyModel
 	app   *module.App
@@ -108,8 +110,11 @@ func (p *player) newItems(items []config.SurfaceItem, y int) []*playerItem {
 			}
 			i.app = &apps[n]
 		}
-		i.x, i.y = len(out)%2*itemSize, y+len(out)/2*itemSize
+		i.x, i.y, i.w = len(out)%2*itemSize, y+len(out)/2*itemSize, itemSize
 		out = append(out, i)
+	}
+	if n := len(out); n%2 == 1 {
+		out[n-1].w = 2 * itemSize
 	}
 	return out
 }
@@ -140,7 +145,7 @@ func (pg *playerPage) view() view.Page {
 	v := view.Page{Name: pg.name, Title: pg.title}
 	for n, i := range pg.items {
 		it := i.view()
-		it.ID, it.X, it.Y, it.W, it.H = byte(n+1), i.x, i.y, itemSize, itemSize
+		it.ID, it.X, it.Y, it.W, it.H = byte(n+1), i.x, i.y, i.w, itemSize
 		v.Items = append(v.Items, it)
 	}
 	return v

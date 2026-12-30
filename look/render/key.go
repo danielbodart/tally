@@ -153,10 +153,10 @@ func calibrationSVG(size int) string {
 // ring: the border of a failure, or the outline of a lit key. Its
 // corners are as in the TS tally, which drew the failure border 3 px
 // wide.
-func borderSVG(k theme.KeyLayout, color string) string {
+func borderSVG(k theme.KeyLayout, width float64, color string) string {
 	in := k.Border / 2
 	return `<rect x="` + jsfmt.String(in) + `" y="` + jsfmt.String(in) +
-		`" width="` + jsfmt.String(float64(theme.KeySize)-k.Border) + `" height="` + jsfmt.String(float64(theme.KeySize)-k.Border) +
+		`" width="` + jsfmt.String(width-k.Border) + `" height="` + jsfmt.String(float64(theme.KeySize)-k.Border) +
 		`" rx="` + jsfmt.String(math.Max(0, k.Radius-in+0.5)) + `" fill="none" stroke="` + color +
 		`" stroke-width="` + jsfmt.String(k.Border) + `"/>`
 }
@@ -234,10 +234,12 @@ const (
 	liveDotGap = 4.75 / 17
 )
 
-// design is a face on the 120 px key.
-func (r Renderer) design(face view.Face) string {
+// design is a face on the 120 px key, or on a key that is wider: width is
+// 120 px or more. The edge follows the width, and all that is inside
+// moves to the middle.
+func (r Renderer) design(face view.Face, width float64) string {
 	const size = 120.0
-	sz := num(theme.KeySize)
+	sz, wide := num(theme.KeySize), jsfmt.String(width)
 	k := r.layout().Key
 	colors := r.layout().Colors
 	warn := colors.WarnColor()
@@ -348,26 +350,29 @@ func (r Renderer) design(face view.Face) string {
 	y := (size - total) / 2
 
 	var b strings.Builder
-	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" fill="` + theme.KeyOutside + `"/>`)
-	b.WriteString(`<rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `" fill="` + tone.BG + `"/>`)
+	b.WriteString(`<rect width="` + wide + `" height="` + sz + `" fill="` + theme.KeyOutside + `"/>`)
+	b.WriteString(`<rect width="` + wide + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `" fill="` + tone.BG + `"/>`)
 	if hasBackground {
 		overlay := math.Max(0, math.Min(1, face.Background.Overlay))
-		b.WriteString(`<clipPath id="face"><rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `"/></clipPath>` +
-			`<g clip-path="url(#face)"><image href="` + esc(face.Background.Image) + `" width="` + sz + `" height="` + sz +
+		b.WriteString(`<clipPath id="face"><rect width="` + wide + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `"/></clipPath>` +
+			`<g clip-path="url(#face)"><image href="` + esc(face.Background.Image) + `" width="` + wide + `" height="` + sz +
 			`" preserveAspectRatio="xMidYMid slice"/>` +
-			`<rect width="` + sz + `" height="` + sz + `" fill="#000000" fill-opacity="` + jsfmt.String(overlay) + `"/></g>`)
+			`<rect width="` + wide + `" height="` + sz + `" fill="#000000" fill-opacity="` + jsfmt.String(overlay) + `"/></g>`)
 	}
 	if bar != "" {
-		b.WriteString(`<clipPath id="bar"><rect width="` + sz + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `"/></clipPath>` +
-			`<g clip-path="url(#bar)"><rect width="` + sz + `" height="` + jsfmt.String(k.Border) + `" fill="` + bar + `"/></g>`)
+		b.WriteString(`<clipPath id="bar"><rect width="` + wide + `" height="` + sz + `" rx="` + jsfmt.String(k.Radius) + `"/></clipPath>` +
+			`<g clip-path="url(#bar)"><rect width="` + wide + `" height="` + jsfmt.String(k.Border) + `" fill="` + bar + `"/></g>`)
 	}
 	switch {
 	case face.Warn:
-		b.WriteString(borderSVG(k, warn))
+		b.WriteString(borderSVG(k, width, warn))
 	case outline != "":
-		b.WriteString(borderSVG(k, outline))
+		b.WriteString(borderSVG(k, width, outline))
 	case corners != "":
-		b.WriteString(cornersSVG(k, corners))
+		b.WriteString(cornersSVG(k, width, corners))
+	}
+	if width != size {
+		b.WriteString(`<g transform="translate(` + jsfmt.String((width-size)/2) + ` 0)">`)
 	}
 	if face.Icon != nil {
 		b.WriteString(iconSVG(*face.Icon, (size-iconSize)/2, y+slot-iconSize, iconSize, k.StrokeWidth, tone.Icon))
@@ -413,14 +418,17 @@ func (r Renderer) design(face view.Face) string {
 	if badge {
 		b.WriteString(badgeSVG(face, tone, colors))
 	}
+	if width != size {
+		b.WriteString("</g>")
+	}
 	if !face.Warn {
 		if face.Hold > 0 {
 			ring := RingColor(tone, colors)
 			if c, ok := r.toneColour(face.RingTone, face.Accent); ok {
 				ring = c
 			}
-			b.WriteString(ringSVG(face.Hold, k.Radius, k.Border, tone, ring))
+			b.WriteString(ringSVG(face.Hold, width, k.Radius, k.Border, tone, ring))
 		}
 	}
-	return svg(sz, sz, b.String())
+	return svg(wide, sz, b.String())
 }

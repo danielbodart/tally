@@ -830,10 +830,10 @@
   "surfaces": {
     "sofa": {
       "kind": "harmony",
-      "note": "docs/harmony-remote.md, Where each control goes. All off is only on Power, held: no control shows twice.",
+      "note": "docs/harmony-remote.md, Where each control goes. All off is only on Power: no control shows twice.",
       "home": ["Sky", "GoogleTV", "Blu-ray", "Switch", "PC", "PlayStation", "Lights"],
       "hard": {
-        "power": {"hold": {"key": "All-off"}},
+        "power": {"press": {"key": "All-off"}, "signal": {"protocol": "sky", "code": "0x0081A0C", "frames": 5}},
         "volumeUp": {"press": {"action": "denon.volume", "args": ["+1"]}, "repeat": true, "signal": {"protocol": "sony", "code": "0x12"}},
         "volumeDown": {"press": {"action": "denon.volume", "args": ["-1"]}, "repeat": true, "signal": {"protocol": "sony", "code": "0x13"}},
         "mute": {"press": {"action": "denon.mute", "args": ["toggle"]}, "signal": {"protocol": "sony", "code": "0x14"}}
@@ -843,7 +843,6 @@
           "note": "The signals are for a tally that does not answer. The remote sends them itself.",
           "navigation": true,
           "hard": {
-            "power": {"hold": {"key": "All-off"}, "signal": {"protocol": "sky", "code": "0x0081A0C", "frames": 5}},
             "up": {"signal": {"protocol": "sky", "code": "0x0081658"}},
             "down": {"signal": {"protocol": "sky", "code": "0x0081659"}},
             "left": {"signal": {"protocol": "sky", "code": "0x008165A"}},
