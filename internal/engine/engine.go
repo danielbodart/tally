@@ -101,6 +101,8 @@ type Engine struct {
 	look config.Look
 	// failed are the keys that show a failure mark: see failed.go.
 	failed []*commandKey
+	// live is the live source: see live.go.
+	live *live
 	// deck is the Stream Deck: see deck.go.
 	deck *deck
 
@@ -133,6 +135,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	e.look = cfg.Look()
 	e.quiet = sync.NewCond(&e.mu)
 	e.initHost()
+	e.live = newLive(e)
 	e.deck = newDeck(e)
 	return e
 }
@@ -310,6 +313,7 @@ func (e *Engine) log(msg string) { e.d.Log(msg) }
 func (e *Engine) start() {
 	e.mount()
 	e.followOverlays()
+	e.live.start()
 	e.deck.start()
 }
 

@@ -51,7 +51,7 @@ type deck struct {
 	// navigation of the controls: see decknav.go. big is the big view of
 	// a dial: see deckbig.go.
 	ctl stripCtl
-	nav navState
+	nav stepper
 	big bigState
 }
 
@@ -71,6 +71,7 @@ func newDeck(e *Engine) *deck {
 	if e.d.Base != nil {
 		d.base = *e.d.Base
 	}
+	d.nav = stepper{e: e, run: d.runStep}
 	d.initBrightness()
 	d.initPages()
 	d.initStrip()

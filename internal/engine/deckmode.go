@@ -156,6 +156,7 @@ func (d *deck) enter() {
 	d.hideStrip()
 	d.closeBig(false)
 	d.stopSlide()
+	d.nav.stop()
 	d.mode = m
 	d.e.log("configuration mode: on")
 	m.touch()
