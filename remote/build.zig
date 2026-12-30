@@ -25,7 +25,7 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(exe);
 
-    // First: go run ./remote/tools/assets remote/src/assets remote/src/bench.vec
+    // First: go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt remote/src/bench.vec
     const bench = b.addExecutable(.{
         .name = "bench",
         .root_module = b.createModule(.{
@@ -39,7 +39,7 @@ pub fn build(b: *std.Build) void {
     b.step("bench", "Build the bench of the drawing, for the remote").dependOn(&b.addInstallArtifact(bench, .{}).step);
 
     const step = b.step("test", "Run the unit tests on this computer");
-    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "ui", "vector" }) |name| {
+    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "vector", "wire", "store", "link", "keys", "player", "look" }) |name| {
         const t = b.addTest(.{
             .name = name,
             .root_module = b.createModule(.{
@@ -47,6 +47,8 @@ pub fn build(b: *std.Build) void {
                 .target = b.graph.host,
             }),
         });
+        // The examples of the messages, which the tests of Go read too.
+        t.root_module.addAnonymousImport("messages.txt", .{ .root_source_file = b.path("../internal/player/wire/testdata/messages.txt") });
         step.dependOn(&b.addRunArtifact(t).step);
     }
 }

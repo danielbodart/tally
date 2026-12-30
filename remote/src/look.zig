@@ -1,0 +1,111 @@
+//! The letters and the panels of the remote's own screens: the info screen and "No connection".
+//! tools/assets/main.go makes the shapes with the font and the colours of tally. tally sends all other pictures.
+const std = @import("std");
+const vector = @import("vector.zig");
+const wire = @import("wire.zig");
+const W = wire.max_w;
+const H = wire.max_h;
+const Screen = *[W * H]u16;
+
+const data = @embedFile("assets/look.bin");
+const letters = 95;
+pub const Font = enum(u16) { huge, percent, value, title, soft };
+pub const Shape = enum(u16) { info, panel, battery, page_dot, mark, bubble };
+
+pub const white = rgb(0xF4F4F5);
+pub const dim = rgb(0xA5A8AE);
+pub const off_dot = rgb(0x4A4D54);
+pub const green = rgb(0x2BD46A);
+pub const orange = rgb(0xF0962E);
+pub const red = rgb(0xFF453A);
+
+/// As Go does it: to the nearest step.
+pub fn rgb(comptime v: u24) u16 {
+    const c = struct {
+        fn f(x: u32, top: u32) u16 {
+            return @intCast((x * top + 127) / 255);
+        }
+    }.f;
+    return comptime c(v >> 16, 31) << 11 | c(v >> 8 & 0xff, 63) << 5 | c(v & 0xff, 31);
+}
+fn word(at: usize) u16 {
+    return std.mem.readInt(u16, data[at..][0..2], .little);
+}
+/// Draws an entry of the table at x, y in 1/8 pixel, and gives its width. A colour takes the place of its own.
+fn entry(t: vector.Target, n: usize, x: i32, y: i32, color: ?u16) i32 {
+    var at: usize = word(2 * n);
+    if (at == 0) return 0;
+    const wide = word(at);
+    const shapes = data[at + 2];
+    at += 3;
+    for (0..shapes) |_| {
+        const len = word(at + 7);
+        _ = vector.fill(t, data[at + 9 ..][0..len], x + @as(i16, @bitCast(word(at))), y + @as(i16, @bitCast(word(at + 2))), color orelse word(at + 4), data[at + 6]);
+        at += 9 + len;
+    }
+    return wide;
+}
+fn letter(font: Font, c: u8) usize {
+    return @as(usize, @intFromEnum(font)) * letters + if (c >= ' ' and c <= '~') c - ' ' else '?' - ' ';
+}
+fn target(out: Screen) vector.Target {
+    return .{ .px = out, .w = W, .h = H, .stride = W };
+}
+pub fn draw(out: Screen, shape: Shape, x: i32, y: i32, color: ?u16) void {
+    drawCut(out, shape, x, y, W, color);
+}
+/// Only the part left of `right`.
+pub fn drawCut(out: Screen, shape: Shape, x: i32, y: i32, right: i32, color: ?u16) void {
+    var t = target(out);
+    t.w = std.math.clamp(right, 1, W);
+    _ = entry(t, @typeInfo(Font).@"enum".fields.len * letters + @intFromEnum(shape), x * 8, y * 8, color);
+}
+/// The width of a text, in 1/8 pixel.
+pub fn width(font: Font, s: []const u8) i32 {
+    var w: i32 = 0;
+    for (s) |c| {
+        const at = word(2 * letter(font, c));
+        w += if (at == 0) 0 else word(at);
+    }
+    return w;
+}
+/// A text with its base line at y. Gives where it ends.
+pub fn text(out: Screen, font: Font, x: i32, y: i32, s: []const u8, color: u16) i32 {
+    var at = x * 8;
+    for (s) |c| at += entry(target(out), letter(font, c), at, y * 8, color);
+    return at >> 3;
+}
+pub fn textEnd(out: Screen, font: Font, right: i32, y: i32, s: []const u8, color: u16) void {
+    _ = text(out, font, right - ((width(font, s) + 7) >> 3), y, s, color);
+}
+pub fn textMiddle(out: Screen, font: Font, x: i32, y: i32, s: []const u8, color: u16) void {
+    _ = text(out, font, x - (width(font, s) >> 4), y, s, color);
+}
+
+/// The bar at the bottom while tally does not answer. The last book stays above it.
+pub fn gone(out: Screen) void {
+    const top = H - 26;
+    @memset(out[top * W ..], 0);
+    draw(out, .mark, 8, top + 8, null);
+    _ = text(out, .title, 23, top + 19, "NO CONNECTION", white);
+}
+/// The screen before the first book.
+pub fn nothing(out: Screen, is_gone: bool) void {
+    @memset(out, 0);
+    draw(out, .panel, 0, 0, null);
+    textMiddle(out, .value, W / 2, 143, if (is_gone) "No connection" else "Waiting for tally", white);
+    textMiddle(out, .soft, W / 2, 166, if (is_gone) "tally does not answer" else "The pages come soon", dim);
+    if (is_gone) gone(out);
+}
+
+var screen: [W * H]u16 = undefined;
+test "a text has a width, and stays on the screen" {
+    try std.testing.expect(width(.value, "Connected") > 60 * 8 and width(.value, "Connected") < 90 * 8);
+    try std.testing.expectEqual(0, width(.percent, "x")); // not in this font
+    nothing(&screen, true);
+    try std.testing.expect(std.mem.indexOfScalar(u16, &screen, white) != null);
+    try std.testing.expectEqual(rgb(0x26282C), screen[120 * W + 20]);
+    _ = text(&screen, .value, 200, 318, "Outside \xff", white);
+    textEnd(&screen, .huge, 10, 5, "888", white);
+    drawCut(&screen, .battery, 16, 70, 0, null);
+}

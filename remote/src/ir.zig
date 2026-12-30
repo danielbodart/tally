@@ -2,12 +2,22 @@
 //! each carrier period is a few bits, some of them 1 in a mark (light) and all 0 in a space.
 const std = @import("std");
 const sys = @import("sys.zig");
+const wire = @import("wire.zig");
 
 pub const Code = union(enum) {
     /// RC6 mode 6 with 28 bits: the Sky Stream puck.
     sky: u28,
     /// Sony SIRC with 12 bits: a 7-bit command for device 1, a television.
     sony: u7,
+
+    /// The code in an entry of the key table. Null if this program does not know it.
+    pub fn of(key: wire.Key) ?Code {
+        return switch (key.protocol) {
+            .sky => .{ .sky = std.math.cast(u28, key.signal) orelse return null },
+            .sony => .{ .sony = std.math.cast(u7, key.signal) orelse return null },
+            else => null,
+        };
+    }
 };
 
 /// Marks and spaces in microseconds: a mark first, then a space, and so on.
@@ -103,6 +113,7 @@ pub fn frameUs(code: Code) u32 {
 }
 
 pub const max_frame = 16 * 1024;
+pub const max_frames = 5; // in one press
 
 /// The bit pattern of one frame with the silence after it, in whole 32-bit words.
 pub fn pattern(code: Code, buf: *[max_frame]u8) []const u8 {
@@ -124,17 +135,18 @@ pub fn pattern(code: Code, buf: *[max_frame]u8) []const u8 {
     return buf[0..len];
 }
 
+var frame: [max_frame]u8 = @splat(0);
+var out: [max_frame * max_frames]u8 = @splat(0);
+
 /// Sends codes one transfer at a time. The driver of Linux 6.18 can stop between two chained transfers
 /// (Harmony-NG issue 786), so nothing is written while it sends: later presses wait in a queue.
 pub const Sender = struct {
     fd: i32,
-    frame: [max_frame]u8 = undefined,
-    out: [max_frame * 5]u8 = undefined,
     clock: u32 = 0,
     code: Code = .{ .sky = 0 }, // the last one started
     held: bool = false, // the last press repeats until the release
     repeats: u32 = 0,
-    queue: [4]Job = undefined,
+    queue: [4]Job = @splat(.{ .code = .{ .sky = 0 }, .frames = 0 }),
     queued: usize = 0,
     /// When the driver has sent all that it has.
     idle_at: i64 = 0,
@@ -144,6 +156,7 @@ pub const Sender = struct {
 
     pub fn press(s: *Sender, code: Code, frames: u8, repeat: bool, t: i64) Result {
         if (s.queued == s.queue.len) return .busy;
+        std.debug.assert(frames <= max_frames);
         s.held = repeat;
         s.repeats = 0;
         if (s.queued == 0 and t >= s.idle_at) return if (s.start(.{ .code = code, .frames = frames }, false)) .sent else .failed;
@@ -182,16 +195,16 @@ pub const Sender = struct {
         var ok = true;
         const clock = carrier(job.code).clock;
         if (clock != s.clock) {
-            ok = sys.ioctl(s.fd, 0x40044e20, clock);
+            ok = sys.control(s.fd, 0x40044e20, clock);
             s.clock = clock;
         }
-        const one = pattern(job.code, &s.frame);
+        const one = pattern(job.code, &frame);
         // The start takes about 20 ms. A repeat leaves out that part of the silence at its end.
         const len = if (again and job.code == .sky) one.len * 4 / 5 / 4 * 4 else one.len;
-        for (0..job.frames) |i| @memcpy(s.out[i * len ..][0..len], one[0..len]);
+        for (0..job.frames) |i| @memcpy(out[i * len ..][0..len], one[0..len]);
         const t = sys.now();
-        ok = sys.writeAll(s.fd, s.out[0 .. len * job.frames]) and ok;
-        ok = sys.ioctl(s.fd, 0x40044e21, 0) and ok;
+        ok = sys.writeAll(s.fd, out[0 .. len * job.frames]) and ok;
+        ok = sys.control(s.fd, 0x40044e21, 0) and ok;
         // Linux 6.18 comes back 25 ms after the light starts, Logitech's kernel before it.
         s.idle_at = @max(t + 15_000, sys.now() - 25_000) + @as(i64, frameUs(job.code)) * job.frames;
         if (len < one.len) s.idle_at -= 20_000;
@@ -227,6 +240,12 @@ test "the pulses match the captures of the real Sky remote" {
 }
 test "a wrong code does not match a capture" {
     try std.testing.expect(std.meta.isError(expectCapture("up.txt", 0x0081659)));
+}
+test "the codes of the key table" {
+    try std.testing.expectEqual(Code{ .sky = 0x81683 }, Code.of(.{ .code = 1, .protocol = .sky, .signal = 0x81683 }).?);
+    try std.testing.expectEqual(Code{ .sony = 0x12 }, Code.of(.{ .code = 1, .protocol = .sony, .signal = 0x12 }).?);
+    try std.testing.expectEqual(null, Code.of(.{ .code = 1, .protocol = .sony, .signal = 128 }));
+    try std.testing.expectEqual(null, Code.of(.{ .code = 1, .protocol = @enumFromInt(9), .signal = 1 }));
 }
 test "Sony volume up" {
     const p = pulses(.{ .sony = 0x12 });

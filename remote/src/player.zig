@@ -1,0 +1,666 @@
+//! Shows a book of tally: pages side by side that a finger swipes, and that go round at the ends, as the
+//! controls dial of the deck does. A page that is too tall scrolls. It knows no source and no design: the book
+//! says what is where, and what moves. No I/O, so the tests run on the PC.
+const std = @import("std");
+const wire = @import("wire.zig");
+const store_ = @import("store.zig");
+const Store = store_.Store;
+const Faces = store_.Faces;
+const Picture = store_.Picture;
+const Scroll = @import("scroll.zig").Scroll;
+const look = @import("look.zig");
+const Id = wire.Id;
+pub const W = wire.max_w;
+pub const H = wire.max_h;
+pub const Screen = *[W * H]u16;
+
+/// A swipe that starts this low changes the page, also on a trackpad.
+const edge = 44;
+/// After this time without use, the remote starts again at the page Open.
+const forget_us = 180 * 1_000_000;
+
+/// Where a finger was: the page as it was then, and the number of the item.
+pub const Spot = struct { page: Id, touch: u8 };
+pub const Did = union(enum) { none, tap: Spot, hold: Spot };
+
+const Pressed = struct { spot: Spot, name: u8, holdable: bool, x: i32, y: i32, w: i32, h: i32 };
+
+pub const Player = struct {
+    store: *const Store,
+    faces: *Faces,
+    book: Id = 0,
+    at: usize = 0, // the page
+    off: i32 = 0, // how far the page is from its place, in pixels
+    scrolls: [256]Scroll = @splat(.{ .max = 0 }), // for each Name of a page
+    down: bool = false,
+    lost: bool = false, // this finger does nothing until it lifts
+    axis: enum { none, x, y } = .none,
+    from: [2]i32 = .{ 0, 0 },
+    grab: i32 = 0, // `off` when the finger came down
+    last_x: i32 = 0,
+    last_t: i64 = 0,
+    speed: i32 = 0, // of a swipe, pixels per second
+    pressed: ?Pressed = null,
+    down_at: i64 = 0,
+    live: bool = true, // tally answers: without it, nothing moves by itself
+    lap_from: ?i64 = null, // the start of the laps of this book
+    blink_off: bool = false, // the phase that shows
+    dirty: bool = true,
+    ready: bool = false, // the faces of the pages near are drawn
+
+    fn bookOf(p: *const Player) ?wire.Book {
+        return wire.Book.parse(p.store.get(p.book) orelse return null);
+    }
+    pub fn count(p: *const Player) usize {
+        return if (p.bookOf()) |b| b.pages.len() else 0;
+    }
+    fn pageId(p: *const Player, n: usize) Id {
+        return p.bookOf().?.pages.at(n).id;
+    }
+    fn pageAt(p: *const Player, n: usize) ?wire.Page {
+        const b = p.bookOf() orelse return null;
+        return wire.Page.parse(p.store.get(b.pages.at(n).id) orelse return null);
+    }
+    /// The page `by` places to the right, and round at the ends.
+    fn beside(p: *const Player, by: i32) usize {
+        return @intCast(@mod(@as(i32, @intCast(p.at)) + by, @as(i32, @intCast(p.count()))));
+    }
+    fn scroll(p: *Player) *Scroll {
+        return &p.scrolls[if (p.pageAt(p.at)) |g| g.name else 0];
+    }
+    fn viewHeight(g: wire.Page) i32 {
+        return H - @min(@as(i32, g.bar), H);
+    }
+
+    /// Shows a book that the store has.
+    pub fn show(p: *Player, id: Id, t: i64) void {
+        const old = p.bookOf();
+        const page = p.pageAt(p.at);
+        p.book = id;
+        p.dirty = true;
+        p.ready = false;
+        const new = p.bookOf() orelse return;
+        var same: ?usize = null;
+        var laps = false;
+        var there: [256]bool = @splat(false);
+        for (0..new.pages.len()) |n| {
+            const g = p.pageAt(n) orelse continue;
+            there[g.name] = true;
+            const s = &p.scrolls[g.name];
+            s.max = @max(g.height - viewHeight(g), 0);
+            s.pos = @min(s.pos, s.max);
+            // Two pages can have one Name by mistake: the same place wins.
+            if (page != null and g.name == page.?.name and (same == null or n == p.at)) same = n;
+            for (0..g.items.len()) |i| laps = laps or g.items.at(i).motion.lap;
+        }
+        for (&p.scrolls, there) |*s, here| if (!here) {
+            s.* = .{ .max = 0 };
+        };
+        if (!laps) p.lap_from = null else if (p.lap_from == null) p.lap_from = t;
+        const turned = old != null and old.?.turn != new.turn;
+        if (turned or same == null) {
+            const near = if (same) |s| @as(i32, new.open) - @as(i32, @intCast(s)) else 0;
+            p.cancel();
+            p.at = new.open;
+            p.scroll().pos = 0;
+            // The next page, or the one before, slides in.
+            p.off = if (@abs(near) == 1) near * W else 0;
+        } else {
+            p.at = same.?;
+            if (p.pressed) |k| if (!p.stillThere(k)) {
+                p.pressed = null;
+            };
+        }
+    }
+    /// The item under the finger is also in the new book.
+    fn stillThere(p: *Player, k: Pressed) bool {
+        const g = p.pageAt(p.at) orelse return false;
+        if (g.name != k.name) return false;
+        for (0..g.items.len()) |n| {
+            const i = g.items.at(n);
+            if (i.touch == k.spot.touch and i.x == k.x and i.y == k.y and i.motion.holdable == k.holdable) return true;
+        }
+        return false;
+    }
+    /// The display was off for this time.
+    pub fn wake(p: *Player, off_us: i64) void {
+        p.dirty = true;
+        const b = p.bookOf() orelse return;
+        if (off_us <= forget_us) return;
+        p.cancel();
+        p.off = 0;
+        p.at = b.open;
+        p.ready = false;
+        for (&p.scrolls) |*s| s.pos = 0;
+    }
+
+    fn faceSize(p: *const Player, id: Id) ?[2]i32 {
+        const f = wire.Face.parse(p.store.get(id) orelse return null) orelse return null;
+        return .{ f.w, f.h };
+    }
+    /// The page that shows has a trackpad.
+    pub fn padPage(p: *const Player) bool {
+        return p.off == 0 and p.pad() != null;
+    }
+    fn pad(p: *const Player) ?wire.Item {
+        const g = p.pageAt(p.at) orelse return null;
+        for (0..g.items.len()) |n| if (g.items.at(n).motion.pad) return g.items.at(n);
+        return null;
+    }
+    /// True for a touch that the trackpad takes.
+    pub fn forPad(p: *Player, x: i32, y: i32) bool {
+        if (p.down or p.lost or p.off != 0) return false;
+        const i = p.pad() orelse return false;
+        const size = p.faceSize(i.face) orelse return false;
+        const top = i.y - p.scroll().pos;
+        const free: i32 = if (p.count() > 1) H - edge else H;
+        return x >= i.x and x < i.x + size[0] and y >= top and y < @min(top + size[1], free);
+    }
+    fn hit(p: *Player, x: i32, y: i32) ?Pressed {
+        const g = p.pageAt(p.at) orelse return null;
+        if (y >= viewHeight(g) or p.off != 0) return null;
+        const py = y + p.scroll().pos;
+        var n = g.items.len();
+        while (n > 0) { // the last one is in front
+            n -= 1;
+            const i = g.items.at(n);
+            if (i.touch == 0 or i.motion.pad) continue;
+            const size = p.faceSize(i.face) orelse continue;
+            if (x < i.x or x >= i.x + size[0] or py < i.y or py >= i.y + size[1]) continue;
+            return .{ .spot = .{ .page = p.pageId(p.at), .touch = i.touch }, .name = g.name, .holdable = i.motion.holdable, .x = i.x, .y = i.y, .w = size[0], .h = size[1] };
+        }
+        return null;
+    }
+    pub fn touch(p: *Player, contact: bool, x: i32, y: i32, t: i64) Did {
+        if (p.lost) p.lost = contact;
+        if (p.lost or p.count() == 0) return .none;
+        if (contact or p.down) p.dirty = true;
+        if (contact and !p.down) {
+            p.pressed = p.hit(x, y);
+            p.down = true;
+            p.down_at = t;
+            p.axis = .none;
+            p.from = .{ x, y };
+            p.grab = p.off;
+            p.last_x = x;
+            p.last_t = t;
+            p.speed = 0;
+            p.scroll().press(y, t);
+        } else if (contact) {
+            const dx = x - p.from[0];
+            const dy = y - p.from[1];
+            if (p.axis == .none and @max(@abs(dx), @abs(dy)) >= Scroll.slop) {
+                p.axis = if (@abs(dx) > @abs(dy)) .x else .y;
+                p.pressed = null;
+                if (p.axis == .x) {
+                    p.from[0] = x;
+                    p.scroll().down = false;
+                    p.scroll().speed = 0;
+                }
+            }
+            if (p.axis != .x) {
+                p.scroll().move(y, t);
+                return .none;
+            }
+            p.off = std.math.clamp(p.grab + x - p.from[0], -W + 1, W - 1);
+            if (p.count() == 1) p.off = @divTrunc(p.off, 4); // no other page: it only gives a little
+            const dt = t - p.last_t;
+            if (dt >= 8_000) {
+                const v: i32 = @intCast(std.math.clamp(@divTrunc(@as(i64, x - p.last_x) * 1_000_000, dt), -3000, 3000));
+                p.speed = @divTrunc(p.speed + v * 2, 3);
+                p.last_x = x;
+                p.last_t = t;
+            }
+        } else if (p.down) {
+            p.down = false;
+            if (p.axis == .x) {
+                if (t - p.last_t > 80_000) p.speed = 0;
+                if (p.count() > 1 and (@abs(p.off) > 70 or (@abs(p.speed) > 250 and (p.speed < 0) == (p.off < 0))))
+                    p.turn(if (p.off < 0) 1 else -1);
+            } else if (p.scroll().release(t)) {
+                const k = p.pressed orelse return .none;
+                p.pressed = null;
+                return .{ .tap = k.spot };
+            }
+        }
+        return .none;
+    }
+    /// The next page, or the one before. It slides in from where the last page is now.
+    fn turn(p: *Player, by: i32) void {
+        p.at = p.beside(by);
+        p.off += by * W;
+        p.ready = false;
+    }
+    /// The finger that is down does nothing more.
+    pub fn cancel(p: *Player) void {
+        p.lost = p.lost or p.down;
+        p.down = false;
+        p.pressed = null;
+        p.dirty = true;
+        for (&p.scrolls) |*s| {
+            s.down = false;
+            s.speed = 0;
+        }
+    }
+    fn holdUs(p: *const Player) i64 {
+        const g = p.pageAt(p.at) orelse return 1;
+        return @as(i64, @max(g.hold, 1)) * 20_000;
+    }
+    /// The finger is down on an item that needs a hold.
+    fn holding(p: *const Player) bool {
+        return p.down and p.axis == .none and p.pressed != null and p.pressed.?.holdable;
+    }
+    pub fn step(p: *Player, t: i64, dt: i64) Did {
+        if (p.count() == 0) return .none;
+        if (!p.down and p.off != 0) {
+            const d: i32 = @intCast(@divTrunc(@as(i64, p.off) * @min(dt, 50_000), 60_000));
+            p.off -= if (d == 0) std.math.sign(p.off) else d;
+            p.dirty = true;
+        }
+        p.scroll().step(dt);
+        const off = p.blinkOff(t);
+        if (off != p.blink_off) p.dirty = true;
+        p.blink_off = off;
+        if (p.moving()) p.dirty = true;
+        if (p.holding() and t - p.down_at >= p.holdUs()) {
+            const spot = p.pressed.?.spot;
+            p.pressed = null;
+            p.dirty = true;
+            return .{ .hold = spot };
+        }
+        return .none;
+    }
+    fn blinkOff(p: *const Player, t: i64) bool {
+        const g = p.pageAt(p.at) orelse return false;
+        const on = @as(i64, g.blink_on) * 20_000;
+        const all = on + @as(i64, g.blink_off) * 20_000;
+        return p.live and all > 0 and @mod(t, all) >= on;
+    }
+    /// The picture changes all the time.
+    pub fn moving(p: *Player) bool {
+        return p.sliding() or p.holding() or (p.live and p.lap_from != null and p.hasLap());
+    }
+    fn sliding(p: *Player) bool {
+        return (!p.down and p.off != 0) or p.scroll().moving();
+    }
+    fn hasLap(p: *const Player) bool {
+        const g = p.pageAt(p.at) orelse return false;
+        for (0..g.items.len()) |n| if (g.items.at(n).motion.lap) return true;
+        return p.off != 0;
+    }
+    /// The picture changes from time to time.
+    pub fn blinks(p: *const Player) bool {
+        const g = p.pageAt(p.at) orelse return false;
+        return p.live and g.blink_on > 0 and g.blink_off > 0;
+    }
+    /// A person uses it. A blink or a lap is no use.
+    pub fn busy(p: *Player) bool {
+        return p.down or p.sliding();
+    }
+
+    /// Draws one face that a swipe or a scroll can need soon. True if there can be more.
+    pub fn prepare(p: *Player) bool {
+        if (p.ready or p.busy() or p.count() == 0) return false;
+        p.faces.next();
+        // First keep the ones that are here, so that they do not make space for each other.
+        for ([_]bool{ false, true }) |draw_one| {
+            for ([_]i32{ 0, 1, -1 }) |by| {
+                const g = p.pageAt(p.beside(by)) orelse continue;
+                for (0..g.items.len() + 1) |n| {
+                    const ids: [2]Id = if (n == 0) .{ g.title, 0 } else .{ g.items.at(n - 1).face, g.items.at(n - 1).alt };
+                    for (ids) |id| {
+                        if (id == 0 or p.faces.find(id) != null or !draw_one) continue;
+                        if (p.faces.get(p.store, id) != null) return true;
+                        p.ready = true; // no space for more
+                        return false;
+                    }
+                }
+            }
+        }
+        p.ready = true;
+        return false;
+    }
+
+    pub fn draw(p: *Player, out: Screen, t: i64) void {
+        p.dirty = false;
+        @memset(out, 0);
+        const n = p.count();
+        if (n == 0) return;
+        p.faces.next();
+        p.drawPage(out, p.at, p.off, t);
+        const side: i32 = if (p.off < 0) 1 else -1;
+        if (p.off != 0 and n > 1) p.drawPage(out, p.beside(side), p.off + side * W, t);
+        // The title and the dots change when the other page has more than half of the screen.
+        const shown = if (n > 1 and @abs(p.off) > W / 2) p.beside(side) else p.at;
+        const g = p.pageAt(shown) orelse return;
+        const top = viewHeight(g);
+        @memset(out[@intCast(top * W)..], 0);
+        if (p.faces.get(p.store, g.title)) |title| blit(out, title, 0, top, H);
+        if (n > 1 and g.bar >= 7) for (0..n) |i|
+            look.draw(out, .page_dot, W - 10 - @as(i32, @intCast(n - i)) * 14, top + @divTrunc(@as(i32, g.bar) - 6, 2), if (i == shown) look.white else look.off_dot);
+    }
+    fn drawPage(p: *Player, out: Screen, number: usize, x: i32, t: i64) void {
+        const g = p.pageAt(number) orelse return;
+        const view = viewHeight(g);
+        const pos = p.scrolls[g.name].pos;
+        for (0..g.items.len()) |n| {
+            const i = g.items.at(n);
+            const size = p.faceSize(i.face) orelse continue;
+            const cx = x + i.x;
+            const cy = @as(i32, i.y) - pos;
+            if (cx >= W or cx + size[0] <= 0 or cy >= view or cy + size[1] <= 0) continue;
+            const mine = if (p.pressed) |k| number == p.at and i.touch == k.spot.touch and i.x == k.x and i.y == k.y else false;
+            const hold = mine and p.holding();
+            const blink = p.live and i.motion.blink and p.blink_off and i.alt != 0;
+            const picture = p.faces.get(p.store, if (blink) i.alt else i.face) orelse continue;
+            blit(out, picture, cx, cy, view);
+            // How much of the ring shows, in parts of 65536. The ring of a hold comes before the one that goes round.
+            const part: i64 = if (hold)
+                @divTrunc((t - p.down_at) << 16, p.holdUs())
+            else if (p.live and i.motion.lap)
+                @divTrunc(@mod(t - (p.lap_from orelse t), lap_us) << 16, lap_us)
+            else
+                0;
+            if (part > 0) if (p.faces.get(p.store, i.alt)) |alt| reveal(out, alt, cx, cy, view, part);
+            if (mine and !hold) ring(out, cx, cy, picture.w, picture.h, view);
+        }
+    }
+};
+
+/// Copies a picture, cut to the part of the screen above `bottom`.
+fn blit(out: Screen, img: Picture, x: i32, y: i32, bottom: i32) void {
+    const x0 = @max(x, 0);
+    const x1 = @min(x + img.w, W);
+    if (x0 >= x1) return;
+    var row = @max(y, 0);
+    const n: usize = @intCast(x1 - x0);
+    while (row < @min(y + img.h, bottom)) : (row += 1) {
+        const from: usize = @intCast((row - y) * img.w + x0 - x);
+        @memcpy(out[@intCast(row * W + x0)..][0..n], img.px[from..][0..n]);
+    }
+}
+/// The ring of an item: it grows from the top centre, clockwise. `full` has the whole ring, and this copies
+/// the part of its edge that the ring reached.
+const lap_us = 1_000_000;
+const band = 14; // the ring, with its round corners
+fn reveal(out: Screen, full: Picture, x: i32, y: i32, bottom: i32, part: i64) void {
+    const w = full.w;
+    const h = full.h;
+    const to: i32 = @intCast((@min(part, 1 << 16) * 2 * (w + h)) >> 16);
+    var row: i32 = @max(-y, 0);
+    while (row < @min(h, bottom - y)) : (row += 1) {
+        var col: i32 = 0;
+        while (col < w) : (col += 1) {
+            if (col == band and row >= band and row < h - band and w > 2 * band) col = w - band;
+            if (x + col < 0 or x + col >= W or place(col, row, w, h) >= to) continue;
+            out[@intCast((y + row) * W + x + col)] = full.px[@intCast(row * w + col)];
+        }
+    }
+}
+/// How far a point is round an item, from the top centre and clockwise: 0 to 2 * (w + h).
+fn place(col: i32, row: i32, w: i32, h: i32) i32 {
+    const l = col;
+    const r = w - 1 - col;
+    const up = row;
+    const dn = h - 1 - row;
+    const least = @min(@min(l, r), @min(up, dn));
+    const half = @divTrunc(w, 2);
+    if (least == up) return @mod(col - half, 2 * (w + h));
+    if (least == r) return half + row;
+    if (least == dn) return half + h + r;
+    return half + h + w + dn;
+}
+
+/// The line round an item under the finger, with cut corners.
+fn ring(out: Screen, x: i32, y: i32, w: i32, h: i32, bottom: i32) void {
+    var row: i32 = @max(-y, 0);
+    while (row < @min(h, bottom - y)) : (row += 1) {
+        const end = @min(row, h - 1 - row);
+        const cut: i32 = @max(10 - end, 0);
+        var col: i32 = cut;
+        while (col < w - cut) : (col += 1) {
+            if (end >= 3 and col - cut >= 3 and w - 1 - cut - col >= 3 and end + @min(col, w - 1 - col) >= 13) {
+                col = w - cut - 4; // to the right side
+                if (end + @min(col, w - 1 - col) >= 13) continue;
+            }
+            if (x + col >= 0 and x + col < W) out[@intCast((y + row) * W + x + col)] = 0xad55;
+        }
+    }
+}
+
+const testing = std.testing;
+const square = [_]u8{ 0x20, 0, 0, 0, 0, 0x62, 0, 4, 0, 0, 0, 0, 0, 4, 0, 0xfc, 0, 0 }; // 128 pixels
+
+/// A player with a store, and what makes books for it.
+const Rig = struct {
+    store: *Store,
+    faces: *Faces,
+    p: *Player,
+
+    fn init() !Rig {
+        const a = testing.allocator;
+        const r: Rig = .{ .store = try a.create(Store), .faces = try a.create(Faces), .p = try a.create(Player) };
+        r.store.* = .{};
+        r.faces.* = .{};
+        r.p.* = .{ .store = r.store, .faces = r.faces };
+        return r;
+    }
+    fn deinit(r: Rig) void {
+        testing.allocator.destroy(r.store);
+        testing.allocator.destroy(r.faces);
+        testing.allocator.destroy(r.p);
+    }
+    fn put(r: Rig, block: []const u8) Id {
+        std.debug.assert(r.store.put(wire.idOf(block), block));
+        return wire.idOf(block);
+    }
+    fn face(r: Rig, w: u16, h: u16, color: u16) Id {
+        var b: [64]u8 = undefined;
+        return r.put(wire.make.face(&b, w, h, &.{.{ .shape = r.put(&square), .x = 0, .y = 0, .color = color, .alpha = 255 }}));
+    }
+    /// A page with `rows` rows of two keys. Their touches are 1, 2 and so on.
+    fn page(r: Rig, name: u8, rows: u16, motion: wire.Motion) Id {
+        var b: [1000]u8 = undefined;
+        var items: [20]wire.Item = undefined;
+        for (items[0 .. rows * 2], 0..) |*i, n| i.* = .{ .face = r.face(116, 116, 0x1111 * @as(u16, name)), .alt = r.face(116, 116, 0xffff), .x = @intCast(n % 2 * 120 + 2), .y = @intCast(n / 2 * 120 + 2), .touch = @intCast(n + 1), .motion = motion };
+        return r.put(wire.make.page(&b, .{ .name = name, .height = rows * 120, .blink_on = 30, .blink_off = 20 }, items[0 .. rows * 2]));
+    }
+    fn show(r: Rig, turn: u8, open: u8, pages: []const Id) void {
+        var b: [100]u8 = undefined;
+        r.p.show(r.put(wire.make.book(&b, turn, open, 0, pages)), 0);
+    }
+    fn swipe(r: Rig, from: i32, to: i32, t: i64) void {
+        _ = r.p.touch(true, from, 100, t);
+        var i: i32 = 1;
+        while (i <= 5) : (i += 1) _ = r.p.touch(true, from + @divTrunc((to - from) * i, 5), 102, t + i * 12_000);
+        _ = r.p.touch(false, to, 102, t + 65_000);
+        r.settle(t + 65_000);
+    }
+    fn settle(r: Rig, t: i64) void {
+        for (0..200) |n| _ = r.p.step(t + @as(i64, @intCast(n)) * 14_000, 14_000);
+    }
+    fn tap(r: Rig, x: i32, y: i32) !u8 {
+        _ = r.p.touch(true, x, y, 0);
+        return switch (r.p.touch(false, x, y, 50_000)) {
+            .tap => |s| s.touch,
+            else => 0,
+        };
+    }
+};
+var screen: [W * H]u16 = undefined;
+
+test "a swipe turns the pages, and they go round both ways" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{ r.page(1, 3, .{}), r.page(2, 2, .{}), r.page(3, 1, .{}) });
+    for ([_]usize{ 1, 2, 0 }) |n| {
+        r.swipe(200, 60, 0);
+        try testing.expectEqual(n, r.p.at);
+        try testing.expectEqual(0, r.p.off);
+    }
+    r.swipe(60, 200, 0);
+    try testing.expectEqual(2, r.p.at);
+}
+test "a short slow swipe goes back, and one page stays" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{ r.page(1, 3, .{}), r.page(2, 2, .{}) });
+    _ = r.p.touch(true, 100, 100, 0);
+    _ = r.p.touch(true, 80, 100, 500_000);
+    _ = r.p.touch(true, 60, 100, 1_000_000);
+    _ = r.p.touch(false, 60, 100, 2_000_000);
+    try testing.expectEqual(0, r.p.at);
+    r.show(1, 0, &.{r.page(1, 3, .{})});
+    r.swipe(200, 20, 0);
+    try testing.expectEqual(0, r.p.at);
+    try testing.expectEqual(0, r.p.off);
+}
+test "the ring starts at the top and goes round clockwise" {
+    try testing.expectEqual(0, place(60, 0, 120, 120));
+    try testing.expectEqual(120, place(119, 60, 120, 120));
+    try testing.expectEqual(239, place(60, 119, 120, 120));
+    try testing.expectEqual(359, place(0, 60, 120, 120));
+    try testing.expectEqual(479, place(59, 0, 120, 120));
+    try testing.expectEqual(70, place(79, 30, 80, 60)); // 40 across, then 30 down
+}
+test "a tap gives the item under the finger, also after a scroll" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const page = r.page(1, 4, .{});
+    r.show(0, 0, &.{page});
+    try testing.expectEqual(6, try r.tap(180, 280));
+    try testing.expectEqual(0, try r.tap(120, 60)); // the gap between two items
+    try testing.expectEqual(0, try r.tap(100, 300)); // the title
+    _ = r.p.touch(true, 100, 250, 0);
+    _ = r.p.touch(true, 105, 200, 20_000);
+    _ = r.p.touch(true, 150, 100, 40_000);
+    try testing.expectEqual(.none, r.p.touch(false, 150, 100, 200_000));
+    try testing.expectEqual(100, r.p.scroll().pos);
+    try testing.expectEqual(0, r.p.off);
+    try testing.expectEqual(7, try r.tap(60, 280));
+}
+test "a hold comes after its time, and a shorter touch is a tap" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const page = r.page(1, 2, .{ .holdable = true, .lap = true });
+    r.show(0, 0, &.{page});
+    try testing.expectEqual(2, try r.tap(180, 60));
+    _ = r.p.touch(true, 180, 60, 0);
+    try testing.expectEqual(.none, r.p.step(990_000, 14_000));
+    r.p.draw(&screen, 500_000);
+    try testing.expectEqual(0xffff, screen[60 * W + 236]); // the ring of the hold is at its half
+    try testing.expectEqual(0x1111, screen[60 * W + 123]);
+    try testing.expectEqual(Did{ .hold = .{ .page = page, .touch = 2 } }, r.p.step(1_000_000, 14_000));
+    try testing.expectEqual(.none, r.p.touch(false, 180, 60, 1_200_000));
+}
+test "a new book keeps the page and its scroll, and a new Turn opens a page" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const a = r.page(1, 4, .{});
+    const b = r.page(2, 4, .{});
+    r.show(1, 1, &.{ a, b });
+    try testing.expectEqual(1, r.p.at);
+    r.p.scroll().pos = 70;
+    r.show(1, 0, &.{ r.page(3, 1, .{}), a, b }); // the same page is now the third
+    try testing.expectEqual(2, r.p.at);
+    try testing.expectEqual(70, r.p.scroll().pos);
+    r.show(2, 1, &.{ r.page(3, 1, .{}), a, b });
+    try testing.expectEqual(1, r.p.at);
+    try testing.expectEqual(-W, r.p.off);
+    r.settle(0);
+    r.show(2, 1, &.{ r.page(5, 1, .{}), r.page(6, 1, .{}) }); // the page is gone
+    try testing.expectEqual(1, r.p.at);
+    try testing.expectEqual(0, r.p.off);
+    r.show(2, 0, &.{ b, a });
+    try testing.expectEqual(0, r.p.at);
+    try testing.expectEqual(0, r.p.scroll().pos); // it was away, so its scroll is not kept
+}
+test "a finger that is down keeps its item when the book changes" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const first = r.page(1, 2, .{});
+    r.show(0, 0, &.{first});
+    _ = r.p.touch(true, 60, 60, 0);
+    r.show(0, 0, &.{r.page(1, 2, .{ .lap = true })});
+    try testing.expectEqual(Did{ .tap = .{ .page = first, .touch = 1 } }, r.p.touch(false, 60, 60, 60_000));
+    _ = r.p.touch(true, 60, 180, 100_000);
+    r.show(0, 0, &.{r.page(1, 1, .{})}); // the item is gone
+    try testing.expectEqual(.none, r.p.touch(false, 60, 180, 160_000));
+}
+test "a finger that is down when another page opens does nothing on it" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{r.page(1, 2, .{})});
+    _ = r.p.touch(true, 60, 60, 0);
+    r.show(1, 0, &.{r.page(2, 2, .{})});
+    _ = r.p.touch(true, 61, 60, 20_000);
+    try testing.expectEqual(.none, r.p.touch(false, 61, 60, 40_000));
+    try testing.expectEqual(1, try r.tap(60, 60));
+}
+test "a trackpad takes the touches on it, but not a swipe along the bottom of more than one page" {
+    const r = try Rig.init();
+    defer r.deinit();
+    var b: [100]u8 = undefined;
+    const pad = r.put(wire.make.page(&b, .{ .name = 9 }, &.{.{ .face = r.face(236, 292, 1), .x = 2, .y = 2, .motion = .{ .pad = true } }}));
+    r.show(0, 0, &.{pad});
+    try testing.expect(r.p.padPage() and r.p.forPad(100, 285) and !r.p.forPad(100, 300));
+    r.show(1, 0, &.{ pad, r.page(1, 1, .{}) });
+    try testing.expect(r.p.forPad(100, 100) and !r.p.forPad(100, 285));
+}
+test "without tally nothing moves by itself, and a long rest opens the first page" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{ r.page(1, 4, .{ .blink = true }), r.page(2, 4, .{ .lap = true }) });
+    _ = r.p.step(700_000, 14_000);
+    r.p.draw(&screen, 700_000);
+    try testing.expectEqual(0xffff, screen[60 * W + 60]); // the second face of the blink
+    try testing.expect(!r.p.busy());
+    r.swipe(200, 60, 0);
+    try testing.expect(r.p.moving() and !r.p.busy());
+    r.p.live = false;
+    try testing.expect(!r.p.moving());
+    r.p.scroll().pos = 50;
+    r.p.wake(100_000_000);
+    try testing.expectEqual(1, r.p.at);
+    r.p.wake(200_000_000);
+    try testing.expectEqual(0, r.p.at);
+    try testing.expectEqual(0, r.p.scrolls[2].pos);
+}
+test "draws the faces of the pages near before a swipe needs them" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{ r.page(1, 2, .{}), r.page(2, 2, .{}), r.page(3, 2, .{}), r.page(4, 2, .{}) });
+    while (r.p.prepare()) {}
+    try testing.expectEqual(4, r.faces.draws); // one for each of three pages, and the common second face
+    r.swipe(200, 60, 0);
+    r.p.draw(&screen, 0);
+    try testing.expectEqual(4, r.faces.draws);
+    while (r.p.prepare()) {}
+    try testing.expectEqual(5, r.faces.draws);
+}
+test "wrong pages and any touch never write outside" {
+    const r = try Rig.init();
+    defer r.deinit();
+    var random = std.Random.DefaultPrng.init(4);
+    const x = random.random();
+    var t: i64 = 0;
+    for (0..3000) |_| {
+        if (r.store.count > 900) r.store.clean();
+        var pages: [3]Id = undefined;
+        for (&pages) |*id| {
+            var items: [4]wire.Item = undefined;
+            for (&items) |*i| i.* = .{ .face = if (x.uintLessThan(u8, 9) == 0) x.int(u32) else r.face(x.intRangeAtMost(u16, 1, 240), x.intRangeAtMost(u16, 1, 320), x.int(u16)), .alt = if (x.boolean()) r.face(x.intRangeAtMost(u16, 1, 240), x.intRangeAtMost(u16, 1, 320), x.int(u16)) else 0, .x = x.int(u16) >> x.int(u4), .y = x.int(u16) >> x.int(u4), .touch = x.uintLessThan(u8, 3), .motion = @bitCast(x.int(u8)) };
+            var b: [200]u8 = undefined;
+            id.* = r.put(wire.make.page(&b, .{ .name = x.uintLessThan(u8, 4), .hold = x.int(u8), .blink_on = x.int(u8), .blink_off = x.int(u8), .bar = x.int(u8), .height = x.int(u16), .title = r.face(240, 26, 5) }, &items));
+        }
+        r.show(x.uintLessThan(u8, 2), 0, pages[0..x.intRangeAtMost(usize, 1, 3)]);
+        for (0..6) |_| {
+            t += x.uintLessThan(u32, 300_000);
+            _ = r.p.touch(x.uintLessThan(u8, 4) != 0, x.uintLessThan(u8, 240), x.uintLessThan(u16, 320), t);
+            _ = r.p.step(t, x.uintLessThan(u32, 60_000));
+            _ = r.p.forPad(100, 100);
+            r.p.draw(&screen, t);
+        }
+        _ = r.p.prepare();
+    }
+}

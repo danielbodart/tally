@@ -67,8 +67,10 @@ pub const Power = struct {
         var b: [32]u8 = undefined;
         return std.fmt.parseInt(i64, p.get(mcu ++ "time", &b), 10) catch 0;
     }
-    /// Sleeps until something wakes the remote. The program stops in here.
-    pub fn sleep(p: Power) Wake {
+    pub const Slept = struct { wake: Wake, seconds: i64 = 0 };
+
+    /// Sleeps until something wakes the remote. The program stops in here, and so does the clock of Linux.
+    pub fn sleep(p: Power) Slept {
         var a: [32]u8 = undefined;
         var b: [32]u8 = undefined;
         sys.print("deep sleep: start, battery {s} V, USB {s}\n", .{ p.get(pmic ++ "vbat", &a), p.usbState(&b) });
@@ -76,18 +78,19 @@ pub const Power = struct {
         const t = sys.now();
         const fd = p.open("/sys/power/state", 1) orelse {
             sys.print("deep sleep: not possible on this kernel\n", .{});
-            return .failed;
+            return .{ .wake = .failed };
         };
         const err = sys.writeError(fd, "mem\n");
         sys.close(fd);
         if (err != 0) {
             sys.print("deep sleep: refused, error {d}\n", .{err});
-            return .failed;
+            return .{ .wake = .failed };
         }
         const event = p.get(mcu ++ "wakeup_event", &b);
+        const slept = @max(p.seconds() - from, 0);
         sys.print("deep sleep: end after {d} s, woken by {s}, battery {s} V, {d} ms to go in and out\n", .{
-            p.seconds() - from, event, p.get(pmic ++ "vbat", &a), @divTrunc(sys.now() - t, 1000) });
-        return wakeOf(event);
+            slept, event, p.get(pmic ++ "vbat", &a), @divTrunc(sys.now() - t, 1000) });
+        return .{ .wake = wakeOf(event), .seconds = slept };
     }
 };
 

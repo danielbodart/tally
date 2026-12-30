@@ -1,33 +1,167 @@
-"""Runs zig-out/bin/tally-remote in qemu-arm with recorded touches and keys, and saves the last screen: emulate.py QEMU OUT.png tap|scroll|key|hold|sleep|usb|alarm|glitch|menu|info|swipe|alloff|skip|pad [ms]
-It also reads the infrared pattern back into codes."""
-import os, struct, subprocess, sys, tempfile, threading, zlib
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import trackpad
+"""Runs zig-out/bin/tally-remote in qemu-arm, with files in place of the devices and a small tally in place of the real one.
+  emulate.py QEMU OUT_DIR CASE                        one case of CASES. It saves the screens as OUT_DIR/CASE*.png
+  emulate.py QEMU OUT_DIR demo --peer HOST:PORT       the same program with examples/playerdemo as tally:
+                                                      go run ./examples/playerdemo -listen HOST:PORT
+Each case waits for what the program does, and not for a fixed time where that is possible."""
+import argparse, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
 
-ev = lambda t, c, v: struct.pack("<iiHHi", 0, 0, t, c, v)
-qemu, png_out, what = sys.argv[1:4]
-ms = sys.argv[4] if len(sys.argv) > 4 else "5000"
-at = lambda px, py: ev(3, 0, px * 783 // 240 + 2) + ev(3, 1, py * 1010 // 320 + 2)
-touch, keys, pipes = b"", b"", []
-if what == "tap":
-    touch = at(180, 60) + ev(3, 24, 50) + ev(0, 0, 0) + ev(3, 24, 0) + ev(0, 0, 0)
-if what == "scroll":
-    touch = at(100, 300) + ev(3, 24, 50) + ev(0, 0, 0)
-    for y in range(300, 80, -20):
-        touch += at(100, y) + ev(0, 0, 0)
-    touch += ev(3, 24, 0) + ev(0, 0, 0)
-if what == "swipe":  # to the left: the next page
-    touch = at(200, 100) + ev(3, 24, 50) + ev(0, 0, 0)
-    for x in range(180, 60, -20):
-        touch += at(x, 100) + ev(0, 0, 0)
-    touch += ev(3, 24, 0) + ev(0, 0, 0)
-if what == "key":
-    for k in (412, 207, 103, 352, 158, 128, 115):
-        keys += ev(1, k, 1) + ev(0, 0, 0) + ev(1, k, 0) + ev(0, 0, 0)
-if what == "menu":
-    keys = ev(1, 139, 1) + ev(0, 0, 0) + ev(1, 139, 0) + ev(0, 0, 0)
-if what == "hold":
-    keys = ev(1, 108, 1) + ev(0, 0, 0)
+HERE = os.path.dirname(os.path.abspath(__file__))
+UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
+PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD = 1, 2, 3, 4, 5, 6
+BLINK, LAP, HOLDABLE, PAD = 1, 2, 4, 8
+SHORT, LONG, REPEATS = 1, 2, 4
+
+
+def fnv(b):
+    h = 0x811C9DC5
+    for c in b:
+        h = (h ^ c) * 0x01000193 & 0xFFFFFFFF
+    return h or 1
+
+
+class Blocks(dict):
+    """The blocks of the books, by their ids. tools/assets made the faces."""
+
+    def __init__(self):
+        self.faces = {}
+        for line in open(os.path.join(HERE, "faces.txt")):
+            if line[0] != "#":
+                name, data = line.split()
+                self.faces[name] = self.add(bytes.fromhex(data))
+
+    def add(self, b):
+        self[fnv(b)] = b
+        return fnv(b)
+
+    def page(self, name, title, items, height=None, bar=26):
+        """items: (face, x, y, touch, motion, second face)"""
+        b = b"".join(struct.pack("<IIHHBB", self.faces[f], self.faces[alt] if alt else 0, x, y, touch, motion) for f, x, y, touch, motion, alt in items)
+        height = height or max(y for _, _, y, *_ in items) + 118
+        return self.add(struct.pack("<BBBBBBHI", name, 50, 30, 20, bar, len(items), height, self.faces[title]) + b)
+
+    def book(self, pages, keys=(), turn=0, open_=0):
+        """keys: (code, flags, hold in 20 ms, protocol, frames, signal)"""
+        k = self.add(bytes([len(keys)]) + b"".join(struct.pack("<HBBBBI", *x) for x in keys))
+        return self.add(struct.pack("<BBBBI", 1, turn, open_, len(pages), k) + b"".join(struct.pack("<I", p) for p in pages))
+
+
+ALL = ("sky", "googletv", "bluray", "alloff", "switch", "pc", "playstation", "lights")
+SOUNDS = ("movie", "music", "stereo", "game", "direct")
+KEYS = [(UP, SHORT | REPEATS, 0, 1, 3, 0x81658), (DOWN, SHORT | REPEATS, 0, 1, 3, 0x81659), (OK, SHORT, 0, 1, 3, 0x8165C), (BACK, SHORT, 0, 1, 3, 0x81683),
+        (PLAY, SHORT, 0, 1, 3, 0x8163E), (FORWARD, SHORT | LONG, 25, 0, 0, 0), (POWER, LONG, 50, 0, 0, 0), (EXIT, SHORT, 0, 0, 0, 0), (STAR, SHORT, 0, 1, 3, 0x81630)]
+
+
+def rows(faces):
+    return [(f if isinstance(f, str) else f[0], n % 2 * 120 + 2, n // 2 * 120 + 2, n + 1, 0 if isinstance(f, str) else f[1], None if isinstance(f, str) else f[2]) for n, f in enumerate(faces)]
+
+
+class Tally(threading.Thread):
+    """The part of tally that a player needs: Root, Part, Ack and Feedback."""
+
+    def __init__(self, news):
+        super().__init__(daemon=True)
+        self.news, self.blocks = news, Blocks()
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(0.2)
+        self.port, self.peer = self.sock.getsockname()[1], None
+        self.session, self.gen, self.book, self.next = 7, 0, None, 1
+        self.known, self.sessions, self.hello = None, [], None
+        self.events, self.pointers, self.buzzes = [], [], 0
+        self.muted, self.acks, self.closed = False, True, False
+        self.start()
+
+    def pages(self, live="sky", warming=None, turn=0, open_=0, keys=KEYS):
+        """The book of the sources and of the sound modes."""
+        faces = []
+        for s in ALL:
+            if s == "alloff":
+                faces.append(("alloff-on", HOLDABLE, "alloff-hold8"))
+            elif s == "lights":
+                faces.append("lights-off")
+            elif s == warming:
+                faces.append((s + "-warming", LAP, s + "-ring"))
+            else:
+                faces.append(s + ("-live" if s == live else "-asleep"))
+        b = self.blocks
+        self.sources = b.page(1, "title-sources", rows(faces))
+        self.sounds = b.page(2, "title-sky", rows([SOUNDS[0] + "-live", *SOUNDS[1:]]))
+        return b.book([self.sources, self.sounds], keys, turn, open_)
+
+    def show(self, book):
+        self.gen, self.book = self.gen % 255 + 1, book
+        self.root()
+        return self.gen
+
+    def shown(self):
+        return self.hello and self.hello[6] == self.gen
+
+    def send(self, kind, data):
+        if self.peer and not self.muted:
+            self.sock.sendto(bytes([kind, self.session]) + data, self.peer)
+
+    def root(self):
+        if self.book:
+            self.send(0x81, struct.pack("<BIB", self.gen, self.book, self.next))
+        else:
+            self.send(0x83, bytes([self.next]))
+
+    def buzz(self, what):
+        self.buzzes += 1
+        self.send(0x84, bytes([self.buzzes, what]))
+
+    def restart(self):
+        """tally starts again: another session, and no memory of the remote."""
+        self.session, self.known, self.gen = self.session + 1, None, 0
+
+    def run(self):
+        beat = time.monotonic() + 1
+        while not self.closed:
+            if time.monotonic() > beat:
+                beat += 1
+                if self.known is not None:
+                    self.root()
+            try:
+                frame, peer = self.sock.recvfrom(100)
+            except OSError:
+                continue
+            if not self.muted:
+                self.peer = peer
+                with self.news:
+                    self.take(frame[0], frame[1], frame[2:])
+                    self.news.notify_all()
+
+    def take(self, kind, session, d):
+        if kind == 1:
+            self.hello = struct.unpack("<BBHHBBBB", d)
+            if session != self.known:
+                self.known = session
+                self.sessions.append(session)
+                self.next = self.hello[7]
+            elif 0 < (self.hello[7] - self.next) % 255 < 128:
+                self.next = self.hello[7]
+            self.root()
+        elif session != self.known:
+            return
+        elif kind == 2:
+            id_, at, count = struct.unpack("<IHB", d)
+            b = self.blocks.get(id_, b"")
+            for n in range(at, min(len(b), at + 17 * count), 17) or [at]:
+                self.send(0x82, struct.pack("<IHH", id_, n, len(b)) + b[n:n + 17])
+        elif kind == 3 and self.acks:
+            e = struct.unpack("<BBBHIB", d)  # seq, age, kind, code, page, touch
+            if e[0] == self.next:
+                self.next = self.next % 255 + 1
+                self.events.append(e[2:])
+            self.send(0x83, bytes([self.next]))
+        elif kind == 4:
+            self.pointers.append(struct.unpack("<HBBBHHHH", d))  # seq, buttons, taps, holds, x, y, wheel, millis
+
+    def keys(self):
+        return [(k, code) for k, code, _, _ in self.events if k <= RELEASE]
+
+    def touches(self):
+        return [(k, page, touch) for k, _, page, touch in self.events if k >= TAP]
 
 
 def codes(data):
@@ -35,7 +169,7 @@ def codes(data):
     bits = "".join(f"{b:08b}" for b in data)
     n = next((n for n in range(18, 34, 2) if bits.find("1", bits.find("1" * 3 + "0") + 12) - bits.find("1") == n), 0)
     if not n:
-        return "?"
+        return []
     cyc = [int("1" in bits[i:i + n]) for i in range(0, len(bits) - n, n)]
     out, i = [], 0
     while i < len(cyc):
@@ -43,71 +177,504 @@ def codes(data):
             i += 1
             continue
         half = lambda k: cyc[min(i + int((8 + k + .5) * 444 * 36 / 1000), len(cyc) - 1)]
-        out.append(f"{int(''.join(str(half(12 + 2 * b)) for b in range(28)), 2):07x}")
+        out.append(int("".join(str(half(12 + 2 * b)) for b in range(28)), 2))
         i += int(80 * 444 * 36 / 1000)
-    return " ".join(out)
-with tempfile.TemporaryDirectory() as d:
-    p = lambda n: os.path.join(d, n)
-    open(p("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
-    open(p("keys"), "wb").write(keys)
-    open(p("touch"), "wb").write(touch)
-    open(p("ir"), "wb").close()
-    for f, v in {"sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource": "battery" if what in ("sleep", "alarm") else "usb",
-                 "sys/bus/i2c/devices/1-0048/tps6507x-juniper/vbat": "3.84 0x0290", "sys/power/state": "", "dev/drv2605": "",
-                 "sys/bus/i2c/devices/1-0019/xyz": "160 364 -1000", "proc/uptime": "53463.37 52477.74", "proc/version": "Linux version 6.18.33 (x)",
-                 "proc/meminfo": "MemTotal: 61000 kB\nMemAvailable: 44032 kB", "mnt/data/x": "",
-                 "sys/bus/i2c/devices/1-0034/time": "1000", "sys/bus/i2c/devices/1-0034/wakeup_event": "alarm" if what == "alarm" else "key"}.items():
-        os.makedirs(os.path.dirname(p("root/" + f)), exist_ok=True)
-        open(p("root/" + f), "w").write(v + ("\n" if v else ""))
-    if what in ("sleep", "usb", "alarm", "glitch", "info", "alloff", "skip", "pad"):  # inputs that stay open and silent
+    return out
+
+
+class Remote:
+    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key"):
+        self.folder, self.out, self.name, self.news, self.log, self.at = folder, out, name, news, "", 0
+        path = lambda n: os.path.join(folder, n)
+        open(path("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
+        open(path("ir"), "wb").close()
+        chip = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/"
+        self.source = path("root/" + chip + "powersource")
+        for f, v in {chip + "powersource": "battery" if battery else "usb", chip + "vbat": "4.05 0x0290", "sys/power/state": "", "dev/drv2605": "",
+                     "sys/bus/i2c/devices/1-0019/xyz": "160 364 -1000", "proc/uptime": "11563.37 52477.74",
+                     "proc/meminfo": "MemTotal: 61000 kB\nMemAvailable: 44032 kB", "mnt/data/x": "",
+                     "sys/bus/i2c/devices/1-0034/time": "1000", "sys/bus/i2c/devices/1-0034/wakeup_event": event}.items():
+            os.makedirs(os.path.dirname(path("root/" + f)), exist_ok=True)
+            open(path("root/" + f), "w").write(v + ("\n" if v else ""))
+        self.pipes = []
         for n in ("keys", "touch"):
-            os.remove(p(n)); os.mkfifo(p(n))
-            pipes.append(os.open(p(n), os.O_RDWR))
-    if what == "info":  # Menu goes down, and up again after 2 seconds
-        for after, v in ((0.5, 1), (2.5, 0)):
-            threading.Timer(after, lambda v=v: os.write(pipes[0], ev(1, 139, v) + ev(0, 0, 0))).start()
-    if what == "alloff":  # a hold on All off, then a key with no source
-        for after, n, b in ((0.5, 1, at(180, 180) + ev(3, 24, 50) + ev(0, 0, 0)), (2.0, 1, ev(3, 24, 0) + ev(0, 0, 0)), (2.3, 0, ev(1, 103, 1) + ev(0, 0, 0))):
-            threading.Timer(after, lambda n=n, b=b: os.write(pipes[n], b)).start()
-    if what == "skip":  # Blu-ray, its page, then Forward short and Rewind held
-        k = lambda c, v: ev(1, c, v) + ev(0, 0, 0)
-        up = ev(3, 24, 0) + ev(0, 0, 0)
-        for after, n, b in ((0.3, 1, at(60, 180) + ev(3, 24, 50) + ev(0, 0, 0)), (0.4, 1, up), (3.80, 1, at(200, 100) + ev(3, 24, 50) + ev(0, 0, 0)),
-                            (3.90, 1, at(130, 100) + ev(0, 0, 0)), (4.00, 1, at(40, 100) + ev(0, 0, 0)), (4.10, 1, up),
-                            (4.60, 0, k(159, 1)), (4.75, 0, k(159, 0)), (4.90, 0, k(168, 1)), (5.80, 0, k(168, 0))):
-            threading.Timer(after, lambda n=n, b=b: os.write(pipes[n], b)).start()
-    port = 20000 + os.getpid() % 20000
-    mouse = type("FakeMouse", (), {"seen": [], "emit": lambda m, e: m.seen.append(e)})()
-    if what == "pad":
-        trackpad.pace = lambda *a: 1
-    if what == "pad":  # PC opens it, then a slide, a tap, OK, Down and Exit
-        put = lambda n, b: (lambda: os.write(pipes[n], b))
-        press = lambda k: ev(1, k, 1) + ev(0, 0, 0)
-        lift = lambda k: ev(1, k, 0) + ev(0, 0, 0)
-        up = ev(3, 24, 0) + ev(0, 0, 0)
-        on = ev(3, 24, 50) + ev(0, 0, 0)
-        raw = lambda a, b: ev(3, 0, a) + ev(3, 1, b)
-        plan = [(1.0, put(1, at(180, 280) + on)), (1.1, put(1, up)), (1.5, put(1, raw(200, 200) + on))]
-        plan += [(1.6 + n * .02, put(1, raw(200 + 20 * n, 200 + 10 * n) + ev(0, 0, 0))) for n in range(1, 12)]
-        plan += [(2.0, put(1, up)), (2.2, put(1, raw(400, 400) + on)), (2.3, put(1, up)), (2.5, put(0, press(352))), (2.6, put(0, lift(352))),
-                 (2.7, put(0, press(108))), (2.8, put(0, lift(108))), (3.0, put(0, press(400))), (3.1, put(1, on)), (3.75, put(1, up))]
-        for i, (after, f) in enumerate(plan):  # the PC needs 3 s to be live, and the page then slides in
-            threading.Timer(after + (3.8 if i > 1 else 0), f).start()
-        threading.Thread(target=trackpad.run, args=(mouse, "127.0.0.1", port, 8.1, 1), daemon=True).start()
-    exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "zig-out", "bin", "tally-remote")
-    if what == "glitch":  # "battery" for 3 seconds while the cable is in
-        src = p("root/sys/bus/i2c/devices/1-0048/tps6507x-juniper/powersource")
-        for after, v in ((3, "battery"), (6, "usb")):
-            threading.Timer(after, lambda v=v: open(src, "w").write(v + "\n")).start()
-    r = subprocess.run([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, ms, p("fb"), p("keys"), p("touch"), p("ir"), "30000" if what in ("info", "alloff", "skip", "pad") else "300", p("root"), str(port)], capture_output=True, text=True, timeout=40)
-    print(r.stdout + r.stderr, "exit", r.returncode)
-    print("sleep requests:", open(p("root/sys/power/state")).read().split())
-    print("vibration:", open(p("root/dev/drv2605"), "rb").read().hex(" "))
-    if what == "pad":
-        moves = [e for s in mouse.seen for e in s if e[0] == 2]
-        print("moved", *(sum(v for _, c, v in moves if c == a) for a in (0, 1)), "wheel", sum(v for _, c, v in moves if c == 8), "buttons", [e[1:] for s in mouse.seen for e in s if e[0] == 1])
-    print("infrared:", codes(open(p("ir"), "rb").read()))
-    fb = open(p("fb"), "rb").read()[:153600]
-rows = b"".join(b"\0" + b"".join(bytes(((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31)) for v in struct.unpack("<240H", fb[y * 480:y * 480 + 480])) for y in range(320))
-c = lambda t, q: struct.pack(">I", len(q)) + t + q + struct.pack(">I", zlib.crc32(t + q))
-open(png_out, "wb").write(b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", 240, 320, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(rows)) + c(b"IEND", b""))
+            os.mkfifo(path(n))
+            self.pipes.append(os.open(path(n), os.O_RDWR))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:  # a free port
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        exe = os.path.join(HERE, "..", "zig-out", "bin", "tally-remote")
+        args = ["50000", path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1])]
+        self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
+
+    def read(self):
+        for line in self.process.stdout:
+            with self.news:
+                self.log += line
+                self.news.notify_all()
+
+    def wait(self, what, seconds=8):
+        """Waits for a pattern in the log after the last one that came, or for a function to be true."""
+        def found():
+            m = re.compile(what).search(self.log, self.at)
+            self.at = m.end() if m else self.at
+            return m
+        true = found if isinstance(what, str) else what
+        with self.news:
+            if not self.news.wait_for(true, seconds):
+                import inspect
+                raise AssertionError("no " + (what if isinstance(what, str) else inspect.getsource(what).strip()))
+
+    def send(self, pipe, *events):
+        os.write(self.pipes[pipe], b"".join(struct.pack("<iiHHi", 0, 0, *e) for e in (*events, (0, 0, 0))))
+
+    def key(self, code, seconds=0.03):
+        self.send(0, (1, code, 1))
+        time.sleep(seconds)
+        self.send(0, (1, code, 0))
+
+    def raw(self, x, y, *more):
+        self.send(1, (3, 0, x), (3, 1, y), *more)
+
+    def finger(self, x, y, new=False):
+        self.raw(x * 783 // 240 + 2, y * 1010 // 320 + 2, *([(3, 24, 50)] if new else []))
+
+    def lift(self):
+        self.send(1, (3, 24, 0))
+
+    def tap(self, x, y, seconds=0.03):
+        self.finger(x, y, True)
+        time.sleep(seconds)
+        self.lift()
+
+    def slide(self, a, b, steps=6, pause=0.012):
+        self.finger(*a, True)
+        for n in range(1, steps + 1):
+            time.sleep(pause)
+            self.finger(*(p + (q - p) * n // steps for p, q in zip(a, b)))
+        self.lift()
+
+    def file(self, name):
+        with open(os.path.join(self.folder, name), "rb") as f:
+            return f.read()
+
+    def infrared(self):
+        return codes(self.file("ir"))
+
+    def pulses(self):
+        """The length of each vibration, in ms"""
+        return list(self.file("root/dev/drv2605")[1::3])
+
+    def pulsed(self, *want):
+        self.wait(lambda: True)
+        end = time.monotonic() + 3
+        while self.pulses() != list(want):
+            assert time.monotonic() < end, f"vibration {self.pulses()}, not {list(want)}"
+            time.sleep(0.02)
+
+    def sleeps(self):
+        return self.file("root/sys/power/state").count(b"mem")
+
+    def pixels(self):
+        return struct.unpack("<76800H", self.file("fb")[:153600])
+
+    def shot(self, name="", still=True):
+        """Saves the screen, when it does not change any more."""
+        fb, end = None, time.monotonic() + 2
+        while still and fb != (fb := self.file("fb")[:153600]) and time.monotonic() < end:
+            time.sleep(0.12)
+        px = self.pixels()
+        line = lambda y: b"\0" + b"".join(bytes(((v >> 11) * 255 // 31, (v >> 5 & 63) * 255 // 63, (v & 31) * 255 // 31)) for v in px[y * 240:y * 240 + 240])
+        chunk = lambda t, q: struct.pack(">I", len(q)) + t + q + struct.pack(">I", zlib.crc32(t + q))
+        with open(os.path.join(self.out, self.name + (name and "-" + name) + ".png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 240, 320, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(map(line, range(320))))) + chunk(b"IEND", b""))
+        return px
+
+    def end(self):
+        """Closes the inputs: the program then ends by itself."""
+        for p in self.pipes:
+            os.close(p)
+        try:
+            code = self.process.wait(10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            code = "the program did not end"
+        self.reader.join(5)
+        assert code == 0 and "crash" not in self.log, f"exit {code}"
+
+
+def started(t, r, **book):
+    """The first book shows."""
+    t.show(t.pages(**book))
+    r.wait(t.shown)
+
+
+def first(t, r):
+    r.wait("tally: gone" if t.muted else "tally: connected")
+    r.shot("waiting")
+    started(t, r)
+    assert t.hello[:4] == (1, 15, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
+    px = r.shot()
+    assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
+
+
+def alone(t, r):
+    t.muted = True
+    r.wait("tally: gone")
+    r.shot()
+    r.key(OK)
+    r.pulsed(30, 30)
+    r.key(INFO)
+    r.wait("info screen on")
+    r.shot("info")
+    t.muted = False
+    r.wait("tally: connected")
+    r.key(BACK)
+    r.wait("info screen off")
+    started(t, r)
+
+
+def change(t, r):
+    """The content changes while a finger scrolled the page: the page and the scroll stay."""
+    started(t, r)
+    r.slide((100, 280), (100, 80))
+    r.wait("speed:")
+    before = r.shot()
+    t.show(t.pages(warming="switch"))
+    r.wait(t.shown)
+    time.sleep(0.6)
+    r.shot("ring", still=False)
+    t.show(t.pages(live="switch"))
+    r.wait(t.shown)
+    after = r.shot("live")
+    assert before != after and before[240 * 294:] == after[240 * 294:]
+    t.show(t.pages(live="switch", turn=1, open_=1))
+    r.wait(r"book \d+: 2 pages, page 1")
+    r.shot("turn")
+    parts = len(t.blocks)
+    assert "load:" not in r.log and parts
+
+
+def tap(t, r):
+    started(t, r)
+    r.finger(180, 60, True)
+    time.sleep(0.15)
+    r.shot("down")
+    r.lift()
+    r.wait(lambda: t.touches() == [(TAP, t.sources, 2)])
+    r.pulsed(30)
+    r.tap(120, 60)  # between two items
+    r.tap(60, 180)
+    r.wait(lambda: t.touches()[1:] == [(TAP, t.sources, 3)])
+
+
+def hold(t, r):
+    started(t, r)
+    r.finger(180, 180, True)
+    time.sleep(0.5)
+    r.shot("half", still=False)
+    r.wait(lambda: t.touches() == [(HOLD, t.sources, 4)])
+    r.lift()
+    r.pulsed(80)
+    r.tap(180, 180)
+    r.wait(lambda: t.touches()[1:] == [(TAP, t.sources, 4)])
+
+
+def swipe(t, r):
+    started(t, r)
+    r.slide((200, 100), (60, 100))
+    r.wait("page 1")
+    r.shot()
+    r.tap(180, 60)
+    r.wait(lambda: t.touches() == [(TAP, t.sounds, 2)])
+    r.slide((60, 100), (200, 100))
+    r.wait("page 0")
+
+
+def scroll(t, r):
+    started(t, r)
+    r.slide((100, 300), (100, 60), 12)
+    r.wait("speed:")
+    r.shot()
+    assert not t.events
+    r.tap(60, 230)  # the last row
+    r.wait(lambda: t.touches() == [(TAP, t.sources, 7)])
+
+
+def keyboard(t, r):
+    """A page with 26 small keys, which scrolls."""
+    b = t.blocks
+    letters = [(f"key-{chr(65 + n)}", n % 4 * 60 + 2, n // 4 * 60 + 2, n + 1, 0, None) for n in range(26)]
+    t.show(b.book([b.page(5, "title-keyboard", letters, 420)], [(EXIT, SHORT, 0, 0, 0, 0)]))
+    r.wait(t.shown)
+    r.shot()
+    r.tap(210, 90)
+    r.slide((100, 280), (100, 40), 12)
+    r.wait("speed:")
+    r.wait("speed:")
+    time.sleep(0.8)
+    r.tap(90, 270)  # Z
+    r.wait(lambda: [e[2] for e in t.touches()] == [8, 26])
+
+
+def pad(t, r):
+    b = t.blocks
+    page = b.page(9, "title-trackpad", [("pad", 2, 2, 0, PAD, None)])
+    t.show(b.book([page], [(EXIT, SHORT, 0, 0, 0, 0)]))
+    r.wait(t.shown)
+    r.wait(lambda: t.pointers)
+    zero = t.pointers[0]
+    r.shot()
+    r.raw(200, 200, (3, 24, 50))
+    for n in range(1, 12):
+        time.sleep(0.013)
+        r.raw(200 + 20 * n, 200 + 10 * n)
+    r.lift()
+    moved = lambda n: (t.pointers[-1][n] - zero[n] + 0x8000) % 0x10000 - 0x8000
+    r.wait(lambda: (moved(4), moved(5)) == (180, 90))
+    r.tap(120, 120)
+    r.wait(lambda: moved(2) == 1)
+    r.key(DOWN)
+    r.wait(lambda: moved(6) == -1)
+    r.key(OK)
+    r.key(MENU)
+    r.wait(lambda: [b for b, p in zip([p[1] for p in t.pointers][1:], t.pointers) if b != p[1]] == [1, 0, 2, 0])
+    r.finger(120, 120, True)  # a rest is a right click
+    r.wait(lambda: moved(3) == 1)
+    r.lift()
+    r.key(EXIT)
+    r.wait(lambda: t.keys() == [(PRESS, EXIT)])
+    assert not t.touches()
+
+
+def keys(t, r):
+    started(t, r)
+    r.key(PLAY)
+    r.key(FORWARD)
+    r.key(FORWARD, 0.7)
+    r.key(UP, 0.6)
+    r.key(STAR)
+    r.key(STAR)  # the same touch, which came twice
+    r.wait(lambda: t.keys()[-1:] == [(PRESS, STAR)])
+    got = t.keys()
+    assert got[:4] == [(PRESS, PLAY), (PRESS, FORWARD), (HOLD_KEY, FORWARD), (PRESS, UP)], got
+    assert got[-2:] == [(RELEASE, UP), (PRESS, STAR)] and set(got[4:-2]) == {(REPEAT, UP)}, got
+    r.key(128)  # Stop has no entry
+    r.wait("no function")
+    r.pulsed(80, 30, 30, 30)
+    assert not r.infrared()
+
+
+def infrared(t, r):
+    """tally goes: a key is its infrared code, and tally never gets it."""
+    started(t, r)
+    t.muted = True
+    r.wait("tally: gone")
+    r.key(BACK)
+    r.key(PLAY)
+    r.wait(rf"key {PLAY}: infrared")
+    time.sleep(0.8)
+    r.key(DOWN, 0.8)
+    r.wait(r"held, \d more")
+    r.key(FORWARD)  # it has no infrared code
+    r.pulsed(30, 30)
+    got = r.infrared()
+    assert got[:6] == [0x81683] * 3 + [0x8163E] * 3 and len(got) > 10 and set(got[6:]) == {0x81659}, [hex(c) for c in got]
+    t.muted = False
+    r.wait("tally: connected")
+    r.key(BACK)
+    r.wait(lambda: t.keys())
+    assert t.keys() == [(PRESS, BACK)] and r.infrared() == got
+
+
+def unanswered(t, r):
+    """An event with no answer goes away, with no infrared code."""
+    started(t, r)
+    t.acks = False
+    r.key(BACK)
+    r.wait("tally: gone", 1.5)
+    time.sleep(0.2)
+    assert not r.infrared()
+    t.acks = True
+    r.wait("tally: connected")
+    r.key(PLAY)
+    r.wait(lambda: t.keys() == [(PRESS, PLAY)])
+
+
+def gone(t, r):
+    started(t, r, warming="googletv")
+    t.muted = True
+    r.wait("tally: gone")
+    a = r.shot()
+    time.sleep(0.3)
+    assert a == r.pixels(), "something moves without tally"
+    r.tap(60, 60)
+    r.pulsed(30, 30)
+    t.muted = False
+    r.wait("tally: connected")
+    time.sleep(0.2)
+    r.shot("back", still=False)
+    assert not t.events
+
+
+def restart(t, r):
+    started(t, r)
+    t.restart()
+    t.show(t.pages(live="pc"))
+    r.key(PLAY)
+    r.wait(t.shown)
+    r.wait(lambda: t.keys() == [(PRESS, PLAY)])
+    r.shot()
+
+
+def info(t, r):
+    started(t, r)
+    r.key(MENU, 1.2)
+    assert "info" not in r.log
+    r.slide((100, 280), (100, 80), 12)
+    r.key(INFO)  # no entry in the key table: at once
+    r.wait("info screen on")
+    time.sleep(0.3)
+    r.shot()
+    r.tap(120, 100)
+    r.wait("info screen off")
+    t.show(t.pages(keys=[*KEYS, (INFO, SHORT, 0, 0, 0, 0)]))
+    r.wait(t.shown)
+    time.sleep(0.2)  # the key table can come after the pages
+    r.key(INFO)
+    r.wait(lambda: t.keys() == [(PRESS, INFO)])
+    r.key(INFO, 0.7)
+    r.wait("info screen on")
+    r.key(EXIT)
+    r.wait("info screen off")
+    assert t.keys() == [(PRESS, INFO)] and not t.touches()
+
+
+def find(t, r):
+    started(t, r)
+    t.buzz(1)  # the first one of a session does nothing
+    t.buzz(2)
+    r.pulsed(120, 120)
+    r.wait("display off")
+    t.buzz(3)
+    r.wait("display on")
+    time.sleep(1)
+    r.key(PLAY)
+    r.wait("found")
+    assert len(r.pulses()) >= 4 and 150 in r.pulses() and not t.events, r.pulses()
+
+
+def wake(t, r):
+    """The key of the wake works too, and a touch only wakes. A lap does not keep the display on."""
+    started(t, r, warming="googletv")
+    r.wait("display off")
+    r.key(PLAY)
+    r.wait("display on")
+    r.wait(lambda: t.keys() == [(PRESS, PLAY)])
+    r.wait("display off")
+    r.tap(60, 60)
+    r.wait("display on")
+    r.wait("display off")
+    t.muted = True
+    r.key(BACK)
+    r.wait("tally: gone")
+    r.wait(f"key {BACK}: infrared")
+    assert len(t.events) == 1
+
+
+def sleep(t, r):
+    started(t, r)
+    r.wait("deep sleep: end", 20)
+    r.wait("display on")
+    r.wait(lambda: len(t.sessions) == 2)
+    assert t.sessions[0] != t.sessions[1] and r.sleeps() == 1
+
+
+def usb(t, r):
+    started(t, r)
+    r.wait("display off")
+    time.sleep(12.5)
+    assert r.sleeps() == 0
+
+
+def alarm(t, r):
+    started(t, r)
+    r.wait("woken by alarm", 20)
+    r.wait("woken by alarm")
+    assert "display on" not in r.log and len(t.sessions) == 1
+
+
+def glitch(t, r):
+    """"battery" for 3 seconds while the cable is in"""
+    started(t, r)
+    for source, seconds in (("battery", 3), ("usb", 11)):
+        with open(r.source, "w") as f:
+            f.write(source + "\n")
+        time.sleep(seconds)
+    r.wait("power: battery")
+    r.wait("power: external")
+    assert r.sleeps() == 0
+
+
+def demo(_, r):
+    """A walk through examples/playerdemo: the PC, its trackpad and its keyboard."""
+    r.wait(r"book \d+: ", 20)
+    r.shot()
+    r.tap(180, 280)
+    time.sleep(0.8)
+    r.shot("warming", still=False)
+    r.wait("2 pages, page 1")
+    r.shot("pc")
+    r.tap(60, 60)
+    r.wait("1 pages, page 0")
+    r.shot("trackpad")
+    r.slide((60, 60), (160, 120))
+    r.tap(100, 100)
+    r.key(OK)
+    r.key(EXIT)
+    r.wait("2 pages, page 1")
+    r.tap(180, 60)
+    r.wait("1 pages, page 0")
+    r.shot("keyboard")
+    r.tap(30, 30)
+    r.slide((100, 280), (100, 40), 12)
+    r.wait("speed:")
+    r.shot("scrolled")
+
+
+SHORT_IDLE, ON_BATTERY = {"idle": 700}, {"idle": 300, "battery": True}
+CASES = {first: {}, alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
+         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300}}
+
+
+def run(qemu, out, case, options, peer=None):
+    """Runs a case. Gives what is wrong, or None, and the log."""
+    news = threading.Condition()
+    t = None if peer else Tally(news)
+    with tempfile.TemporaryDirectory() as folder:
+        r = Remote(qemu, folder, out, case.__name__, news, peer or ("127.0.0.1", t.port), **options)
+        wrong = None
+        for step in (lambda: case(t, r), r.end):
+            try:
+                step()
+            except AssertionError as e:
+                wrong = wrong or f"{e or 'wrong'} (line {e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else '?'})"
+        if t:
+            t.closed = True
+        return wrong, r.log + (f"events: {t.events}\n" if t else "")
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("qemu")
+    a.add_argument("out")
+    a.add_argument("case", choices=[c.__name__ for c in (*CASES, demo)])
+    a.add_argument("--peer", help="HOST:PORT of another tally")
+    a = a.parse_args()
+    peer = a.peer and (a.peer.rsplit(":", 1)[0], int(a.peer.rsplit(":", 1)[1]))
+    case = globals()[a.case]
+    wrong, log = run(a.qemu, a.out, case, CASES.get(case, {}), peer)
+    print(log)
+    sys.exit(wrong and "wrong: " + wrong)

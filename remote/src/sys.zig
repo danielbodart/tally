@@ -31,6 +31,11 @@ pub fn writeAll(fd: i32, s: []const u8) bool {
 pub fn ioctl(fd: i32, req: usize, arg: usize) bool {
     return !failed(linux.syscall3(.ioctl, @intCast(fd), req, arg));
 }
+/// Also true for a file that knows no ioctl: the one of a test.
+pub fn control(fd: i32, req: usize, arg: usize) bool {
+    const rc = linux.syscall3(.ioctl, @intCast(fd), req, arg);
+    return !failed(rc) or @as(usize, 0) -% rc == @intFromEnum(linux.E.NOTTY);
+}
 pub fn mapShared(fd: i32, len: usize) ?[*]u16 {
     const rc = linux.syscall6(.mmap2, 0, len, 3, 1, @intCast(fd), 0);
     return if (failed(rc)) null else @ptrFromInt(rc);
@@ -52,6 +57,19 @@ pub fn freeMb(path: [*:0]const u8) ?u32 {
 pub fn poll(fds: []PollFd, ms: i32) void {
     _ = linux.syscall3(.poll, @intFromPtr(fds.ptr), fds.len, @bitCast(ms));
 }
+pub const I2c = extern struct { addr: u16, flags: u16 = 0, len: u16, buf: [*]u8 }; // struct i2c_msg, flag 1 reads
+pub fn i2c(bus: i32, msgs: []I2c) bool {
+    var a: extern struct { msgs: [*]I2c, n: u32 } = .{ .msgs = msgs.ptr, .n = msgs.len };
+    return ioctl(bus, 0x0707, @intFromPtr(&a)); // I2C_RDWR
+}
+/// A number that is different at each start.
+pub fn random() u8 {
+    var b = [1]u8{@truncate(@as(u64, @bitCast(now())) >> 4)};
+    const fd = open("/dev/urandom", 0) orelse return b[0];
+    defer close(fd);
+    _ = read(fd, &b);
+    return b[0];
+}
 /// Microseconds since the start of the system.
 pub fn now() i64 {
     var ts: [2]i32 = .{ 0, 0 };
@@ -62,3 +80,39 @@ pub fn print(comptime fmt: []const u8, args: anytype) void {
     var buf: [256]u8 = undefined;
     write(1, std.fmt.bufPrint(&buf, fmt, args) catch return);
 }
+
+/// Frames over UDP, to and from one address.
+pub const Udp = struct {
+    fd: i32 = -1,
+    peer: Address = undefined,
+
+    const Address = extern struct { family: u16 = linux.AF.INET, port: [2]u8, ip: [4]u8, _: [8]u8 = @splat(0) };
+
+    pub fn open(own_port: u16, ip: [4]u8, port: u16) Udp {
+        const rc = linux.syscall3(.socket, linux.AF.INET, 2 | 0o4000, 0); // datagrams, does not wait
+        if (failed(rc)) return .{};
+        const own: Address = .{ .port = @bitCast(std.mem.nativeToBig(u16, own_port)), .ip = @splat(0) };
+        if (failed(linux.syscall3(.bind, rc, @intFromPtr(&own), @sizeOf(Address)))) {
+            print("network: port {d} is not free\n", .{own_port});
+            _ = linux.syscall1(.close, rc);
+            return .{};
+        }
+        return .{ .fd = @intCast(rc), .peer = .{ .port = @bitCast(std.mem.nativeToBig(u16, port)), .ip = ip } };
+    }
+    /// A frame that cannot go is as good as a lost one.
+    pub fn send(context: *anyopaque, frame: []const u8) void {
+        const u: *Udp = @ptrCast(@alignCast(context));
+        if (u.fd < 0) return;
+        _ = linux.syscall6(.sendto, @intCast(u.fd), @intFromPtr(frame.ptr), frame.len, 0, @intFromPtr(&u.peer), @sizeOf(Address));
+    }
+    /// The next frame that is here. Frames from another address give an empty one.
+    pub fn receive(u: *Udp, buf: []u8) ?[]const u8 {
+        if (u.fd < 0) return null;
+        var from: Address = undefined;
+        var len: u32 = @sizeOf(Address);
+        const rc = linux.syscall6(.recvfrom, @intCast(u.fd), @intFromPtr(buf.ptr), buf.len, 0, @intFromPtr(&from), @intFromPtr(&len));
+        if (failed(rc)) return null;
+        const right = len >= 8 and std.mem.eql(u8, std.mem.asBytes(&from)[0..8], std.mem.asBytes(&u.peer)[0..8]);
+        return if (right) buf[0..rc] else buf[0..0];
+    }
+};

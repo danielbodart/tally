@@ -1,22 +1,23 @@
-// Command assets draws the images of the remote's prototype with the look
-// of tally: the same faces as the deck, with a small black gap round each.
+// Command assets makes the shapes of the remote's own screens, and faces
+// for its tests, with the look of tally:
 //
-//	go run ./remote/tools/assets remote/src/assets
+//	go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt [remote/src/bench.vec]
 //
-// It writes the key faces (faces.rle, 120 x 120) and the page titles
-// (titles.rle, 240 x 26), with their names in the same order (*.txt).
-// Each image is runs of equal pixels: the length less one, then RGB565.
-// When the remote gets its images from tally, this tool goes.
+// tally sends all other pictures. look.bin has the letters and the panels
+// of the info screen and of the "No connection" screen, as remote/src/look.zig
+// reads them. faces.txt has a face and its shapes as blocks of
+// internal/player/wire, one in each line, for remote/tools/emulate.py.
 package main
 
 import (
 	"compress/flate"
+	"encoding/binary"
 	"fmt"
-	"image"
 	"os"
-	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
 	"github.com/danielbodart/tally/look/render/textwidth"
@@ -74,7 +75,6 @@ func faces() []named {
 }
 
 func main() {
-	dir := os.Args[1]
 	m, err := textwidth.New()
 	check(err)
 	ras, err := raster.New()
@@ -83,41 +83,153 @@ func main() {
 	l.Key.LiveStyle = theme.LiveOutline
 	l.Key.LiveDot = true
 	l.Colors.Active, l.Colors.Pending = "#FFFFFF", "#F0962E"
-	waiting := l // the ring has the colour of the word
-	waiting.Colors.Warn = l.Colors.Pending
+	l.Colors.Warn = l.Colors.Pending // the waiting ring has the colour of the word
 	r := render.Renderer{M: m, Layout: l}
 
-	var names []string
-	var data []byte
-	draw := func(name, svg string) {
-		img, err := ras.Rasterize(svg, 1)
-		check(err)
-		names = append(names, name)
-		data = append(data, runs(img)...)
+	check(os.WriteFile(os.Args[1], look(m, ras), 0o644))
+	check(os.WriteFile(os.Args[2], testFaces(r, ras), 0o644))
+	if len(os.Args) > 3 {
+		vectors(os.Args[3], r, ras)
 	}
-	write := func(file string) {
-		check(os.WriteFile(filepath.Join(dir, file+".rle"), data, 0o644))
-		check(os.WriteFile(filepath.Join(dir, file+".txt"), []byte(strings.Join(names, "\n")+"\n"), 0o644))
-		fmt.Println(file, len(names), "images,", len(data), "bytes")
-		names, data = nil, nil
-	}
-	for _, f := range faces() {
-		r := r
-		if strings.HasSuffix(f.name, "-ring") {
-			r.Layout = waiting
-		}
-		draw(f.name, r.Key(view.Key{Kind: view.KeyFace, Face: f.face, Area: view.KeyArea{Inset: inset}}))
-	}
-	write("faces")
-	if len(os.Args) > 2 {
-		vectors(os.Args[2], r, ras)
-	}
-	for _, t := range []string{"Sources", "Trackpad", "Sky", "Google TV", "Blu-ray", "Switch", "PC", "PlayStation"} {
-		draw(strings.ToLower(t), `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="26" viewBox="0 0 240 26"><rect width="240" height="26" fill="#000000"/>`+
-			`<text x="8" y="19" font-family="`+theme.FontFamily+`" font-size="17" font-weight="600" letter-spacing="1" fill="#A6A8AE">`+strings.ToUpper(t)+`</text></svg>`)
-	}
-	write("titles")
 }
+
+const (
+	panel, dim, word = "#26282C", "#A5A8AE", "#F4F4F5"
+	track, thin      = "#0E0F11", "#4A4D54"
+	green            = "#2BD46A"
+)
+
+func rect(x, y, w, h, rx float64, fill string) string {
+	return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s"/>`, x, y, w, h, rx, fill)
+}
+func text(x, y, size float64, weight int, fill, s string) string {
+	return fmt.Sprintf(`<text x="%g" y="%g" font-family="%s" font-size="%g" font-weight="%d" fill="%s">%s</text>`, x, y, theme.FontFamily, size, weight, fill, strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s))
+}
+
+// svg is a picture with space round it, so that nothing is cut.
+func svg(body string) string {
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320" viewBox="0 0 240 320">` + body + `</svg>`
+}
+
+// look gives the fonts and the pictures. A table of offsets comes first:
+// 95 letters, from the space on, for each font, and then the pictures. A
+// letter or a picture is its width in steps, the count of its shapes, and
+// for each one: X, Y, colour, alpha, length and bytes.
+func look(m *textwidth.Measurer, ras *raster.Rasterizer) []byte {
+	const ascii = 95
+	fonts := []struct {
+		size    float64
+		weight  int
+		letters string // empty: all
+	}{
+		{54, 700, "0123456789?"}, {24, 600, "%"}, {20, 600, ""}, {17, 600, ""}, {17, 500, ""},
+	}
+	label := func(x, y float64, s string) string { return text(x, y, 14, 600, dim, s) }
+	cell := func(x, y float64, s string) string {
+		return rect(x+2, y+2, 116, 48, 10, panel) + label(x+12, y+20, s)
+	}
+	pictures := []string{
+		// The info screen, without its values.
+		rect(2, 2, 236, 86, 10, panel) + rect(16, 70, 208, 7, 3.5, track) +
+			cell(0, 88, "TALLY") + cell(120, 88, "LINK") + cell(0, 140, "MEMORY") + cell(120, 140, "STORAGE") +
+			cell(0, 192, "RUNNING") + cell(120, 192, "SCROLL") + cell(0, 244, "RADIO") + cell(120, 244, "TILT") +
+			`<path d="M180 251v38 M161 270h38" fill="none" stroke="` + thin + `" stroke-width="1.5" stroke-linecap="round"/>` +
+			`<circle cx="180" cy="270" r="14" fill="none" stroke="` + thin + `" stroke-width="1.5"/>` +
+			text(8, 313, 17, 600, dim, "THIS REMOTE"),
+		rect(2, 102, 236, 90, 10, panel), // behind "No connection"
+		rect(0, 0, 208, 7, 3.5, green),   // the battery, cut at its value
+		rect(0, 0, 7, 7, 3.5, word),      // the end of the battery, and the dot of a page
+		rect(0, 0, 9, 9, 4.5, "#F0962E"), // the mark of a warning
+		rect(0, 0, 10, 10, 5, green),     // the dot of the tilt
+	}
+	table := make([]byte, 2*(ascii*len(fonts)+len(pictures)))
+	var data []byte
+	add := func(n int, body string, x, y int, width float64) {
+		binary.LittleEndian.PutUint16(table[2*n:], uint16(len(table)+len(data)))
+		ps, err := ras.Vectors(svg(body), 1)
+		check(err)
+		data = le.AppendUint16(data, uint16(width*raster.VectorUnit+0.5))
+		data = append(data, byte(len(ps)))
+		for _, p := range ps {
+			data = le.AppendUint16(data, uint16(int16(p.X-x*raster.VectorUnit)))
+			data = le.AppendUint16(data, uint16(int16(p.Y-y*raster.VectorUnit)))
+			data = append(le.AppendUint16(data, rgb565(p)), p.Alpha)
+			data = append(le.AppendUint16(data, uint16(len(p.Shape))), p.Shape...)
+		}
+	}
+	for f, font := range fonts {
+		for c := range ascii {
+			s := string(rune(' ' + c))
+			if font.letters == "" || strings.Contains(font.letters, s) {
+				body := ""
+				if s != " " {
+					body = text(20, 100, font.size, font.weight, word, s)
+				}
+				add(f*ascii+c, body, 20, 100, m.Width(s, font.size, font.weight, 0))
+			}
+		}
+	}
+	for n, p := range pictures {
+		add(len(fonts)*ascii+n, p, 0, 0, 0)
+	}
+	out := append(table, data...)
+	if len(out) > 0xffff {
+		panic("look.bin is too large for its table")
+	}
+	fmt.Println("look:", len(out), "bytes")
+	return out
+}
+
+var le = binary.LittleEndian
+
+func rgb565(p raster.Placed) uint16 {
+	c := func(v uint8, top int) uint16 { return uint16((int(v)*top + 127) / 255) }
+	return c(p.R, 31)<<11 | c(p.G, 63)<<5 | c(p.B, 31)
+}
+
+// testFaces gives the faces of the tests: "shape BYTES" or "NAME BYTES".
+func testFaces(r render.Renderer, ras *raster.Rasterizer) []byte {
+	var out strings.Builder
+	out.WriteString("# Blocks for tools/emulate.py. tools/assets writes this file.\n")
+	seen := map[raster.Shape]bool{}
+	add := func(name, svg string, w, h int) {
+		ps, err := ras.Vectors(svg, 1)
+		check(err)
+		face := wire.Face{Width: uint16(w), Height: uint16(h)}
+		for _, p := range ps {
+			if !seen[p.Shape] {
+				seen[p.Shape] = true
+				fmt.Fprintf(&out, "shape %x\n", string(p.Shape))
+			}
+			face.Shapes = append(face.Shapes, wire.Placed{Shape: wire.IDOf([]byte(p.Shape)), X: int16(p.X), Y: int16(p.Y), Color: rgb565(p), Alpha: p.Alpha})
+		}
+		fmt.Fprintf(&out, "%s %x\n", name, face.Bytes())
+	}
+	const size = theme.KeySize - 2*inset
+	for _, f := range faces() {
+		if !slices.Contains(unusedInTests, f.name) {
+			add(f.name, r.Face(f.face, size), size, size)
+		}
+	}
+	for _, s := range []string{"Sources", "Sky", "Trackpad", "Keyboard"} {
+		add("title-"+strings.ToLower(s), svg(text(8, 19, 17, 600, dim, strings.ToUpper(s))), 240, 26)
+	}
+	dots := rect(0, 0, 236, 236, 14, "#17181B")
+	for y := range 9 {
+		for x := range 9 {
+			dots += rect(22+float64(x)*24-1, 22+float64(y)*24-1, 2, 2, 1, "#33363C")
+		}
+	}
+	add("pad", svg(dots), 236, 236)
+	for c := 'A'; c <= 'Z'; c++ {
+		s := string(c)
+		add("key-"+s, svg(rect(0, 0, 56, 56, 8, panel)+text(20, 38, 30, 600, word, s)), 56, 56)
+	}
+	return []byte(out.String())
+}
+
+// unusedInTests are states that no simulated case shows.
+var unusedInTests = []string{"alloff-hold1", "alloff-hold2", "alloff-hold3", "alloff-hold4", "alloff-hold5", "alloff-hold6", "alloff-hold7"}
 
 // vectors writes the faces as shapes, for the bench of the drawing, and
 // prints what they cost on the way to the remote.
@@ -180,31 +292,6 @@ func deflated(b []byte) int {
 type count int
 
 func (c *count) Write(b []byte) (int, error) { *c += count(len(b)); return len(b), nil }
-
-func runs(img *image.NRGBA) []byte {
-	var out []byte
-	var last uint16
-	n := 0
-	flush := func() {
-		if n > 0 {
-			out = append(out, byte(n-1), byte(last), byte(last>>8))
-		}
-	}
-	for i := 0; i < len(img.Pix); i += 4 {
-		// Over black, for the round corners.
-		a := uint32(img.Pix[i+3])
-		// To the nearest step: a cut makes the dark greys green.
-		c := func(k int, top uint32) uint16 { return uint16((uint32(img.Pix[i+k])*a/255*top + 127) / 255) }
-		v := c(0, 31)<<11 | c(1, 63)<<5 | c(2, 31)
-		if n == 0 || v != last || n == 256 {
-			flush()
-			last, n = v, 0
-		}
-		n++
-	}
-	flush()
-	return out
-}
 
 func check(err error) {
 	if err != nil {
