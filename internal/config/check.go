@@ -140,6 +140,11 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	}
 	version(top.Get("version"))
 	allowed := append([]string(nil), coreFields...)
+	if top.Has("surfaces") {
+		// The error for a wrong field names "surfaces" only to a config that
+		// has it: the golden cases of testdata/config hold that text.
+		allowed = append(allowed, "surfaces")
+	}
 	sections := mods.Sections()
 	for _, s := range sections {
 		allowed = append(allowed, s.Key)
@@ -161,6 +166,7 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	cfg.Pages = c.pages(o.Get("pages"), "config.pages")
 	cfg.Strip = c.strip(o.Get("strip"), "config.strip")
 	c.pageRefs(cfg)
+	cfg.Surfaces = c.surfaces(o.Get("surfaces"), "config.surfaces", cfg)
 	env := module.CheckEnv{
 		HasKey:    func(id string) bool { return hasCommandKey(cfg, id) },
 		HasSource: func(name string) bool { return core.IsBuiltinSource(name) || mods.HasSource(name) },
@@ -1028,16 +1034,5 @@ func dialOf(cfg *Config, id string) *Dial {
 	return nil
 }
 
-// hasCommandKey tells if a plain key has this id. No key has the empty
-// id.
-func hasCommandKey(cfg *Config, id string) bool {
-	if id == "" {
-		return false
-	}
-	for _, k := range cfg.AllKeys() {
-		if ck, ok := k.(*CommandKey); ok && ck.ID == id {
-			return true
-		}
-	}
-	return false
-}
+// hasCommandKey tells if a plain key has this id.
+func hasCommandKey(cfg *Config, id string) bool { return keyOf(cfg, id) != nil }

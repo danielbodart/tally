@@ -13,6 +13,8 @@
 package config
 
 import (
+	"slices"
+
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/jsonx"
@@ -221,6 +223,8 @@ type Config struct {
 	// Strip is the controls of the touch strip, or nil: the strip then
 	// shows the panels of the dials.
 	Strip *Strip
+	// Surfaces are the surfaces beside the deck, in the order of the file.
+	Surfaces []Surface
 }
 
 // BasePage is the name of the page of the config's own keys and dials:
@@ -382,6 +386,25 @@ func (c *Config) Names() map[string]bool {
 					}
 				}
 			}
+		}
+	}
+	for _, s := range c.Surfaces {
+		hard := s.Hard
+		for _, src := range s.Sources {
+			hard = append(hard[:len(hard):len(hard)], src.Hard...)
+			for _, it := range slices.Concat(src.Groups...) {
+				if it.App != "" {
+					names[it.App] = true
+				}
+				if b := it.Block; b != nil {
+					status(b.Status)
+					action(b.Press)
+				}
+			}
+		}
+		for _, h := range hard {
+			action(h.Press)
+			action(h.Hold)
 		}
 	}
 	for k, v := range c.Sections {

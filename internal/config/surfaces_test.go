@@ -1,0 +1,159 @@
+package config
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/jsonx"
+	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/look/view"
+)
+
+// surfaceOf gives a config with a surface over two sources: tv has a
+// navigation, idle has none.
+func surfaceOf(surface string) string {
+	const a = `["a"]`
+	return `{"keys": [{"id": "TV", "press": ["tv"]}, null, {"id": "Off", "longPress": ["off"]},
+		{"press": {"all": [["x"], {"action": "page.show", "args": ["base"]}]}}, {"label": "Plain"}, {"id": "Dim", "press": {"action": "deck.brightness", "args": ["+5"]}}],
+	"strip": {"sources": {
+		"tv": {"controls": [{"name": "Nav", "navigation": {"up": ["up"], "down": ` + a + `, "left": ` + a + `, "right": ` + a + `, "ok": ` + a + `, "back": ["back"]}}]},
+		"idle": {"controls": [{"name": "Main", "blocks": [{"label": "A", "press": ` + a + `}]}]}}},
+	"surfaces": {"sofa": ` + surface + `}}`
+}
+
+func hardKey(t *testing.T, keys []HardKey, name string) HardKey {
+	t.Helper()
+	i := slices.IndexFunc(keys, func(k HardKey) bool { return k.Name == name })
+	if i < 0 {
+		t.Fatalf("no key %q in %+v", name, keys)
+	}
+	return keys[i]
+}
+
+func TestSurfaceDefaults(t *testing.T) {
+	s := mustParse(t, surfaceOf(`{"kind": "harmony"}`)).Surfaces[0]
+	// The keys of the deck in order, but those that act on the deck.
+	if want := []string{"TV", "Off", "key 4"}; s.Name != "sofa" || s.Listen != DefaultListen || !slices.Equal(s.Home, want) {
+		t.Errorf("surface %+v, want the home keys %q", s, want)
+	}
+}
+
+func TestSurfaceHardKeys(t *testing.T) {
+	c := mustParse(t, surfaceOf(`{"kind": "harmony", "home": ["Off"], "listen": "127.0.0.1:0",
+		"hard": {"power": {"hold": {"key": "Off"}}, "up": {"press": ["surface"]}, "info": {"press": ["info"]},
+			"volumeUp": {"press": ["louder"], "repeat": true, "signal": {"protocol": "sony", "code": "0x12"}}},
+		"sources": {"tv": {"navigation": true, "hard": {"info": {"press": ["tv-info"], "hold": ["tv-more"]}, "back": {"press": ["leave"]},
+			"left": {"signal": {"protocol": "sky", "code": "0x008165A", "frames": 5}}}}}}`))
+	s := c.Surfaces[0]
+	if k := hardKey(t, s.Hard, "power"); k.Code != 116 || k.HoldKey != "Off" || k.Press != nil {
+		t.Errorf("power %+v", k)
+	}
+	if k := hardKey(t, s.Hard, "volumeUp"); !k.Repeat || *k.Signal != (view.Signal{Protocol: "sony", Code: 0x12, Frames: 3}) {
+		t.Errorf("volumeUp %+v", k)
+	}
+	tv := s.Sources[0]
+	if len(tv.Hard) != 9 || tv.Navigation != c.Strip.Sources[0].Controls[0].Navigation {
+		t.Fatalf("tv %+v", tv)
+	}
+	// The navigation wins over the surface, and a key of the source over
+	// the navigation. A key with only a signal keeps its step.
+	if k := hardKey(t, tv.Hard, "up"); k.Step != "up" || k.Press != nil || !k.Repeat {
+		t.Errorf("up %+v", k)
+	}
+	if k := hardKey(t, tv.Hard, "back"); k.Step != "" || k.Press.Args[0] != "leave" {
+		t.Errorf("back %+v", k)
+	}
+	if k := hardKey(t, tv.Hard, "left"); k.Step != "left" || !k.Repeat || k.Signal.Frames != 5 || k.Signal.Code != 0x8165A {
+		t.Errorf("left %+v", k)
+	}
+	if k := hardKey(t, tv.Hard, "info"); k.Press.Args[0] != "tv-info" || k.Hold.Args[0] != "tv-more" {
+		t.Errorf("info %+v", k)
+	}
+	if k := hardKey(t, tv.Hard, "power"); k.HoldKey != "Off" {
+		t.Errorf("power %+v", k)
+	}
+}
+
+func TestSurfaceItems(t *testing.T) {
+	c := mustParse(t, surfaceOf(`{"kind": "harmony", "sources": {
+		"tv": {"items": [{"label": "Menu", "press": ["menu"]}, {"key": "TV"}, {"kind": "cycle", "status": ["mode"], "values": ["A", "B"], "press": ["set", "{value}"]}]},
+		"idle": {"items": [[{"app": "x.pad", "label": "Pad", "icon": "menu"}], [{"key": "Off"}]]}}}`))
+	tv, idle := c.Surfaces[0].Sources[0].Groups, c.Surfaces[0].Sources[1].Groups
+	if len(tv) != 1 || len(tv[0]) != 3 || tv[0][0].Block.Label != "Menu" || tv[0][1].Key != "TV" || tv[0][2].Block.Kind != view.BlockCycle {
+		t.Errorf("tv %+v", tv)
+	}
+	if len(idle) != 2 || idle[0][0].App != "x.pad" || idle[0][0].Icon != BuiltinIcon("menu") || idle[1][0].Key != "Off" {
+		t.Errorf("idle %+v", idle)
+	}
+	if !c.Names()["x.pad"] {
+		t.Error("the name of the app is not in Names")
+	}
+}
+
+func TestSurfaceErrors(t *testing.T) {
+	hard := func(s string) string { return `{"kind": "harmony", "hard": {` + s + `}}` }
+	items := func(s string) string { return `{"kind": "harmony", "sources": {"tv": {"items": [` + s + `]}}}` }
+	for name, c := range map[string]struct{ surface, want string }{
+		"kind":           {`{"kind": "deck"}`, `config.surfaces.sofa.kind: must be "harmony"`},
+		"no kind":        {`{}`, `config.surfaces.sofa.kind: must be "harmony"`},
+		"listen":         {`{"kind": "harmony", "listen": ":5578"}`, "must be an address and a port"},
+		"no port":        {`{"kind": "harmony", "listen": "192.168.2.2"}`, "must be an address and a port"},
+		"home":           {`{"kind": "harmony", "home": ["TV", "Radio"]}`, `config.surfaces.sofa.home[1]: no key has the id "Radio"`},
+		"deck key":       {`{"kind": "harmony", "home": ["Dim"]}`, `has the action "deck.brightness", which acts on the deck`},
+		"hard key":       {hard(`"volume": {"press": ["x"]}`), "no hard key has this name; known: power, up, down"},
+		"nothing":        {hard(`"up": {}`), `needs "press", "hold" or "signal"`},
+		"repeat only":    {hard(`"up": {"repeat": true, "hold": ["x"]}`), `needs "press"`},
+		"repeat, hold":   {hard(`"up": {"repeat": true, "press": ["x"], "hold": ["x"]}`), "cannot have a hold"},
+		"hold key":       {hard(`"power": {"hold": {"key": "TV"}}`), `the key "TV" has no longPress`},
+		"page.show":      {hard(`"up": {"press": {"action": "page.show", "args": ["base"]}}`), `"page.show" acts on the deck: another surface cannot use it`},
+		"controls":       {hard(`"up": {"hold": {"then": [["x"], {"action": "controls.next"}]}}`), `"controls.next" acts on the deck`},
+		"brightness":     {items(`{"label": "B", "press": {"action": "deck.brightness", "args": ["+5"]}}`), `"deck.brightness" acts on the deck`},
+		"protocol":       {hard(`"up": {"signal": {"protocol": "nec", "code": "0x1"}}`), `must be "sky" or "sony"`},
+		"code":           {hard(`"up": {"signal": {"protocol": "sony", "code": "0x80"}}`), `must be a code of 7 bits, such as "0x12"`},
+		"source":         {`{"kind": "harmony", "sources": {"radio": {}}}`, `config.surfaces.sofa.sources.radio: no source of the strip has this id; known: tv, idle`},
+		"no navigation":  {`{"kind": "harmony", "sources": {"idle": {"navigation": true}}}`, `the source "idle" of the strip has no navigation`},
+		"kind of a item": {items(`{"kind": "text", "text": "x"}`), `must be "button" or "cycle" on a page`},
+		"span":           {items(`{"label": "A", "span": 2, "press": ["x"]}`), "an item of a page has no span"},
+		"item key":       {items(`{"key": "Radio"}`), `no key has the id "Radio"`},
+		"app":            {items(`{"app": "x.pad"}`), `needs "icon" or "label"`},
+	} {
+		if _, err := parseText(surfaceOf(c.surface)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+}
+
+// appModule gives one app.
+type appModule struct{ module.Module }
+
+func (appModule) Name() string            { return "x" }
+func (appModule) Section() module.Section { return module.Section{} }
+func (appModule) Provides() module.Provides {
+	return module.Provides{Apps: []module.App{{Name: "x.pad", Needs: core.Caps{Touch: true}}}}
+}
+
+func TestSurfaceApps(t *testing.T) {
+	mods, err := module.NewRegistry(appModule{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(name string, caps core.Caps) (err error) {
+		defer jsonx.Catch(&err)
+		(&checker{mods: mods}).checkApp(name, "p", caps)
+		return nil
+	}
+	if err := check("x.pad", surfaceCaps[Harmony]); err != nil {
+		t.Error(err)
+	}
+	if err := check("x.pod", surfaceCaps[Harmony]); err == nil || err.Error() != `p: unknown app "x.pod"; known: x.pad` {
+		t.Errorf("wrong name: %v", err)
+	}
+	if err := check("x.pad", core.Caps{HardKeys: true}); err == nil || !strings.Contains(err.Error(), "cannot run the app") {
+		t.Errorf("no touchscreen: %v", err)
+	}
+	if got := mods.Used(map[string]bool{"x.pad": true}); len(got) != 1 {
+		t.Errorf("the name of an app mounts %d modules", len(got))
+	}
+}

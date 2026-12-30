@@ -42,13 +42,15 @@ type Module interface {
 	Mount(h Host, parsed any) (stop func())
 }
 
-// Provides are the names that a module gives: full names, such as
+// Provides are the names, and the apps, that a module gives: full names, such as
 // "exec" or "media.pause-playing". The registry asks the modules for
 // them; it does not guess from a prefix.
 type Provides struct {
 	Sources []string
 	Actions []string
 	Topics  []string
+	// Apps are the apps for a surface with pages.
+	Apps []App
 }
 
 // Section is the part of the config that a module checks.
@@ -337,6 +339,11 @@ func uses(names map[string]bool, m Module) bool {
 		return true
 	}
 	p := m.Provides()
+	for _, a := range p.Apps {
+		if names[a.Name] {
+			return true
+		}
+	}
 	for _, l := range [][]string{p.Sources, p.Actions, p.Topics} {
 		for _, n := range l {
 			if names[n] {
@@ -374,6 +381,15 @@ func (r *Registry) has(name string, of func(Provides) []string) bool {
 		}
 	}
 	return false
+}
+
+// Apps gives the apps of all modules, in the order of the wiring.
+func (r *Registry) Apps() []App {
+	var out []App
+	for _, m := range r.Modules() {
+		out = append(out, m.Provides().Apps...)
+	}
+	return out
 }
 
 // Topics gives the names of the topics of all modules, in the order of
