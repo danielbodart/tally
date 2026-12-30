@@ -30,22 +30,31 @@ What is built:
   The decoders read the captures of 29 December 2026 as the codes in "IR (tested on dan-desktop)". The tests use these captures.
   The pulses of Sky Power are the same as the pulses of the tested script.
 - **Core features**: list dials, pages, the deck brightness, the view over the strip, the `if` action, the `first` status and the text panel. See the README: "List dials", "Pages", "Deck brightness", "The strip", "Conditions", "A status from more sources" and "Dials".
-  `examples/avdeck/layout.json` has the volume dial, an input list over `denon.inputs`, a brightness dial, and the pages `sky`, `googletv`, `bluray` and `switch`.
-  The page does not change by itself. A press of an input key does not change the page.
+  `examples/avdeck/layout.json` has the input keys, All off, Lights, and four dials: controls, volume, inputs and brightness.
+  The keys do not change. The deck has no pages now.
   An input key with CEC shows the real state of its device. It shows LIVE only when the Denon is on, has its input, and the device is on.
   When the device is not on, its CEC state wins: WARMING (it pulses), ASLEEP or OFFLINE. Thus "selected but asleep" shows ASLEEP.
   When the device is on and the Denon has another input, the key shows ON. OFFLINE shows when tally has no CEC adapter.
-  An input key with no CEC (PC, PlayStation) shows LIVE when the Denon is on with its input. It is dim with another input, and OFF when the Denon is in standby.
-  The key **Controls** (bottom right) shows the controls of the source that is live: the page `sky` (IR keys), or a page of CEC keys for Google TV, Blu-ray or the Switch.
-  Its sub is the name of the live input. When no source is live, it is dim and a press does nothing.
-  Dial 4 of each controls page shows "Inputs / Back": a push shows the input keys again.
+  The input keys show a large logo and no label. The state word stays.
+  The PC key (icon `pc`) shows LIVE when the Denon is on with AUX2. Else it shows READY. The PC is the Pi, so it is never off.
+  The PlayStation key shows LIVE when the Denon is on with its input. It is OFF with another input or when the Denon is in standby.
   The other controls read the state of an input key with the source `key`. So the rule for "live" is in one place: the input key.
-  The input list has a green bar on the input of the Denon, and a dot on each input that is live.
   An input key runs its steps in parallel branches: the Denon (power on, then the input), the projector (`cec.on`), and the device (`cec.on`, or the IR power of Sky). A failure in one branch does not stop the others.
   The Sky key sends the IR power code only when the puck is not on and not warming, because the code is a toggle. It waits for the CEC adapter first, so it never reads "offline" as "asleep".
   The projector has no key of its own. Its power is not part of the input keys.
-  The lights have no key now.
-  `examples/avdeck/testdata` has the deck in nine states: idle, the page `sky`, the Blu-ray input with the player asleep, the controls of the Blu-ray player, the input list, an error and a progress on the strip, the Sky puck that wakes, and all asleep.
+- **Strip controls**: see [`modules/strip.md`](modules/strip.md).
+  The touch strip shows the controls of the live source: the IR keys of Sky, and the CEC keys of Blu-ray, Google TV and the Switch.
+  Each source has a Sound controls: a cycle of the Denon sound modes.
+  When no source is live, the strip shows "Nothing live" and the state of the Denon, the projector, Sky and the PC.
+  - Dial 1 (Controls): a turn shows the next or the previous controls. A push shows the first controls.
+  - Dial 2 (Volume): a turn shows the big volume view for 2 s. A push mutes.
+  - Dial 3 (Inputs): a turn shows the big view of the 9 inputs. A push, or the end of the hold time, selects.
+  - Dial 4 (Brightness): a turn shows the big brightness view. A push gives the night level, 10%.
+- **All off**: a hold puts the devices in standby. The key shows ON while the Denon, the projector, Sky, Google TV, the Blu-ray player or the Switch is on. It shows OFF when they are all off.
+  The PC does not count, because the Pi never turns off. While the hold runs, the key shows "…" and the strip shows "ALL OFF · PI STAYS ON".
+- **Lights**: a key with the word OFFLINE. It has no action yet.
+- `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error and a progress on the strip, All off that runs, the Sky puck that wakes, and all asleep.
+- **Not tested yet**: the CEC keys to Blu-ray, Google TV and the Switch, and the `MS` sound mode commands. The config marks them with `note`.
 - **First trial on the Pi** (29 December 2026). These problems came out, and are now fixed:
   - When the Denon turns on, the HDMI link of the Pi drops for about 3 s (a hotplug). `cec.on projector` failed at once, and the press stopped. Now a CEC action waits for the link, 15 s at most.
   - `SIBD` right after `PWON` did nothing: the Denon ignores commands for a few seconds after it turns on. Now `denon.input` and `denon.power` wait until the Denon tells the new state, and send again each second, 10 s at most.
@@ -461,7 +470,7 @@ The CEC active source is not reliable on this bus, because the Pi does not claim
 | | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
 | **Top row** | Sky | Google TV | Blu-ray | All off |
-| **Bottom row** | Switch | PC (Moonlight) | PlayStation | Controls |
+| **Bottom row** | Switch | PC (Moonlight) | PlayStation | Lights |
 
 All off is at the end of the top row, away from the input keys.
 
@@ -471,7 +480,7 @@ All off is at the end of the top row, away from the input keys.
   3. Wake the device. For Sky, send the IR power code.
 
   The key shows "Waking" until CEC says on. A press of an input key does not change the page.
-- **Controls:** shows the controls of the live source. See "What is built".
+- **Controls:** the touch strip shows the controls of the live source. See "What is built".
 - **All off:**
   1. Send a CEC Standby to each device, or send one broadcast.
   2. Send `PWSTANDBY` to the Denon.
@@ -483,10 +492,7 @@ All off is at the end of the top row, away from the input keys.
   A different logo can come from a file: `"icon": "file:///home/dan/.config/tally/logos/sky.svg"`.
   An SVG file in one colour takes the colour of the tone. See "Icons from a file" in the README.
   Dan selected the icons from the mockups and from candidates of seven icon sets.
-- **Dial 1:** Denon volume. The panel shows the level and the mute state. A press mutes.
-- **Dial 2:** play and pause to the live device. A turn skips.
-- **Dial 3:** sound mode. A press goes to the next mode.
-- **Dial 4:** free. Later, the projector or a "more" mode.
+- **Dials:** controls, volume, inputs and brightness. See "Strip controls" in "What is built".
 - **Manual input override:** a dial lists the inputs in use (`SSSOD ?`) with Dan's names (`SSFUN ?`).
 - **Advanced settings:** a mode that gives the dials other functions.
   The Denon settings in "Other query results" suit this page.

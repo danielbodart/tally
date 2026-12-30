@@ -167,6 +167,7 @@ The `tally` binary has these modules. Each module adds its sources, actions, tri
 - Denon: the power, input, volume, mute and sound mode of a Denon receiver, and the `denon` section. See [`docs/modules/denon.md`](docs/modules/denon.md).
 - CEC: the `cec.power` and `cec.active` sources, the CEC actions, and the `cec` section. See [`docs/modules/cec.md`](docs/modules/cec.md).
 - IR: the `ir` source, the `ir.send` and `ir.raw` actions, the `ir` section and `tally ir learn`. See [docs/modules/ir.md](docs/modules/ir.md).
+- Strip controls (core): the `strip` section, the controls dial and the big views of a dial. See [`docs/modules/strip.md`](docs/modules/strip.md).
 
 ### States
 
@@ -268,6 +269,7 @@ The actions of tally:
 | `deck.brightness` | Sets the brightness of the deck. See [Deck brightness](#deck-brightness). |
 | `page.show` | Shows a page. See [Pages](#pages). |
 | `page.back` | Shows the page before the last `page.show`. See [Pages](#pages). |
+| `controls.next`, `controls.first` | Show the next or the first controls on the strip. See [`docs/modules/strip.md`](docs/modules/strip.md). |
 
 tally also drops the pause in these conditions. Then it writes one line to the journal:
 
@@ -312,6 +314,7 @@ The test reads the state of the source now. If the source has no state yet, the 
 | `imageOverlay` | The opacity of the black layer on the image, from 0 to 1. The default is `0.55`. |
 | `states` | A map from a state name to a face. See below. |
 | `refresh` | The triggers that run `status` again. See [Triggers](#triggers). |
+| `title` | The heading of the progress on the strip. The default is the label or the id. The state `running` shows while the action runs. See [`docs/modules/strip.md`](docs/modules/strip.md). |
 
 The [`audio` section](#the-audio-section) names a key by its `id`. It uses the key to show the program that records, and NO MIC.
 
