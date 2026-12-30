@@ -50,6 +50,7 @@ jobs:
           name: remote
           path: |
             remote/zig-out/bin/tally-remote
+            remote/zig-out/bin/tally-start
             remote/dist/remote-screens/
           if-no-files-found: error
 
@@ -86,8 +87,10 @@ jobs:
         with:
           name: remote
           path: dist/tested
-      - name: Check that the remote's program is the one that was tested
-        run: cmp dist/release/tally-remote-harmony "$(find dist/tested -name tally-remote -type f)"
+      - name: Check that the remote's program and its starter are the ones that were tested
+        run: |
+          cmp dist/release/tally-remote-harmony "$(find dist/tested -name tally-remote -type f)"
+          cmp dist/release/tally-start-harmony "$(find dist/tested -name tally-start -type f)"
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -130,7 +133,7 @@ jobs:
   # Every green push to trunk is a release. Its assets are what the README's
   # install snippet and every releases/latest/download link point at, so
   # their names stay put: tally-linux-x64, tally-linux-arm64,
-  # tally-remote-harmony, tally.service and SHA256SUMS.
+  # tally-remote-harmony, tally-start-harmony, tally.service and SHA256SUMS.
   #
   # THE TAG'S OWN COMMIT. flake.nix's package is the release's binary,
   # fetched, and a flake fetched as github:danielbodart/tally/v<V> sees

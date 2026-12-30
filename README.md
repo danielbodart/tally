@@ -83,7 +83,7 @@ Your user must have read access to the deck. On NixOS, the `uaccess` udev tag gi
 
 ### Without Nix
 
-Each green build of trunk is a [release](https://github.com/danielbodart/tally/releases/latest). A release has a binary for x64 and arm64, and a systemd user unit. It also has `tally-remote-harmony`, the program for a [Harmony remote](docs/harmony-remote.md). Use the program and the binary of the same release. The binary is static: it needs no libraries.
+Each green build of trunk is a [release](https://github.com/danielbodart/tally/releases/latest). A release has a binary for x64 and arm64, and a systemd user unit. It also has `tally-remote-harmony`, the program for a [Harmony remote](docs/harmony-remote.md), and `tally-start-harmony`, which starts it. Use the program and the binary of the same release. The binary is static: it needs no libraries.
 
 ```sh
 base=https://github.com/danielbodart/tally/releases/latest/download
@@ -1612,6 +1612,7 @@ mise install
 ./run build     # one binary for this machine, in dist/tally
 ./run release   # the release binaries, the unit, the program for the Harmony remote and checksums, in dist/release
 ./run remote    # the program for the Harmony remote: its tests, its build and the simulated cases
+./run harmony status  # the program on a real Harmony remote: install, status, rollback, uninstall, restart
 ```
 
 The race detector needs a C compiler. On NixOS, `./run test` gets one with `nix shell nixpkgs#gcc`. The MPRIS and display tests start a private `dbus-daemon`. If there is no `dbus-daemon`, these tests skip.

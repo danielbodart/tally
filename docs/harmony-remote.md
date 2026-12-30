@@ -24,7 +24,8 @@ These parts run on one remote, a Harmony Ultimate One:
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
 - Vibration for a tap, a hold and a source that is live.
 
-The program runs from RAM. A restart of the remote removes it.
+The remote can start the program by itself, with a fallback to the last good version. See [The start from flash](#the-start-from-flash).
+This start works in the simulation. It is not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
 
 ### What is only planned
 
@@ -32,7 +33,7 @@ The program runs from RAM. A restart of the remote removes it.
 - The remote on the real play room. The daemon starts it only with `--surfaces`.
 - A computer for the trackpad and the keyboard. Only `tally sim --mouse` moves a pointer, on its own computer.
 - The radio. No message went over the air yet.
-- A start from flash, with a fallback to the last good program.
+- The first install of the start from flash on the real remote.
 - A gamepad (tilt, with the arrows as its directions) and a "find my remote" alert.
 
 ## Terms
@@ -449,7 +450,7 @@ After stage 2, the screen can stay on the Harmony logo. That is not a fault.
 
 | Problem | What to do |
 |---|---|
-| The program ends or hangs | Restart the remote. The program was only in RAM |
+| The program ends or hangs | The starter starts it again. If you started it from RAM, restart the remote |
 | Linux runs, but the screen does not react | Hold Off for about 8 s |
 | The new kernel does not answer after the install | The next restart starts the stock kernel. No action |
 | A cut write of the kernel | The bootloader starts the second kernel. Run the install again |
@@ -460,11 +461,76 @@ After stage 2, the screen can stay on the Harmony logo. That is not a fault.
 
 **Do not hold Menu and Off together in normal use.** That is the reset.
 
-### A start from flash (planned)
+### The start from flash
 
-- Keep two versions of the program. The new one is on trial until the screen, the keys and the carrier work.
-- After three crashes in 60 s, start the last good version.
-- Add this only after the battery test, because a program that does not sleep empties the battery.
+The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it runs `/data/init.sh`. Our `init.sh` runs the starter.
+**SSH thus starts first, and does not need any file of tally.**
+
+| File on the remote | What it is |
+|---|---|
+| `/data/init.sh` | Runs the starter. If the starter ends, BusyBox feeds the watchdog, so SSH stays |
+| `/data/tally/start` | The starter, `remote/src/start.zig`. An update of the program does not change it |
+| `/data/tally/a`, `/data/tally/b` | Two slots. Each has a version of the program, and its checksum |
+| `/data/tally/state` | Which slot is good, which one is on trial, and the count of the tries |
+| `/data/tally/failure` | The last failure. Each start of the remote writes it 8 times at most |
+| `/data/tally/init.sh.before` | The `init.sh` from before the first install |
+| `/tmp/tally/log`, `log.1` | The log, in RAM, 256 KB each. A restart removes it |
+
+#### The rules
+
+- A new version goes in the slot that is not good. It is then on trial.
+- It becomes good after 60 s, if the screen showed a picture and the touch chip answered. It does not need tally for that.
+- After three ends in less than 60 s, the good version starts. After 60 s with no picture or no answer of the touch chip, there is no other try.
+- The count of the tries goes to flash before each start. So a version that hangs the whole remote also has three tries.
+- After five short runs of the good version, the starter rests: the display is off, and SSH works. The next start of the remote tries again.
+- The starter checks the checksum of a version before each start. If the good version is damaged, the other one starts.
+- The starter writes to flash only when the remote or a trial starts, and when a version becomes good or fails.
+- It does not use the date.
+
+#### A power cut
+
+The starter writes each file under a new name, waits until it is on the flash, and then renames it.
+So a power cut leaves the old file or the new one. The state names a new version only after all its files are there.
+A test cuts the power at each of these steps.
+
+#### The watchdog
+
+- The hardware watchdog restarts the remote 60 s after the last feed. The driver cannot stop it, and cannot change the time.
+- The program gives a sign of life each second. After 20 s with none, the starter ends the program and starts it again.
+- If the kernel does not let the program end, the starter stops the feeds, and the watchdog restarts the remote.
+- In deep sleep the clock of the watchdog stops with the processor. This comes from the kernel source and from the hourly alarm of Harmony-NG, which is much longer than 60 s.
+  So the starter does nothing special. A hang on the way in or out of deep sleep, with the clock on, also ends in a restart.
+- At rest, the remote does not go to deep sleep. It then empties its battery in one or two days (an estimate).
+
+#### Install
+
+Connect the remote with a cable that also gives power. The remote must have the kernel of the stages above.
+
+1. Read what the install would do: `./run harmony install --dry-run`. This writes nothing.
+2. Install: `./run harmony install`.
+3. Restart the remote and wait for the result: `./run harmony restart`.
+4. Make sure that a slot is `good`: `./run harmony status`.
+
+- The first install keeps the old `init.sh` on the remote and in `~/.local/state/tally/harmony`. Keep that file for `uninstall`.
+- The last step of the install removes `/mnt/data/kernel6/ui-upgrade-pending`. Before that step, the remote starts nothing of tally.
+- The install stops if a checksum or a backup is wrong. Run it again after you find the cause.
+- For a new version, do step 2 again. It starts at once, with no restart.
+- The starter stays as it is. To replace it too, add `--starter`. It then works from the next restart.
+- For another SSH key, add `--ssh 'ssh -i KEY root@192.168.2.1'`.
+- To install the programs of a release, rename them to `tally-remote` and `tally-start`, and give their folder with `--files`.
+
+#### Go back
+
+- `./run harmony rollback` starts the other version. If a version is on trial, the good one starts.
+- `./run harmony uninstall` puts the old `init.sh` back, and removes `/data/tally`. The remote then starts nothing by itself, as before the install.
+
+#### When the remote does not come back
+
+1. Wait two minutes. A version that fails has three tries.
+2. Try SSH: `ssh root@192.168.2.1`. If it answers, read `./run harmony status` and `/tmp/tally/log`. Then roll back or install another version.
+3. If SSH does not answer, make sure that the cable carries data and power.
+4. Hold Off for about 8 s. The remote restarts, and SSH works before the program starts.
+5. To stop all starts of tally, run this on the remote in that time: `touch /mnt/data/kernel6/ui-upgrade-pending; sync; reboot`.
 
 ## Build, test and run
 
@@ -474,12 +540,12 @@ mise install
 ./run remote dist/screens  # the same, and keep the last screen of each case as a PNG in remote/dist/screens
 ```
 
-- The binary is `remote/zig-out/bin/tally-remote`. It is static and needs no libc. It runs on Linux 2.6.37 and 6.18.
+- The binaries are `tally-remote` and its starter `tally-start`, in `remote/zig-out/bin`. They are static and need no libc. They run on Linux 2.6.37 and 6.18.
 - `go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt` makes the shapes of the remote's own screens and the faces of its tests again.
 - The simulated cases run that binary in `qemu-arm`, with files in place of the devices. They need `qemu-arm` or Nix.
 - They do not simulate the screen driver, the touch chip, the radio or the battery. Test these on the remote.
 
-To run it on a remote with SSH:
+To run it from RAM, for a test on a remote where the start from flash is not installed:
 
 ```sh
 ssh root@192.168.2.1 'cat > /tmp/tally-remote && chmod 755 /tmp/tally-remote' < remote/zig-out/bin/tally-remote
@@ -508,5 +574,5 @@ The program for the remote also runs in `qemu-arm` with the simulator:
 3. Write the messages, with the shared examples for Go and Zig. Done.
 4. Connect the remote to `tally sim` over the cable. The code exists. Test it on the remote.
 5. Add the tasks and the hints. Done: the page Progress.
-6. Measure the battery for a night. Then add the start from flash.
+6. Measure the battery for a night. Then install the start from flash. The code of the start exists.
 7. Add the radio when the dongle is here. Measure its delay before the design of the trackpad is final.
