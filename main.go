@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/danielbodart/tally/internal/app"
+	"github.com/danielbodart/tally/internal/app/sim"
 	"github.com/danielbodart/tally/internal/cli"
 )
 
@@ -16,5 +17,10 @@ import (
 var version = "development"
 
 func main() {
-	os.Exit(cli.Main(version, app.New, os.Args[1:], os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "sim" {
+		// The simulator of the play room: docs/simulator.md.
+		os.Exit(sim.Main(version, args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
+	os.Exit(cli.Main(version, app.New, args, os.Stdout, os.Stderr))
 }
