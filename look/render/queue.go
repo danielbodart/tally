@@ -4,115 +4,98 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/jsfmt"
-	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
-// The work queue: the steps of a press as chips in two rows of four,
-// under a heading. Each chip shows the name of its step, a mark, and the
-// state of its check: waiting, sent, checking (with what the check sees,
-// such as "warming"), done, failed, or no check. A step is done only
-// when its effect is confirmed.
+// The work queue: an entry for each task of a press, as blocks 2 units
+// wide (the size of a tile of a big list), left to right. Each block
+// shows the state of its task (waiting, sending, sent, checking with
+// what the check sees, done, no check or failed) on top, a mark and the
+// name of the task, and a detail below: what the check sees, or why the
+// task failed. The first block names the press at the right of its top
+// line. A last block "+N" counts the entries that do not fit.
 
 var queue = struct {
-	padX, headBase, top, rowH, gapX, gapY float64
-	nameSize, wordSize, markR             float64
+	wordBase, nameBase, nameSize, wordSize, detailSize, markR float64
 }{
-	padX: 10, headBase: 19, top: 28, rowH: 32, gapX: 8, gapY: 4,
-	nameSize: 15, wordSize: 11, markR: 6,
+	wordBase: 20, nameBase: 54, nameSize: 24, wordSize: 12, detailSize: 14, markR: 7,
 }
 
-// queueCols is the number of chips in a row.
-const queueCols = 4
-
 func (r Renderer) queueBody(s view.Strip) string {
-	lcd := r.lcd()
-	warn := r.layout().Colors.WarnColor()
-	width := float64(theme.LCD().Width)
-	right := width - queue.padX - 4
 	var b strings.Builder
 	b.WriteString(r.background())
-
-	// The heading: the title, and the count or the failure at the right.
-	x := queue.padX + 4
-	if s.Title != "" {
-		b.WriteString(r.caps(s.Title, x, queue.headBase, 12, lcd.Text, false))
-		x += r.M.Width(jsfmt.Upper(s.Title), 12, 600, captionSpacing) + 14
-	}
-	switch {
-	case s.Kind == view.StripError:
-		hint := "touch to close"
-		hw := r.M.Width(jsfmt.Upper(hint), 12, 600, captionSpacing)
-		b.WriteString(r.caps(hint, right, queue.headBase, 12, lcd.Muted, true))
-		room := right - hw - 14 - x
-		reason := "failed"
-		if s.Reason != "" {
-			reason = "failed: " + s.Reason
-		}
-		b.WriteString(r.plainText(ellipsize(r.M, reason, 14, 600, room, 0), x, queue.headBase, 14, 600, warn, false))
-	case s.Done == s.Total && s.Total > 0:
-		b.WriteString(r.caps("all done", right, queue.headBase, 12, lcd.Level, true))
-	default:
-		b.WriteString(r.caps(jsfmt.String(float64(s.Done))+"/"+jsfmt.String(float64(s.Total))+" done", right, queue.headBase, 12, lcd.Muted, true))
-	}
-
-	// The chips.
-	w := (width - 2*queue.padX - (queueCols-1)*queue.gapX) / queueCols
 	for i, st := range s.Steps[:s.Count] {
-		cx := queue.padX + float64(i%queueCols)*(w+queue.gapX)
-		cy := queue.top + float64(i/queueCols)*(queue.rowH+queue.gapY)
-		b.WriteString(r.chip(st, cx, cy, w, queue.rowH))
+		title := ""
+		if i == 0 {
+			title = s.Title
+		}
+		b.WriteString(r.queueBlock(float64(i*view.TileUnits*view.UnitWidth), st, title))
+	}
+	if s.More > 0 && s.Count < view.BigTiles {
+		b.WriteString(r.moreBlock(float64(s.Count*view.TileUnits*view.UnitWidth), s.More))
 	}
 	return b.String()
 }
 
-// chip draws one step at x, y.
-func (r Renderer) chip(st view.StripStep, x, y, w, h float64) string {
+// queueBlock draws one entry in the 2 units that start at x.
+func (r Renderer) queueBlock(x float64, st view.StripStep, title string) string {
 	lcd := r.lcd()
 	warn := r.layout().Colors.WarnColor()
-	var b strings.Builder
-	fill, edge := blockFill, ""
+	bx, by := x+blockPadX, blockPadY
+	w, h := float64(view.TileUnits*view.UnitWidth)-2*blockPadX, panelH-2*blockPadY
+	fill, edge := tileFill, ""
 	name, word, wordFill := lcd.Text, "", lcd.Muted
+	detail, detailFill := st.Detail, lcd.Muted
 	switch st.Status {
 	case view.StepPending:
-		fill, name, word = tileFill, lcd.Muted, "waiting"
+		name, word = lcd.Muted, "waiting"
 	case view.StepRunning:
-		word = "sending"
+		fill, word, edge = blockFill, "sending", lcd.Left
 	case view.StepSent:
-		word, edge = "sent", lcd.Left
+		fill, word, edge = blockFill, "sent", lcd.Left
 	case view.StepChecking:
-		word, edge, wordFill = "checking", lcd.Left, lcd.Left
-		if st.Detail != "" {
-			word = st.Detail
-		}
+		fill, word, wordFill, edge = blockFill, "checking", lcd.Left, lcd.Left
 	case view.StepDone:
-		fill, word, wordFill = tileFill, "done", lcd.Level
+		word, wordFill, edge = "done", lcd.Level, lcd.Level
 	case view.StepUnchecked:
-		fill, word = tileFill, "no check"
+		word, detail = "sent", "no check"
 	case view.StepFailed:
-		edge, name, word, wordFill = warn, warn, "failed", warn
+		fill, edge, word, wordFill, detailFill = blockFill, warn, "failed", warn, warn
 	case view.StepSkipped:
-		fill, name, word = tileFill, stripGrey, "skipped"
+		name, word = stripGrey, "skipped"
 	}
-	b.WriteString(rect(x, y, w, h, 6, fill))
+	var b strings.Builder
+	b.WriteString(rect(bx, by, w, h, 10, fill))
 	if edge != "" {
-		b.WriteString(outline(x+1, y+1, w-2, h-2, 5, 2, edge))
+		b.WriteString(outline(bx+1, by+1, w-2, h-2, 9, 2, edge))
 	}
-	mx, my := x+12+queue.markR/2, y+h/2
-	b.WriteString(r.queueMark(st.Status, mx, my))
-	word = jsfmt.Upper(word)
-	ww := r.M.Width(word, queue.wordSize, 600, captionSpacing)
-	maxWord := w * 0.4
-	if ww > maxWord {
-		word = ellipsize(r.M, word, queue.wordSize, 600, maxWord, captionSpacing)
-		ww = r.M.Width(word, queue.wordSize, 600, captionSpacing)
+	b.WriteString(r.caps(word, bx+12, by+queue.wordBase, queue.wordSize, wordFill, false))
+	if title != "" {
+		ww := r.M.Width(jsfmt.Upper(word), queue.wordSize, 600, captionSpacing)
+		room := w - 24 - ww - 10
+		t := ellipsize(r.M, jsfmt.Upper(title), queue.wordSize, 600, room, captionSpacing)
+		b.WriteString(r.caps(t, bx+w-12, by+queue.wordBase, queue.wordSize, lcd.Muted, true))
 	}
-	base := y + h/2 + capHeight(queue.nameSize)/2
-	b.WriteString(textSVG(textRun{text: word, x: x + w - 8 - ww, baseline: y + h/2 + capHeight(queue.wordSize)/2,
-		size: queue.wordSize, weight: 600, fill: wordFill, letterSpacing: captionSpacing}))
+	mx := bx + 12 + queue.markR
+	b.WriteString(r.queueMark(st.Status, mx, by+queue.nameBase-capHeight(queue.nameSize)/2))
 	nx := mx + queue.markR + 8
-	room := x + w - 8 - ww - 8 - nx
-	b.WriteString(r.plainText(ellipsize(r.M, st.Name, queue.nameSize, 600, room, 0), nx, base, queue.nameSize, 600, name, false))
+	b.WriteString(r.plainText(ellipsize(r.M, st.Name, queue.nameSize, 700, bx+w-12-nx, 0), nx, by+queue.nameBase, queue.nameSize, 700, name, false))
+	if detail != "" {
+		b.WriteString(r.plainText(ellipsize(r.M, detail, queue.detailSize, 500, w-24, 0), bx+12, by+h-11, queue.detailSize, 500, detailFill, false))
+	}
+	return b.String()
+}
+
+// moreBlock draws "+N" for the entries that do not fit, in the 2 units
+// that start at x.
+func (r Renderer) moreBlock(x float64, n int) string {
+	lcd := r.lcd()
+	bx, by := x+blockPadX, blockPadY
+	w, h := float64(view.TileUnits*view.UnitWidth)-2*blockPadX, panelH-2*blockPadY
+	var b strings.Builder
+	b.WriteString(rect(bx, by, w, h, 10, tileFill))
+	b.WriteString(r.caps("more", bx+12, by+queue.wordBase, queue.wordSize, lcd.Muted, false))
+	b.WriteString(r.plainText("+"+jsfmt.String(float64(n)), bx+12, by+queue.nameBase+8, 32, 700, lcd.Text, false))
 	return b.String()
 }
 

@@ -142,8 +142,8 @@ func TestStripProgress(t *testing.T) {
 	}
 }
 
-// A failed step stays on the work queue until a touch, with the steps
-// that landed and the reason.
+// A failed step stays on the work queue until a touch, with the
+// reason. The steps that landed go after the hold time.
 func TestWorkQueueKeepsAFailure(t *testing.T) {
 	answers := stripAnswers()
 	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "Sky",
@@ -153,7 +153,9 @@ func TestWorkQueueKeepsAFailure(t *testing.T) {
 	pressKey(g, 0)
 	g.advance(time.Minute)
 	s := g.s.panel(0).Strip
-	if s.Kind != view.StripError || !s.Queue || s.Reason != "the receiver is offline" || s.Steps[1].Status != view.StepFailed {
+	// The step that went well went after the hold time; the failure
+	// stays.
+	if s.Kind != view.StripError || !s.Queue || s.Reason != "the receiver is offline" || s.Count != 1 || s.Steps[0].Status != view.StepFailed {
 		t.Fatalf("after a minute %+v", s)
 	}
 	g.feed(input.Event{Kind: input.StripTap, Index: 0})
@@ -298,5 +300,73 @@ func TestStripShowsAnIf(t *testing.T) {
 		if s.Steps[i] != w {
 			t.Errorf("step %d %+v, want %+v", i, s.Steps[i], w)
 		}
+	}
+}
+
+// taskConfig has a key whose press has three tasks: "Sky on" (an IR
+// code with no check, then a wait that checks it), "Denon on" (one
+// checked step), and "TV standby" (an if that skips its step: the task
+// does no work, so it does not show).
+const taskConfig = `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "Sky", "press": {"all": [
+	{"task": "Sky on", "do": [["ir", "power"], {"wait": {"source": "display", "state": "on"}}]},
+	{"task": "Denon on", "do": [["power", "on"]]},
+	{"task": "TV standby", "do": [{"if": {"source": "display", "state": "standby"}, "then": ["standby", "tv"]}]}]}}]}`
+
+// A task is one entry of the work queue, whatever its steps are. Each
+// entry that ended well goes after the hold time, while the others
+// stay. When all have gone, the strip shows the panels again.
+func TestWorkQueueTasks(t *testing.T) {
+	g := newRig(t, taskConfig, map[string]func([]string) command.Output{"*": out("")})
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	g.screen.set("off")
+	g.settle()
+	s := g.s.panel(0).Strip
+	if s.Count != 2 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepChecking || s.Steps[1].Name != "Denon on" || s.Steps[1].Status != view.StepDone {
+		t.Fatalf("while Sky wakes %+v", s.Steps[:s.Count])
+	}
+	g.advance(1900 * time.Millisecond)
+	if s := g.s.panel(0).Strip; s.Count != 2 {
+		t.Fatalf("Denon on went before its hold time: %+v", s.Steps[:s.Count])
+	}
+	g.advance(100 * time.Millisecond)
+	if s := g.s.panel(0).Strip; s.Count != 1 || s.Steps[0].Name != "Sky on" || s.Steps[0].Status != view.StepChecking {
+		t.Fatalf("after the hold time of Denon on: %+v", s.Steps[:s.Count])
+	}
+	g.screen.set("on")
+	g.settle()
+	if s := g.s.panel(0).Strip; g.s.panel(0).Kind != view.PanelStrip || s.Count != 1 || s.Steps[0].Status != view.StepDone {
+		t.Fatalf("Sky on %+v", s.Steps[:s.Count])
+	}
+	g.advance(1900 * time.Millisecond)
+	if g.s.panel(0).Kind != view.PanelStrip {
+		t.Fatal("Sky on went before its hold time")
+	}
+	g.advance(100 * time.Millisecond)
+	if p := g.s.panel(0); p.Kind == view.PanelStrip {
+		t.Fatalf("the queue stays %+v", p.Strip)
+	}
+}
+
+// With more entries than fit, the failure, then the work that runs,
+// then the work that waits show first, in their order, and the last
+// place counts the others.
+func TestWorkQueueOverflow(t *testing.T) {
+	answers := stripAnswers()
+	answers["*"] = out("")
+	g := newRig(t, `{"theme": {"strip": {"progress": true}}, "keys": [{"label": "All", "press": {"all": [
+		["a"], ["b"], ["input", "sat"], {"wait": {"source": "display", "state": "on"}}, ["c"],
+		{"then": [{"wait": {"source": "display", "state": "on"}}, ["d"]]}]}}]}`, answers)
+	g.e.Start()
+	g.settle()
+	pressKey(g, 0)
+	s := g.s.panel(0).Strip
+	names := []string{}
+	for _, st := range s.Steps[:s.Count] {
+		names = append(names, st.Name)
+	}
+	if want := []string{"input sat", "wait display on", "wait display on"}; !slices.Equal(names, want) || s.More != 4 {
+		t.Fatalf("shown %q, more %d", names, s.More)
 	}
 }

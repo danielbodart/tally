@@ -143,41 +143,34 @@ func TestStripBlockViewsAreTheGoldens(t *testing.T) {
 	}
 }
 
-// queueCases are the work queue of a press: while it runs (each state
-// of a check), when all is done, when a step failed, and with more steps
-// than fit (the finished ones collapse into one chip).
+// queueCases are the work queue of a press: a block for each task,
+// while it runs (each state of a check), with a failure, when one task is
+// left, and with more tasks than fit.
 func queueCases() []goldenPanel {
-	q := func(kind view.StripKind, done int, reason string, steps ...view.StripStep) view.Panel {
-		s := view.Strip{Kind: kind, Title: "Sky", Queue: true, Done: done, Total: len(steps), Focus: -1, Reason: reason}
+	q := func(kind view.StripKind, more int, reason string, steps ...view.StripStep) view.Panel {
+		s := view.Strip{Kind: kind, Title: "Sky", Queue: true, Total: len(steps) + more, Focus: -1, Reason: reason, More: more}
 		s.Count = copy(s.Steps[:], steps)
 		return view.Panel{Kind: view.PanelStrip, Strip: s}
 	}
 	st := func(name string, status view.StepStatus, detail string) view.StripStep {
 		return view.StripStep{Name: name, Status: status, Detail: detail}
 	}
-	running := q(view.StripProgress, 2, "",
-		st("denon.power on", view.StepDone, ""), st("denon.input SAT/CBL", view.StepChecking, ""),
-		st("cec.on projector", view.StepChecking, "warming"), st("wait cec.adapter ready", view.StepDone, ""),
-		st("ir.send sky power", view.StepUnchecked, ""), st("wait cec.power sky on", view.StepSent, ""),
-		st("if denon.input not SAT/CBL", view.StepPending, ""))
-	done := q(view.StripProgress, 5, "",
-		st("denon.power on", view.StepDone, ""), st("denon.input SAT/CBL", view.StepDone, ""),
-		st("cec.on projector", view.StepDone, ""), st("ir.send sky power", view.StepUnchecked, ""),
-		st("wait cec.power sky on", view.StepDone, ""), st("if cec.power sky not on", view.StepDone, ""))
-	failed := q(view.StripError, 3, "projector is still standby after 1m0s; want on",
-		st("denon.power on", view.StepDone, ""), st("denon.input SAT/CBL", view.StepDone, ""),
-		st("cec.on projector", view.StepFailed, ""), st("wait cec.power sky on", view.StepDone, ""),
-		st("ir.send sky back", view.StepSkipped, ""))
-	collapsed := q(view.StripProgress, 6, "",
-		st("4 done", view.StepDone, ""), st("cec.on bluray", view.StepDone, ""), st("cec.on projector", view.StepChecking, "warming"),
-		st("denon.input BD", view.StepRunning, ""), st("step 9", view.StepPending, ""), st("step 10", view.StepPending, ""),
-		st("step 11", view.StepPending, ""), st("+2 more", view.StepPending, ""))
-	collapsed.Strip.Total = 13
+	running := q(view.StripProgress, 0, "",
+		st("Denon on", view.StepDone, ""), st("Input SAT/CBL", view.StepRunning, ""),
+		st("Projector on", view.StepChecking, "warming"), st("Sky on", view.StepSent, ""))
+	failed := q(view.StripError, 0, "projector is still standby after 1m0s; want on",
+		st("Projector on", view.StepFailed, "projector is still standby after 1m0s; want on"), st("Sky on", view.StepChecking, ""),
+		st("Google TV standby", view.StepPending, ""))
+	last := q(view.StripProgress, 0, "", st("Sky on", view.StepChecking, "standby"))
+	more := q(view.StripProgress, 3, "",
+		st("Projector on", view.StepFailed, "no reply"), st("Sky on", view.StepChecking, ""), st("Blu-ray standby", view.StepPending, ""))
+	unchecked := q(view.StripProgress, 0, "", st("Sky back", view.StepUnchecked, ""), st("Switch standby", view.StepSkipped, ""))
 	return []goldenPanel{
 		{"queue-running", running},
-		{"queue-done", done},
 		{"queue-failed", failed},
-		{"queue-collapsed", collapsed},
+		{"queue-last", last},
+		{"queue-more", more},
+		{"queue-unchecked", unchecked},
 	}
 }
 

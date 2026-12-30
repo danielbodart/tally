@@ -344,6 +344,9 @@ type Strip struct {
 	// that ended well, of Total.
 	Queue bool
 	Done  int
+	// More is the number of entries of the work queue that do not fit:
+	// the last place shows "+N".
+	More int
 	// Part is the panel, 0 to 3, that this view draws.
 	Part int
 }

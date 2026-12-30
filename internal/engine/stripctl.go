@@ -421,6 +421,7 @@ func (e *Engine) showTap(place blockPlace, part int) {
 }
 
 func (e *Engine) stopStrip() {
+	e.stopQueue()
 	s := &e.ctl
 	e.stopSlide()
 	e.stopNav()
