@@ -68,6 +68,16 @@ The fields are:
 
 The active source is not reliable. A device does not always tell it. The Pi does not claim it. Use the input of the Denon for "live".
 
+### `cec.adapter`
+
+`{"source": "cec.adapter"}` tells if tally can use the bus. It takes no argument.
+
+| State | Meaning |
+|---|---|
+| `ready` | The adapter has its HDMI link, and the first scan ended. The field `adapter` is its path, such as `/dev/cec0`. |
+| `offline` | The adapter has no HDMI link, or the first scan did not end yet. The field `reason` tells why, if it is known. |
+| `none` | This system has no CEC. |
+
 ## The actions
 
 | Action | What it does |
@@ -79,6 +89,10 @@ The active source is not reliable. A device does not always tell it. The Pi does
 | `cec.raw <hex>` | Sends a frame, such as `"1f:36"`. tally replaces the first digit (the sender) with its own address. |
 
 - An action to a device fails when the device is not on the bus.
+- An action waits when the adapter is `offline`. It sends when the adapter is `ready` again. It waits 15 s at most, then it fails.
+  The HDMI link drops for about 3 s when the Denon turns on (a hotplug). So an input key does not fail at that time.
+- An action holds the device lane while it waits. So the next commands to the device stay in their order.
+- If the link drops during a send, the action waits for the link and sends again.
 - A key is a name, a digit `0` to `9`, or a code in hex, such as `"0x44"`. The names are `select`, `up`, `down`, `left`, `right`, `menu`, `contents`, `back`, `channel-up`, `channel-down`, `input`, `info`, `power`, `power-toggle`, `power-on`, `power-off`, `volume-up`, `volume-down`, `mute`, `play`, `stop`, `pause`, `play-pause`, `rewind`, `fast-forward`, `next` and `previous`.
 - `cec.raw` and `cec.key` are escape hatches. Use them to test a device before the deck depends on it.
 

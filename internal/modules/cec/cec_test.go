@@ -332,9 +332,89 @@ func TestTheActions(t *testing.T) {
 	if r := g.run(cec.Standby, "bluray"); !strings.Contains(r.Stderr, "bluray did not take the message") {
 		t.Errorf("bluray: %+v", r)
 	}
+}
+
+// The HDMI link drops for about 3 s when the Denon turns on. An action
+// that finds the adapter offline waits for it, then sends.
+func TestAnActionWaitsForTheLink(t *testing.T) {
+	g := newRig(t, true)
+	g.up()
+	g.bus.Down("/dev/cec0 lost its HDMI link")
+	g.bus.Sent()
+	res := make(chan core.Result, 2)
+	g.h.Do(core.ActionRef{Name: cec.On, Args: []string{"projector"}}, func(r core.Result) { res <- r })
+	g.h.Do(core.ActionRef{Name: cec.On, Args: []string{"bluray"}}, func(r core.Result) { res <- r })
+	g.h.Settle()
+	g.h.Advance(3 * time.Second)
+	if sent := g.bus.Sent(); len(sent) != 0 {
+		t.Errorf("sent while down: %q", sent)
+	}
+	select {
+	case r := <-res:
+		t.Fatalf("ended while down: %+v", r)
+	default:
+	}
+	// The link comes back: the scan runs, then the commands go out.
+	g.bus.Up(1)
+	for range 2 {
+		if r := <-res; r.Failed() {
+			t.Errorf("%+v", r)
+		}
+	}
+	g.h.Settle()
+	var cmds []string
+	for _, s := range g.bus.Sent() {
+		if !strings.Contains(s, "?") {
+			cmds = append(cmds, s)
+		}
+	}
+	if !slices.Contains(cmds, "image-view-on 0") || !slices.Contains(cmds, "key 8 power-on") || len(cmds) != 2 {
+		t.Errorf("sent %q", cmds)
+	}
+}
+
+// A link that does not come back in LinkWait fails the action.
+func TestAnActionWaitsForTheLinkOnlySoLong(t *testing.T) {
+	g := newRig(t, true)
+	g.up()
 	g.bus.Down("gone")
-	if r := g.run(cec.Standby, "sky"); r.Stderr != "the CEC adapter is offline" {
-		t.Errorf("down: %+v", r)
+	res := make(chan core.Result, 2)
+	g.h.Do(core.ActionRef{Name: cec.Standby, Args: []string{"sky"}}, func(r core.Result) { res <- r })
+	g.h.Do(core.ActionRef{Name: cec.StandbyAll}, func(r core.Result) { res <- r })
+	g.h.Settle()
+	g.h.Advance(cec.LinkWait - time.Second)
+	select {
+	case r := <-res:
+		t.Fatalf("ended before the time: %+v", r)
+	default:
+	}
+	g.h.Advance(time.Second)
+	for range 2 {
+		if r := <-res; !strings.Contains(r.Stderr, "the CEC adapter is offline: it did not come back in 15s") {
+			t.Errorf("%+v", r)
+		}
+	}
+}
+
+// The source "cec.adapter" tells if the adapter is ready.
+func TestTheAdapterSource(t *testing.T) {
+	g := newRig(t, true)
+	var mu sync.Mutex
+	var got []string
+	g.h.OnLoop(func() {
+		g.h.Watch(core.SourceRef{Name: cec.AdapterSource}, func(s state.State) {
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, s.Name+" "+s.Values["adapter"])
+		})
+	})
+	g.up()
+	g.bus.Down("gone")
+	g.h.Settle()
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"offline ", "ready /dev/cec0", "offline "}; !slices.Equal(got, want) {
+		t.Errorf("states %q, want %q", got, want)
 	}
 }
 
@@ -589,5 +669,39 @@ func TestTheFirstScanEndsAtTheNextTick(t *testing.T) {
 	g.h.Advance(10 * time.Second)
 	if want := "projector=standby denon=standby sky=on bluray=standby switch=absent"; g.powers() != want {
 		t.Errorf("powers %s", g.powers())
+	}
+}
+
+// The link drops during a send: the action waits for it and sends
+// again.
+func TestASendThatLosesTheLinkSendsAgain(t *testing.T) {
+	g := newRig(t, true)
+	g.up()
+	g.bus.Sent()
+	free := g.bus.Hold(g.h.Park)
+	res := make(chan core.Result, 1)
+	g.h.Do(core.ActionRef{Name: cec.On, Args: []string{"projector"}}, func(r core.Result) { res <- r })
+	g.h.Settle()
+	g.bus.Down("/dev/cec0 lost its HDMI link")
+	free()
+	g.h.Settle()
+	select {
+	case r := <-res:
+		t.Fatalf("ended while down: %+v", r)
+	default:
+	}
+	g.bus.Up(1)
+	if r := <-res; r.Failed() {
+		t.Errorf("%+v", r)
+	}
+	g.h.Settle()
+	n := 0
+	for _, s := range g.bus.Sent() {
+		if s == "image-view-on 0" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Errorf("sent image-view-on %d times, want 2", n)
 	}
 }

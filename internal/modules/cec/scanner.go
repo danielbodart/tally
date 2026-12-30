@@ -80,10 +80,13 @@ type scanner struct {
 
 	devices []*device
 	byID    map[string]*device
+	// adapter is the open sources of "cec.adapter".
+	link device
 }
 
 func newScanner(h module.Host, c Config, driver bool) *scanner {
-	s := &scanner{h: h, cfg: c, driver: driver, lane: core.NewLane(), last: map[string]int{}, byID: map[string]*device{}}
+	s := &scanner{h: h, cfg: c, driver: driver, lane: core.NewLane(), last: map[string]int{}, byID: map[string]*device{},
+		link: device{emits: map[int]func(state.State){}}}
 	for _, d := range c.Devices {
 		dv := &device{Device: d, emits: map[int]func(state.State){}}
 		s.devices = append(s.devices, dv)
@@ -458,8 +461,30 @@ func (s *scanner) answering(d *device) bool {
 	return sl != nil && sl.power == ""
 }
 
+// adapterState gives the state of the source "cec.adapter".
+func (s *scanner) adapterState() state.State {
+	switch {
+	case !s.driver:
+		return state.New(StateNone)
+	case !s.up || !s.scanned:
+		if s.reason != "" {
+			return state.New(StateOffline, "reason", s.reason)
+		}
+		return state.New(StateOffline)
+	}
+	return state.New(StateReady, "adapter", s.adapter)
+}
+
 // publish emits the states that changed.
 func (s *scanner) publish() {
+	if a := s.adapterState(); !s.link.has || !a.Equal(s.link.power) {
+		s.link.power, s.link.has = a, true
+		for id := 0; id < s.link.next; id++ {
+			if e := s.link.emits[id]; e != nil {
+				e(a)
+			}
+		}
+	}
 	for _, d := range s.devices {
 		p, a := s.powerState(d), s.activeState(d)
 		if d.has && (s.answering(d) || p.Equal(d.power) && a.Equal(d.active)) {
@@ -517,6 +542,24 @@ func (src source) Open(env core.Env, emit func(state.State)) core.Handle {
 	return handle{s: s, d: d, close: func() { delete(d.emits, id) }}
 }
 
+// adapterSource is "cec.adapter".
+type adapterSource struct{ s *scanner }
+
+func (src adapterSource) Open(env core.Env, emit func(state.State)) core.Handle {
+	s := src.s
+	if len(env.Args) != 0 {
+		env.Log(core.SourceRef{Name: AdapterSource, Args: env.Args}.String() + ": takes no argument")
+	}
+	if !s.link.has {
+		s.link.power, s.link.has = s.adapterState(), true
+	}
+	id := s.link.next
+	s.link.next++
+	s.link.emits[id] = func(state.State) { emit(s.link.power) }
+	emit(s.link.power)
+	return handle{close: func() { delete(s.link.emits, id) }}
+}
+
 // handle is an open source. A refresh polls the device's power.
 type handle struct {
 	s     *scanner
@@ -556,14 +599,15 @@ func (h handle) Close() {
 }
 
 // deviceAction is "cec.standby", "cec.on" and "cec.key": one message to
-// one device. It takes the device lane, then the adapter lane. It fails
-// when the device is not on the bus, or it takes nothing.
+// one device. It takes the device lane, waits for the adapter (see
+// withLink), then takes the adapter lane. It fails when the device is
+// not on the bus, or it takes nothing.
 type deviceAction struct {
 	s  *scanner
 	op Op
 }
 
-func (a deviceAction) Do(ctx context.Context, _ core.Exec, args []string) core.Result {
+func (a deviceAction) Do(ctx context.Context, x core.Exec, args []string) core.Result {
 	r := core.Result{}
 	fail := func(msg string) core.Result {
 		r.Code, r.Stderr = 1, msg
@@ -579,58 +623,107 @@ func (a deviceAction) Do(ctx context.Context, _ core.Exec, args []string) core.R
 		n = 2
 	}
 	var d *device
-	la, up := -1, false
 	var err error
-	if !onLoop(ctx, s.h, func() {
-		d, err = s.lookup(args, n)
-		up = s.up
-		if err == nil {
+	if !onLoop(ctx, s.h, func() { d, err = s.lookup(args, n) }) {
+		return fail(ctx.Err().Error())
+	}
+	if err != nil {
+		return fail(err.Error())
+	}
+	// The device lane first: the next commands to the device queue
+	// behind this one while it waits for the adapter.
+	release, err := s.h.DeviceLane(d.ID).Acquire(ctx)
+	if err != nil {
+		return fail(err.Error())
+	}
+	defer release()
+	err = s.withLink(ctx, x, func(gen int) error {
+		la := -1
+		if !onLoop(ctx, s.h, func() {
 			la, _ = s.find(d.Path)
 			if la < 0 && d.Path == tvPath {
 				la = 0
 			}
+		}) {
+			return ctx.Err()
 		}
-	}) {
-		return fail(ctx.Err().Error())
-	}
-	switch {
-	case err != nil:
-		return fail(err.Error())
-	case !up:
-		return fail(errOffline.Error())
-	case la < 0:
-		return fail(d.ID + " (" + d.Path + ") is not on the CEC bus")
-	}
-	c := Command{Op: a.op, To: la}
-	switch {
-	case a.op == SendKey:
-		c.Key = args[1]
-	case a.op == SendImageViewOn && d.Path != tvPath:
-		c = Command{Op: SendKey, To: la, Key: "power-on"}
-	}
-	release, err := core.AcquireBoth(ctx, s.h.DeviceLane(d.ID), s.lane)
+		if la < 0 {
+			return errors.New(d.ID + " (" + d.Path + ") is not on the CEC bus")
+		}
+		c := Command{Op: a.op, To: la}
+		switch {
+		case a.op == SendKey:
+			c.Key = args[1]
+		case a.op == SendImageViewOn && d.Path != tvPath:
+			c = Command{Op: SendKey, To: la, Key: "power-on"}
+		}
+		acked, err := s.send(ctx, gen, c)
+		if err == nil && !acked {
+			return errors.New(d.ID + " did not take the message: it is not on the CEC bus")
+		}
+		return err
+	})
 	if err != nil {
 		return fail(err.Error())
-	}
-	acked, err := s.bus.Send(ctx, c)
-	release()
-	switch {
-	case err != nil:
-		return fail(err.Error())
-	case !acked:
-		return fail(d.ID + " did not take the message: it is not on the CEC bus")
 	}
 	return r
 }
 
-// busAction is "cec.standbyAll" and, with raw, "cec.raw <hex>". It takes
-// the adapter lane only.
+// withLink runs send when the adapter is ready, with the generation of
+// its bus. If the adapter is offline, it waits until it is ready, for
+// LinkWait at most. If the link drops during the send, it waits and
+// runs send again, two times at most.
+func (s *scanner) withLink(ctx context.Context, x core.Exec, send func(gen int) error) error {
+	wait := core.ActionRef{Name: core.WaitFor, Wait: core.Wait{Source: core.SourceRef{Name: AdapterSource}, State: StateReady, Timeout: LinkWait}}
+	for tries := 0; ; tries++ {
+		if tries > 4 {
+			// The link comes and goes.
+			return errNoLink
+		}
+		var up bool
+		var gen int
+		if !onLoop(ctx, s.h, func() { up, gen = s.up && s.scanned, s.gen }) {
+			return ctx.Err()
+		}
+		if !up {
+			if x == nil {
+				return errOffline
+			}
+			if r := x.Run(ctx, wait, nil); r.Failed() {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return errNoLink
+			}
+			continue
+		}
+		err := send(gen)
+		if err == nil {
+			return nil
+		}
+		var lost bool
+		if !onLoop(ctx, s.h, func() { lost = gen != s.gen || !s.up }) {
+			return ctx.Err()
+		}
+		switch {
+		case lost && tries < 2:
+		case errors.Is(err, errStale):
+			return errNoLink
+		default:
+			return err
+		}
+	}
+}
+
+// busAction is "cec.standbyAll" and, with raw, "cec.raw <hex>". It
+// waits for the adapter (see withLink), and takes the adapter lane
+// only.
 type busAction struct {
 	s   *scanner
 	raw bool
 }
 
-func (a busAction) Do(ctx context.Context, _ core.Exec, args []string) core.Result {
+func (a busAction) Do(ctx context.Context, x core.Exec, args []string) core.Result {
 	r := core.Result{}
 	fail := func(msg string) core.Result {
 		r.Code, r.Stderr = 1, msg
@@ -650,20 +743,15 @@ func (a busAction) Do(ctx context.Context, _ core.Exec, args []string) core.Resu
 	} else if len(args) != 0 {
 		return fail("takes no argument")
 	}
-	var up bool
-	var gen int
-	if !onLoop(ctx, s.h, func() { up, gen = s.up, s.gen }) {
-		return fail(ctx.Err().Error())
-	}
-	if !up {
-		return fail(errOffline.Error())
-	}
-	acked, err := s.send(ctx, gen, c)
-	switch {
-	case err != nil:
+	err := s.withLink(ctx, x, func(gen int) error {
+		acked, err := s.send(ctx, gen, c)
+		if err == nil && !acked && a.raw {
+			return errors.New("no device took " + args[0])
+		}
+		return err
+	})
+	if err != nil {
 		return fail(err.Error())
-	case !acked && a.raw:
-		return fail("no device took " + args[0])
 	}
 	return r
 }

@@ -19,6 +19,9 @@
 //     device is the active source, else "inactive"; "offline" and
 //     "none" as above. The active source is not reliable: a device does
 //     not always tell it.
+//   - the source "cec.adapter", with no argument: "ready" when the
+//     adapter has its HDMI link and the first scan ended, else
+//     "offline"; "none" as above. The field "adapter" is its path.
 //   - the actions "cec.standby <id>", "cec.on <id>" (Image View On for
 //     the TV at 0.0.0.0; the key "power-on" for the others),
 //     "cec.standbyAll" (one broadcast Standby), "cec.key <id> <key>" and
@@ -34,6 +37,12 @@
 //
 // CEC is one shared bus. Every message goes through the adapter lane,
 // one at a time. A command to a device takes the device lane first.
+//
+// An action that finds the adapter offline waits until it is ready
+// again, for LinkWait at most, then sends. The link drops for about 3 s
+// when the Denon turns on. The action holds its device lane while it
+// waits, so the next commands to the device queue behind it. A send
+// that fails because the link dropped during it waits and sends again.
 package cec
 
 import (
@@ -53,11 +62,13 @@ const (
 	Name         = "cec"
 	PowerSource  = "cec.power"
 	ActiveSource = "cec.active"
-	Standby      = "cec.standby"
-	On           = "cec.on"
-	StandbyAll   = "cec.standbyAll"
-	Key          = "cec.key"
-	Raw          = "cec.raw"
+	// AdapterSource is the adapter: "ready", "offline" or "none".
+	AdapterSource = "cec.adapter"
+	Standby       = "cec.standby"
+	On            = "cec.on"
+	StandbyAll    = "cec.standbyAll"
+	Key           = "cec.key"
+	Raw           = "cec.raw"
 )
 
 // The state names of the sources.
@@ -71,6 +82,7 @@ const (
 	StateNone     = "none"
 	StateActive   = "active"
 	StateInactive = "inactive"
+	StateReady    = "ready"
 )
 
 // The times of the scanner.
@@ -79,6 +91,10 @@ const (
 	Every = 10 * time.Second
 	// rescan is the time between two full scans.
 	rescan = time.Minute
+	// LinkWait is the longest time that an action waits for the
+	// adapter. The HDMI link drops for about 3 s when the Denon turns
+	// on (a hotplug), so an action waits for it, and does not fail.
+	LinkWait = 15 * time.Second
 )
 
 // tvPath is the path of the TV (or the projector): its logical address
@@ -206,7 +222,7 @@ type mod struct{ o Options }
 func (*mod) Name() string { return Name }
 
 func (*mod) Provides() module.Provides {
-	return module.Provides{Sources: []string{PowerSource, ActiveSource},
+	return module.Provides{Sources: []string{PowerSource, ActiveSource, AdapterSource},
 		Actions: []string{Standby, On, StandbyAll, Key, Raw}}
 }
 
@@ -327,6 +343,11 @@ func (*mod) Samples(src string) []module.Sample {
 			{Name: "absent", State: at(StateAbsent, "active", "false")},
 			{Name: "offline", State: at(StateOffline)},
 		}
+	case AdapterSource:
+		return []module.Sample{
+			{Name: "ready", State: state.New(StateReady, "adapter", "/dev/cec0")},
+			{Name: "offline", State: state.New(StateOffline)},
+		}
 	case ActiveSource:
 		return []module.Sample{
 			{Name: "active", State: at(StateActive)},
@@ -350,6 +371,7 @@ func (m *mod) Mount(h module.Host, parsed any) func() {
 	s := newScanner(h, c, m.o.Open != nil)
 	h.Source(PowerSource, source{s, false})
 	h.Source(ActiveSource, source{s, true})
+	h.Source(AdapterSource, adapterSource{s})
 	h.Action(Standby, deviceAction{s, SendStandby})
 	h.Action(On, deviceAction{s, SendImageViewOn})
 	h.Action(Key, deviceAction{s, SendKey})
@@ -365,3 +387,7 @@ func (m *mod) Mount(h module.Host, parsed any) func() {
 
 // errOffline is the failure of a command with no adapter.
 var errOffline = errors.New("the CEC adapter is offline")
+
+// errNoLink is the failure of a command that waited LinkWait for the
+// adapter.
+var errNoLink = errors.New("the CEC adapter is offline: it did not come back in " + LinkWait.String())
