@@ -62,9 +62,11 @@ type Block struct {
 	Value string
 	// Parts are the values of a cycle, the parts of a choice, or the
 	// lines of a status block; Count of them are set. Colors are the
-	// swatches of a choice, or the dots of a status block.
+	// swatches of a choice. Tones are the tones of the lines of a status
+	// block: the theme gives the colour of each dot ("" is idle).
 	Parts  [MaxParts]string
 	Colors [MaxParts]string
+	Tones  [MaxParts]string
 	Count  int
 	// On is the part of the value now, or -1.
 	On int

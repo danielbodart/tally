@@ -12,7 +12,6 @@ import (
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/state"
-	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -307,12 +306,7 @@ func (e *Engine) controlsRow(n, at int) view.Row {
 				if f.Sub != "" {
 					line += " · " + f.Sub
 				}
-				v.Parts[k] = line
-				tone, ok := theme.ToneOf(f.Tone)
-				if !ok {
-					tone, _ = theme.ToneOf("idle")
-				}
-				v.Colors[k] = tone.Sub
+				v.Parts[k], v.Tones[k] = line, f.Tone
 			}
 			v.Count = len(b.Items)
 		}

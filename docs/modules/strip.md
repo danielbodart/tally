@@ -77,7 +77,7 @@ Each block also has `span` and `note`.
 
 - `values` is a list of 2 to 6 values. A value is a string or `{"value": ..., "label": ..., "color": "#RRGGBB"}`.
 - `press` of a cycle or a choice can use `{value}`, such as `{"action": "denon.raw", "args": ["MS{value}"]}`.
-- `items` of a status block is a list of 1 to 6 items: `{"label", "status", "states"}`. A state gives the word (`sub`) and the colour of the dot (`tone`).
+- `items` of a status block is a list of 1 to 6 items: `{"label", "status", "states"}`. A state gives the word (`sub`) and the colour of the dot (`tone`). The dot has the colour of the state word of a key in that tone, with the colours and the live style of the theme.
 
 When an action fails, the block shows a warning border.
 

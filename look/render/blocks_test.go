@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -66,7 +67,7 @@ func blockCases() []goldenPanel {
 	wide := blockRow(ctl("Picture", "5/5"), view.Block{Kind: view.BlockChoice, Span: 6, Label: "Colour mode", Parts: pic, Count: pn, On: 2})
 	lines, ln := parts("Denon · off", "Projector · off", "Sky · asleep", "PC · ready")
 	st := view.Block{Kind: view.BlockStatus, Span: 4, Parts: lines, Count: ln}
-	st.Colors[3] = "#A5A8AE"
+	st.Tones[0], st.Tones[1], st.Tones[2] = "dim", "dim", "dim"
 	idle := blockRow(view.Block{Kind: view.BlockText, Span: 4, Caption: "Nothing live", Label: "Push an input key above"}, st)
 	controls := func(c view.Controls) view.Panel { return view.Panel{Kind: view.PanelControls, Controls: c} }
 	return []goldenPanel{
@@ -176,4 +177,21 @@ func queueCases() []goldenPanel {
 func TestWorkQueueIsTheGolden(t *testing.T) {
 	r := Renderer{M: measurer(t)}
 	checkPanelGoldens(t, "blocks", queueCases(), func(p view.Panel) string { return r.Strip(p.Strip) })
+}
+
+// The dot of a status line takes the colour of its tone from the theme,
+// with the live style: an outlined active line in white has a white dot.
+func TestStatusDotFollowsTheTheme(t *testing.T) {
+	m := measurer(t)
+	lines, n := parts("Sky · live", "PC · ready")
+	st := view.Block{Kind: view.BlockStatus, Span: 4, Parts: lines, Count: n}
+	st.Tones[0] = "active"
+	l := theme.Defaults()
+	l.SetLiveStyle(theme.LiveOutline)
+	f, _ := theme.ColorFieldOf("active")
+	f.Set(&l.Colors, "#FFFFFF")
+	got := Renderer{M: m, Layout: l}.block(st)
+	if !strings.Contains(got, `r="4" fill="#FFFFFF"`) {
+		t.Errorf("a live line has no white dot: %s", got)
+	}
 }

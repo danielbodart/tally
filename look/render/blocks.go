@@ -245,10 +245,7 @@ func (r Renderer) block(bk view.Block) string {
 		for i, p := range bk.Parts[:bk.Count] {
 			lx := x + 12 + float64(i%2)*colW
 			base := top + float64(i/2)*22 + 16
-			dot := bk.Colors[i]
-			if dot == "" {
-				dot = stripGrey
-			}
+			dot := r.dotColour(bk.Tones[i])
 			b.WriteString(`<circle cx="` + jsfmt.N(lx+4) + `" cy="` + jsfmt.N(base-6) + `" r="4" fill="` + dot + `"/>`)
 			b.WriteString(r.plainText(ellipsize(r.M, jsfmt.Upper(p), 16, 500, colW-20, 0), lx+14, base, 16, 500, lcd.Muted, false))
 		}
@@ -345,4 +342,15 @@ func (r Renderer) tile(x float64, t view.Tile) string {
 		b.WriteString(rect(x-1, 16, 2, panelH-32, 1, stripGrey))
 	}
 	return b.String()
+}
+
+// dotColour gives the colour of the dot of a status line in a tone: the
+// colour of the state word of a key in that tone, with the theme's
+// colours and live style. "" is the idle tone.
+func (r Renderer) dotColour(tone string) string {
+	if tone == "" {
+		tone = "idle"
+	}
+	t, _, _, _ := r.presetTone(view.Face{Tone: tone})
+	return t.Sub
 }
