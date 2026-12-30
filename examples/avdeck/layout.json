@@ -111,7 +111,7 @@
       "states": {
         "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0A84FF", "subColor": "#FFFFFF"},
+        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#0A84FF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -168,7 +168,7 @@
       "states": {
         "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#FFFFFF"},
+        "live": {"sub": "LIVE", "tone": "active"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -225,7 +225,7 @@
       "states": {
         "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#FFFFFF"},
+        "live": {"sub": "LIVE", "tone": "active"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -331,7 +331,7 @@
       "states": {
         "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#E60012", "subColor": "#FFFFFF"},
+        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#E60012"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -377,7 +377,7 @@
       "states": {
         "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#C7D5E0", "subColor": "#FFFFFF"},
+        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#C7D5E0"},
         "default": {"sub": "READY", "tone": "dim"}
       }
     },
@@ -417,7 +417,7 @@
       "states": {
         "running": {"sub": "…", "blink": true},
         "failed": {"sub": "FAILED"},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0070D1", "subColor": "#FFFFFF"},
+        "live": {"sub": "LIVE", "tone": "active", "iconColor": "#0070D1"},
         "idle": {"sub": "OFF", "tone": "dim"},
         "standby": {"sub": "OFF", "tone": "dim"},
         "offline": {"sub": "OFFLINE", "tone": "dim"}
@@ -816,7 +816,7 @@
                     "label": "Sky",
                     "status": {"source": "key", "args": ["Sky"]},
                     "states": {
-                      "live": {"sub": "LIVE", "tone": "live"},
+                      "live": {"sub": "LIVE", "tone": "active"},
                       "on": {"sub": "ON"},
                       "warming": {"sub": "WARMING"},
                       "offline": {"sub": "OFFLINE", "tone": "dim"},
@@ -827,7 +827,7 @@
                   {
                     "label": "PC",
                     "status": {"source": "key", "args": ["PC"]},
-                    "states": {"live": {"sub": "LIVE", "tone": "live"}, "default": {"sub": "READY"}}
+                    "states": {"live": {"sub": "LIVE", "tone": "active"}, "default": {"sub": "READY"}}
                   }
                 ]
               }
@@ -837,5 +837,5 @@
       }
     }
   },
-  "theme": {"strip": {"progress": true}}
+  "theme": {"key": {"liveStyle": "outline"}, "colors": {"active": "#FFFFFF"}, "strip": {"progress": true}}
 }
