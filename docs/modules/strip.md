@@ -281,8 +281,38 @@ A failure has its own line, with the reason.
 - The state `running`: the key shows it while its action runs, such as `{"sub": "…", "blink": true}`.
 - The state `failed`: the key shows it after its action failed. See "A failed press".
 
+## Changes of the controls
+
+A turn of the controls dial changes the controls.
+With `"change": "slide"`, the strip slides to the new controls in 380 ms.
+With `"change": "none"`, the new controls show at once.
+
+These rules apply to a slide:
+
+- The slide is one movement of the strip. All the panels that change move up or down by the same amount, at the same time.
+- The controls block over dial 1 does not move. Only its text changes: the name, the place (such as "2/4") and the names above and below.
+- A panel with the same blocks in the old and the new controls does not move.
+- A panel that shows the small panel of its dial in the two controls does not move.
+- A panel that changes from blocks to the small panel of its dial, or back, moves with the others.
+- A turn to the right brings the new controls in from below. A turn to the left brings them in from above.
+
+Each frame is one image of the panels that change, from the first to the last.
+The deck gets it in one write, so the panels cannot change at different times.
+This is also true with `"none"`, for the big views and for the work queue.
+
 ## Speed on the Pi
 
-A slide draws a frame each 80 ms for 380 ms.
-On the Raspberry Pi 4, one frame of the 4 parts takes about 60 ms.
+A slide draws a frame each 40 ms for 380 ms: about 10 frames.
+tally keeps the pixels of the old and the new controls during the slide.
+Thus a frame only moves pixels and makes one JPEG.
+
+On the Raspberry Pi 4, these are the costs (`BenchmarkSlideFrame` and `BenchmarkStripControls` in `internal/surface`):
+
+| Work | Time |
+|---|---|
+| One frame of a slide over 3 panels (600 x 100) | about 8.5 ms |
+| One panel from its view to the JPEG | about 8 ms |
+
+The first frame of a slide also draws the new panels: about 25 ms for 3 panels.
+When the deck takes the frames slower than they come, tally drops the old frames. The newest frame always shows.
 If the slide is too slow, set `"change": "none"`.
