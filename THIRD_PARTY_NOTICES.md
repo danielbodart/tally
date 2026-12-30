@@ -21,7 +21,7 @@ The logos are trademarks of their owners: Sky, Google, Nintendo Switch and PlayS
 
 ## Bootstrap Icons
 
-- Icon: `nintendo-switch` (Bootstrap Icons `nintendo-switch`).
+- Icons: `nintendo-switch` (Bootstrap Icons `nintendo-switch`) and `pc` (Bootstrap Icons `pc-display`).
 - Source: Bootstrap Icons 1.13.2, <https://icons.getbootstrap.com>, <https://github.com/twbs/icons>.
 - Licence: MIT. The text follows.
 
@@ -51,4 +51,4 @@ THE SOFTWARE.
 
 ## tally
 
-The other icons are tally's own, under the MIT licence of tally: `monitor`, `power`, `bulb`, `back`, `up`, `down`, `left`, `right`, `ok` and `home`.
+The other icons are tally's own, under the MIT licence of tally: `monitor`, `power`, `bulb`, `back`, `up`, `down`, `left`, `right`, `ok`, `home`, `rewind`, `fast-forward`, `stop`, `play-pause`, `menu` and `info`.
