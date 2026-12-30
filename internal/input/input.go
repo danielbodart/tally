@@ -35,5 +35,8 @@ type Event struct {
 	Kind  Kind
 	Index int
 	Ticks int
-	At    time.Time
+	// X is the place of a StripTap from the left of the strip, in px
+	// (0 to 799). The controls of the strip find their block by it.
+	X  int
+	At time.Time
 }

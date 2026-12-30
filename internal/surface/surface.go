@@ -368,6 +368,7 @@ func (s *Surface) events(d Deck) {
 // them. A tap is on the panel x / theme.LCD().Segment, 0..3 only: write
 // uses the same width. Long taps, swipes and taps outside the four
 // segments give a Touch: it does not act, but it wakes a sleeping deck.
+// A tap also keeps its x, for the controls of the strip.
 func Map(e streamdeck.Event) (input.Event, bool) {
 	out := input.Event{Index: e.Index, At: e.At}
 	switch e.Kind {
@@ -387,7 +388,7 @@ func Map(e streamdeck.Event) (input.Event, bool) {
 			out.Kind, out.Index = input.Touch, -1
 			break
 		}
-		out.Kind, out.Index = input.StripTap, i
+		out.Kind, out.Index, out.X = input.StripTap, i, e.Pos.X
 	case streamdeck.LongTap, streamdeck.Swipe:
 		out.Kind, out.Index = input.Touch, -1
 	default:

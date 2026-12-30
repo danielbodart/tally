@@ -500,9 +500,9 @@ func TestEventMapping(t *testing.T) {
 		// A long tap and a swipe do not act, but they wake the deck.
 		{Kind: input.Touch, Index: -1, At: at},
 		{Kind: input.Touch, Index: -1, At: at},
-		{Kind: input.StripTap, Index: 0, At: at},
-		{Kind: input.StripTap, Index: 1, At: at},
-		{Kind: input.StripTap, Index: 3, At: at},
+		{Kind: input.StripTap, Index: 0, X: 0, At: at},
+		{Kind: input.StripTap, Index: 1, X: 399, At: at},
+		{Kind: input.StripTap, Index: 3, X: 799, At: at},
 		// A tap outside the four segments.
 		{Kind: input.Touch, Index: -1, At: at},
 	}
