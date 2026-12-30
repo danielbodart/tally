@@ -240,6 +240,8 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - The key of a failed press shows the failure, as on the deck. A failed hard key makes the remote vibrate.
 - When nothing is live, only the hard keys of the surface work.
 - Exit closes the trackpad and the keyboard. Back also closes the trackpad. On the keyboard, Back deletes.
+- The keyboard has a page of letters and signs that scrolls, and a page of numbers. A swipe goes from one to the other.
+- The computer must have the UK keyboard layout.
 - An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all mouse buttons.
 - The volume keys work while an app is open.
 
