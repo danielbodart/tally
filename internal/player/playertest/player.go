@@ -422,6 +422,7 @@ func (p *Player) walk(id wire.ID, visit func(wire.ID)) (keys wire.ID) {
 			for _, i := range pg.Items {
 				face(i.Face)
 				face(i.Alt)
+				face(i.Track)
 			}
 		}
 	}

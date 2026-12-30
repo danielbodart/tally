@@ -18,11 +18,11 @@ const (
 	// as much between them.
 	inset = 2
 
-	hardHold = 500 * time.Millisecond
 	// unit is the unit of the times of package wire.
 	unit = 20 * time.Millisecond
 
-	maxPages, maxItems = 8, 255
+	// maxItems fit in a block.
+	maxPages, maxItems = 8, 200
 	// maxDrawn is how many drawings stay in memory.
 	maxDrawn = 1000
 )
@@ -109,7 +109,7 @@ func (d *drawer) book(v view.Book) (b book, ok bool) {
 	}
 	for _, p := range pages {
 		id, err := add(b.blocks, d.page(p, b.blocks).Bytes())
-		if err != nil { // 255 items fit in a block
+		if err != nil { // maxItems fit in a block
 			d.once("page %d: %v", p.Name, err)
 			return book{}, false
 		}
@@ -130,7 +130,7 @@ func millis(v float64) time.Duration { return time.Duration(v * float64(time.Mil
 
 func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 	l := d.r.Layout
-	p := wire.Page{Name: v.Name, Hold: units(millis(l.Gestures.LongPress)),
+	p := wire.Page{Name: v.Name, Hold: units(millis(l.Gestures.LongPress)), HoldFrom: units(millis(l.Gestures.HoldFrom)), Lap: units(view.RunningLap),
 		BlinkOn: units(millis(l.Blink.On)), BlinkOff: units(millis(l.Blink.Off)), Bar: view.TitleHeight}
 	where := "page " + strconv.Itoa(int(v.Name))
 	if v.Title != "" {
@@ -184,11 +184,18 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 			}
 		}
 	}
+	grows := func(r ring, m wire.Motion) {
+		if alt(draw(r), m); out.Track == 0 {
+			r.part = start
+			out.Track = d.face(where, draw(r), blocks)
+		}
+	}
 	if v.Running {
-		alt(draw(lapRing), wire.Lap)
+		grows(lapRing, wire.Lap)
+		out.Ring = v.Ring
 	}
 	if v.Hold {
-		alt(draw(holdRing), 0)
+		grows(holdRing, 0)
 		out.Motion |= wire.Holdable // also with the ring of Running
 	}
 	if v.Cap == "" && v.Step == nil && v.Face.Blinks() {
@@ -283,7 +290,7 @@ func (d *drawer) keys(keys []view.HardKey) wire.Keys {
 			d.once("a book has at most 255 hard keys, not %d", len(keys))
 			break
 		}
-		w := wire.Key{Code: k.Code, Hold: units(hardHold)}
+		w := wire.Key{Code: k.Code, Hold: units(millis(d.r.Layout.Gestures.LongPress))}
 		for flag, on := range map[wire.KeyFlags]bool{wire.KeyShort: k.Short, wire.KeyLong: k.Long, wire.KeyRepeats: k.Repeats} {
 			if on {
 				w.Flags |= flag

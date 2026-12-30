@@ -34,9 +34,9 @@ class Blocks(dict):
 
     def page(self, name, title, items, height=None, bar=26):
         """items: (face, x, y, touch, motion, second face)"""
-        b = b"".join(struct.pack("<IIHHBB", self.faces[f], self.faces[alt] if alt else 0, x, y, touch, motion) for f, x, y, touch, motion, alt in items)
+        b = b"".join(struct.pack("<IIIHHBBB", self.faces[f], self.faces[alt] if alt else 0, 0, x, y, touch, motion, touch) for f, x, y, touch, motion, alt in items)
         height = height or max(y for _, _, y, *_ in items) + 118
-        return self.add(struct.pack("<BBBBBBHI", name, 50, 30, 20, bar, len(items), height, self.faces[title]) + b)
+        return self.add(struct.pack("<BBBBBBBBHI", name, 50, 10, 30, 20, 50, bar, len(items), height, self.faces[title]) + b)
 
     def book(self, pages, keys=(), turn=0, open_=0, stay=False):
         """keys: (code, flags, hold in 20 ms, protocol, frames, signal)"""

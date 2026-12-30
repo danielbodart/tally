@@ -18,10 +18,6 @@ import (
 const (
 	// busyFrom is the time after which a press that still runs shows.
 	busyFrom = 200 * time.Millisecond
-	// busyLap is the time of one lap of the ring. It starts at the top
-	// centre and goes clockwise. A player draws the ring by itself, with the
-	// same time: lap_us in remote/src/player.zig.
-	busyLap = time.Second
 	// minRing is the ring at the start of a lap: only the faint track.
 	minRing = 0.0001
 )
@@ -29,7 +25,7 @@ const (
 // lapAt gives the ring of a wait that shows for a time, more than 0 and less
 // than 1.
 func lapAt(d time.Duration) float64 {
-	return max(float64(d%busyLap)/float64(busyLap), minRing)
+	return max(float64(d%view.RunningLap)/float64(view.RunningLap), minRing)
 }
 
 // begin tells that a press of the key starts.

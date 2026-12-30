@@ -95,6 +95,7 @@ pub const Store = struct {
                 const item = page.items.at(i);
                 if (item.face != 0) try s.eachOfFace(item.face, v);
                 if (item.alt != 0) try s.eachOfFace(item.alt, v);
+                if (item.track != 0) try s.eachOfFace(item.track, v);
             }
         }
     }

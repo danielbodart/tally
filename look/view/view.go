@@ -3,7 +3,11 @@
 // Every type is comparable with ==.
 package view
 
-import "github.com/danielbodart/tally/look/theme"
+import (
+	"time"
+
+	"github.com/danielbodart/tally/look/theme"
+)
 
 // The words of the work: a small closed set, for the keys and for the
 // steps. Each place sets the case of the letters.
@@ -14,6 +18,10 @@ const (
 	SkippedWord = "skipped"
 	FailedWord  = "failed"
 )
+
+// RunningLap is the time of one lap of the ring round what runs. It starts at
+// the top centre and goes clockwise.
+const RunningLap = time.Second
 
 // KeyArea is where the face goes in the key's 120 x 120 image. The face
 // is Inset smaller on each side and then moved by X and Y. All else is

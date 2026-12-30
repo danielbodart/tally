@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
+	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
 )
 
@@ -188,6 +189,29 @@ func TestProgressAndAnApp(t *testing.T) {
 	p.advance(p.e.holdFor())
 	if !slices.Equal(p.titles(), []string{"Sources", "PC"}) || p.open() != "PC" {
 		t.Errorf("after the press: %q, open %q", p.titles(), p.open())
+	}
+}
+
+// A key with a state that means work, and with no entry for it, shows the same
+// face with the ring on the deck and on the player. Each item has its own ring.
+func TestTheSurfacesShowTheSameRunningKey(t *testing.T) {
+	p := newPlayerRig(t, workConfig)
+	p.at("warming")
+	deck, i := p.face(0), p.book().Pages[0].Items[0]
+	if deck.Sub != view.RunningWord || deck.Tone != theme.RunningTone || !near(deck.Hold, minRing) || deck.RingTone != theme.RunningTone {
+		t.Errorf("the deck shows %+v", deck)
+	}
+	if i.Face.Sub != deck.Sub || i.Face.Tone != deck.Tone || !i.Running || i.Face.Hold != 0 {
+		t.Errorf("the player shows %+v", i)
+	}
+	rings := map[byte]bool{0: true, workRing: true}
+	for _, pg := range p.book().Pages {
+		for _, i := range pg.Items {
+			if i.Ring != 0 && rings[i.Ring] {
+				t.Errorf("two items have the ring %d", i.Ring)
+			}
+			rings[i.Ring] = true
+		}
 	}
 }
 

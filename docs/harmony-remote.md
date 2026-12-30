@@ -242,6 +242,7 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 ### The keys, the failures and the apps
 
 - A key that runs looks as on the deck: the word RUNNING, its colour, the dot and the ring. See "What runs" in the README.
+- The times of a hold are those of the theme (`theme.gestures`), for an item and for a hard key.
 - The key of a failed press shows the failure, as on the deck. A failed hard key makes the remote vibrate.
 - When nothing is live, only the hard keys of the surface work.
 - Exit closes the trackpad and the keyboard. Back also closes the trackpad. On the keyboard, Back deletes.
@@ -254,14 +255,15 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 
 This page has the steps of the press that runs, one below the other. It is the work queue of the strip of the deck: the same steps, in the same order, for the same time.
 Only the layout differs: the steps are rows. When a step goes, the rows below it move up.
-It needs `theme.strip.progress`, as the strip does.
+With no `theme.strip.progress`, it shows only a press that failed, as the strip does.
 
-- A press of a source on the remote opens the page.
+- Each press on the remote with more than one step opens the page: a key, a hold, an item, a hard key such as Power.
+- While such a press runs, the display stays on.
 - A step that is done goes after `theme.strip.holdMs`. When the last one goes, the remote goes back to the page before it.
 - After a failure, the page stays until a tap or a hard key, but not longer than the mark on the key (`theme.strip.failMs`).
   A swipe goes away from it. The page itself stays until then.
 - If a person swipes away while the press runs, nothing pulls them back.
-- A press on the deck, or of a key that is no source, adds the page and does not open it.
+- A press on the deck adds the page and does not open it.
 - Four steps fit on the screen. If there are more, the last row is "+N", as on the strip.
 
 ### The trackpad and the swipe
@@ -341,7 +343,7 @@ The remote keeps these things, and tally names them by an id:
 | Shape | The outline of one filled area: an icon, a letter, the border of a key | 16 to 800 bytes, about 110 on average |
 | Face | A list of shapes, each with a place and a colour | About 60 bytes (an estimate) |
 | Book | The pages, the table of the hard keys, and the flag `Stay`, which keeps the display on | 13 to 41 bytes |
-| Page | A list of faces, each with a place, a scroll range, and an id for a touch | Some bytes for each face |
+| Page | A list of faces, each with a place, a scroll range, and an id for a touch. The times of a hold, a blink and a lap | Some bytes for each face |
 
 - tally makes the shapes from its own SVG (`look/render/raster/vector.go`). The remote gets no SVG and no font.
 - The id of a shape comes from its bytes. The remote asks only for a shape that it does not have. Thus each letter goes over the radio once.

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/danielbodart/tally/jsfmt"
+	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
 	"github.com/danielbodart/tally/look/theme"
 	"github.com/danielbodart/tally/look/view"
@@ -61,25 +62,27 @@ func (d *drawer) centred(s string, x, y, size float64, weight int, color string)
 	return text(s, x-d.r.M.Width(s, size, weight, 0)/2, y, size, 0, weight, color)
 }
 
-// ring tells which whole ring a picture has. The player shows the part of it
-// that it needs.
-type ring int
+// ring is the ring of a picture: the faint track, and the part of the ring over
+// it. The player gets the start and the whole ring, and shows the part that it
+// needs.
+type ring struct {
+	part float64 // 0 is no ring
+	tone string  // "" is the colour of a hold
+}
 
-const (
-	noRing   ring = iota
-	holdRing      // it grows while a finger holds the item
-	lapRing       // it goes round what runs
+// start is a ring that begins: only the track and the round end of the line.
+const start = 0.0001
+
+var (
+	noRing   = ring{}
+	holdRing = ring{part: 1}                          // it grows while a finger holds the item
+	lapRing  = ring{part: 1, tone: theme.RunningTone} // it goes round what runs
 )
 
 // key draws a face as the deck does, on w x h px. It can be wider than it is
 // high.
 func (d *drawer) key(f view.Face, w, h int, ring ring) drawing {
-	switch ring {
-	case holdRing:
-		f.Hold, f.RingTone = 1, ""
-	case lapRing:
-		f.Hold, f.RingTone = 1, theme.RunningTone
-	}
+	f.Hold, f.RingTone = ring.part, ring.tone
 	fw, fh := max(1, w-2*inset), max(1, min(w, h)-2*inset)
 	return drawing{svg: d.r.WideFace(f, fw, fh), w: w, h: h, x: (w - fw) * raster.VectorUnit / 2, y: (h - fh) * raster.VectorUnit / 2}
 }
@@ -87,11 +90,7 @@ func (d *drawer) key(f view.Face, w, h int, ring ring) drawing {
 // step draws a row of the work queue.
 func (d *drawer) step(s view.StepRow, w, h int, ring ring) drawing {
 	const at = inset * raster.VectorUnit
-	lap := 0.0
-	if ring == lapRing {
-		lap = 1
-	}
-	return drawing{svg: d.r.Step(s, max(1, w-2*inset), max(1, h-2*inset), lap), w: w, h: h, x: at, y: at}
+	return drawing{svg: d.r.Step(s, max(1, w-2*inset), max(1, h-2*inset), ring.part), w: w, h: h, x: at, y: at}
 }
 
 // cap draws a small key with a text.
@@ -110,9 +109,15 @@ func (d *drawer) cap(v view.Item, ring ring) drawing {
 	}
 	body := rect(capGap, capGap, w-2*capGap, h-2*capGap, capRadius, fill(bg)) +
 		d.centred(v.Cap, w/2, h/2+size*0.35, size, weight, ink)
-	if ring == holdRing {
-		in := capGap + capRing/2
-		body += rect(in, in, w-2*in, h-2*in, capRadius-capRing/2, `fill="none" stroke="`+d.r.Layout.Colors.WarnColor()+`" stroke-width="`+n(capRing)+`"`)
+	if ring.part > 0 {
+		line := func(paint string) string {
+			in := capGap + capRing/2
+			return rect(in, in, w-2*in, h-2*in, capRadius-capRing/2, `fill="none" stroke-width="`+n(capRing)+`" `+paint)
+		}
+		body += line(`stroke="` + ink + `" stroke-opacity="` + n(render.RingTrack) + `"`)
+		if ring.part == 1 {
+			body += line(`stroke="` + d.r.Layout.Colors.WarnColor() + `"`)
+		}
 	}
 	return svg(v.W, v.H, body)
 }

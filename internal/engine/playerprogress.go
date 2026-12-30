@@ -14,6 +14,8 @@ import "github.com/danielbodart/tally/look/view"
 const (
 	// progressPage is the name of the page: see appPage.
 	progressPage = appPage - 1
+	// workRing is the ring of all the rows that run, as on the deck.
+	workRing = 1
 	// rowSize is the height of a row: workPlaces rows are one screen.
 	rowSize = screenH / workPlaces
 )
@@ -73,7 +75,7 @@ func (p *player) progressView() view.Page {
 	pg := view.Page{Name: progressPage, Title: "Progress"}
 	row := func(s view.StepRow, runs bool) {
 		n := len(pg.Items)
-		it := view.Item{Y: n * rowSize, W: view.BookWidth, H: rowSize, Step: &s, Running: runs}
+		it := view.Item{Y: n * rowSize, W: view.BookWidth, H: rowSize, Step: &s, Running: runs, Ring: workRing}
 		if w.failed {
 			it.ID = byte(n + 1) // a tap closes the page
 		}

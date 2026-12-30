@@ -29,9 +29,9 @@ var (
 	}
 	blocks = []interface{ Bytes() []byte }{
 		Book{Turn: 3, Open: 1, Keys: 0x01020304, Flags: Stay, Pages: []ID{0x11121314, 0x21222324}},
-		Page{Name: 2, Hold: 50, BlinkOn: 30, BlinkOff: 20, Bar: 26, Height: 480, Title: 0x31323334, Items: []Item{
+		Page{Name: 2, Hold: 50, HoldFrom: 10, BlinkOn: 30, BlinkOff: 20, Lap: 40, Bar: 26, Height: 480, Title: 0x31323334, Items: []Item{
 			{Face: 0x41424344, X: 2, Y: 122, Touch: 1},
-			{Face: 0x51525354, Alt: 0x61626364, X: 122, Y: 362, Touch: 2, Motion: Lap | Holdable},
+			{Face: 0x51525354, Alt: 0x61626364, Track: 0x65666768, X: 122, Y: 362, Touch: 2, Motion: Lap | Holdable, Ring: 5},
 		}},
 		Face{Width: 116, Height: 114, Shapes: []Placed{{Shape: 0x71727374, X: -8, Y: 900, Color: 0xf79e, Alpha: 200}}},
 		Keys{{Code: 116, Flags: KeyLong, Hold: 50}, {Code: 412, Flags: KeyShort | KeyRepeats, Hold: 25, Protocol: IRSky, Frames: 3, Signal: 0x0081683}},

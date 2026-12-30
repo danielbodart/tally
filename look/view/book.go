@@ -50,6 +50,9 @@ type Item struct {
 	// Running tells that the item runs: the ring of theme.RunningTone goes
 	// round it.
 	Running bool
+	// Ring is the number of that ring. It starts at the top in the first book
+	// that has it. Items with the same number go round together.
+	Ring byte
 }
 
 // StepRow is an entry of the work queue. Title, on the first row, names

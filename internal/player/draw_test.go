@@ -97,12 +97,15 @@ func TestMotions(t *testing.T) {
 			r := newRig(t)
 			p, b := r.one(view.Page{Items: []view.Item{c.item}})
 			i := p.Items[0]
-			if i.Motion != c.want || (i.Alt != 0) != (c.want != 0) || i.Alt == i.Face {
+			if i.Motion != c.want || (i.Alt != 0) != (c.want != 0) || i.Alt == i.Face || (i.Track != 0) != (c.ring != 0) {
 				t.Fatalf("motion %b, alt %x of face %x; want motion %b", i.Motion, i.Alt, i.Face, c.want)
 			}
 			if c.ring != 0 {
 				if s := r.placed(b, i.Alt); s[len(s)-1].Color != c.ring {
 					t.Errorf("ring %04x, want %04x", s[len(s)-1].Color, c.ring)
+				}
+				if i.Track == i.Face || i.Track == i.Alt {
+					t.Errorf("the track %x is the face %x or the full ring %x", i.Track, i.Face, i.Alt)
 				}
 			}
 			if len(r.lines) > 0 {
@@ -248,6 +251,18 @@ func TestPages(t *testing.T) {
 	}
 	if len(r.lines) != 1 {
 		t.Errorf("log %q", r.lines)
+	}
+}
+
+// An item and a hard key use the gesture times of the theme.
+func TestTheTimesOfTheTheme(t *testing.T) {
+	r := newRig(t)
+	r.r.Layout.Gestures.LongPress, r.r.Layout.Gestures.HoldFrom = 800, 300
+	if p, _ := r.one(view.Page{Name: 1}); p.Hold != 40 || p.HoldFrom != 15 || p.Lap != 50 {
+		t.Errorf("page %+v", p)
+	}
+	if k := r.keys([]view.HardKey{{Code: 1, Long: true}}); k[0].Hold != 40 {
+		t.Errorf("hard key %+v", k)
 	}
 }
 

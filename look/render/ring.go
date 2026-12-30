@@ -14,10 +14,10 @@ import (
 // ring shows faintly, so the end is clear.
 
 // The ring has the width of the theme's key border (Key.Border), with
-// its centre line half of that from the edge. ringTrack is
+// its centre line half of that from the edge. RingTrack is
 // the opacity of the faint ring.
 const (
-	ringTrack = 0.18
+	RingTrack = 0.18
 	// ringContrast is the least contrast of a colour on the face for the
 	// ring to use it.
 	ringContrast = 3.0
@@ -42,7 +42,7 @@ func ringSVG(p, w, h, radius, width float64, track, ring string) string {
 	r := math.Max(0, radius-inset)
 	full := ringPath(1, w, h, r, inset)
 	var b strings.Builder
-	b.WriteString(`<path d="` + full + `" fill="none" stroke="` + track + `" stroke-opacity="` + jsfmt.String(ringTrack) +
+	b.WriteString(`<path d="` + full + `" fill="none" stroke="` + track + `" stroke-opacity="` + jsfmt.String(RingTrack) +
 		`" stroke-width="` + jsfmt.String(width) + `"/>`)
 	if p <= 0 {
 		return b.String()

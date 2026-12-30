@@ -59,6 +59,8 @@ type player struct {
 	// opens at a new turn, and when the page that it shows goes.
 	turn, open byte
 	progress   progress
+	// rings counts the rings of the items: see view.Item.
+	rings byte
 
 	// repeating counts the presses that run of each hard key.
 	repeating map[uint16]int
@@ -87,7 +89,7 @@ func (e *Engine) newPlayers() {
 }
 
 func newPlayer(e *Engine, cfg *config.Surface, out Player) *player {
-	p := &player{e: e, cfg: cfg, out: out, repeating: map[uint16]int{}}
+	p := &player{e: e, cfg: cfg, out: out, repeating: map[uint16]int{}, rings: workRing}
 	p.nav = stepper{e: e, keep: true, run: func(title string, a core.ActionRef) { p.run(title, a, nil) }}
 	p.initPages()
 	p.open = p.home.name

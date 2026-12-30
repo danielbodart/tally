@@ -48,14 +48,15 @@ const Stay BookFlags = 1
 
 // Page is one screen, or more than one with a scroll.
 //
-// The bytes: Name, Hold, BlinkOn, BlinkOff, Bar, the count of items,
-// Height, Title, then the items.
+// The bytes: Name, Hold, HoldFrom, BlinkOn, BlinkOff, Lap, Bar, the count of
+// items, Height, Title, then the items.
 type Page struct {
 	// Name is the same number for the same page when its content changes.
 	Name byte
-	// Hold is how long a finger holds an item for a Hold event. BlinkOn and
-	// BlinkOff are the times of a blink. The unit is 20 ms.
-	Hold, BlinkOn, BlinkOff byte
+	// Hold is how long a finger holds an item for a Hold event, and HoldFrom
+	// when the ring of the hold starts. BlinkOn and BlinkOff are the times of
+	// a blink, and Lap is one lap of a ring. The unit is 20 ms.
+	Hold, HoldFrom, BlinkOn, BlinkOff, Lap byte
 	// Bar is the height of the title at the bottom of the screen. It does
 	// not scroll. With two pages or more, the player draws a dot for each at
 	// its right end.
@@ -73,11 +74,12 @@ type Motion byte
 const (
 	// Blink shows Face for BlinkOn, then Alt for BlinkOff.
 	Blink Motion = 1 << iota
-	// Lap uncovers the edge of Alt over Face, clockwise from the top centre,
-	// once a second, again and again.
+	// Lap uncovers the edge of Alt over Track, clockwise from the top centre,
+	// in the time Lap, again and again.
 	Lap
 	// Holdable gives a Hold event after the time Hold, and uncovers the edge
-	// of Alt in that time. A shorter touch gives a Tap.
+	// of Alt over Track from the time HoldFrom until then. A shorter touch
+	// gives a Tap.
 	Holdable
 	// Pad is a trackpad: it gives Pointer messages and no Event, and it
 	// takes the swipe and the scroll.
@@ -86,12 +88,17 @@ const (
 
 // Item is a face at a place on a page.
 //
-// The bytes: Face, Alt, X, Y, Touch, Motion.
+// The bytes: Face, Alt, Track, X, Y, Touch, Motion, Ring.
 type Item struct {
 	Face, Alt ID // Alt is 0 with no motion that needs it
+	Track     ID // Face with the faint ring under a ring that grows, or 0
 	X, Y      uint16
 	Touch     byte // what an Event gives back; 0 takes no finger
 	Motion    Motion
+	// Ring is the number of a ring that laps. It starts at the top in the
+	// first book that has it, and goes on in the next ones. Items with the
+	// same number go round together.
+	Ring byte
 }
 
 // Face is a picture made of shapes, from back to front, on black.
@@ -156,8 +163,8 @@ const (
 )
 
 const (
-	bookHead, pageHead, faceHead, keysHead = 9, 12, 5, 1
-	itemSize, placedSize, keySize          = 14, 11, 10
+	bookHead, pageHead, faceHead, keysHead = 9, 14, 5, 1
+	itemSize, placedSize, keySize          = 19, 11, 10
 	pageSize                               = 4
 )
 
@@ -171,11 +178,11 @@ func (v Book) Bytes() []byte {
 }
 
 func (v Page) Bytes() []byte {
-	b := []byte{v.Name, v.Hold, v.BlinkOn, v.BlinkOff, v.Bar, byte(len(v.Items))}
+	b := []byte{v.Name, v.Hold, v.HoldFrom, v.BlinkOn, v.BlinkOff, v.Lap, v.Bar, byte(len(v.Items))}
 	b = le.AppendUint32(le.AppendUint16(b, v.Height), uint32(v.Title))
 	for _, i := range v.Items {
-		b = le.AppendUint32(le.AppendUint32(b, uint32(i.Face)), uint32(i.Alt))
-		b = append(le.AppendUint16(le.AppendUint16(b, i.X), i.Y), i.Touch, byte(i.Motion))
+		b = le.AppendUint32(le.AppendUint32(le.AppendUint32(b, uint32(i.Face)), uint32(i.Alt)), uint32(i.Track))
+		b = append(le.AppendUint16(le.AppendUint16(b, i.X), i.Y), i.Touch, byte(i.Motion), i.Ring)
 	}
 	return b
 }
@@ -230,15 +237,15 @@ func ParsePage(b []byte) (Page, error) {
 	if len(b) < pageHead {
 		return Page{}, ErrBlock
 	}
-	rest, err := list(b, pageHead, int(b[5]), itemSize)
+	rest, err := list(b, pageHead, int(b[7]), itemSize)
 	if err != nil {
 		return Page{}, err
 	}
-	v := Page{Name: b[0], Hold: b[1], BlinkOn: b[2], BlinkOff: b[3], Bar: b[4], Height: le.Uint16(b[6:]), Title: ID(le.Uint32(b[8:]))}
+	v := Page{Name: b[0], Hold: b[1], HoldFrom: b[2], BlinkOn: b[3], BlinkOff: b[4], Lap: b[5], Bar: b[6], Height: le.Uint16(b[8:]), Title: ID(le.Uint32(b[10:]))}
 	for ; len(rest) > 0; rest = rest[itemSize:] {
 		v.Items = append(v.Items, Item{
-			Face: ID(le.Uint32(rest)), Alt: ID(le.Uint32(rest[4:])),
-			X: le.Uint16(rest[8:]), Y: le.Uint16(rest[10:]), Touch: rest[12], Motion: Motion(rest[13]),
+			Face: ID(le.Uint32(rest)), Alt: ID(le.Uint32(rest[4:])), Track: ID(le.Uint32(rest[8:])),
+			X: le.Uint16(rest[12:]), Y: le.Uint16(rest[14:]), Touch: rest[16], Motion: Motion(rest[17]), Ring: rest[18],
 		})
 	}
 	return v, nil

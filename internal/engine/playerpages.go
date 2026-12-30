@@ -38,6 +38,7 @@ type playerItem struct {
 	// model is the key, or nil; app the app, or nil.
 	model *keyModel
 	app   *module.App
+	ring  byte
 
 	// now is the state of the status of the block.
 	now state.State
@@ -90,7 +91,8 @@ func (p *player) initPages() {
 func (p *player) newItems(items []config.SurfaceItem, y int) []*playerItem {
 	var out []*playerItem
 	for _, c := range items {
-		i := &playerItem{p: p, cfg: c}
+		p.rings++
+		i := &playerItem{p: p, cfg: c, ring: p.rings}
 		i.warn = warner{e: p.e, redraw: p.show}
 		switch {
 		case c.Key != "":
@@ -181,7 +183,7 @@ func (i *playerItem) view() view.Item {
 	case i.model != nil:
 		f := i.model.face(0)
 		long, _ := i.model.gestures()
-		return view.Item{Face: f, Hold: long, Running: i.model.showsRunning(f)}
+		return view.Item{Face: f, Hold: long, Running: i.model.showsRunning(f), Ring: i.ring}
 	case i.app != nil:
 		return view.Item{Face: i.blockFace(i.cfg.Label, view.Face{Icon: i.cfg.Icon})}
 	case i.cfg.Block.Kind == view.BlockCycle:
