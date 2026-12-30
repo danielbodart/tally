@@ -256,6 +256,8 @@ A failed status shows the default state, and tally writes the failure to the jou
 | `{"wait": {"source": "media", "state": "paused", "timeout": "2s"}}` | Waits until the source shows the state. At the timeout, the wait fails. |
 | `{"wait": {"source": {"cmd": ["studio", "video", "status"]}, "state": "on", "every": "2s"}}` | The same, and runs the status again every 2 s during the wait. |
 | `{"if": {"source": ..., "state": "on"}, "then": action, "else": action}` | Runs `then` if the source shows the state now, else runs `else`. `else` is optional. See [Conditions](#conditions). |
+| `{"task": "Sky on", "do": [action, ...]}` | Runs the actions one after the other, as `then`. The work queue on the strip shows them as one task. See [Tasks](#tasks). |
+| `{"each": ["sky", "bluray"], "except": "sky", "do": action}` | Runs a copy of the action for each item, at the same time, as `all`. See [Each](#each). |
 
 The actions of tally:
 
@@ -299,6 +301,42 @@ An `if` runs an action only when a source has a state. Use it for a device whose
 - `then` is the action to run when the test holds. `else` is the action to run when the test does not hold. `else` is optional. Each one is one action. To run more actions, use a `then` list in it.
 
 The test reads the state of the source now. If the source has no state yet, the test waits for its first state, with no timeout. The test is the first step of the `if`. The step that does not run shows as skipped on the strip. If the test cannot read its source, it fails, and no step runs. In the journal, the steps of an `if` have the places `if[0]` (the test), `if[1]` (`then`) and `if[2]` (`else`).
+
+#### Tasks
+
+A task gives a name to a group of steps, such as "Sky on". The work queue on the strip shows the task as one entry. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
+
+```json
+{
+  "task": "Sky on",
+  "do": [
+    { "action": "ir.send", "args": ["sky", "power"] },
+    { "wait": { "source": { "source": "cec.power", "args": ["sky"] }, "state": "on", "timeout": "120s" } }
+  ]
+}
+```
+
+- `task` is the name. It can use the vars of the action, such as `{value}`.
+- `do` is a list of actions. They run one after the other, as in `then`.
+- The steps need not be alike. Here the IR code has no check, and the wait checks it. The task is done when the wait is done.
+- A task cannot hold another task.
+
+#### Each
+
+`each` runs one action for each item of a list, at the same time.
+
+```json
+{
+  "each": [{ "item": "sky", "name": "Sky" }, { "item": "bluray", "name": "Blu-ray" }],
+  "except": "sky",
+  "do": { "task": "{name} standby", "do": [{ "action": "cec.standby", "args": ["{item}"] }] }
+}
+```
+
+- An item is a string, or an object of strings with the field `item`.
+- tally makes a copy of `do` for each item. In the copy, `{item}` and each field of the item become their values.
+- `except` is a value of `item`, or a list of values. These items get no copy.
+- tally makes the copies when it reads the config. The other vars, such as `{value}`, stay for the run.
 
 ### Keys
 
@@ -893,7 +931,7 @@ While the configuration mode shows, the mode controls the brightness. The action
 The strip can show one view over the four panels for a short time. The view shows the steps of a press: of a key (`press`, `longPress` or `doubleTap`), of a dial, or the select of a list dial. A turn shows no view. Only a composite action shows a view: an `all` or a `then` with two steps or more, or an `if`. A single action that fails shows the warn face of its key, as before.
 
 - **Error.** After a composite press fails, the strip shows each step of the action with its status. The bottom line shows the step that failed and why: the last line of its error output. A touch on the strip or a push of a dial removes the view, and does nothing else. A turn of a dial removes the view and turns the dial. Else the view goes after `theme.strip.errorMs`.
-- **Progress.** While a composite press runs, the strip shows each step: waiting, running, done or failed. The bottom line shows the step that runs. When the action ends with no failure, the view goes. A failure shows the error view. A touch or a push of a dial removes the view.
+- **Progress.** While a composite press runs, the strip shows the work queue: a block for each task. A task that ends well goes after `theme.strip.holdMs`. A failure stays until a touch. A touch, a push or a turn of a dial removes the view. See "The work queue" in [`docs/modules/strip.md`](docs/modules/strip.md).
 
 The marks of the steps: a green dot is done, an amber dot failed, a blue ring runs, a grey ring waits, and a grey ring with a line did not run because a step before it failed.
 

@@ -18,12 +18,15 @@ Each dial has 2 units above it.
 
 A tap runs the block under the finger.
 
+A dial with no block over its 2 units shows its small panel, such as the volume.
+A tap on that panel acts as a push of its dial.
+
 ## The `strip` section
 
 ```json
 "strip": {
   "change": "slide",
-  "dials": true,
+  "quickAccess": true,
   "sources": {
     "bluray": {
       "label": "Blu-ray",
@@ -45,11 +48,11 @@ A tap runs the block under the finger.
 | Field | What it is |
 |---|---|
 | `change` | `"slide"` (default): new controls slide in. `"none"`: new controls show at once. |
-| `dials` | `true` adds the controls "Dials" before the first controls of each source. See below. The default is `false`. |
+| `quickAccess` | `true` adds the controls "Quick access" before the first controls of each source. See below. The default is `false`. |
 | `sources` | An object from a source id to its controls. The order is the order of the test. |
 | `sources.<id>.label` | The name on the controls block. The default is the id. |
 | `sources.<id>.when` | The strip shows these controls while the source has the state. |
-| `sources.<id>.controls` | A list of controls. Each has a `name`, a list of `blocks` or a `dpad`, and an optional `note`. |
+| `sources.<id>.controls` | A list of controls. Each has a `name`, a list of `blocks` or a `navigation`, and an optional `note`. |
 
 tally tests the sources in order. The first source whose `when` holds wins.
 A source with no `when` is the fallback. Put it last.
@@ -78,25 +81,29 @@ Each block also has `span` and `note`.
 
 When an action fails, the block shows a warning border.
 
-## The Dials controls
+## Quick access
 
-With `"dials": true`, each source has the controls "Dials" one step before its first controls.
-The strip then shows the small panels of the dials: the volume, the list of inputs and the brightness.
-The dials and the taps then act as on a deck with no strip controls. A turn shows no big view.
-A source starts on the controls after "Dials". `controls.first` also goes there.
+With `"quickAccess": true`, each source has the controls "Quick access" one step before its first controls.
+"Quick access" has only the controls block over dial 1.
+Thus the other dials show their small panels: the volume, the list of inputs and the brightness.
+A source starts on the controls after "Quick access". `controls.first` also goes there.
 
-## The D-pad
+The controls block shows the name of the source, the place of the controls, such as "2/4", and the name of the controls.
+Above and below the name, it shows the names of the controls one turn back and one turn on.
 
-A controls with `dpad` gives two dials to the navigation of a device:
+## Navigation
+
+A controls with `navigation` gives dials 3 and 4 to the navigation of a device:
 
 - Dial 3: a turn steps up and down. A push is OK.
 - Dial 4: a turn steps left and right. A push is Back.
 
-A turn to the right steps down or right. The strip labels the two dials.
+A turn to the right steps up or right, as a turn to the right turns a level up.
+The strip labels the two dials. Dial 2 has no block, so it shows its small panel.
 When other controls show, the two dials do their usual work again.
 
 ```json
-{"name": "D-pad", "dpad": {
+{"name": "Navigation", "navigation": {
   "up": {"action": "ir.send", "args": ["sky", "up"]},
   "down": {"action": "ir.send", "args": ["sky", "down"]},
   "left": {"action": "ir.send", "args": ["sky", "left"]},
@@ -106,7 +113,7 @@ When other controls show, the two dials do their usual work again.
   "rate": 4}}
 ```
 
-| Field | What it is |
+| Field | What it does |
 |---|---|
 | `up`, `down`, `left`, `right`, `ok`, `back` | The action of each step. All six are necessary. |
 | `rate` | The most steps a second that go to the device. 0.5 to 50. The default is 4. |
@@ -116,7 +123,7 @@ The steps follow the rule of [`av-control.md`](../av-control.md), "Navigation st
 - A step goes at once if the rate lets it. Faster steps wait in a queue.
 - When the dial stops for 250 ms, every step that waits drops.
   A turn the other way, a push, or other controls also drop them.
-- The journal gives each step that goes, and the number of steps that drop.
+- The journal gives each step that goes, and the number of steps that drop, such as `Sky navigation: ir.send sky up: sent, no check`.
   Use these lines to measure the rate of a device.
 
 ## The controls dial
@@ -137,6 +144,8 @@ Two built-in actions move through the controls:
 ## Big views
 
 A dial with `big` shows a large view over all of the strip when you turn it or push it.
+This is so in every controls. When the view closes, the strip shows the controls again, with the small panel of the dial.
+The small panel does not move while the big view shows.
 
 ```json
 "big": {"holdMs": 2000, "detail": "{db} dB", "hint": "Push: mute", "icon": "bulb"}
@@ -144,7 +153,7 @@ A dial with `big` shows a large view over all of the strip when you turn it or p
 
 | Field | Default | What it is |
 |---|---|---|
-| `holdMs` | 2000 | The view closes this time after the last turn. 500 to 60000. |
+| `holdMs` | `theme.strip.holdMs` (2000) | The view closes this time after the last turn. 500 to 60000. |
 | `detail` | none | A small line under the bar. It can use the fields of the state. |
 | `hint` | none | A small line at the right, such as "Push: mute". |
 | `icon` | none | An icon beside the value. |
@@ -170,23 +179,35 @@ A list can have static items:
 ## The work queue
 
 When `theme.strip.progress` is on, a key with more than one step shows a work queue on the strip.
-The queue has a heading and a chip for each step. Steps that are done collapse into one chip.
+The queue has a block for each task. A block is 2 units wide, the size of a tile of the input view.
+The blocks go from left to right. 4 blocks fit on the strip.
 
-| State of a step | What it means |
+A task is a `task` group of steps (see "Tasks" in the README), such as "Sky on".
+A step in no task is a task of its own, with the name of the step.
+The steps of a task need not be alike: "Sky on" sends an IR code with no check, then waits until CEC says "on".
+
+Each block shows the state of its task, a mark and its name. The first block also shows the title of the key.
+
+| State of a task | What it means |
 |---|---|
-| waiting | The step did not start. |
-| sending | The command goes to the device. |
-| sent | The device took the command. tally checks the effect next. |
-| checking | tally reads the device until it shows the effect, such as "warming". |
-| done (tick) | The device shows the effect. |
-| no check | The command went, but the device cannot tell its effect. |
-| failed (cross) | The step failed. The chip gives the reason. |
+| waiting | No step of the task started. |
+| sending | A command of the task goes to the device. |
+| sent | A command went. tally checks the effect next. |
+| checking | tally reads the device until it shows the effect. The block shows what it sees, such as "warming". |
+| done (tick) | All steps ended well, and a step checked the effect. |
+| sent, no check | All steps ended well, but no step can check the effect. |
+| failed (cross) | A step failed. The block gives the reason. |
 
 - These steps check their effect: `denon.power`, `denon.input`, `cec.on`, `cec.standby`, `cec.standbyAll` and `wait`.
 - These steps have no check: `ir.send`, `ir.raw`, `cec.key`, `cec.raw`, and the other Denon commands.
+- The test of an `if` does no work. A task in which no work ran does not show, such as a standby for a device that is off.
+- A task that ends well stays for the hold time, `theme.strip.holdMs` (2 s), then it goes. The tasks that wait stay.
+  The big views use the same hold time.
+- When no block is left, the strip shows the controls again.
+- A failure stays on the strip until you touch it. A touch, a push or a turn of a dial closes the queue.
+- With more than 4 tasks, the strip shows 3 tasks and a block "+N" for the others.
+  The failures show first, then the tasks that run, then the tasks that wait, then the tasks that are done. The 3 keep their order.
 - The key shows its state `running` until all the steps end.
-- The queue closes 2 s after the last step is done.
-- A failure stays on the strip until you touch it.
 
 To make sure that a state holds at the end of a press, end the press with an `if`:
 
@@ -205,6 +226,8 @@ Sky: cec.on projector: checking: warming
 Sky: cec.on projector: confirmed in 41.0 s
 Sky: ir.send sky power: sent, no check
 ```
+
+The lines give the steps, not the tasks.
 
 A failure has its own line, with the reason.
 

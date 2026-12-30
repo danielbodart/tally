@@ -235,7 +235,7 @@ func (r Renderer) block(bk view.Block) string {
 			}
 		}
 	case view.BlockDial:
-		// The zone of a dial of a D-pad: its two directions, what a turn
+		// The zone of a dial of a navigation: its two directions, what a turn
 		// does, and what a push does.
 		b.WriteString(rect(x+0.5, y+0.5, w-1, h-1, 10, blockDark))
 		b.WriteString(outline(x+0.5, y+0.5, w-1, h-1, 10, 1, blockBorder))

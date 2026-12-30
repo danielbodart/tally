@@ -36,24 +36,33 @@ What is built:
   When the device is not on, its CEC state wins: WARMING (it pulses), ASLEEP or OFFLINE. Thus "selected but asleep" shows ASLEEP.
   When the device is on and the Denon has another input, the key shows ON. OFFLINE shows when tally has no CEC adapter.
   The input keys show a large logo and no label. The state word stays.
-  The PC key (icon `pc`) shows LIVE when the Denon is on with AUX2. Else it shows READY. The PC is the Pi, so it is never off.
+  The PC key (icon `steam`) shows LIVE when the Denon is on with AUX2. Else it shows READY. The PC is the Pi, so it is never off.
   The PlayStation key shows LIVE when the Denon is on with its input. It is OFF with another input or when the Denon is in standby.
   The other controls read the state of an input key with the source `key`. So the rule for "live" is in one place: the input key.
   An input key runs its steps in parallel branches: the Denon (power on, then the input), the projector (`cec.on`), and the device (`cec.on`, or the IR power of Sky). A failure in one branch does not stop the others.
+  An input key also puts each other source that is on in standby: Sky, Google TV, Blu-ray and the Switch, by CEC Standby.
+  It does not touch the projector or the Denon. The PlayStation has no CEC, and the PC never turns off, so they get no standby.
+  The layout uses `each` for this: one list of the sources, with `except` for the source of the key.
   The Sky key sends the IR power code only when the puck is not on and not warming, because the code is a toggle. It waits for the CEC adapter first, so it never reads "offline" as "asleep".
   The projector has no key of its own. Its power is not part of the input keys.
 - **Strip controls**: see [`modules/strip.md`](modules/strip.md).
   The touch strip shows the controls of the live source: the IR keys of Sky, and the CEC keys of Blu-ray, Google TV and the Switch.
   Each source has a Sound controls: a cycle of the Denon sound modes.
   When no source is live, the strip shows "Nothing live" and the state of the Denon, the projector, Sky and the PC.
+  A dial with no block over it shows its small panel: the volume, the inputs or the brightness.
   - Dial 1 (Controls): a turn shows the next or the previous controls. A push shows the first controls.
-    One step back from the first controls, "Dials" shows the small panels of the four dials.
-    Sky, Blu-ray and Google TV have a D-pad: dial 3 steps up and down, dial 4 steps left and right. The rate is 4 steps a second, not measured.
-  - Dial 2 (Volume): a turn shows the big volume view for 2 s. A push mutes.
+    The controls block names the controls above and below.
+    One step back from the first controls, "Quick access" shows the controls block and the small panels of the other three dials.
+    Sky, Blu-ray and Google TV have Navigation: dial 3 steps up and down, dial 4 steps left and right. Dial 2 shows the volume.
+    A turn to the right steps up. The rate is 4 steps a second, not measured. Navigation is the first controls of Sky and Google TV.
+  - Dial 2 (Volume): in every controls, a turn shows the big volume view for 2 s. A push mutes.
   - Dial 3 (Inputs): a turn shows the big view of the 9 inputs, 4 at a time. A push, or the end of the hold time, selects.
   - Dial 4 (Brightness): a turn shows the big brightness view. A push gives the night level, 10%.
-- **Work queue**: an input key shows each step on the strip until the device shows its effect. See [`modules/strip.md`](modules/strip.md), "The work queue".
-  The key shows "…" until then. The Sky key waits up to 120 s for the puck to tell "on" by CEC.
+- **Work queue**: an input key shows its tasks on the strip, such as "Denon on", "Input BD", "Projector on", "Sky on" and "Google TV standby".
+  Each task is a block 2 units wide. A task that ends well goes after 2 s. A failure stays until a touch.
+  See [`modules/strip.md`](modules/strip.md), "The work queue".
+  "Sky on" holds the IR power code (no check) and the wait for CEC "on" (the check).
+  The key shows "…" until all tasks end. The Sky key waits up to 120 s for the puck to tell "on" by CEC.
 
   | Step | Check |
   |---|---|
@@ -65,11 +74,11 @@ What is built:
   | `cec.key`, `cec.raw` | No check. |
   | Denon volume, mute, sound mode, `denon.raw` | No check yet. |
 
-- **Key colours**: a live source shows its logo in its brand colour. The PC shows READY in grey, and its colour only when live.
+- **Key colours**: a live source shows its logo in its brand colour. Google TV is white. The PC shows the Steam logo: READY in grey, and Steam grey (`#C7D5E0`) when live.
 - **All off**: a hold puts the devices in standby. The key shows ON while the Denon, the projector, Sky, Google TV, the Blu-ray player or the Switch is on. It shows OFF when they are all off.
   The PC does not count, because the Pi never turns off. While the hold runs, the key shows "…" and the strip shows "ALL OFF · PI STAYS ON".
 - **Lights**: a key with the word OFFLINE. It has no action yet.
-- `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error and a progress on the strip, All off that runs, the Sky puck that wakes, all asleep, the Dials controls and the Sky D-pad.
+- `examples/avdeck/testdata` has the deck in these states: idle (Google TV live), Sky live, Blu-ray live, Blu-ray asleep, nothing live, the volume view, the input view, an error on the strip, All off that runs, the Sky puck that wakes, all asleep, Quick access, the Sky navigation, the big volume view over the navigation, and the work queue (`queue-tasks.png`, `queue-overflow.png`).
   `source-keys.png` shows each source key idle, asleep, busy and live.
 - **Not tested yet**: the CEC keys to Blu-ray, Google TV and the Switch, and the `MS` sound mode commands. The config marks them with `note`.
 - **First trial on the Pi** (29 December 2026). These problems came out, and are now fixed:
