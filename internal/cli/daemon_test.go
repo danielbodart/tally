@@ -171,7 +171,10 @@ func (d *drawDeck) SetKeyJPEG(i int, _ []byte) error {
 	return nil
 }
 func (d *drawDeck) SetStripJPEG(r image.Rectangle, _ []byte) error {
-	d.s.add("draw panel " + strconv.Itoa(r.Min.X/200))
+	// The strip gets the panels that change as one region.
+	for x := r.Min.X; x < r.Max.X; x += 200 {
+		d.s.add("draw panel " + strconv.Itoa(x/200))
+	}
 	return nil
 }
 func (d *drawDeck) SetBrightness(p int) error { d.s.add("brightness " + strconv.Itoa(p)); return nil }

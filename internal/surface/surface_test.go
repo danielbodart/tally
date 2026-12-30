@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"hash/fnv"
 	"image"
 	"image/jpeg"
 	"regexp"
@@ -54,9 +55,12 @@ func (r *fakeRaster) Rasterize(svg string, scale float64) (*image.NRGBA, error) 
 	m := size.FindStringSubmatch(svg)
 	w, _ := strconv.Atoi(m[1])
 	h, _ := strconv.Atoi(m[2])
+	// The colour comes from the SVG, so two views give two images.
+	f := fnv.New32a()
+	f.Write([]byte(svg))
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	for i := range img.Pix {
-		img.Pix[i] = 0x80
+		img.Pix[i] = byte(f.Sum32())
 	}
 	return img, nil
 }
@@ -374,8 +378,9 @@ func TestCachesWhileAbsentThenSendsAll(t *testing.T) {
 	if c := next(t, d.calls); c != "brightness 70" {
 		t.Fatalf("then %q", c)
 	}
+	// The keys one by one, and the four panels as one image.
 	keys, rects := map[int]bool{}, map[image.Rectangle]bool{}
-	for range config.KeyCount + config.DialCount {
+	for range config.KeyCount + 1 {
 		w := next(t, d.writes)
 		img, err := jpeg.Decode(bytes.NewReader(w.jpeg))
 		if err != nil {
@@ -398,10 +403,8 @@ func TestCachesWhileAbsentThenSendsAll(t *testing.T) {
 			t.Errorf("key %d not sent", i)
 		}
 	}
-	for i := range config.DialCount {
-		if r := image.Rect(i*200, 0, i*200+200, 100); !rects[r] {
-			t.Errorf("panel %d: no write at %v", i, r)
-		}
+	if r := image.Rect(0, 0, 800, 100); !rects[r] {
+		t.Errorf("the panels: writes %v", rects)
 	}
 	h.end()
 	none(t, d.writes)
@@ -745,5 +748,117 @@ func TestSetBrightness(t *testing.T) {
 	}
 	if c := next(t, d2.calls); c != "brightness 55" {
 		t.Errorf("got %q", c)
+	}
+}
+
+// strip is a frame of the strip: level panels with a label each.
+func strip(labels ...string) view.Frame {
+	var f view.Frame
+	for i, l := range labels {
+		f.Panels[i] = view.Panel{Kind: view.PanelLevel, Level: view.Level{Label: l}}
+	}
+	return f
+}
+
+func (h *harness) rasterized() int {
+	h.r.mu.Lock()
+	defer h.r.mu.Unlock()
+	return len(h.r.svgs)
+}
+
+// The panels of a frame go to the deck as one image, from the first
+// panel that changed to the last. So they change at the same time. A
+// panel between them that did not change shows its pixels again, with
+// no new rasterize.
+func TestAFrameIsOneImage(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	h.s.DrawStrip(strip("a", "b", "c", "d"))
+	if w := next(t, d.writes); w.rect != image.Rect(0, 0, 800, 100) {
+		t.Fatalf("first frame at %v", w.rect)
+	}
+	before := h.rasterized()
+	h.s.DrawStrip(strip("a", "b2", "c", "d2"))
+	if w := next(t, d.writes); w.rect != image.Rect(200, 0, 800, 100) {
+		t.Errorf("panels 2 and 4 changed: write at %v", w.rect)
+	}
+	if n := h.rasterized() - before; n != 2 {
+		t.Errorf("%d rasterizes for 2 new panels", n)
+	}
+	h.s.DrawStrip(strip("a", "b2", "c", "d2")) // the same frame
+	h.s.DrawPanel(0, view.Panel{Kind: view.PanelLevel, Level: view.Level{Label: "a2"}})
+	if w := next(t, d.writes); w.rect != image.Rect(0, 0, 200, 100) {
+		t.Errorf("one panel: write at %v", w.rect)
+	}
+	none(t, d.writes)
+}
+
+// A slide moves the panels with Moving set by the same amount, in one
+// image. The frames after the first only move the pixels of the two
+// views: no rasterize. A panel that does not move is not sent again.
+func TestASlideMovesThePanelsAsOne(t *testing.T) {
+	h, d := connected(t)
+	defer h.end()
+	old := strip("ctl", "x", "y", "z")
+	h.s.DrawStrip(old)
+	next(t, d.writes)
+	frame := func(shift float64) view.Frame {
+		f := strip("ctl 2", "x2", "y2", "z2")
+		f.From, f.Moving, f.Shift, f.Dir = old.Panels, [4]bool{false, true, true, true}, shift, 1
+		return f
+	}
+	h.s.DrawStrip(frame(0.25))
+	if w := next(t, d.writes); w.rect != image.Rect(0, 0, 800, 100) {
+		t.Fatalf("the first frame at %v", w.rect)
+	}
+	before := h.rasterized()
+	var last []byte
+	for _, shift := range []float64{0.5, 0.75, 1} {
+		h.s.DrawStrip(frame(shift))
+		w := next(t, d.writes)
+		if w.rect != image.Rect(200, 0, 800, 100) {
+			t.Errorf("shift %v: write at %v", shift, w.rect)
+		}
+		if bytes.Equal(w.jpeg, last) {
+			t.Errorf("shift %v: the same image", shift)
+		}
+		last = w.jpeg
+	}
+	if n := h.rasterized() - before; n != 0 {
+		t.Errorf("%d rasterizes after the first frame", n)
+	}
+	// The end of the slide: the new views, in place.
+	end := strip("ctl 2", "x2", "y2", "z2")
+	h.s.DrawStrip(end)
+	if w := next(t, d.writes); w.rect != image.Rect(200, 0, 800, 100) {
+		t.Errorf("the end at %v", w.rect)
+	}
+	none(t, d.writes)
+}
+
+// The pixels of a slide: the old view goes up and the new view comes in
+// from below (Dir 1), each by the same number of pixels; Dir -1 is the
+// other way.
+func TestSlidePixels(t *testing.T) {
+	solid := func(v byte) *image.NRGBA {
+		img := image.NewNRGBA(image.Rect(0, 0, 200, 100))
+		for i := range img.Pix {
+			img.Pix[i] = v
+		}
+		return img
+	}
+	at := func(img *image.NRGBA, y int) byte { return img.Pix[img.PixOffset(10, y)] }
+	for _, c := range []struct {
+		dir            int
+		top, bottom    byte
+		edge, edgeWant int
+	}{{1, 1, 2, 70, 2}, {-1, 2, 1, 30, 1}} {
+		img := image.NewNRGBA(image.Rect(0, 0, 200, 100))
+		off := 30
+		paste(img, 0, -off*c.dir, 200, solid(1))
+		paste(img, 0, (100-off)*c.dir, 200, solid(2))
+		if at(img, 0) != c.top || at(img, 99) != c.bottom || at(img, c.edge) != byte(c.edgeWant) {
+			t.Errorf("dir %d: top %d, bottom %d, at %d %d", c.dir, at(img, 0), at(img, 99), c.edge, at(img, c.edge))
+		}
 	}
 }

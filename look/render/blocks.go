@@ -49,8 +49,7 @@ func (r Renderer) BigStrip(b view.Big) string {
 }
 
 // ControlsPart gives the part of a controls view that a panel shows. It
-// holds only the blocks over the panel, so a frame of a change costs
-// less on a small computer.
+// holds only the blocks over the panel.
 func (r Renderer) ControlsPart(c view.Controls) string {
 	return r.part(c.Part, r.controlsBody(c, units{c.Part * 2, c.Part*2 + 2}))
 }
@@ -73,17 +72,7 @@ func (r Renderer) background() string {
 }
 
 func (r Renderer) controlsBody(c view.Controls, u units) string {
-	var b strings.Builder
-	b.WriteString(r.background())
-	if c.Shift <= 0 || c.Dir == 0 {
-		b.WriteString(r.row(c.Row, u))
-		return b.String()
-	}
-	dir := float64(c.Dir)
-	shift := jsfmt.RoundTo(min(c.Shift, 1), 1000)
-	b.WriteString(`<g transform="translate(0 ` + jsfmt.N(-shift*panelH*dir) + `)">` + r.row(c.Row, u) + `</g>`)
-	b.WriteString(`<g transform="translate(0 ` + jsfmt.N((1-shift)*panelH*dir) + `)">` + r.row(c.Next, u) + `</g>`)
-	return b.String()
+	return r.background() + r.row(c.Row, u)
 }
 
 func (r Renderer) row(row view.Row, u units) string {

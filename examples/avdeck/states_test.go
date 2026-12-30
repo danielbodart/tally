@@ -128,6 +128,7 @@ type recorder struct {
 	panels [config.DialCount]view.Panel
 	// bigs counts the draws of a big view.
 	bigs    int
+	frame   view.Frame
 	changed chan struct{}
 }
 
@@ -143,6 +144,18 @@ func (r *recorder) DrawPanel(i int, p view.Panel) {
 	r.panels[i] = p
 	if p.Kind == view.PanelBig {
 		r.bigs++
+	}
+	r.mu.Unlock()
+	r.tell()
+}
+
+func (r *recorder) DrawStrip(f view.Frame) {
+	r.mu.Lock()
+	r.panels, r.frame = f.Panels, f
+	for _, p := range f.Panels {
+		if p.Kind == view.PanelBig {
+			r.bigs++
+		}
 	}
 	r.mu.Unlock()
 	r.tell()
@@ -456,6 +469,13 @@ func turn(dial, ticks int) input.Event {
 }
 
 // strip gives the controls view that the strip shows.
+// sliding tells if the newest frame of the strip is a part of a slide.
+func (d *deck) sliding() bool {
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	return d.rec.frame.Slides()
+}
+
 func (d *deck) strip() view.Controls {
 	d.rec.mu.Lock()
 	defer d.rec.mu.Unlock()
@@ -523,8 +543,41 @@ func TestStateBlurayLive(t *testing.T) {
 	d.feed(turn(0, 1))
 	d.clk.Advance(time.Second)
 	d.e.Settle()
-	if c := d.strip(); c.Shift != 0 || c.Row.Blocks[0].Label != "Navigation" {
+	if c := d.strip(); d.sliding() || c.Row.Blocks[0].Label != "Navigation" {
 		t.Errorf("after a turn of the controls dial: %+v", c.Row.Blocks[0])
+	}
+}
+
+// A turn of the controls dial is one slide of the strip. The controls
+// block over dial 1 stays in place and shows the new name at once. The
+// other three panels move together, also when a block gives its place
+// to the small panel of its dial (Transport to Navigation: dial 2
+// shows the volume).
+func TestControlsSlideAsOne(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "on"})
+	d.set(room("BD"))
+	for _, want := range []struct {
+		name string
+		kind view.PanelKind
+	}{{"Navigation", view.PanelLevel}, {"Menus", view.PanelControls}, {"Sound", view.PanelControls}} {
+		d.feed(turn(0, 1))
+		d.rec.mu.Lock()
+		f := d.rec.frame
+		d.rec.mu.Unlock()
+		if f.Moving != [4]bool{false, true, true, true} || f.Dir != 1 {
+			t.Errorf("to %s: moving %v, dir %d", want.name, f.Moving, f.Dir)
+		}
+		if b := f.Panels[0].Controls.Row.Blocks[0]; b.Label != want.name {
+			t.Errorf("to %s: dial 1 shows %q", want.name, b.Label)
+		}
+		if k := f.Panels[1].Kind; k != want.kind {
+			t.Errorf("to %s: dial 2 shows %v", want.name, k)
+		}
+		d.clk.Advance(time.Second)
+		d.e.Settle()
+		if d.sliding() {
+			t.Errorf("to %s: the slide does not end", want.name)
+		}
 	}
 }
 
@@ -641,7 +694,7 @@ func TestNavigation(t *testing.T) {
 	d.auto()
 	// The strip shows the Sky controls when the bus says the puck is on.
 	d.until(func() bool { return d.strip().Row.Blocks[0].Caption == "Sky" })
-	d.until(func() bool { c := d.strip(); return c.Shift == 0 && c.Row.Blocks[0].Label == "Navigation" })
+	d.until(func() bool { c := d.strip(); return !d.sliding() && c.Row.Blocks[0].Label == "Navigation" })
 	d.rec.mu.Lock()
 	vol := d.rec.panels[1].Kind
 	d.rec.mu.Unlock()
@@ -692,7 +745,7 @@ func TestNavigation(t *testing.T) {
 func TestVolumeBigOverTheNavigation(t *testing.T) {
 	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
 	d.set(room("SAT/CBL"))
-	d.until(func() bool { c := d.strip(); return c.Shift == 0 && c.Row.Blocks[0].Label == "Navigation" })
+	d.until(func() bool { c := d.strip(); return !d.sliding() && c.Row.Blocks[0].Label == "Navigation" })
 	d.feed(turn(1, -3))
 	d.rec.mu.Lock()
 	p := d.rec.panels[0]

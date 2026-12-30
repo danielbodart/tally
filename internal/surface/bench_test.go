@@ -73,10 +73,9 @@ func BenchmarkKeySVG(b *testing.B) {
 	}
 }
 
-// The strip of the AV deck: the four parts of a controls view in the
-// middle of a change (two rows of blocks), and of the big volume view.
-// One frame of a change is the four parts.
-func stripFrame() view.Controls {
+// The strip of the AV deck: the parts of a controls view, and of the
+// big volume view. The controls of a change are two rows of blocks.
+func stripRows() (view.Row, view.Row) {
 	icon := func(n string) *theme.Icon { i, _ := theme.IconOf(n); return &i }
 	row := func(names ...string) view.Row {
 		r := view.Row{Count: 1 + len(names)}
@@ -86,25 +85,66 @@ func stripFrame() view.Controls {
 		}
 		return r
 	}
-	return view.Controls{Row: row("rewind", "play-pause", "fast-forward", "stop", "previous", "next"),
-		Next: row("back", "left", "up", "ok", "down", "right"), Shift: 0.4, Dir: 1}
+	return row("rewind", "play-pause", "fast-forward", "stop", "previous", "next"),
+		row("back", "left", "up", "ok", "down", "right")
 }
 
-func BenchmarkStripFrame(b *testing.B) {
-	c := stripFrame()
-	benchDraw(b, func(r render.Renderer) string {
-		c.Part = (c.Part + 1) % 4
-		return r.Panel(view.Panel{Kind: view.PanelControls, Controls: c})
-	})
-}
-
+// One part of the controls, from the SVG to the JPEG: the cost of each
+// panel at the start of a slide, and of a change with "change": "none".
 func BenchmarkStripControls(b *testing.B) {
-	c := stripFrame()
-	c.Shift, c.Dir = 0, 0
+	row, _ := stripRows()
+	c := view.Controls{Row: row}
 	benchDraw(b, func(r render.Renderer) string {
 		c.Part = (c.Part + 1) % 4
 		return r.Panel(view.Panel{Kind: view.PanelControls, Controls: c})
 	})
+}
+
+// One frame of a slide of panels 2 to 4, as the sender makes it after the
+// first frame: the images of the two rows are in the cache, so the frame
+// only moves pixels and encodes one JPEG of 600 x 100.
+func BenchmarkSlideFrame(b *testing.B) {
+	m, err := textwidth.New()
+	if err != nil {
+		b.Fatal(err)
+	}
+	rs, err := raster.New()
+	if err != nil {
+		b.Fatal(err)
+	}
+	from, to := stripRows()
+	s := New(&opener{}, render.Renderer{M: m}, rs, 70, nil, nil)
+	d := newDeck("/dev/hidraw3")
+	d.writes = make(chan write, 1)
+	s.deck = d
+	go func() {
+		for range d.writes {
+		}
+	}()
+	defer close(d.writes)
+	frame := func(shift float64) view.Frame {
+		var f view.Frame
+		for i := range view.Panels {
+			f.Panels[i] = view.Panel{Kind: view.PanelControls, Controls: view.Controls{Row: to, Part: i}}
+			f.From[i] = view.Panel{Kind: view.PanelControls, Controls: view.Controls{Row: from, Part: i}}
+			f.Moving[i] = i > 0
+		}
+		f.Shift, f.Dir = shift, 1
+		return f
+	}
+	s.DrawStrip(frame(0.01))
+	if err := s.sendStrip(d); err != nil {
+		b.Fatal(err)
+	}
+	n := 0
+	b.ReportAllocs()
+	for b.Loop() {
+		n++
+		s.DrawStrip(frame(float64(n%98+1) / 100))
+		if err := s.sendStrip(d); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
 
 func BenchmarkStripBigVolume(b *testing.B) {

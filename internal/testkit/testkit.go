@@ -79,6 +79,16 @@ func (s *Surface) DrawPanel(i int, p view.Panel) {
 	s.panelDraws[i]++
 }
 
+// DrawStrip keeps each panel of the frame, as DrawPanel does.
+func (s *Surface) DrawStrip(f view.Frame) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, p := range f.Panels {
+		s.panels[i] = p
+		s.panelDraws[i]++
+	}
+}
+
 func (s *Surface) SetLayout(theme.Layout) { s.tape.Write("deck layout") }
 
 func (s *Surface) SetBrightness(p int) { s.tape.Write("deck brightness " + strconv.Itoa(p)) }

@@ -4,10 +4,18 @@
 // deck is there, and sends all of them when one comes. Port of
 // src/deck.ts.
 //
-// DrawKey and DrawPanel only keep the newest view of the slot and wake
-// the sender. One sender goroutine renders, rasterizes, encodes and
-// writes, one image at a time. So a slow write never blocks the engine,
-// and a view that a newer one replaced before it was sent is never sent.
+// DrawKey, DrawPanel and DrawStrip only keep the newest view of the slot
+// and wake the sender. One sender goroutine renders, rasterizes, encodes
+// and writes, one image at a time. So a slow write never blocks the
+// engine, and a view that a newer one replaced before it was sent is
+// never sent.
+//
+// The panels of the strip go to the deck together: the sender puts all
+// the panels that changed into one image, from the first to the last,
+// and sends it as one region. So the panels of one DrawStrip frame
+// always change at the same time. A frame of a slide costs no new
+// rasterize: the sender keeps the pixels of the views and only moves
+// them (see slide).
 package surface
 
 import (
@@ -88,21 +96,35 @@ type Surface struct {
 	asleep        bool
 	slots         [config.KeyCount + config.DialCount]slot // the keys, then the panels
 	next          int                                      // the slot the sender looks at first
-	deck          Deck                                     // nil while there is none
-	path          string
+	// pix keeps the pixels of each panel for the sender. Only the
+	// sender goroutine uses it.
+	pix  [config.DialCount]panelPixels
+	deck Deck // nil while there is none
+	path string
 	// told is true when "waiting" or "busy" is in the log since the last
 	// success. Only the Run goroutine uses it.
 	told bool
 }
 
 // slot is one key or panel: the newest view, and what the deck shows.
+// A panel in a slide also has the view that goes out (from), and the
+// place of the slide (shift and dir): see view.Frame.
 type slot struct {
 	has   bool
 	key   view.Key
 	panel view.Panel
+	slide panelSlide
 	gen   uint64 // counts the views
 	sent  uint64 // the gen that the deck shows, or that the sender skipped
-	svg   string // the SVG that the deck shows; "" for none
+	svg   string // the SVG (with the slide) that the deck shows; "" for none
+}
+
+// panelSlide is the slide of one panel. The zero value is no slide.
+type panelSlide struct {
+	on    bool
+	from  view.Panel
+	shift float64
+	dir   int
 }
 
 // Option changes a Surface.
@@ -158,15 +180,44 @@ func (s *Surface) DrawPanel(i int, p view.Panel) {
 		return
 	}
 	s.mu.Lock()
-	sl := &s.slots[config.KeyCount+i]
-	if sl.has && sl.panel == p {
-		s.mu.Unlock()
-		return
-	}
-	sl.has, sl.panel = true, p
-	sl.gen++
+	changed := s.setPanel(i, p, panelSlide{})
 	s.mu.Unlock()
-	signal(s.dirty)
+	if changed {
+		signal(s.dirty)
+	}
+}
+
+// DrawStrip keeps the newest view of each panel, as one frame: the
+// sender sends the panels of the frame that changed in one image. It
+// never blocks.
+func (s *Surface) DrawStrip(f view.Frame) {
+	changed := false
+	s.mu.Lock()
+	for i := range config.DialCount {
+		sl := panelSlide{}
+		if f.Moving[i] {
+			sl = panelSlide{on: true, from: f.From[i], shift: f.Shift, dir: f.Dir}
+		}
+		if s.setPanel(i, f.Panels[i], sl) {
+			changed = true
+		}
+	}
+	s.mu.Unlock()
+	if changed {
+		signal(s.dirty)
+	}
+}
+
+// setPanel keeps the view of panel i. It tells if the view changed.
+// Call it with mu held.
+func (s *Surface) setPanel(i int, p view.Panel, sl panelSlide) bool {
+	slot := &s.slots[config.KeyCount+i]
+	if slot.has && slot.panel == p && slot.slide == sl {
+		return false
+	}
+	slot.has, slot.panel, slot.slide = true, p, sl
+	slot.gen++
+	return true
 }
 
 // SetLayout changes the layout that the views are drawn with, and draws
@@ -452,17 +503,21 @@ func (s *Surface) sendOne() bool {
 		s.mu.Unlock()
 		return false
 	}
+	if i >= config.KeyCount {
+		// The panels go together; the keys come next.
+		s.next = 0
+		s.mu.Unlock()
+		if err := s.sendStrip(d); err != nil {
+			s.lost(d, err.Error())
+		}
+		return true
+	}
 	s.next = (i + 1) % len(s.slots)
 	sl := s.slots[i]
 	r := s.r
 	s.mu.Unlock()
 
-	var svg string
-	if i < config.KeyCount {
-		svg = r.Key(sl.key)
-	} else {
-		svg = r.Panel(sl.panel)
-	}
+	svg := r.Key(sl.key)
 	shown := sl.svg
 	if svg != shown {
 		var err error
@@ -480,7 +535,7 @@ func (s *Surface) sendOne() bool {
 	return true
 }
 
-// write draws an SVG on slot i. It gives the SVG that the deck shows
+// write draws the SVG of key i. It gives the SVG that the deck shows
 // after it. A drawing error is logged and the deck keeps its image; a
 // write error is the error.
 func (s *Surface) write(d Deck, i int, svg string) (string, error) {
@@ -495,11 +550,7 @@ func (s *Surface) write(d Deck, i int, svg string) (string, error) {
 		defer s.mu.Unlock()
 		return s.slots[i].svg, nil
 	}
-	if i < config.KeyCount {
-		return svg, d.SetKeyJPEG(i, b.Bytes())
-	}
-	x := (i - config.KeyCount) * theme.LCD().Segment
-	return svg, d.SetStripJPEG(image.Rect(x, 0, x+theme.LCD().Segment, theme.LCD().Height), b.Bytes())
+	return svg, d.SetKeyJPEG(i, b.Bytes())
 }
 
 func name(i int) string {

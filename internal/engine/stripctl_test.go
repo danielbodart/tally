@@ -133,31 +133,120 @@ func TestControlsTapByX(t *testing.T) {
 	}
 }
 
-// With "change": "slide", the controls slide in over 380 ms, at a frame
-// each 80 ms, and then rest.
+// With "change": "slide", a change of the controls is one slide of the
+// strip, over 380 ms, at a frame each 40 ms. Each frame holds all four
+// panels, and all the panels that move use the same shift, so they move
+// as one. The controls block over dial 1 does not move: it shows the new
+// name at once. A panel that changes from blocks to the small panel of
+// its dial moves with the others.
 func TestControlsSlide(t *testing.T) {
 	g, o := newStripRig(t, "slide")
 	o.set("s0", "live")
 	g.refresh()
+	_, before := g.s.lastFrame()
 	g.feed(input.Event{Kind: input.DialTurn, Index: 0, Ticks: 1})
-	c := g.controls(t)
-	if c.Dir != 1 || c.Row.Blocks[0].Label != "One" || c.Next.Blocks[0].Label != "Two" {
-		t.Fatalf("at the start of the slide %+v %+v %v", c.Row.Blocks[0], c.Next.Blocks[0], c.Dir)
+	f, n := g.s.lastFrame()
+	if n != before+1 {
+		t.Fatalf("%d frames for the turn", n-before)
 	}
-	last := c.Shift
-	for i := 0; i < 4; i++ {
-		g.advance(80 * time.Millisecond)
-		c = g.controls(t)
-		if c.Dir != 0 {
-			if c.Shift <= last {
-				t.Fatalf("frame %d: shift %v after %v", i, c.Shift, last)
-			}
-			last = c.Shift
+	if f.Moving != [4]bool{false, true, true, true} || f.Dir != 1 || f.Shift <= 0 || f.Shift >= 1 {
+		t.Fatalf("the first frame: moving %v, dir %d, shift %v", f.Moving, f.Dir, f.Shift)
+	}
+	if b := f.Panels[0].Controls.Row.Blocks[0]; f.Panels[0].Kind != view.PanelControls || b.Label != "Two" || b.Pos != "2/2" {
+		t.Errorf("dial 1 shows %+v", b)
+	}
+	// Dial 2: Play and Fail go out, the cycle comes in. Dials 3 and 4:
+	// the choice goes out, the panels of the dials come in.
+	if p := f.From[1].Controls.Row.Blocks[1]; p.Label != "Play" || f.Panels[1].Controls.Row.Blocks[1].Kind != view.BlockCycle {
+		t.Errorf("dial 2: from %+v", p)
+	}
+	for i := 2; i < 4; i++ {
+		if f.From[i].Kind != view.PanelControls || f.Panels[i].Kind != view.PanelBlank {
+			t.Errorf("dial %d: from %v to %v", i+1, f.From[i].Kind, f.Panels[i].Kind)
 		}
 	}
-	g.advance(80 * time.Millisecond)
-	if c := g.controls(t); c.Dir != 0 || c.Shift != 0 || c.Row.Blocks[0].Label != "Two" {
+	last := f.Shift
+	frames := 1
+	for {
+		g.advance(40 * time.Millisecond)
+		f, _ = g.s.lastFrame()
+		if !f.Slides() {
+			break
+		}
+		frames++
+		if f.Shift <= last || f.Moving != [4]bool{false, true, true, true} {
+			t.Fatalf("frame %d: shift %v after %v, moving %v", frames, f.Shift, last, f.Moving)
+		}
+		last = f.Shift
+	}
+	if frames != 10 {
+		t.Errorf("%d frames of the slide", frames)
+	}
+	if c := g.controls(t); c.Row.Blocks[0].Label != "Two" || f.Shift != 0 {
 		t.Errorf("after the slide %+v", c)
+	}
+	// Back: the slide goes the other way.
+	g.feed(input.Event{Kind: input.DialTurn, Index: 0, Ticks: -1})
+	if f, _ := g.s.lastFrame(); f.Dir != -1 || !f.Slides() {
+		t.Errorf("back: dir %d", f.Dir)
+	}
+}
+
+// With "change": "none", a change of the controls is one frame, with no
+// slide.
+func TestControlsChangeAtOnce(t *testing.T) {
+	g, o := newStripRig(t, "none")
+	o.set("s0", "live")
+	g.refresh()
+	_, before := g.s.lastFrame()
+	g.feed(input.Event{Kind: input.DialTurn, Index: 0, Ticks: 1})
+	f, n := g.s.lastFrame()
+	if n != before+1 || f.Slides() {
+		t.Fatalf("%d frames, moving %v", n-before, f.Moving)
+	}
+	if b := f.Panels[0].Controls.Row.Blocks[0]; b.Label != "Two" || f.Panels[1].Controls.Row.Blocks[1].Kind != view.BlockCycle || f.Panels[2].Kind != view.PanelBlank {
+		t.Errorf("the frame %+v", f.Panels)
+	}
+	g.advance(time.Second)
+	if _, m := g.s.lastFrame(); m != n {
+		t.Errorf("%d frames after the change", m-n)
+	}
+}
+
+// A panel stays in place in a slide when its blocks do not change, when
+// it shows the panel of its dial in both, or when it has the controls
+// block in both.
+func TestStays(t *testing.T) {
+	ctl := func(name string) view.Block {
+		return view.Block{Kind: view.BlockControls, Span: 2, Label: name}
+	}
+	btn := func(label string, start, span int) view.Block {
+		return view.Block{Kind: view.BlockButton, Start: start, Span: span, Label: label}
+	}
+	row := func(bs ...view.Block) view.Row {
+		var r view.Row
+		r.Count = copy(r.Blocks[:], bs)
+		return r
+	}
+	a := row(ctl("One"), btn("Play", 2, 2), btn("Home", 4, 1), btn("Back", 5, 1))
+	b := row(ctl("Two"), btn("Play", 2, 2), btn("Home", 4, 1), btn("Menu", 5, 1), btn("Wide", 6, 2))
+	c := row(ctl("Three"), btn("Wide", 2, 4))
+	for _, tc := range []struct {
+		from, to view.Row
+		want     [4]bool
+	}{
+		{a, b, [4]bool{true, true, false, false}},
+		{b, c, [4]bool{true, false, false, false}},
+		{row(ctl("One")), row(ctl("Two")), [4]bool{true, true, true, true}},
+		{row(btn("Text", 0, 4)), row(ctl("Two")), [4]bool{false, false, true, true}},
+	} {
+		var got [4]bool
+		for i := range got {
+			got[i] = stays(tc.from, tc.to, i)
+		}
+		if got != tc.want {
+			t.Errorf("%s to %s: %v, want %v", tc.from.Blocks[0].Label, tc.to.Blocks[0].Label, got, tc.want)
+		}
 	}
 }
 

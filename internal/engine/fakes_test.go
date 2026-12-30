@@ -38,6 +38,8 @@ type fakeSurface struct {
 	layouts    int
 	brightness int
 	asleep     bool
+	frame      view.Frame
+	frames     int
 }
 
 func newSurface() *fakeSurface {
@@ -57,6 +59,25 @@ func (s *fakeSurface) DrawPanel(i int, p view.Panel) {
 	defer s.mu.Unlock()
 	s.panels[i] = p
 	s.draws++
+}
+
+// DrawStrip keeps the frame, and each of its panels as a draw.
+func (s *fakeSurface) DrawStrip(f view.Frame) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.frame = f
+	s.frames++
+	for i, p := range f.Panels {
+		s.panels[i] = p
+		s.draws++
+	}
+}
+
+// lastFrame gives the newest frame of DrawStrip, and the count of frames.
+func (s *fakeSurface) lastFrame() (view.Frame, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.frame, s.frames
 }
 
 func (s *fakeSurface) SetLayout(l theme.Layout) {

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
-	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/look/view"
@@ -524,11 +523,13 @@ func (e *Engine) showStrip(v view.Strip) {
 		s.timer = nil
 	}
 	s.on, s.v = true, v
-	for i := 0; i < config.DialCount; i++ {
+	var f view.Frame
+	for i := range view.Panels {
 		p := v
 		p.Part = i
-		e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelStrip, Strip: p, Last: i == config.DialCount-1})
+		f.Panels[i] = view.Panel{Kind: view.PanelStrip, Strip: p, Last: i == view.Panels-1}
 	}
+	e.d.Surface.DrawStrip(f)
 }
 
 // hideStrip takes the strip view away: the panels show again.

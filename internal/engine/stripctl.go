@@ -25,6 +25,11 @@ import (
 // show other controls of the source: the strip slides to them, or
 // changes at once with "change": "none".
 //
+// A change is one slide of the strip, as one picture (view.Frame): each
+// panel that changes moves by the same amount in each frame. A panel
+// whose blocks do not change stays in place. A panel with the controls
+// block in the two controls stays in place too: only its text changes.
+//
 // A tap finds its block by its x. A button runs its action; a cycle
 // runs its action with {value} as the value after the value now; a
 // choice runs its action with {value} as the value of the part under
@@ -38,11 +43,13 @@ const (
 	// slideFor is the time of the slide to other controls, as the
 	// mockup's .38 s.
 	slideFor = 380 * time.Millisecond
-	// slideEvery is the time between two frames of the slide. One frame
-	// is four parts of the strip. On the Pi a part of a slide costs about
-	// 15 ms (BenchmarkStripFrame), so a frame costs about 60 ms: frames
-	// each 80 ms leave time for the keys.
-	slideEvery = 80 * time.Millisecond
+	// slideEvery is the time between two frames of the slide. A frame
+	// is one image of the panels that move. The sender keeps the pixels
+	// of the two views, so a frame only moves pixels and encodes one
+	// JPEG. On the Pi a frame of 3 panels costs about 8.5 ms
+	// (BenchmarkSlideFrame), so a frame each 40 ms leaves time for the
+	// keys. A slower sender drops frames: the newest frame wins.
+	slideEvery = 40 * time.Millisecond
 	// tapFor is how long a tap shows on its block.
 	tapFor = 180 * time.Millisecond
 )
@@ -249,22 +256,6 @@ func ease(t float64) float64 {
 	return bez((lo+hi)/2, y1, y2)
 }
 
-// controlsView gives the controls view of the strip.
-func (e *Engine) controlsView() view.Controls {
-	s := &e.ctl
-	if s.src < 0 {
-		return view.Controls{}
-	}
-	v := view.Controls{Row: e.controlsRow(s.src, s.at[s.src])}
-	if s.slide.on {
-		v = view.Controls{Row: s.slide.from, Next: v.Row, Shift: e.slideShift(), Dir: s.slide.dir}
-		if v.Shift >= 1 {
-			v = view.Controls{Row: v.Next}
-		}
-	}
-	return v
-}
-
 // controlsRow gives the row of blocks of controls at of source n.
 func (e *Engine) controlsRow(n, at int) view.Row {
 	s := &e.ctl
@@ -436,40 +427,85 @@ func (e *Engine) stopStrip() {
 
 // drawStrip draws what the strip shows below the configuration mode
 // and the strip view of a press: the big view of a dial, else the
-// controls. A dial with no block of the controls over it shows its
-// small panel. During a slide, a dial whose controls have blocks before
-// and after slides; any other dial shows its end at once.
+// controls, as one frame. A dial with no block of the controls over it
+// shows its small panel. During a slide, the panels that change move
+// together; see stays.
 func (e *Engine) drawStrip() {
 	if e.mode != nil || e.strip.on {
 		return
 	}
+	var f view.Frame
 	if e.big.on {
 		v := e.bigView()
-		for i := 0; i < config.DialCount; i++ {
+		for i := range view.Panels {
 			v.Part = i
-			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelBig, Big: v, Last: i == config.DialCount-1})
+			f.Panels[i] = view.Panel{Kind: view.PanelBig, Big: v, Last: i == view.Panels-1}
 		}
+		e.d.Surface.DrawStrip(f)
 		return
 	}
+	s := &e.ctl
 	ct := e.shownControls()
-	v := e.controlsView()
-	var from *config.Controls
-	if e.ctl.slide.on && ct != nil {
-		from = &e.cfg.Strip.Sources[e.ctl.src].Controls[e.ctl.slide.at]
+	var row view.Row
+	if ct != nil {
+		row = e.controlsRow(s.src, s.at[s.src])
 	}
-	for i := 0; i < config.DialCount; i++ {
-		switch {
-		case ct == nil || !ct.Uses(i):
-			e.d.Surface.DrawPanel(i, e.panelViews[i])
-		case from != nil && !from.Uses(i):
-			p := view.Controls{Row: e.controlsRow(e.ctl.src, e.ctl.at[e.ctl.src]), Part: i}
-			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelControls, Controls: p, Last: i == config.DialCount-1})
-		default:
-			p := v
-			p.Part = i
-			e.d.Surface.DrawPanel(i, view.Panel{Kind: view.PanelControls, Controls: p, Last: i == config.DialCount-1})
+	for i := range view.Panels {
+		f.Panels[i] = e.controlsPanel(ct, row, i)
+	}
+	if s.slide.on && ct != nil {
+		from := &e.cfg.Strip.Sources[s.src].Controls[s.slide.at]
+		for i := range view.Panels {
+			f.From[i] = e.controlsPanel(from, s.slide.from, i)
+			f.Moving[i] = !stays(s.slide.from, row, i)
+		}
+		f.Shift, f.Dir = e.slideShift(), s.slide.dir
+	}
+	e.d.Surface.DrawStrip(f)
+}
+
+// controlsPanel gives what panel i shows for controls ct with the blocks
+// row: its part of the row, or the small panel of its dial when no block
+// is over it.
+func (e *Engine) controlsPanel(ct *config.Controls, row view.Row, i int) view.Panel {
+	if ct == nil || !ct.Uses(i) {
+		return e.panelViews[i]
+	}
+	return view.Panel{Kind: view.PanelControls, Controls: view.Controls{Row: row, Part: i}, Last: i == view.Panels-1}
+}
+
+// stays tells if panel i stays in place in a change from the blocks a
+// to the blocks b: it has the same blocks over it in both, or no block
+// in both (it shows the small panel of its dial), or only a controls
+// block at the same place in both (its text changes in place). A block
+// of 2 units or more covers whole panels, so the panels of one block
+// stay or move together.
+func stays(a, b view.Row, i int) bool {
+	x, y := blocksOver(a, i), blocksOver(b, i)
+	if len(x) == 1 && len(y) == 1 && x[0].Kind == view.BlockControls && y[0].Kind == view.BlockControls &&
+		x[0].Start == y[0].Start && x[0].Span == y[0].Span {
+		return true
+	}
+	if len(x) != len(y) {
+		return false
+	}
+	for k := range x {
+		if x[k] != y[k] {
+			return false
 		}
 	}
+	return true
+}
+
+// blocksOver gives the blocks of a row over panel i.
+func blocksOver(r view.Row, i int) []view.Block {
+	var out []view.Block
+	for _, b := range r.Blocks[:r.Count] {
+		if b.Start < 2*i+2 && b.Start+b.Span > 2*i {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 // panelShows tells if the small panel of dial i shows on the strip: no

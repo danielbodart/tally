@@ -81,14 +81,42 @@ type Row struct {
 	Count  int
 }
 
-// Controls is the controls view. Row shows. During a change, Next comes
-// in: Shift (0 to 1) is how far it came. Dir 1 brings Next from below
-// and moves Row up; -1 brings it from above.
+// Controls is the controls view: Row shows. A change of the controls
+// is a slide of the whole strip (see Frame), not a part of this view.
 type Controls struct {
-	Row, Next Row
-	Shift     float64
-	Dir       int
-	Part      int
+	Row  Row
+	Part int
+}
+
+// Panels is the number of panels of the strip: one over each dial, each
+// 2 units wide.
+const Panels = Units / 2
+
+// Frame is the whole strip at one time: the view of each panel. The
+// deck gets all the panels of a frame as one image, so they change
+// together.
+//
+// During a slide, a panel with Moving set shows From going out and
+// Panels coming in. Shift (0 to 1) is how far the slide came. Dir 1
+// brings the new view in from below; -1 brings it from above. All the
+// moving panels use the same Shift, so they move as one. A panel that
+// does not move shows its view of Panels in place.
+type Frame struct {
+	Panels [Panels]Panel
+	From   [Panels]Panel
+	Moving [Panels]bool
+	Shift  float64
+	Dir    int
+}
+
+// Slides tells if a panel of the frame moves.
+func (f Frame) Slides() bool {
+	for _, m := range f.Moving {
+		if m {
+			return true
+		}
+	}
+	return false
 }
 
 // BigKind tells what a big view shows.

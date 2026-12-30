@@ -30,6 +30,9 @@ const tickEvery = time.Second
 type Surface interface {
 	DrawKey(i int, k view.Key)
 	DrawPanel(i int, p view.Panel)
+	// DrawStrip draws all the panels of the strip as one frame: they
+	// change together on the deck. See view.Frame.
+	DrawStrip(f view.Frame)
 	// SetLayout draws every view again with another layout.
 	SetLayout(l theme.Layout)
 	// SetBrightness sets the brightness of the deck, in percent.
@@ -440,6 +443,9 @@ func (e *Engine) showKey(i int) {
 func (e *Engine) drawPanel(i int, p view.Panel) {
 	e.panelViews[i] = p
 	switch {
+	case e.ctl.slide.on && e.mode == nil && !e.strip.on:
+		// The panel may be a part of the slide: the next frame shows it.
+		e.drawStrip()
 	case e.panelShows(i):
 		e.d.Surface.DrawPanel(i, p)
 	case e.big.on && e.big.dial == i:

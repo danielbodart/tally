@@ -75,7 +75,6 @@ func blockCases() []goldenPanel {
 		{"menus", controls(view.Controls{Row: menus})},
 		{"choice-6", controls(view.Controls{Row: wide})},
 		{"nothing-live", controls(view.Controls{Row: idle})},
-		{"slide", controls(view.Controls{Row: transport, Next: menus, Shift: 0.4, Dir: 1})},
 	}
 }
 

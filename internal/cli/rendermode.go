@@ -30,6 +30,7 @@ type recorder struct {
 
 func (r *recorder) DrawKey(i int, k view.Key)     { r.mu.Lock(); r.keys[i] = k; r.mu.Unlock() }
 func (r *recorder) DrawPanel(i int, p view.Panel) { r.mu.Lock(); r.panels[i] = p; r.mu.Unlock() }
+func (r *recorder) DrawStrip(f view.Frame)        { r.mu.Lock(); r.panels = f.Panels; r.mu.Unlock() }
 func (r *recorder) SetLayout(l theme.Layout)      { r.mu.Lock(); r.layout = l; r.mu.Unlock() }
 func (r *recorder) SetBrightness(int)             {}
 func (r *recorder) SetAsleep(bool)                {}
