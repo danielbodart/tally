@@ -60,13 +60,15 @@ THE SOFTWARE.
 
 ## Harmony-NG
 
-- Parts, all in the program for the Harmony remote ([`remote/`](remote/)):
+- Parts in the program for the Harmony remote ([`remote/`](remote/)):
   - the points of the battery curve, in `remote/src/info.zig`,
   - the settings of the vibration chip, in `remote/src/motor.zig`,
-  - the search for the clock of the IR carrier, in `remote/src/ir.zig`.
-- Source: <https://github.com/Harmony-NG/harmony-ng>.
+  - the search for the clock of the IR carrier, in `remote/src/ir.zig`,
+  - the messages of the radio chip, in `remote/src/radio.zig`.
+- Parts in tally: the messages of the RF dongle, in `driver/harmonyrf`.
+- Source: <https://github.com/Harmony-NG/harmony-ng>, and for the dongle its firmware, which has the same licence and "Copyright (c) 2026 Harmony-NG".
 - Licence: MIT. The text follows.
-- Changes: written again in Zig.
+- Changes: written again in Zig and Go.
 
 ```text
 MIT License

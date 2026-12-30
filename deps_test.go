@@ -219,7 +219,8 @@ func violations(files []goFile) []string {
 			}
 			// The deck driver belongs to the deck adapter, below.
 			simCodec := under(f.pkg, simulator) && slices.ContainsFunc(codecDrivers(), func(d string) bool { return under(p, d) })
-			if p != "" && under(p, "driver") && !under(p, "driver/streamdeck") && !under(f.pkg, "driver") && !simCodec {
+			// The RF dongle belongs to the carrier of a remote, below too.
+			if p != "" && under(p, "driver") && !under(p, "driver/streamdeck") && !under(p, "driver/harmonyrf") && !under(f.pkg, "driver") && !simCodec {
 				if !under(f.pkg, "internal/modules") {
 					bad(f, imp, "only a module imports a driver")
 				} else if f.name != "net.go" && !f.tagged && !hasSystemSuffix(f.name) && !codecOf(p, f.pkg) {
@@ -232,6 +233,9 @@ func violations(files []goFile) []string {
 			}
 			if under(p, "driver/streamdeck") && !under(f.pkg, "driver/streamdeck") && f.pkg != "internal/surface" {
 				bad(f, imp, "only internal/surface imports driver/streamdeck")
+			}
+			if under(p, "driver/harmonyrf") && !under(f.pkg, "driver/harmonyrf") && !under(f.pkg, "internal/radio") {
+				bad(f, imp, "only internal/radio imports driver/harmonyrf")
 			}
 			if isPublic(f.pkg) && under(p, "internal") {
 				bad(f, imp, "a public package imports no package of internal/")
@@ -339,6 +343,7 @@ func TestViolations(t *testing.T) {
 		{m("internal/state", "state.go", "look/view"), "internal/state imports only"},
 		{m("internal/engine", "engine.go", "os/exec"), "uses no system integration"},
 		{m("look/view", "view.go", "driver/streamdeck"), "only internal/surface imports"},
+		{m("internal/player", "player.go", "driver/harmonyrf"), "only internal/radio imports"},
 		{m("look/render", "render.go", "internal/face"), "a public package imports no package of internal/"},
 		{m("driver/atem", "atem.go", "internal/core"), "a public package imports no package of internal/"},
 		{m("clock", "clock.go", "internal/testkit"), "a public package imports no package of internal/"},
