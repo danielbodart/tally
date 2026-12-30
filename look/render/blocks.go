@@ -292,8 +292,8 @@ func (r Renderer) bigBody(v view.Big, u units) string {
 		b.WriteString(r.caps(hint, right, 74, 12, hintFill, true))
 	case view.BigList:
 		for i, t := range v.Tiles[:v.Count] {
-			if u.has(i, 1) || t.Seam && u.has(i-1, 2) {
-				b.WriteString(r.tile(float64(i*view.UnitWidth), t))
+			if u.has(i*view.TileUnits, view.TileUnits) || t.Seam && u.has(i*view.TileUnits-1, 1) {
+				b.WriteString(r.tile(float64(i*view.TileUnits*view.UnitWidth), t))
 			}
 		}
 	}
@@ -307,7 +307,7 @@ func (r Renderer) bigBody(v view.Big, u units) string {
 func (r Renderer) tile(x float64, t view.Tile) string {
 	lcd := r.lcd()
 	tx, ty := x+blockPadX, blockPadY
-	w, h := float64(view.UnitWidth)-2*blockPadX, panelH-2*blockPadY
+	w, h := float64(view.TileUnits*view.UnitWidth)-2*blockPadX, panelH-2*blockPadY
 	var b strings.Builder
 	fill := tileFill
 	if t.Selected {
@@ -320,18 +320,18 @@ func (r Renderer) tile(x float64, t view.Tile) string {
 	if t.Selected {
 		b.WriteString(outline(tx+1, ty+1, w-2, h-2, 9, 2, blockIcon))
 	}
-	b.WriteString(r.caps(ellipsize(r.M, jsfmt.Upper(t.Caption), 11, 600, w-16, captionSpacing), tx+8, ty+20, 11, lcd.Muted, false))
+	b.WriteString(r.caps(ellipsize(r.M, jsfmt.Upper(t.Caption), 12, 600, w-20, captionSpacing), tx+10, ty+20, 12, lcd.Muted, false))
 	name := lcd.Muted
 	if t.Selected {
 		name = lcd.Text
 	}
-	b.WriteString(r.plainText(ellipsize(r.M, t.Name, 18, 700, w-16, 0), tx+8, ty+50, 18, 700, name, false))
+	b.WriteString(r.plainText(ellipsize(r.M, t.Name, 26, 700, w-20, 0), tx+10, ty+54, 26, 700, name, false))
 	switch {
 	case t.Live:
-		b.WriteString(`<circle cx="` + jsfmt.N(tx+12) + `" cy="` + jsfmt.N(ty+h-13) + `" r="4" fill="` + lcd.Level + `"/>`)
-		b.WriteString(r.caps("live", tx+21, ty+h-9, 12, lcd.Level, false))
+		b.WriteString(`<circle cx="` + jsfmt.N(tx+14) + `" cy="` + jsfmt.N(ty+h-13) + `" r="4" fill="` + lcd.Level + `"/>`)
+		b.WriteString(r.caps("live", tx+23, ty+h-9, 12, lcd.Level, false))
 	case t.Now:
-		b.WriteString(r.caps("now", tx+8, ty+h-9, 12, lcd.Text, false))
+		b.WriteString(r.caps("now", tx+10, ty+h-9, 12, lcd.Text, false))
 	}
 	if t.Seam {
 		b.WriteString(rect(x-1, 16, 2, panelH-32, 1, stripGrey))

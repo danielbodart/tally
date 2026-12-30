@@ -95,6 +95,12 @@ const (
 	BigList
 )
 
+// A tile of a big list is TileUnits wide, so BigTiles show at a time.
+const (
+	TileUnits = 2
+	BigTiles  = Units / TileUnits
+)
+
 // Tile is one item of a big list.
 type Tile struct {
 	// Caption is small on top (the value), Name large.

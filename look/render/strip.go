@@ -43,6 +43,9 @@ func (r Renderer) Strip(s view.Strip) string {
 }
 
 func (r Renderer) stripBody(s view.Strip) string {
+	if s.Queue {
+		return r.queueBody(s)
+	}
 	lcd := r.lcd()
 	warn := r.layout().Colors.WarnColor()
 	width := float64(theme.LCD().Width)

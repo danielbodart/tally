@@ -73,22 +73,19 @@ func bigCases() []goldenPanel {
 	muted := vol
 	muted.Muted, muted.Left = true, 0
 	bright := view.Big{Kind: view.BigLevel, Caption: "Brightness", Value: "70", Unit: "%", Fraction: 0.7, Icon: icon("bulb"), Hint: "Push: night 10%"}
-	list := view.Big{Kind: view.BigList, Count: 8, Left: 1}
-	names := [][2]string{{"DVD", "PlayStation"}, {"BD", "Blu-ray"}, {"GAME", "Switch"}, {"MPLAY", "Google TV"}, {"TV", "TV Audio"},
-		{"AUX1", "AUX1"}, {"AUX2", "PC"}, {"CD", "CD"}}
+	list := view.Big{Kind: view.BigList, Count: view.BigTiles, Left: 1}
+	names := [][2]string{{"BD", "Blu-ray"}, {"GAME", "Switch"}, {"MPLAY", "Google TV"}, {"TV", "TV Audio"}}
 	for i, n := range names {
 		list.Tiles[i] = view.Tile{Caption: n[0], Name: n[1]}
 	}
-	list.Tiles[1].Now, list.Tiles[1].Live = true, true
-	list.Tiles[7].Selected = true
-	wrap := list
-	wrap.Tiles = [view.Units]view.Tile{}
-	for i := range 7 {
-		wrap.Tiles[i] = list.Tiles[i+1]
-		wrap.Tiles[i].Selected = false
+	list.Tiles[0].Now, list.Tiles[0].Live = true, true
+	list.Tiles[3].Selected = true
+	wrap := view.Big{Kind: view.BigList, Count: view.BigTiles, Left: 1}
+	for i, n := range [][2]string{{"AUX1", "AUX1"}, {"AUX2", "PC"}, {"CD", "CD"}, {"SAT/CBL", "Sky"}} {
+		wrap.Tiles[i] = view.Tile{Caption: n[0], Name: n[1]}
 	}
-	wrap.Tiles[7] = view.Tile{Caption: "SAT/CBL", Name: "Sky", Seam: true, Selected: true}
-	wrap.Tiles[0].Now = true
+	wrap.Tiles[3].Seam, wrap.Tiles[3].Selected = true, true
+	wrap.Tiles[1].Now, wrap.Tiles[1].Live = true, true
 	return []goldenPanel{
 		{"volume", big(vol)},
 		{"volume-muted", big(muted)},
@@ -127,9 +124,52 @@ func TestStripBlockViewsAreTheGoldens(t *testing.T) {
 			big := c.panel.Big
 			if big.Kind == view.BigList {
 				for i, tl := range big.Tiles[:big.Count] {
-					check(tl.Name, r.tile(float64(i*view.UnitWidth), tl), i/2 == part || tl.Seam && i%2 == 0 && i/2 == part+1)
+					check(tl.Name, r.tile(float64(i*view.TileUnits*view.UnitWidth), tl), i == part || tl.Seam && i == part+1)
 				}
 			}
 		}
 	}
+}
+
+// queueCases are the work queue of a press: while it runs (each state
+// of a check), when all is done, when a step failed, and with more steps
+// than fit (the finished ones collapse into one chip).
+func queueCases() []goldenPanel {
+	q := func(kind view.StripKind, done int, reason string, steps ...view.StripStep) view.Panel {
+		s := view.Strip{Kind: kind, Title: "Sky", Queue: true, Done: done, Total: len(steps), Focus: -1, Reason: reason}
+		s.Count = copy(s.Steps[:], steps)
+		return view.Panel{Kind: view.PanelStrip, Strip: s}
+	}
+	st := func(name string, status view.StepStatus, detail string) view.StripStep {
+		return view.StripStep{Name: name, Status: status, Detail: detail}
+	}
+	running := q(view.StripProgress, 2, "",
+		st("denon.power on", view.StepDone, ""), st("denon.input SAT/CBL", view.StepChecking, ""),
+		st("cec.on projector", view.StepChecking, "warming"), st("wait cec.adapter ready", view.StepDone, ""),
+		st("ir.send sky power", view.StepUnchecked, ""), st("wait cec.power sky on", view.StepSent, ""),
+		st("if denon.input not SAT/CBL", view.StepPending, ""))
+	done := q(view.StripProgress, 5, "",
+		st("denon.power on", view.StepDone, ""), st("denon.input SAT/CBL", view.StepDone, ""),
+		st("cec.on projector", view.StepDone, ""), st("ir.send sky power", view.StepUnchecked, ""),
+		st("wait cec.power sky on", view.StepDone, ""), st("if cec.power sky not on", view.StepDone, ""))
+	failed := q(view.StripError, 3, "projector is still standby after 1m0s; want on",
+		st("denon.power on", view.StepDone, ""), st("denon.input SAT/CBL", view.StepDone, ""),
+		st("cec.on projector", view.StepFailed, ""), st("wait cec.power sky on", view.StepDone, ""),
+		st("ir.send sky back", view.StepSkipped, ""))
+	collapsed := q(view.StripProgress, 6, "",
+		st("4 done", view.StepDone, ""), st("cec.on bluray", view.StepDone, ""), st("cec.on projector", view.StepChecking, "warming"),
+		st("denon.input BD", view.StepRunning, ""), st("step 9", view.StepPending, ""), st("step 10", view.StepPending, ""),
+		st("step 11", view.StepPending, ""), st("+2 more", view.StepPending, ""))
+	collapsed.Strip.Total = 13
+	return []goldenPanel{
+		{"queue-running", running},
+		{"queue-done", done},
+		{"queue-failed", failed},
+		{"queue-collapsed", collapsed},
+	}
+}
+
+func TestWorkQueueIsTheGolden(t *testing.T) {
+	r := Renderer{M: measurer(t)}
+	checkPanelGoldens(t, "blocks", queueCases(), func(p view.Panel) string { return r.Strip(p.Strip) })
 }

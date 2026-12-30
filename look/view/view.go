@@ -302,12 +302,20 @@ const (
 	StepDone
 	StepFailed
 	StepSkipped
+	// StepSent: the command went out, and the check of its effect waits.
+	StepSent
+	// StepChecking: the step checks its effect; Detail is what it sees.
+	StepChecking
+	// StepUnchecked: the command went out, and it has no check.
+	StepUnchecked
 )
 
 // StripStep is one step of an action on the strip.
 type StripStep struct {
 	Name   string
 	Status StepStatus
+	// Detail is what a step that checks sees now, such as "warming".
+	Detail string
 }
 
 // MaxStripSteps is the most steps that a strip view holds.
@@ -328,6 +336,11 @@ type Strip struct {
 	Focus int
 	// Reason is why the focus step failed.
 	Reason string
+	// Queue draws the steps as the work queue: a chip for each step,
+	// in two rows, with the state of its check. Done counts the steps
+	// that ended well, of Total.
+	Queue bool
+	Done  int
 	// Part is the panel, 0 to 3, that this view draws.
 	Part int
 }
