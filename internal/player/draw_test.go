@@ -74,6 +74,9 @@ func TestMotions(t *testing.T) {
 	blink.Blink = true
 	failed := blink
 	failed.Warn = true
+	running, live := pending, pending // a press runs, before and after its device warms
+	running.Sub, running.Tone, running.Blink = "…", "idle", true
+	live.Sub, live.Tone = "LIVE", "active"
 	amber := rgb("#F0962E")
 	for _, c := range []struct {
 		name string
@@ -83,6 +86,8 @@ func TestMotions(t *testing.T) {
 	}{
 		{"still", key(pending), 0, 0},
 		{"waiting", view.Item{W: 120, H: 120, Face: pending, Waiting: true}, wire.Lap, amber},
+		{"waiting before it warms", view.Item{W: 120, H: 120, Face: running, Waiting: true}, wire.Lap, amber},
+		{"waiting while it is live", view.Item{W: 120, H: 120, Face: live, Waiting: true}, wire.Lap, amber},
 		{"hold", view.Item{W: 120, H: 120, Face: pending, Hold: true}, wire.Holdable, rgb(theme.Warn)},
 		{"blink", key(blink), wire.Blink, 0},
 		{"a failure does not blink", key(failed), 0, 0},

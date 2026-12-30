@@ -13,6 +13,7 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
+	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/cec"
 	"github.com/danielbodart/tally/internal/modules/command"
@@ -113,118 +114,231 @@ func (s *shown) sub(item int) string {
 	return s.book.Pages[0].Items[item].Face.Sub
 }
 
-// The AV deck of examples/avdeck with a remote on a net that loses,
-// repeats and delays frames: a touch on the remote switches the simulated
-// room to the PC, and the remote shows that it is live. Then the trackpad
-// moves the pointer, and a hold of Power turns the room off.
-func TestARemoteInTheRoom(t *testing.T) {
-	const pc = 4 // its place on the page of the sources
-	clk := clock.NewFake(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
-	var mu sync.Mutex
-	var logs []string
-	logf := func(s string) {
-		mu.Lock()
-		defer mu.Unlock()
-		logs = append(logs, s)
+// The places of some sources on the first page of the remote, and on the
+// deck.
+const (
+	blurayItem, pcItem = 2, 4
+	blurayKey, pcKey   = 2, 5
+)
+
+// deckTape keeps the newest views of the deck, and tells each key that it
+// draws.
+type deckTape struct {
+	*testkit.Surface
+	mu    sync.Mutex
+	keys  map[int]view.Key
+	strip view.Panel // the left one
+	drew  func(i int, k view.Key)
+}
+
+func (d *deckTape) DrawKey(i int, k view.Key) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.keys[i] = k
+	if d.drew != nil {
+		d.drew(i, k)
 	}
-	logged := func(want string) bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.ContainsFunc(logs, func(l string) bool { return strings.Contains(l, want) })
+}
+
+func (d *deckTape) DrawStrip(f view.Frame) { d.DrawPanel(0, f.Panels[0]) }
+
+func (d *deckTape) DrawPanel(i int, p view.Panel) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if i == 0 {
+		d.strip = p
 	}
-	room := New(Options{Clock: clk, Timings: testTimings(), Log: logf})
-	defer func() { _ = room.Close() }()
-	room.denon.input = "BD"
-	d := room.Drivers()
+}
+
+func (d *deckTape) sub(i int) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.keys[i].Face.Sub
+}
+
+// left gives the left panel of the strip.
+func (d *deckTape) left() view.Panel {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.strip
+}
+
+// avRoom is the AV deck of examples/avdeck and a remote, on one tally, in a
+// simulated room. The net of the remote loses, repeats and delays frames.
+type avRoom struct {
+	t      *testing.T
+	clk    *clock.Fake
+	eng    *engine.Engine
+	room   *Room
+	deck   *deckTape
+	sofa   *shown
+	remote *playertest.Player
+	ras    *raster.Rasterizer
+
+	mu   sync.Mutex
+	logs []string
+}
+
+// newAVRoom makes the room. All is off, and the Denon has this input.
+func newAVRoom(t *testing.T, denonInput string) *avRoom {
+	t.Helper()
+	r := &avRoom{t: t, clk: clock.NewFake(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))}
+	r.room = New(Options{Clock: r.clk, Timings: testTimings(), Log: r.log})
+	r.room.denon.input = denonInput
+	d := r.room.Drivers()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	mods, err := module.NewRegistry(command.New(command.Options{}),
-		denon.New(denon.Options{Dial: func(string, int, func(string)) denon.Conn { return dialDirect(room) }}),
+		denon.New(denon.Options{Dial: func(string, int, func(string)) denon.Conn { return dialDirect(r.room) }}),
 		cec.New(d.CEC), ir.New(d.IR), hid.New(hid.LogOnly()))
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(err)
 	cfg, err := config.Load("../../../examples/avdeck/layout.json", mods)
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(err)
 	m, err := textwidth.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ras, err := raster.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	net := playertest.NewNet(clk, 3, playertest.Faults{Loss: 0.1, Repeat: 0.1, Delay: 2 * time.Millisecond, Jitter: 5 * time.Millisecond})
-	var eng *engine.Engine
-	sofa := &shown{Player: player.New(render.Renderer{M: m, Layout: cfg.Theme}, ras, net.Tally(), clk, func(in player.Input) {
+	must(err)
+	r.ras, err = raster.New()
+	must(err)
+	net := playertest.NewNet(r.clk, 3, playertest.Faults{Loss: 0.1, Repeat: 0.1, Delay: 2 * time.Millisecond, Jitter: 5 * time.Millisecond})
+	r.sofa = &shown{Player: player.New(render.Renderer{M: m, Layout: cfg.Theme}, r.ras, net.Tally(), r.clk, func(in player.Input) {
 		switch in := in.(type) {
 		case link.Connected:
-			eng.FeedPlayer("sofa", engine.PlayerConnected{})
+			r.eng.FeedPlayer("sofa", engine.PlayerConnected{})
 		case link.Pointer:
-			eng.FeedPlayer("sofa", module.Pointer{X: in.X, Y: in.Y})
+			r.eng.FeedPlayer("sofa", module.Pointer{X: in.X, Y: in.Y})
 		case player.Touch:
-			eng.FeedPlayer("sofa", module.Touch{Page: in.Page, Item: in.Item, Hold: in.Hold})
+			r.eng.FeedPlayer("sofa", module.Touch{Page: in.Page, Item: in.Item, Hold: in.Hold})
 		case player.Key:
 			if in.Kind == wire.KeyHold {
-				eng.FeedPlayer("sofa", module.Key{Code: in.Code, Kind: module.KeyHold})
+				r.eng.FeedPlayer("sofa", module.Key{Code: in.Code, Kind: module.KeyHold})
 			}
 		}
-	}, logf)}
+	}, r.log)}
 	tape := &testkit.Tape{}
-	eng = engine.New(cfg, engine.Deps{Surface: testkit.NewSurface(tape), Players: map[string]engine.Player{"sofa": sofa},
-		Modules: mods, Art: testkit.NewArt(tape), Clock: clk, Log: logf})
-	remote := playertest.New(net.Player(), clk, 1)
+	r.deck = &deckTape{Surface: testkit.NewSurface(tape), keys: map[int]view.Key{}}
+	r.eng = engine.New(cfg, engine.Deps{Surface: r.deck, Players: map[string]engine.Player{"sofa": r.sofa},
+		Modules: mods, Art: testkit.NewArt(tape), Clock: r.clk, Log: r.log})
+	r.remote = playertest.New(net.Player(), r.clk, 1)
 	ctx, stop := context.WithCancel(context.Background())
 	var running sync.WaitGroup
-	eng.Start()
-	running.Go(func() { sofa.Run(ctx) })
-	running.Go(func() { remote.Run(ctx) })
-	defer func() { eng.Stop(); stop(); running.Wait() }()
+	r.eng.Start()
+	running.Go(func() { r.sofa.Run(ctx) })
+	running.Go(func() { r.remote.Run(ctx) })
+	t.Cleanup(func() { r.eng.Stop(); stop(); running.Wait(); _ = r.room.Close() })
+	return r
+}
 
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(60 * time.Second); !ok(); runtime.Gosched() {
-			clk.Advance(time.Millisecond)
-			eng.Settle()
-			if time.Now().After(end) {
-				t.Fatalf("never: %s; log:\n%s", what, strings.Join(logs, "\n"))
-			}
+func (r *avRoom) log(s string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.logs = append(r.logs, s)
+}
+
+func (r *avRoom) logged(want string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.ContainsFunc(r.logs, func(l string) bool { return strings.Contains(l, want) })
+}
+
+// until lets the time go by, 1 ms after the other, until ok.
+func (r *avRoom) until(what string, ok func() bool) {
+	r.t.Helper()
+	for end := time.Now().Add(60 * time.Second); !ok(); runtime.Gosched() {
+		r.clk.Advance(time.Millisecond)
+		r.eng.Settle()
+		if time.Now().After(end) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.t.Fatalf("never: %s; log:\n%s", what, strings.Join(r.logs, "\n"))
 		}
 	}
-	pages := func(n int) func() bool {
-		return func() bool { p, _ := remote.Shown(); return len(p) == n && remote.Keys() != nil }
-	}
+}
+
+// pages tells that the remote shows a book of n pages.
+func (r *avRoom) pages(n int) func() bool {
+	return func() bool { p, _ := r.remote.Shown(); return len(p) == n && r.remote.Keys() != nil }
+}
+
+// push presses and releases a key of the deck.
+func (r *avRoom) push(i int) {
+	r.eng.Feed(input.Event{Kind: input.KeyDown, Index: i})
+	r.eng.Feed(input.Event{Kind: input.KeyUp, Index: i})
+	r.eng.Settle()
+}
+
+// A touch on the remote switches the simulated room to the PC, and the
+// remote shows that it is live. Then the trackpad moves the pointer, and a
+// hold of Power turns the room off.
+func TestARemoteInTheRoom(t *testing.T) {
+	r := newAVRoom(t, "BD")
 	picture := func() []byte {
 		t.Helper()
-		img, err := remote.Draw(ras, 0, 120, false)
+		img, err := r.remote.Draw(r.ras, 0, 120, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return img.Pix
 	}
-	until("the sources", pages(1))
-	until("the PC is ready", func() bool { return sofa.sub(pc) == "READY" })
+	r.until("the sources", r.pages(1))
+	r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == "READY" })
 	before := picture()
 
-	remote.Touch(wire.Tap, pc+1)
-	until("the PC is live in the room", func() bool { return logged("denon: input AUX2") && sofa.sub(pc) == "LIVE" })
-	until("the page of the PC", pages(2))
+	r.remote.Touch(wire.Tap, pcItem+1)
+	r.until("the PC is live in the room", func() bool { return r.logged("denon: input AUX2") && r.sofa.sub(pcItem) == "LIVE" })
+	r.until("the page of the PC", r.pages(2))
 	if bytes.Equal(picture(), before) {
 		t.Error("the remote draws the old state of the PC")
 	}
 
-	remote.Open(1)
-	remote.Touch(wire.Tap, 1)
-	until("the trackpad", func() bool { p, _ := remote.Shown(); return len(p) == 1 && p[0].Name >= 200 })
-	remote.Point(func(p *wire.Pointer) { p.X = 500 }) // the base
+	r.remote.Open(1)
+	r.remote.Touch(wire.Tap, 1)
+	r.until("the trackpad", func() bool { p, _ := r.remote.Shown(); return len(p) == 1 && p[0].Name >= 200 })
+	r.remote.Point(func(p *wire.Pointer) { p.X = 500 }) // the base
 	for range 50 {
-		clk.Advance(time.Millisecond)
+		r.clk.Advance(time.Millisecond)
 	}
-	until("the pointer moves", func() bool {
-		remote.Point(func(p *wire.Pointer) { p.X += 9 })
-		return logged("hid: move")
+	r.until("the pointer moves", func() bool {
+		r.remote.Point(func(p *wire.Pointer) { p.X += 9 })
+		return r.logged("hid: move")
 	})
-	remote.Key(wire.KeyHold, 116)
-	until("all is off", func() bool { return logged("denon: standby") && sofa.sub(pc) == "READY" })
-	until("the sources again", func() bool { return pages(1)() && logged("the app is closed") })
+	r.remote.Key(wire.KeyHold, 116)
+	r.until("all is off", func() bool { return r.logged("denon: standby") && r.sofa.sub(pcItem) == "READY" })
+	r.until("the sources again", func() bool { return r.pages(1)() && r.logged("the app is closed") })
+}
+
+// The receiver sleeps with the input of the PC. A press of another source
+// turns it on before its input changes, so the PC is live in the room for a
+// moment. No surface may show that.
+func TestNoSourceIsLiveOnTheWay(t *testing.T) {
+	for name, press := range map[string]func(r *avRoom){
+		"from the deck":   func(r *avRoom) { r.push(blurayKey) },
+		"from the remote": func(r *avRoom) { r.remote.Touch(wire.Tap, blurayItem+1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newAVRoom(t, "AUX2")
+			r.until("the sources", r.pages(1))
+			r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == "READY" && r.deck.sub(pcKey) == "READY" })
+			flash := false
+			r.deck.mu.Lock()
+			r.deck.drew = func(i int, k view.Key) { flash = flash || i == pcKey && k.Face.Sub == "LIVE" }
+			r.deck.mu.Unlock()
+			press(r)
+			between := false // the way really goes over the PC
+			r.until("the Blu-ray player is live", func() bool {
+				r.room.mu.Lock()
+				between = between || r.room.denon.on && r.room.denon.input == "AUX2"
+				r.room.mu.Unlock()
+				r.deck.mu.Lock()
+				defer r.deck.mu.Unlock()
+				flash = flash || r.sofa.sub(pcItem) == "LIVE"
+				return r.deck.keys[blurayKey].Face.Sub == "LIVE" && r.sofa.sub(blurayItem) == "LIVE"
+			})
+			if !between || flash {
+				t.Errorf("on with the input of the PC: %v; the PC showed LIVE: %v", between, flash)
+			}
+		})
+	}
 }

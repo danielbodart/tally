@@ -177,7 +177,7 @@ func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
 		}
 	}
 	if v.Waiting {
-		alt(draw(d.word(v)), wire.Lap)
+		alt(draw(d.pending()), wire.Lap)
 	}
 	if v.Hold {
 		alt(draw(d.r.Layout.Colors.WarnColor()), 0)
@@ -213,17 +213,10 @@ func (d *drawer) plain(where string, v view.Item) view.Face {
 	return f
 }
 
-// word gives the colour of the state word of an item.
-func (d *drawer) word(v view.Item) string {
-	l := d.r.Layout
-	name := v.Face.Tone
-	if v.Cap != "" || name == "" {
-		name = "idle"
-	}
-	t, _ := l.Colors.Tone(name)
-	if theme.Lit(name) && l.LiveStyle() == theme.LiveOutline {
-		return t.BG
-	}
+// pending gives the colour of the ring that goes round: the one of the
+// tone "pending", for the whole time that tally waits.
+func (d *drawer) pending() string {
+	t, _ := d.r.Layout.Colors.Tone("pending")
 	return t.Sub
 }
 

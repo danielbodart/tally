@@ -29,8 +29,11 @@ type keyModel struct {
 	now     state.State
 	// has tells that the status gave a state.
 	has bool
-	src *binding
-	w   warner
+	// later is a state that waits for the end of a press: see
+	// live.onTheWay.
+	later *state.State
+	src   *binding
+	w     warner
 	// refusal shows the face of a refused press (refusalFace) for
 	// WarnFor; see Engine.refused.
 	refusal     warner
@@ -115,6 +118,11 @@ func (c *keyModel) wait(delay time.Duration) (end func()) {
 // default state. A face with an image loads it; the face without it
 // shows until then.
 func (c *keyModel) took(s state.State) {
+	c.later = nil
+	if c.e.live.onTheWay(c, s) {
+		c.later = &s
+		return
+	}
 	c.now, c.has = s, true
 	c.feedKeySource()
 	c.draw()
@@ -123,6 +131,13 @@ func (c *keyModel) took(s state.State) {
 			c.draw()
 		}
 	})
+}
+
+// takeLater takes the state that waits, if there is one.
+func (c *keyModel) takeLater() {
+	if c.later != nil {
+		c.took(*c.later)
+	}
 }
 
 // face gives the face of the state, with the overlays of the modules, and
@@ -268,12 +283,14 @@ func (c *keyModel) pressThenRefresh(by reporter, press config.Action) {
 	// Only a key with the running state draws at the start and the end.
 	_, running := c.k.States.Lookup(config.RunningState)
 	c.running++
+	e.live.switchTo(c)
 	if running {
 		c.draw()
 	}
 	e.runPress(by, name, *press, nil, func(r core.Result, stopped bool) {
 		end()
 		c.running--
+		e.live.pressEnded(c)
 		if running {
 			c.draw()
 		}

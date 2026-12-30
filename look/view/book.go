@@ -36,8 +36,8 @@ type Item struct {
 	Dim bool
 	// Hold tells that a long touch acts. The ring grows round the item then.
 	Hold bool
-	// Waiting tells that tally waits for the device: a ring in the colour of
-	// the state word goes round the item.
+	// Waiting tells that tally waits for the device: a ring in the
+	// colour of the tone "pending" goes round the item.
 	Waiting bool
 }
 
