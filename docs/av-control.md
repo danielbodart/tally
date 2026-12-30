@@ -30,12 +30,28 @@ What is built:
   The decoders read the captures of 29 December 2026 as the codes in "IR (tested on dan-desktop)". The tests use these captures.
   The pulses of Sky Power are the same as the pulses of the tested script.
 - **Core features**: list dials, pages, the deck brightness, the view over the strip, the `if` action, the `first` status and the text panel. See the README: "List dials", "Pages", "Deck brightness", "The strip", "Conditions", "A status from more sources" and "Dials".
-  `examples/avdeck/layout.json` has the volume dial, an input list over `denon.inputs`, a brightness dial and the page `sky`.
-  The page `sky` shows the IR keys of the Sky puck while Sky is live. Its dial 4 shows "Back": a push shows the input keys again.
-  An input key with CEC shows LIVE when the Denon has its input, else the CEC power of its device: ON, WARMING (it pulses) or ASLEEP. OFFLINE shows when tally has no CEC adapter. An input key with no CEC (PC, PlayStation) shows LIVE, nothing, OFF (the Denon is in standby) or OFFLINE.
-  The Sky key sends the IR power code only when the puck is not on and not warming, because the code is a toggle. When Sky is already live, the key shows the page `sky`.
+  `examples/avdeck/layout.json` has the volume dial, an input list over `denon.inputs`, a brightness dial, and the pages `sky`, `googletv`, `bluray` and `switch`.
+  The page does not change by itself. A press of an input key does not change the page.
+  An input key with CEC shows the real state of its device. It shows LIVE only when the Denon is on, has its input, and the device is on.
+  When the device is not on, its CEC state wins: WARMING (it pulses), ASLEEP or OFFLINE. Thus "selected but asleep" shows ASLEEP.
+  When the device is on and the Denon has another input, the key shows ON. OFFLINE shows when tally has no CEC adapter.
+  An input key with no CEC (PC, PlayStation) shows LIVE when the Denon is on with its input. It is dim with another input, and OFF when the Denon is in standby.
+  The key **Controls** (bottom right) shows the controls of the source that is live: the page `sky` (IR keys), or a page of CEC keys for Google TV, Blu-ray or the Switch.
+  Its sub is the name of the live input. When no source is live, it is dim and a press does nothing.
+  Dial 4 of each controls page shows "Inputs / Back": a push shows the input keys again.
+  The other controls read the state of an input key with the source `key`. So the rule for "live" is in one place: the input key.
+  The input list has a green bar on the input of the Denon, and a dot on each input that is live.
+  An input key runs its steps in parallel branches: the Denon (power on, then the input), the projector (`cec.on`), and the device (`cec.on`, or the IR power of Sky). A failure in one branch does not stop the others.
+  The Sky key sends the IR power code only when the puck is not on and not warming, because the code is a toggle. It waits for the CEC adapter first, so it never reads "offline" as "asleep".
   The projector has no key of its own. Its power is not part of the input keys.
-  `examples/avdeck/testdata` has the deck in seven states: idle, the page `sky`, the input list, an error and a progress on the strip, the Sky puck that wakes, and all asleep.
+  The lights have no key now.
+  `examples/avdeck/testdata` has the deck in nine states: idle, the page `sky`, the Blu-ray input with the player asleep, the controls of the Blu-ray player, the input list, an error and a progress on the strip, the Sky puck that wakes, and all asleep.
+- **First trial on the Pi** (29 December 2026). These problems came out, and are now fixed:
+  - When the Denon turns on, the HDMI link of the Pi drops for about 3 s (a hotplug). `cec.on projector` failed at once, and the press stopped. Now a CEC action waits for the link, 15 s at most.
+  - `SIBD` right after `PWON` did nothing: the Denon ignores commands for a few seconds after it turns on. Now `denon.input` and `denon.power` wait until the Denon tells the new state, and send again each second, 10 s at most.
+  - The deck showed Sky LIVE while the puck was asleep, because LIVE came from the Denon input only. Now the state of the device wins.
+  - The PlayStation key looked live with another input. The probable cause: its "idle" face was the normal, bright face, and a logo key has no label. Now "idle" is dim.
+  - The Denon power and input showed the change of a press before the Denon took it. After a failure, that change stayed until the next reply. Now these states come from the Denon only.
 
 ## Terms
 
@@ -433,11 +449,11 @@ The CEC active source is not reliable on this bus, because the Pi does not claim
 
 | State | Signal | Look |
 |---|---|---|
-| Live | The Denon input is this device | Bright, full colour |
+| Live | The Denon is on, its input is this device, and CEC says on (a device with no CEC: the Denon only) | Bright, full colour |
 | On | CEC says on, and the device is not live | Normal |
 | Waking | A press started the device, and CEC does not say on yet | Pulse or a "waking" face |
 | Warming | The projector is in its warm-up, so it is not on the CEC bus | Pulse or a "warming" face |
-| Asleep | CEC says standby, or the device is not on the bus | Dim |
+| Asleep | CEC says standby, or the device is not on the bus. This state wins over the Denon input | Dim |
 | Unknown | No reply from the Denon | Grey, with the word OFFLINE |
 
 ### Layout (decided by Dan)
@@ -445,16 +461,17 @@ The CEC active source is not reliable on this bus, because the Pi does not claim
 | | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
 | **Top row** | Sky | Google TV | Blu-ray | All off |
-| **Bottom row** | Switch | PC (Moonlight) | PlayStation | Lights (later) |
+| **Bottom row** | Switch | PC (Moonlight) | PlayStation | Controls |
 
 All off is at the end of the top row, away from the input keys.
 
-- **An input key does all the steps.** For Sky:
-  1. Turn on the Denon (`PWON`).
-  2. Select the input (`SISAT/CBL`).
-  3. Turn on the projector over CEC. The 12 V trigger of the projector lowers the screen.
-  4. Wake the device. For Sky, send the IR power code.
-  5. Show "Waking" until CEC says on.
+- **An input key does all the steps.** For Sky, three branches run at the same time:
+  1. Turn on the Denon (`PWON`), then select the input (`SISAT/CBL`).
+  2. Turn on the projector over CEC. The 12 V trigger of the projector lowers the screen.
+  3. Wake the device. For Sky, send the IR power code.
+
+  The key shows "Waking" until CEC says on. A press of an input key does not change the page.
+- **Controls:** shows the controls of the live source. See "What is built".
 - **All off:**
   1. Send a CEC Standby to each device, or send one broadcast.
   2. Send `PWSTANDBY` to the Denon.

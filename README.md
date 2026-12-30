@@ -869,7 +869,7 @@ The source `deck.brightness` gives the state `on` with the field `level`. A leve
 
 ```json
 {
-  "panel": { "kind": "level", "label": "Deck" },
+  "panel": { "kind": "level", "label": "Brightness" },
   "status": { "source": "deck.brightness" },
   "directions": { "left": "-", "right": "+" },
   "step": 5,

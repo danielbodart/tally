@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,15 +38,19 @@ import (
 // look at. To record them again after a planned change, run the test
 // with TALLY_UPDATE_GOLDEN=1 and look at the PNG files.
 
-// receiver is a fake Denon: the test sets its status. A command that
-// starts with a prefix of fail fails; one of block waits for release.
+// receiver is a fake Denon: the test sets its status. It takes PWON,
+// PWSTANDBY and SI<code> as a receiver does, and tells the new status.
+// A command equal to fail fails; the first one equal to block waits
+// for release.
 type receiver struct {
 	mu      sync.Mutex
 	states  chan denon.Status
+	st      denon.Status
 	fail    string
 	block   string
 	release chan struct{}
 	blocked chan struct{}
+	sent    []string
 }
 
 func (r *receiver) States() <-chan denon.Status { return r.states }
@@ -54,6 +59,11 @@ func (r *receiver) Close() error                { close(r.states); return nil }
 func (r *receiver) Send(_ context.Context, cmd string) error {
 	r.mu.Lock()
 	fail, block := r.fail, r.block
+	r.sent = append(r.sent, cmd)
+	if block == cmd {
+		// It blocks once.
+		r.block = ""
+	}
 	r.mu.Unlock()
 	if fail != "" && cmd == fail {
 		return errors.New("the receiver refused " + cmd)
@@ -62,7 +72,36 @@ func (r *receiver) Send(_ context.Context, cmd string) error {
 		r.blocked <- struct{}{}
 		<-r.release
 	}
+	r.mu.Lock()
+	st := r.st
+	switch {
+	case cmd == "PWON":
+		st.Power = denon.On
+	case cmd == "PWSTANDBY":
+		st.Power = denon.Standby
+	case strings.HasPrefix(cmd, "SI") && !strings.HasSuffix(cmd, "?"):
+		st.Input = cmd[2:]
+	default:
+		r.mu.Unlock()
+		return nil
+	}
+	r.st = st
+	r.mu.Unlock()
+	r.states <- st
 	return nil
+}
+
+// commands gives the commands that the receiver got, with no query.
+func (r *receiver) commands() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, c := range r.sent {
+		if !strings.HasSuffix(c, "?") {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func room(input string) denon.Status {
@@ -192,6 +231,9 @@ func (d *deck) set(s denon.Status) {
 // setUntil gives the receiver a status and waits until done holds for
 // what the deck drew.
 func (d *deck) setUntil(s denon.Status, done func(*recorder) bool) {
+	d.rcv.mu.Lock()
+	d.rcv.st = s
+	d.rcv.mu.Unlock()
 	d.rcv.states <- s
 	for {
 		d.e.Settle()
@@ -302,11 +344,47 @@ func TestStateIdle(t *testing.T) {
 	d.check("idle")
 }
 
-// Sky live shows the sky page: the IR keys of the Sky puck.
+// Sky live does not change the page: the input keys stay. The Controls
+// key shows the page of the Sky puck: its IR keys.
 func TestStateSkyPage(t *testing.T) {
 	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
 	d.set(room("SAT/CBL"))
+	d.rec.mu.Lock()
+	k := d.rec.keys[0].Face
+	d.rec.mu.Unlock()
+	if k.Sub != "LIVE" {
+		t.Fatalf("the page changed by itself: key 0 %+v", k)
+	}
+	d.feed(press(7)...)
 	d.check("sky-page")
+}
+
+// The receiver has the Blu-ray input, but the player is asleep: the key
+// shows ASLEEP, the input list has no dot, and Controls is dim.
+func TestStateBlurayAsleep(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "standby"})
+	d.set(room("BD"))
+	d.check("bluray-asleep")
+	d.feed(press(7)...)
+	d.rec.mu.Lock()
+	k := d.rec.keys[7].Face
+	d.rec.mu.Unlock()
+	if k.Label != "CONTROLS" && k.Label != "Controls" {
+		t.Errorf("a press of Controls with no live source changed the page: %+v", k)
+	}
+}
+
+// The Blu-ray player is live: Controls shows its page of CEC keys.
+func TestStateBlurayControls(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "googletv": "standby", "bluray": "on"})
+	d.set(room("BD"))
+	d.feed(press(7)...)
+	d.check("bluray-controls")
+	d.bus.Sent()
+	d.feed(press(7)...)
+	if sent := d.bus.Sent(); !slices.Contains(sent, "key 8 select") {
+		t.Errorf("OK sent %q", sent)
+	}
 }
 
 // A turn of the input dial moves its cursor two inputs on.
@@ -329,7 +407,7 @@ func TestStateErrorOnTheStrip(t *testing.T) {
 }
 
 // With theme.strip.progress, a press of Sky shows its steps while the
-// input command waits: with the tests of its two ifs.
+// input command waits.
 func TestStateProgressOnTheStrip(t *testing.T) {
 	d := newDeck(t, true, evening)
 	d.set(room("MPLAY"))
@@ -344,7 +422,7 @@ func TestStateProgressOnTheStrip(t *testing.T) {
 		d.rec.mu.Lock()
 		p := d.rec.panels[0]
 		d.rec.mu.Unlock()
-		if p.Kind == view.PanelStrip && p.Strip.Steps[1].Status == view.StepRunning {
+		if p.Kind == view.PanelStrip && p.Strip.Steps[1].Status == view.StepRunning && p.Strip.Steps[2].Status == view.StepDone {
 			break
 		}
 		<-d.rec.changed
@@ -389,5 +467,58 @@ func TestSkyKeyWakesThePuckOnce(t *testing.T) {
 		if p.Kind == view.PanelStrip {
 			t.Errorf("sky %q: the press failed: %+v", power, p.Strip)
 		}
+	}
+}
+
+// The first trial: everything is off, and the Denon is in standby with
+// the input SAT/CBL. A press of Blu-ray turns the Denon on, and the HDMI
+// link drops for a time. The CEC steps wait for the link; the input step
+// does not wait for them. At the end, each key shows the state of its
+// device.
+func TestBlurayPressWhileTheLinkDrops(t *testing.T) {
+	d := newDeck(t, false, asleep)
+	s := room("SAT/CBL")
+	s.Power = denon.Standby
+	d.setUntil(s, func(r *recorder) bool { return r.keys[3].Face.Sub == "OFF" })
+	d.bus.Sent()
+	d.bus.Down("/dev/cec0 lost its HDMI link")
+	d.e.Settle()
+	d.feed(press(2)...)
+	if got := d.rcv.commands(); !slices.Equal(got, []string{"PWON", "SIBD"}) {
+		t.Errorf("the receiver got %q", got)
+	}
+	if sent := d.bus.Sent(); len(sent) != 0 {
+		t.Errorf("sent while the link is down: %q", sent)
+	}
+	// The link comes back. The player wakes, as a real one does on its
+	// power-on key.
+	d.bus.SetPower(8, "on")
+	d.bus.Up(1)
+	d.e.Settle()
+	var cmds []string
+	for _, c := range d.bus.Sent() {
+		if !strings.Contains(c, "?") {
+			cmds = append(cmds, c)
+		}
+	}
+	if !slices.Contains(cmds, "image-view-on 0") || !slices.Contains(cmds, "key 8 power-on") {
+		t.Errorf("the bus got %q", cmds)
+	}
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	if p := d.rec.panels[0]; p.Kind == view.PanelStrip {
+		t.Errorf("the press failed: %+v", p.Strip)
+	}
+	want := map[int]string{0: "ASLEEP", 2: "LIVE", 6: ""}
+	for i, sub := range want {
+		if f := d.rec.keys[i].Face; f.Sub != sub {
+			t.Errorf("key %d: %+v, want %q", i, f, sub)
+		}
+	}
+	if f := d.rec.keys[6].Face; f.Tone != "dim" {
+		t.Errorf("PlayStation: %+v", f)
+	}
+	if l := d.rec.panels[1].List; l.Cur != "Blu-ray" || !l.CurNow || !l.CurLive {
+		t.Errorf("list %+v", l)
 	}
 }
