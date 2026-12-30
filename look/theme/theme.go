@@ -16,7 +16,6 @@ package theme
 import (
 	"embed"
 	"maps"
-	"slices"
 
 	"github.com/danielbodart/tally/look/svgicon"
 )
@@ -463,11 +462,18 @@ var icons = map[string]Icon{
 //go:embed icons/*.svg
 var iconFiles embed.FS
 
-// logos fill their whole grid. They get a margin of 2 units on each side
-// of 24, so they have the room of a line icon.
-var logos = []string{"sky", "google", "disc", "nintendo-switch", "playstation", "pc", "steam", "bluray", "dvd"}
+// logos fill their whole grid. They get a margin of LogoMargin, so they
+// have the room of a line icon. The value is the optical scale of the
+// logo: its artwork, not a layout, sets it. A wide, flat logo has little
+// ink, so it looks small at 1 and gets more.
+var logos = map[string]float64{
+	"google": 1, "disc": 1, "nintendo-switch": 1, "pc": 1, "steam": 1, "bluray": 1,
+	"sky":         1.2,
+	"playstation": 1.2,
+	"dvd":         1.2,
+}
 
-// LogoMargin is the grid of a logo as a part of its own size.
+// LogoMargin is the grid of a logo at scale 1, as a part of its own size.
 const LogoMargin = 28.0 / 24
 
 // fileIcons reads the icons of iconFiles. A bad file is a bug of tally,
@@ -487,8 +493,8 @@ func fileIcons() map[string]Icon {
 			panic("theme: icon " + n + ": " + err.Error())
 		}
 		i := Icon{D: p.D, Solid: p.Solid, ViewBox: p.ViewBox}
-		if slices.Contains(logos, n) {
-			i.ViewBox = Grow(i.ViewBox, LogoMargin)
+		if scale, ok := logos[n]; ok {
+			i.ViewBox = Grow(i.ViewBox, LogoMargin/scale)
 		}
 		out[n] = i
 	}

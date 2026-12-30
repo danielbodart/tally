@@ -1,10 +1,12 @@
 package theme
 
 import (
+	"math"
 	"strings"
 	"testing"
 
 	"github.com/danielbodart/tally/internal/golden"
+	"github.com/danielbodart/tally/look/svgicon"
 )
 
 type configCase struct {
@@ -93,9 +95,28 @@ func TestTheIconFiles(t *testing.T) {
 			t.Errorf("%s: the file has no licence comment", name)
 		}
 	}
-	// A logo has the margin; a line icon has the 24-unit grid.
-	if i, _ := IconOf("sky"); i.ViewBox != [4]float64{-2, -2, 28, 28} {
-		t.Errorf("sky: %v", i.ViewBox)
+	// A logo has the margin, made smaller by its optical scale so that
+	// its artwork shows larger. The grid stays square, with the centre of
+	// the file. A line icon has the 24-unit grid.
+	for name, scale := range logos {
+		data, _ := iconFiles.ReadFile("icons/" + name + ".svg")
+		p, err := svgicon.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vb := p.ViewBox
+		if vb == ([4]float64{}) {
+			vb = [4]float64{0, 0, 24, 24}
+		}
+		side := max(vb[2], vb[3]) * LogoMargin / scale
+		want := [4]float64{vb[0] + vb[2]/2 - side/2, vb[1] + vb[3]/2 - side/2, side, side}
+		i, _ := IconOf(name)
+		for k := range want {
+			if math.Abs(i.ViewBox[k]-want[k]) > 1e-9 {
+				t.Errorf("%s: grid %v, want %v", name, i.ViewBox, want)
+				break
+			}
+		}
 	}
 	if i, _ := IconOf("home"); i.ViewBox != ([4]float64{}) {
 		t.Errorf("home: %v", i.ViewBox)
