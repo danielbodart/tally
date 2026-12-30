@@ -125,6 +125,10 @@ type Engine struct {
 	pages pages
 	// bright is the built-in brightness: see brightness.go.
 	bright brightness
+	// ctl is the controls of the strip: see stripctl.go. big is the big
+	// view of a dial: see big.go.
+	ctl stripCtl
+	big bigState
 
 	// The parts of the modules: see host.go and bind.go.
 	exec  *core.Executor
@@ -168,6 +172,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	e.quiet = sync.NewCond(&e.mu)
 	e.initHost()
 	e.initPages()
+	e.initStrip()
 	return e
 }
 
@@ -237,6 +242,11 @@ func (e *Engine) stopControls() {
 		e.strip.timer.Stop()
 	}
 	e.stopSources()
+	e.stopStrip()
+	e.big.gen++
+	if e.big.timer != nil {
+		e.big.timer.Stop()
+	}
 	e.stopGestures(false)
 	e.stopBusy()
 	e.blink.gen++
@@ -370,6 +380,7 @@ func (e *Engine) start() {
 	for _, d := range e.pages.dials {
 		d.start()
 	}
+	e.startStrip()
 	e.startSleep()
 	e.followPages()
 }
@@ -389,6 +400,9 @@ func (e *Engine) drawAll() {
 			continue
 		}
 		d.draw()
+	}
+	if !e.panelsShow() {
+		e.drawStrip()
 	}
 }
 
@@ -422,8 +436,11 @@ func (e *Engine) showKey(i int) {
 // configuration mode shows.
 func (e *Engine) drawPanel(i int, p view.Panel) {
 	e.panelViews[i] = p
-	if e.mode == nil && !e.strip.on {
+	switch {
+	case e.panelsShow():
 		e.d.Surface.DrawPanel(i, p)
+	case e.big.on && e.big.dial == i:
+		e.drawStrip()
 	}
 }
 
@@ -439,6 +456,7 @@ func (e *Engine) input(ev input.Event) {
 		e.sleep.forget()
 		e.stopGestures(false)
 		e.hideStrip()
+		e.closeBig(false)
 		if e.mode != nil {
 			e.leave(true, "the deck is gone")
 		}
@@ -462,6 +480,16 @@ func (e *Engine) input(ev input.Event) {
 	if e.mode != nil {
 		e.mode.touch()
 	}
+	if e.mode == nil && e.big.on {
+		switch {
+		case ev.Kind == input.StripTap:
+			// A tap closes the big view, and does nothing else.
+			e.closeBig(false)
+			return
+		case (ev.Kind == input.DialDown || ev.Kind == input.DialTurn) && ev.Index != e.big.dial:
+			e.closeBig(false)
+		}
+	}
 	switch ev.Kind {
 	case input.KeyDown, input.KeyUp:
 		if ev.Index < 0 || ev.Index >= len(e.keys) {
@@ -484,6 +512,10 @@ func (e *Engine) input(ev input.Event) {
 			e.press(ev.Index)
 		}
 	case input.StripTap:
+		if e.mode == nil && e.cfg.Strip != nil {
+			e.tapControls(ev.X)
+			return
+		}
 		if ev.Index >= 0 && ev.Index < len(e.dials) {
 			e.press(ev.Index)
 		}

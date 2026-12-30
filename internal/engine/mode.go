@@ -154,6 +154,8 @@ func (e *Engine) enter() {
 	// A key hold ends without its action; its release does nothing.
 	e.stopGestures(true)
 	e.hideStrip()
+	e.closeBig(false)
+	e.stopSlide()
 	e.mode = m
 	e.log("configuration mode: on")
 	m.touch()

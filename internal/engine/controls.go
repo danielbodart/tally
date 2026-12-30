@@ -68,8 +68,22 @@ func (c *commandKey) pressThenRefresh(press config.Action) {
 		return
 	}
 	end := e.beginBusy(c.i, busyFrom)
-	e.runPress(title(c.k.Face.Label, c.name), *press, nil, func(r core.Result) {
+	name := title(c.k.Face.Label, c.name)
+	if c.k.Title != "" {
+		name = c.k.Title
+	}
+	// Only a key with the running state draws at the start and the end.
+	_, running := c.k.States.Lookup(config.RunningState)
+	c.running++
+	if running {
+		c.draw()
+	}
+	e.runPress(name, *press, nil, func(r core.Result) {
 		end()
+		c.running--
+		if running {
+			c.draw()
+		}
 		if r.Failed() {
 			e.logFailures(c.name+" press", r)
 			c.w.warn()
@@ -97,6 +111,9 @@ type commandKey struct {
 	refusalFace func(view.Face, module.Ctx) view.Face
 	// endBusy ends the waiting ring of a busy state, or is nil.
 	endBusy func()
+	// running counts the presses of the key that run: the state
+	// config.RunningState then shows, if the key has it.
+	running int
 }
 
 func newCommandKey(e *Engine, i int, name string, k *config.CommandKey) *commandKey {
@@ -124,8 +141,14 @@ func (c *commandKey) took(s state.State) {
 // draw draws the face of the state, with the overlays of the modules,
 // and the face of a refused press over them.
 func (c *commandKey) draw() {
-	selected := face.SelectState(c.k.States, c.now)
-	f := c.e.overlayKey(c.i, c.name, c.k, face.Select(c.k.Face, c.k.States, c.now), c.now, selected)
+	now := c.now
+	if c.running > 0 {
+		if _, ok := c.k.States.Lookup(config.RunningState); ok {
+			now = state.State{Name: config.RunningState, Values: c.now.Values}
+		}
+	}
+	selected := face.SelectState(c.k.States, now)
+	f := c.e.overlayKey(c.i, c.name, c.k, face.Select(c.k.Face, c.k.States, now), now, selected)
 	warn := c.w.on
 	if c.refusal.on {
 		if c.refusalFace == nil {
@@ -331,6 +354,9 @@ func (c *dialControl) turnTo(from, target float64, done func()) {
 // accept takes a state as the new state if the panel can read it, or
 // always if asked to. It tells if it took it.
 func (c *dialControl) accept(s state.State, always bool) bool {
+	if c.d.List != nil && len(c.d.List.Items) > 0 {
+		s = listOfItems(c.d.List, s)
+	}
 	if !panel.Readable(c.d.Panel.Kind, s) && !always {
 		return false
 	}
@@ -396,6 +422,10 @@ func (c *dialControl) press() {
 	if c.e.refused(c.name, module.GesturePress, c.now) {
 		return
 	}
+	if c.d.Big != nil {
+		c.bigPress()
+		return
+	}
 	if c.d.List != nil {
 		c.selectItem()
 		return
@@ -408,6 +438,10 @@ func (c *dialControl) press() {
 // turn takes the ticks of a turn: a list dial moves its cursor, any
 // other dial runs its turn.
 func (c *dialControl) turn(ticks int) {
+	if c.d.Big != nil {
+		c.bigTurn(ticks)
+		return
+	}
 	if c.d.List != nil {
 		c.scroll(ticks)
 		return

@@ -185,12 +185,7 @@ func (e *Engine) hideStrip() {
 		return
 	}
 	s.on = false
-	if e.mode != nil {
-		return
-	}
-	for i, p := range e.panelViews {
-		e.d.Surface.DrawPanel(i, p)
-	}
+	e.drawStrip()
 }
 
 // stripInput closes the strip view at a touch of the strip, a dial push

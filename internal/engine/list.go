@@ -4,7 +4,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/core"
+	"github.com/danielbodart/tally/internal/state"
 )
 
 // A list dial: a turn moves a cursor over the items of its source (the
@@ -22,6 +24,8 @@ func (c *dialControl) followList() {
 	l := c.d.Panel.List
 	now, n := l.Current(c.now), l.Count(c.now)
 	switch {
+	case c.bigOpen():
+		// The highlight of the big view stays where the turns put it.
 	case !c.browsing:
 		c.cursor = max(now, 0)
 	case c.cursor == now:
@@ -76,4 +80,30 @@ func (c *dialControl) selectItem() {
 		c.touchList()
 	}
 	c.act(c.d.List.Select, vars, "select", nil)
+}
+
+// listOfItems gives the state of a list from the config's items: the
+// fields of the list convention (panel.DefaultList), with the index of
+// the item whose value the state gives (in the field l.Current, else in
+// its name).
+func listOfItems(l *config.List, s state.State) state.State {
+	now := s.Name
+	if l.Current != "" {
+		now = s.Values[l.Current]
+	}
+	values := make(map[string]string, len(s.Values)+2*len(l.Items)+2)
+	for k, v := range s.Values {
+		values[k] = v
+	}
+	values["count"] = strconv.Itoa(len(l.Items))
+	delete(values, "index")
+	for i, it := range l.Items {
+		values["label."+strconv.Itoa(i)] = it.Label
+		values["value."+strconv.Itoa(i)] = it.Value
+		if it.Value == now {
+			values["index"] = strconv.Itoa(i)
+		}
+	}
+	s.Values = values
+	return s
 }
