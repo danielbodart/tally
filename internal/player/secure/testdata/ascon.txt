@@ -1,5 +1,5 @@
 # Ascon-AEAD128 of NIST SP 800-232: the vectors with no associated data of LWC_AEAD_KAT_128_128.txt,
-# from github.com/ascon/ascon-c, commit 446347f21b20 (CC0). Each line: key, nonce, plain text, cipher text with the tag. - is empty.
+# from github.com/ascon/ascon-c, commit 446347f21b20. Each line: key, nonce, plain text, cipher text with the tag. - is empty.
 000102030405060708090a0b0c0d0e0f 101112131415161718191a1b1c1d1e1f - 4f9c278211bec9316bf68f46ee8b2ec6
 000102030405060708090a0b0c0d0e0f 101112131415161718191a1b1c1d1e1f 20 e8dd576aba1cd3e6fc704de02aedb79588
 000102030405060708090a0b0c0d0e0f 101112131415161718191a1b1c1d1e1f 2021 e8c35a12d2a396e76224f6ee5418f6465197

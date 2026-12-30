@@ -118,7 +118,7 @@ pub const Link = struct {
         var b: [wire.max_frame]u8 = undefined;
         l.net.send(l.net.context, wire.encode(l.session, m, &b));
     }
-    fn hello(l: *Link, t: i64) void {
+    pub fn hello(l: *Link, t: i64) void {
         l.me.first = if (l.waiting > 0) l.events[0].event.seq else l.seq;
         l.send(.{ .hello = l.me });
         l.hello_sent = t;

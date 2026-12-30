@@ -65,6 +65,7 @@ When the simulator stops, the hard keys of the remote send their real IR signals
 | `--mouse` | off | The trackpad and the keyboard of a remote work on this computer. Your user needs write access to `/dev/uinput`. |
 
 The configuration mode keeps its overrides in `$XDG_STATE_HOME/tally-sim/tally/theme.json`.
+The key of a simulated remote is in the same directory. So the simulator and the daemon have different keys, and the cable gives a new key at each change.
 Thus the overrides of the desk do not change.
 
 ## The log

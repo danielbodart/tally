@@ -92,6 +92,7 @@ A public package imports no package of `internal/`. `building-blocks.md` ("Publi
 | `internal/player` | The adapter of a player, such as the Harmony remote ([harmony-remote.md](harmony-remote.md)). `Show` takes a `view.Book` and never blocks. It draws the book into blocks, and gives the events of `internal/module` for the touches, the keys and the trackpad. |
 | `internal/player/wire` | The messages and the blocks between tally and a player. It has no I/O. |
 | `internal/player/link` | One session with a player over a `Carrier`: the newest book, each event once and in order, the movement of a trackpad. |
+| `internal/player/secure` | The encryption and the pairing: a `Carrier` on top of another one. It uses only its key file. |
 | `internal/player/udp` | The `Carrier` over the USB cable. |
 | `internal/player/playertest` | Tests only: a player in Go that can draw its screen, and a net that loses, repeats and delays frames. |
 | `internal/art` | Cover cache: memory 16, disk 200, fetch limits. |

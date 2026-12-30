@@ -15,6 +15,7 @@ These parts run on one remote, a Harmony Ultimate One:
 
 - The program is a player: it shows the pages that tally sends, and it sends the touches and the hard keys. See [The screen is a player](#the-screen-is-a-player).
 - `tally sim` shows the pages of the AV deck and controls a simulated room. **It switches no real device.**
+- The messages are encrypted, on the cable too. See [The secure link](#the-secure-link).
 - The IR signals that tally names for a hard key. The remote sends them when tally does not answer.
 - The display and the key lights go off after 30 s. A key wakes them and also works. A touch only wakes them.
 - While a press that began on the remote runs, the display stays on. The 30 s start again at the end of the press.
@@ -226,7 +227,7 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 | Field | What it does |
 |---|---|
 | `kind` | `harmony`: a remote with a touchscreen and hard keys. |
-| `listen`, `remote` | The UDP addresses of tally and of the remote on the cable. The defaults are `192.168.2.2:5578` and `192.168.2.1:5578`. The remote has no password, so use only the address of the cable. |
+| `listen`, `remote` | The UDP addresses of tally and of the remote on the cable. The defaults are `192.168.2.2:5578` and `192.168.2.1:5578`. tally gives a key to a remote at this address, so use only the address of the cable. |
 | `home` | The ids of the keys of the first page, in order. The default is the first page of the deck. |
 | `hard` | An object from a hard key to its functions, for all sources. |
 | `items` | Items that the page of each source in `sources` gets, after its own. |
@@ -300,8 +301,9 @@ The rest of tally does not know which one is in use.
 
 ### The size
 
-**A message has at most 25 bytes of data.** That is the payload of one application frame of the radio
+**A frame has at most 25 bytes, with the encryption.** That is the payload of one application frame of the radio
 (`docs/HARMONY_RF_PROTOCOL.md` of Harmony-NG, sections 3.1 and 3.2). The cable keeps the same limit.
+A message has at most 15 bytes. A part of a block has 16 bytes of the block, and 3 bytes that tell its place.
 Thus a design that works on the cable also fits the radio.
 
 ### Principles
@@ -324,16 +326,119 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 | Direction | Message | Data |
 |---|---|---|
 | Remote to tally | Hello | Version, abilities, screen, battery, and what it shows |
-| Remote to tally | Want | The parts of a block that it does not have |
+| Remote to tally | Want | The parts of a block that it does not have, and a number for this load |
 | Remote to tally | Event | A tap or a hold of an item, or a hard key, with its age |
 | Remote to tally | Pointer | The totals of the trackpad |
 | tally to remote | Root | The newest book |
-| tally to remote | Part | A part of a block |
+| tally to remote | Part | A part of a block, with the number of the load |
 | tally to remote | Ack | The last event that tally has |
 | tally to remote | Feedback | A vibration |
 
 tally drops an event that is older than 500 ms.
 A firewall drops the frames that the remote starts. So tally calls the remote each second.
+
+### The secure link
+
+`internal/player/secure` in Go and `remote/src/secure.zig` in Zig encrypt each frame. They sit between the session and the carrier.
+Both read `internal/player/secure/testdata` in their tests.
+
+#### What it protects
+
+Somebody near the radio can receive each frame, and can send frames. That person cannot do these things:
+
+- Read a message, for example a key of the keyboard page.
+- Make a message, for example a key press or a page.
+- Send an old message again. This is also true after a restart of tally or of the remote.
+
+#### What it does not protect
+
+- **Jamming.** The remote then shows "No connection", and a hard key sends its IR signal.
+- **The remote itself.** A person who opens it, or who has SSH, can read its key.
+- **The cable.** It gives a new key to the remote, and the key is not encrypted there. SSH over the same cable gives more.
+- **The time and the length of each frame.** They tell when a person uses the remote, and if it is a press or a pointer. They also show the rhythm of typing.
+- **Old frames after a theft of the key.** A person who recorded the frames and gets the key later can read them.
+- **A held frame.** A person who blocks the last frames can send one of them later, once, until a newer event replaces it. This needs a radio that blocks and receives at the same time.
+
+#### The key
+
+- Each remote shares one random key of 128 bits with tally. tally makes it.
+- tally gives the key over the cable, at the first contact. There is no step for a person, and no PIN.
+- A remote with a key of another tally also gets a new key over the cable. Both logs tell this.
+- **A radio never gives a key.** A remote with no key, or with another key, has no link over a radio.
+- There is no message without encryption. A program that does not encrypt gets no answer, and tally writes one line in the log.
+- tally keeps the key in `$XDG_STATE_HOME/tally/remote-<surface>.key`. Only the user can read it.
+- The remote keeps the key in `/mnt/data/tally-remote.key`. The last argument of the program gives another path.
+- If the remote cannot write this file, it has no link.
+- To give a new key, delete the file on the remote, connect the cable, and start the program again.
+
+#### The frames
+
+The cipher is Ascon-AEAD128 (NIST SP 800-232). It is the fastest one on this processor that we measured: 11 to 12 µs for a frame.
+
+| Frame | Byte 0 | Then | Tag |
+|---|---|---|---|
+| Message | `10` and 6 bits of the counter | 8 bits of the counter, then the encrypted message: 3 to 15 bytes | 8 bytes |
+| Part | `11` and 6 bits of the counter | 8 bits of the counter, then the encrypted part: 4 to 19 bytes | 4 bytes |
+| Open, from the remote | `0x21` | The fresh value of the remote, 16 bytes | 8 bytes |
+| Accept, from tally | `0x22` | The fresh value of tally, 16 bytes | 8 bytes |
+| Pair, from tally, on the cable only | `0x23` | The key, 16 bytes | None |
+
+- The type of a part does not go, because its form tells it.
+- Only 14 bits of the counter go. The receiver knows the other bits from the last frame.
+- The nonce is the form and the whole counter of 64 bits. So the tag also protects bytes 0 and 1.
+- The receiver takes each counter once. A frame can come up to 64 frames late.
+
+#### The handshake
+
+1. The remote sends Open. tally checks its tag.
+2. tally sends Accept. The remote checks its tag.
+3. Each side makes the two keys of the session, one for each direction. They are HMAC-SHA256 of the shared key and both fresh values.
+4. The remote sends a Hello with the new key. tally uses the new session only from then on.
+
+| When | Added frames |
+|---|---|
+| The first contact on the cable | 4: Open, Pair, Open, Accept |
+| The program on the remote starts | 2: Open, Accept |
+| Deep sleep and wake | 0: the session stays in the RAM of the remote |
+| tally starts again | 2, and the first Hello or key press that gets no answer |
+
+The remote starts a handshake when a message has no answer for 40 ms. The last session stays in use until the new one is complete.
+So a lost frame of the handshake costs only time.
+
+#### Why no nonce comes twice
+
+A nonce must never come twice with the same key. The counter starts at 0 in each session, so the keys of each session must be new.
+
+- **What tally sends:** the fresh value of tally is a random number of 128 bits. So the keys are new, whatever the remote does.
+- **What the remote sends:** the fresh value of the remote has the count of its starts and the count of its sessions since the start.
+  The remote writes the new count of the starts to flash before it uses the key. It counts a session before it uses the keys of the session.
+  So the value never comes twice for one shared key. An old Accept does not fit it, and the remote drops that Accept.
+- This needs no random number, and no clock. The remote also adds 64 random bits, for the case that somebody restores an old copy of its flash.
+- Each new contact gets a new shared key. tally sends the same key again only while no session had it, because a Pair can get lost.
+- Deep sleep keeps the counters, because it keeps the RAM.
+- The flash gets one write for each start of the program, and one for each new key.
+
+#### Why these tags
+
+- **A message has a tag of 8 bytes, because there is room.** It costs no added frame. A guess is right one time in 2^64.
+- **A part has a tag of 4 bytes.** With 8 bytes, a part has 12 bytes of a block in place of 16, and a page needs a third more frames.
+- The remote takes 32 wrong parts at once, then 8 a second. After that, it drops all parts for a short time, and still takes the messages.
+  At that rate, one wrong part gets through in about 17 years. It can damage one picture or one page until the next change.
+- tally takes no frame with a short tag.
+
+#### What it costs
+
+Measured with `tally sim` and the program in `qemu-arm`, for the first page of the AV deck:
+
+| | Before | After |
+|---|---|---|
+| Frames to tally, for the first page | 97 | 100 |
+| Frames to the remote, for the first page | 308 | 331 |
+| All bytes, for the first page | 8740 | 9768 |
+| A press of a hard key and its answer | 2 frames, 15 bytes | 2 frames, 35 bytes |
+
+- Before, a full part had 27 bytes with its header, and did not fit in a frame of the radio.
+- The time of this program on the remote is not measured yet. At 12 µs for a frame, the first page needs about 5 ms.
 
 ### The screen is a player
 
@@ -595,4 +700,5 @@ The program for the remote also runs in `qemu-arm` with the simulator:
 4. Connect the remote to `tally sim` over the cable. The code exists. Test it on the remote.
 5. Add the tasks and the hints. Done: the page Progress.
 6. Measure the battery for a night. Then install the start from flash. The code of the start exists.
-7. Add the radio when the dongle is here. Measure its delay before the design of the trackpad is final.
+7. Encrypt the messages, and pair the remote over the cable. Done. Test it on the remote.
+8. Add the radio when the dongle is here. Measure its delay before the design of the trackpad is final.

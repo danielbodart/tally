@@ -28,6 +28,9 @@ import (
 // Key is a key of a remote, or of one direction of a session.
 type Key [16]byte
 
+// String keeps a key out of a log.
+func (Key) String() string { return "(a key)" }
+
 // The forms of a sealed frame, in the high bits of the first byte. The
 // first byte of a handshake frame has the high bit off, and is not a type
 // of wire: an old program that does not encrypt sends those.

@@ -42,7 +42,7 @@ pub fn build(b: *std.Build) void {
     b.step("bench", "Build the bench of the drawing, for the remote").dependOn(&b.addInstallArtifact(bench, .{}).step);
 
     const step = b.step("test", "Run the unit tests on this computer");
-    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "vector", "wire", "store", "link", "keys", "player", "look", "pixels", "slots" }) |name| {
+    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "vector", "wire", "store", "link", "secure", "keys", "player", "look", "pixels", "slots" }) |name| {
         const t = b.addTest(.{
             .name = name,
             .root_module = b.createModule(.{
@@ -52,6 +52,9 @@ pub fn build(b: *std.Build) void {
         });
         // The examples of the messages, which the tests of Go read too.
         t.root_module.addAnonymousImport("messages.txt", .{ .root_source_file = b.path("../internal/player/wire/testdata/messages.txt") });
+        for ([_][]const u8{ "ascon.txt", "frames.txt" }) |file| {
+            t.root_module.addAnonymousImport(file, .{ .root_source_file = b.path(b.fmt("../internal/player/secure/testdata/{s}", .{file})) });
+        }
         step.dependOn(&b.addRunArtifact(t).step);
     }
 }

@@ -13,6 +13,7 @@ const power_ = @import("power.zig");
 const look = @import("look.zig");
 const store_ = @import("store.zig");
 const link_ = @import("link.zig");
+const secure_ = @import("secure.zig");
 const keys_ = @import("keys.zig");
 const player_ = @import("player.zig");
 const slots = @import("slots.zig");
@@ -64,13 +65,18 @@ var store: store_.Store = .{};
 var faces: store_.Faces = .{};
 var player: player_.Player = .{ .store = &store, .faces = &faces };
 var udp: sys.Udp = .{};
-var link: link_.Link = .{ .store = &store, .net = .{ .context = &udp, .send = sys.Udp.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true } } };
+var secure: secure_.Secure = .{ .net = .{ .context = &udp, .send = sys.Udp.send }, .save = saveKey, .cable = true, .clock = sys.now };
+var key_file: [:0]const u8 = "";
+var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true } } };
 var info: Info = .{ .power = .{} };
 var sender: ir.Sender = .{ .fd = -1 };
 var keys: keys_.Keys = .{};
 var pad: Pad = .{};
 var motor: Motor = .{ .fd = null, .bus = null };
 
+fn saveKey(bytes: []const u8) bool {
+    return sys.replaceFile(key_file, bytes);
+}
 /// Raw touch range to pixels, as the touch controller reports 0-782 and 0-1009.
 fn scale(v: i32, max: i32, px: i32) i32 {
     return std.math.clamp(@divTrunc(v *| px, max +| 1), 0, px - 1);
@@ -370,8 +376,13 @@ const Remote = struct {
     fn stepLink(r: *Remote, t: i64) void {
         for (0..64) |_| {
             var b: [64]u8 = undefined;
-            link.receive(udp.receive(&b) orelse break, sys.now());
+            switch (secure.receive(udp.receive(&b) orelse break, sys.now())) {
+                .nothing => {},
+                .opened => link.hello(sys.now()),
+                .frame => |f| link.receive(f, sys.now()),
+            }
         }
+        secure.step(t);
         link.step(t);
         if (r.screen.on or r.wake_due) r.setState(link.state(t));
         if (link.shown != player.book) {
@@ -444,7 +455,7 @@ const Remote = struct {
             // 12 ms for one frame: the panel shows about 85 frames each second.
             return @intCast(12 - std.math.clamp(@divTrunc(sys.now() - t, 1000), 0, 12));
         }
-        if (sender.active() or pad.busy() or keys.busy() or link.busy(t) or motor.more > 0 or r.wake_due) return 10;
+        if (sender.active() or pad.busy() or keys.busy() or link.busy(t) or secure.busy() or motor.more > 0 or r.wake_due) return 10;
         if (r.screen.on and player.blinks()) return 20;
         return if (r.info_on or r.find != null) 50 else 100;
     }
@@ -520,6 +531,7 @@ const Arguments = struct {
     own_port: u16,
     tally: [4]u8,
     port: u16,
+    key: [:0]const u8,
 
     fn read(init: std.process.Init.Minimal) ?Arguments {
         var args = init.args.iterate();
@@ -536,6 +548,7 @@ const Arguments = struct {
             .own_port = number(u16, args.next(), 5578),
             .tally = (std.Io.net.Ip4Address.parse(args.next() orelse "192.168.2.2", 0) catch return null).bytes,
             .port = number(u16, args.next(), 5578),
+            .key = args.next() orelse "/mnt/data/tally-remote.key",
         };
     }
     fn number(comptime T: type, s: ?[]const u8, default: T) T {
@@ -591,6 +604,11 @@ pub fn main(init: std.process.Init.Minimal) void {
     link.me.battery = info.charge() orelse 255;
     link.me.on_power = !r.on_battery;
     const start = r.last;
+    key_file = args.key;
+    var file: [64]u8 = undefined;
+    var random: [8]u8 = undefined;
+    for (&random) |*b| b.* = sys.random();
+    secure.start(sys.readFile(key_file, &file), random);
     link.start(sys.random(), start);
     var life: Life = .{ .on = init.environ.getPosix("TALLY_STARTER") != null };
 

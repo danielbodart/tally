@@ -3,8 +3,10 @@
   emulate.py QEMU OUT_DIR sim --peer HOST:PORT        the same program with `tally sim` as tally (docs/harmony-remote.md)
 Each case waits for what the program does, and not for a fixed time where that is possible."""
 import argparse, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
+import secure
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+KEY = bytes(range(16))  # of the remote and tally
 UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
 PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD = 1, 2, 3, 4, 5, 6
 BLINK, LAP, HOLDABLE, PAD = 1, 2, 4, 8
@@ -68,6 +70,8 @@ class Tally(threading.Thread):
         self.known, self.sessions, self.hello = None, [], None
         self.events, self.pointers, self.buzzes = [], [], 0
         self.muted, self.acks, self.closed = False, True, False
+        self.secure = secure.Secure(KEY)
+        self.frames = [0, 0, 0, 0]  # the frames and the bytes to tally, then to the remote
         self.start()
 
     def pages(self, live="sky", warming=None, turn=0, open_=0, keys=KEYS, stay=False):
@@ -97,7 +101,12 @@ class Tally(threading.Thread):
 
     def send(self, kind, data):
         if self.peer and not self.muted:
-            self.sock.sendto(bytes([kind] if kind == 0x82 else [kind, self.session]) + data, self.peer)
+            self.put(self.secure.seal(bytes([kind] if kind == 0x82 else [kind, self.session]) + data))
+
+    def put(self, b):
+        if b:
+            self.frames[2:] = self.frames[2] + 1, self.frames[3] + len(b)
+            self.sock.sendto(b, self.peer)
 
     def root(self):
         if self.book:
@@ -112,6 +121,7 @@ class Tally(threading.Thread):
     def restart(self):
         """tally starts again: another session, and no memory of the remote."""
         self.session, self.known, self.gen = self.session + 1, None, 0
+        self.secure.restart()
 
     def run(self):
         beat = time.monotonic() + 1
@@ -127,7 +137,10 @@ class Tally(threading.Thread):
             if not self.muted:
                 self.peer = peer
                 with self.news:
-                    self.take(frame[0], frame[1], frame[2:])
+                    self.frames[:2] = self.frames[0] + 1, self.frames[1] + len(frame)
+                    frame = self.secure.open(frame, self.put)
+                    if frame:
+                        self.take(frame[0], frame[1], frame[2:])
                     self.news.notify_all()
 
     def take(self, kind, session, d):
@@ -183,11 +196,14 @@ def codes(data):
 
 
 class Remote:
-    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000):
+    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None):
         self.folder, self.out, self.name, self.news, self.log, self.at = folder, out, name, news, "", 0
         path = lambda n: os.path.join(folder, n)
         open(path("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
         open(path("ir"), "wb").close()
+        self.key_file = path("remote.key")
+        if key:
+            open(self.key_file, "wb").write(key)
         chip = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/"
         self.source = path("root/" + chip + "powersource")
         for f, v in {chip + "powersource": "battery" if battery else "usb", chip + "vbat": "4.05 0x0290", "sys/power/state": "", "dev/drv2605": "",
@@ -205,7 +221,7 @@ class Remote:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         exe = os.path.join(HERE, "..", "zig-out", "bin", "tally-remote")
-        args = [str(limit), path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1])]
+        args = [str(limit), path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1]), self.key_file]
         self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
@@ -323,6 +339,29 @@ def first(t, r):
     assert t.hello[:4] == (3, 15, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
     px = r.shot()
     assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
+
+
+def paired(t, r):
+    """The first contact gives the key. It stays in a file that only root can read, and never comes in the log."""
+    started(t, r)
+    assert secure.PAIR in t.secure.kinds
+    assert r.file("remote.key") == b"TRK1" + KEY + struct.pack("<I", 1) and os.stat(r.key_file).st_mode & 0o777 == 0o600
+    assert not os.path.exists(r.key_file + ".new") and KEY.hex() not in r.log
+
+
+def known(t, r):
+    """A start with a key: tally gives none, and the file has a new count."""
+    started(t, r)
+    assert secure.PAIR not in t.secure.kinds
+    assert r.file("remote.key") == b"TRK1" + KEY + struct.pack("<I", 8)
+
+
+def stranger(t, r):
+    """A key of another tally: the cable gives a new one."""
+    started(t, r)
+    assert r.file("remote.key") == b"TRK1" + KEY + struct.pack("<I", 1)
+    r.key(PLAY)
+    r.wait(lambda: t.keys() == [(PRESS, PLAY)])
 
 
 def alone(t, r):
@@ -732,7 +771,8 @@ def signal(t, r):
 
 
 SHORT_IDLE, ON_BATTERY = {"idle": 700}, {"idle": 300, "battery": True}
-CASES = {first: {}, alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
+CASES = {first: {}, paired: {}, known: {"key": b"TRK1" + KEY + struct.pack("<I", 7)}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
+         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 600}, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300},
          rest: {}, crash: {"limit": -2000}, signal: {}}
 
@@ -751,7 +791,7 @@ def run(qemu, out, case, options, peer=None):
                 wrong = wrong or f"{e or 'wrong'} (line {e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else '?'})"
         if t:
             t.closed = True
-        return wrong, r.log + (f"events: {t.events}\n" if t else "")
+        return wrong, r.log + (f"events: {t.events}\nframes and bytes to tally and to the remote: {t.frames}\n" if t else "")
 
 
 if __name__ == "__main__":

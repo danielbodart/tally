@@ -62,6 +62,30 @@ pub fn i2c(bus: i32, msgs: []I2c) bool {
     var a: extern struct { msgs: [*]I2c, n: u32 } = .{ .msgs = msgs.ptr, .n = msgs.len };
     return control(bus, 0x0707, @intFromPtr(&a)); // I2C_RDWR
 }
+/// The bytes of a small file, or none.
+pub fn readFile(path: [*:0]const u8, buf: []u8) []const u8 {
+    const fd = open(path, 0) orelse return buf[0..0];
+    defer close(fd);
+    return buf[0 .. read(fd, buf) orelse 0];
+}
+/// Writes a file as one change that a loss of power cannot break: a new file, then a rename. Only root can read it.
+pub fn replaceFile(path: [:0]const u8, bytes: []const u8) bool {
+    var b: [256]u8 = undefined;
+    const new = std.fmt.bufPrintZ(&b, "{s}.new", .{path}) catch return false;
+    const rc = linux.syscall3(.open, @intFromPtr(new.ptr), 0o1101, 0o600); // write, create, cut
+    if (failed(rc)) return false;
+    const fd: i32 = @intCast(rc);
+    const written = writeAll(fd, bytes) and synced(fd);
+    close(fd);
+    if (!written or failed(linux.syscall2(.rename, @intFromPtr(new.ptr), @intFromPtr(path.ptr)))) return false;
+    const dir = std.fmt.bufPrintZ(&b, "{s}", .{std.fs.path.dirname(path) orelse "."}) catch return false;
+    const dir_fd = open(dir, 0) orelse return false;
+    defer close(dir_fd);
+    return synced(dir_fd);
+}
+fn synced(fd: i32) bool {
+    return !failed(linux.syscall1(.fsync, @intCast(fd)));
+}
 /// A number that is different at each start.
 pub fn random() u8 {
     var b = [1]u8{@truncate(@as(u64, @bitCast(now())) >> 4)};
