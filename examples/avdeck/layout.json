@@ -445,19 +445,9 @@
     {
       "id": "input",
       "list": {
-        "source": "denon.input",
+        "source": "denon.inputs",
         "label": "Input",
-        "items": [
-          {"value": "SAT/CBL", "label": "Sky"},
-          {"value": "DVD", "label": "PlayStation"},
-          {"value": "BD", "label": "Blu-ray"},
-          {"value": "GAME", "label": "Switch"},
-          {"value": "MPLAY", "label": "Google TV"},
-          {"value": "TV", "label": "TV Audio"},
-          {"value": "AUX1", "label": "AUX1"},
-          {"value": "AUX2", "label": "PC"},
-          {"value": "CD", "label": "CD"}
-        ],
+        "value": "code",
         "select": {"then": [{"action": "denon.power", "args": ["on"]}, {"action": "denon.input", "args": ["{value}"]}]},
         "live": {
           "SAT/CBL": {"source": "key", "args": ["Sky"]},

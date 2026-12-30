@@ -110,11 +110,17 @@ func (r *receiver) commands() []string {
 	return out
 }
 
+// room gives the status of the play room's receiver with an input: the
+// inputs in use, in the order of SSSOD (docs/av-control.md, "Telnet
+// findings").
 func room(input string) denon.Status {
-	names := map[string]string{"SAT/CBL": "Sky", "MPLAY": "Google TV", "BD": "Blu-ray", "GAME": "Switch", "AUX2": "PC", "DVD": "PlayStation"}
 	var inputs []denon.Input
-	for _, c := range []string{"SAT/CBL", "MPLAY", "BD", "GAME", "AUX2", "DVD"} {
-		inputs = append(inputs, denon.Input{Code: c, Label: names[c]})
+	names := map[string]string{"CD": "CD"}
+	for _, in := range [][2]string{{"DVD", "Playstation"}, {"BD", "Blu-ray"}, {"TV", "TV Audio"}, {"SAT/CBL", "Sky"},
+		{"MPLAY", "Google TV"}, {"BT", "Bluetooth"}, {"GAME", "Switch"}, {"AUX1", "AUX1"}, {"AUX2", "PC"},
+		{"TUNER", "Tuner"}, {"IRADIO", "Internet Radio"}, {"SERVER", "Media Server"}} {
+		inputs = append(inputs, denon.Input{Code: in[0], Label: in[1]})
+		names[in[0]] = in[1]
 	}
 	return denon.Status{Online: true, Power: denon.On, Input: input, HasVolume: true, Volume: 45.5, HasMax: true, Max: 98,
 		HasMute: true, SoundMode: "STEREO", Names: names, Inputs: inputs}
@@ -609,10 +615,10 @@ func TestStateVolumeView(t *testing.T) {
 	}
 }
 
-// The input view: the first turn shows the input now (Google TV). Five
+// The input view: the first turn shows the input now (Google TV). Eight
 // steps on, the highlight passes the end of the list: the row wraps
-// round, and a seam marks where CD joins Sky. At the end of the hold
-// time the view selects Sky.
+// round, and a seam marks where Media Server joins Playstation. At the
+// end of the hold time the view selects Playstation.
 func TestStateInputView(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
@@ -624,17 +630,17 @@ func TestStateInputView(t *testing.T) {
 	if !b.Tiles[3].Selected || !b.Tiles[3].Now || !b.Tiles[3].Live || b.Tiles[3].Name != "Google TV" {
 		t.Fatalf("first turn: %+v", b.Tiles[3])
 	}
-	d.feed(turn(2, 4), turn(2, 1))
+	d.feed(turn(2, 7), turn(2, 1))
 	d.check("input-view")
 	d.rec.mu.Lock()
 	b = d.rec.panels[0].Big
 	d.rec.mu.Unlock()
-	if !b.Tiles[3].Seam || !b.Tiles[3].Selected || b.Tiles[3].Name != "Sky" {
+	if !b.Tiles[3].Seam || !b.Tiles[3].Selected || b.Tiles[3].Name != "Playstation" {
 		t.Errorf("after the wrap: %+v", b.Tiles)
 	}
 	d.clk.Advance(2 * time.Second)
 	d.e.Settle()
-	if got := d.rcv.commands(); !slices.Contains(got, "SISAT/CBL") {
+	if got := d.rcv.commands(); !slices.Contains(got, "SIDVD") {
 		t.Errorf("the end of the hold time sent %q", got)
 	}
 }
