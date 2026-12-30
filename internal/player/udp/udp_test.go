@@ -10,7 +10,7 @@ import (
 )
 
 func TestOnePlayer(t *testing.T) {
-	c, err := Listen("127.0.0.1:0")
+	c, err := Listen("127.0.0.1:0", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,4 +74,27 @@ func TestOnePlayer(t *testing.T) {
 	write(a, key(1))
 	write(b, key(2))
 	expect(key(2))
+}
+
+func TestCall(t *testing.T) {
+	player, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = player.Close() }()
+	c, err := Listen("127.0.0.1:0", player.LocalAddr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf [10]byte
+	n, from, err := player.ReadFromUDPAddrPort(buf[:])
+	if err != nil || from != c.Addr() {
+		t.Fatalf("a call from %v, %v; want %v", from, err, c.Addr())
+	}
+	if _, _, err := wire.Decode(buf[:n]); err == nil {
+		t.Error("the call is a frame")
+	}
+	_ = c.Close()
+	for range c.Receive() {
+	}
 }

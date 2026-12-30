@@ -29,14 +29,15 @@ import (
 
 func main() {
 	addr := flag.String("listen", udp.DefaultAddr, "the UDP address of tally")
+	remote := flag.String("remote", udp.PlayerAddr, "the UDP address of the remote")
 	useMouse := flag.Bool("mouse", false, "move the pointer and type on this computer")
 	flag.Parse()
-	if err := run(*addr, *useMouse); err != nil {
+	if err := run(*addr, *remote, *useMouse); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(addr string, useMouse bool) error {
+func run(addr, remote string, useMouse bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	m, err := textwidth.New()
@@ -54,7 +55,7 @@ func run(addr string, useMouse bool) error {
 		}
 	}
 	defer pc.Close()
-	carrier, err := udp.Listen(addr)
+	carrier, err := udp.Listen(addr, remote)
 	if err != nil {
 		return err
 	}
