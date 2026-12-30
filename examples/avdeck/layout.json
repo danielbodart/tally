@@ -312,7 +312,7 @@
     },
     {
       "id": "PC",
-      "icon": "pc",
+      "icon": "steam",
       "status": {"source": "denon.live", "args": ["AUX2"]},
       "press": {
         "all": [
@@ -345,7 +345,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#5AA9E6"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#C7D5E0"},
         "default": {"sub": "READY", "tone": "dim"}
       }
     },

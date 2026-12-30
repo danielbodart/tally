@@ -4,12 +4,12 @@ Some built-in icons of tally come from other icon sets. The files are in [`look/
 
 ## Trademarks
 
-The logos are trademarks of their owners: Sky, Google, Nintendo Switch and PlayStation. tally uses them only to name the device that a key controls. tally has no connection to these owners.
+The logos are trademarks of their owners: Sky, Google, Nintendo Switch, PlayStation and Steam. Steam is a trademark of Valve Corporation. tally uses them only to name the device that a key controls. tally has no connection to these owners.
 
 ## Simple Icons
 
-- Icons: `sky` (Simple Icons `sky`) and `playstation` (Simple Icons `playstation`).
-- Source: Simple Icons 16.42.0, <https://simpleicons.org>, <https://github.com/simple-icons/simple-icons>.
+- Icons: `sky` (Simple Icons `sky`), `playstation` (Simple Icons `playstation`) and `steam` (Simple Icons `steam`).
+- Source: Simple Icons 16.42.0 (`steam`: the version on simpleicons.org on 30 December 2026), <https://simpleicons.org>, <https://github.com/simple-icons/simple-icons>.
 - Licence: CC0 1.0 Universal, <https://creativecommons.org/publicdomain/zero/1.0/>. CC0 does not give trademark rights.
 
 ## Font Awesome Free
