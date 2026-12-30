@@ -80,7 +80,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0A84FF"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -113,7 +113,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#4285F4"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -146,7 +146,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0095D5"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -202,7 +202,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#E60012"},
         "on": {"sub": "ON"},
         "warming": {"sub": "WARMING", "tone": "pending", "blink": true},
         "cooling": {"sub": "ASLEEP", "tone": "dim"},
@@ -222,7 +222,11 @@
           {"action": "cec.on", "args": ["projector"]}
         ]
       },
-      "states": {"running": {"sub": "…", "blink": true}, "live": {"sub": "LIVE", "tone": "live"}, "default": {"sub": "READY"}}
+      "states": {
+        "running": {"sub": "…", "blink": true},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#5AA9E6"},
+        "default": {"sub": "READY", "tone": "dim"}
+      }
     },
     {
       "id": "PlayStation",
@@ -236,7 +240,7 @@
       },
       "states": {
         "running": {"sub": "…", "blink": true},
-        "live": {"sub": "LIVE", "tone": "live"},
+        "live": {"sub": "LIVE", "tone": "live", "iconColor": "#0070D1"},
         "idle": {"sub": "OFF", "tone": "dim"},
         "standby": {"sub": "OFF", "tone": "dim"},
         "offline": {"sub": "OFFLINE", "tone": "dim"}
@@ -302,6 +306,7 @@
   ],
   "strip": {
     "change": "slide",
+    "dials": true,
     "sources": {
       "sky": {
         "label": "Sky",
@@ -318,6 +323,19 @@
               {"label": "Down", "icon": "down", "press": {"action": "ir.send", "args": ["sky", "down"]}},
               {"label": "Right", "icon": "right", "press": {"action": "ir.send", "args": ["sky", "right"]}}
             ]
+          },
+          {
+            "name": "D-pad",
+            "dpad": {
+              "up": {"action": "ir.send", "args": ["sky", "up"]},
+              "down": {"action": "ir.send", "args": ["sky", "down"]},
+              "left": {"action": "ir.send", "args": ["sky", "left"]},
+              "right": {"action": "ir.send", "args": ["sky", "right"]},
+              "ok": {"action": "ir.send", "args": ["sky", "ok"]},
+              "back": {"action": "ir.send", "args": ["sky", "back"]},
+              "rate": 4
+            },
+            "note": "The rate of 4 steps a second is not measured: read the D-pad lines of the log."
           },
           {
             "name": "Play",
@@ -373,6 +391,19 @@
               {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["googletv", "right"]}}
             ],
             "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)"
+          },
+          {
+            "name": "D-pad",
+            "dpad": {
+              "up": {"action": "cec.key", "args": ["googletv", "up"]},
+              "down": {"action": "cec.key", "args": ["googletv", "down"]},
+              "left": {"action": "cec.key", "args": ["googletv", "left"]},
+              "right": {"action": "cec.key", "args": ["googletv", "right"]},
+              "ok": {"action": "cec.key", "args": ["googletv", "select"]},
+              "back": {"action": "cec.key", "args": ["googletv", "back"]},
+              "rate": 4
+            },
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1). The rate of 4 steps a second is not measured."
           },
           {
             "name": "Transport",
@@ -474,6 +505,19 @@
               {"label": "Right", "icon": "right", "press": {"action": "cec.key", "args": ["bluray", "right"]}}
             ],
             "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1)"
+          },
+          {
+            "name": "D-pad",
+            "dpad": {
+              "up": {"action": "cec.key", "args": ["bluray", "up"]},
+              "down": {"action": "cec.key", "args": ["bluray", "down"]},
+              "left": {"action": "cec.key", "args": ["bluray", "left"]},
+              "right": {"action": "cec.key", "args": ["bluray", "right"]},
+              "ok": {"action": "cec.key", "args": ["bluray", "select"]},
+              "back": {"action": "cec.key", "args": ["bluray", "back"]},
+              "rate": 4
+            },
+            "note": "CEC keys to this device are not tested yet (docs/av-control.md, Next tests 1). The rate of 4 steps a second is not measured."
           },
           {
             "name": "Menus",

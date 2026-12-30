@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
+	"github.com/danielbodart/tally/internal/face"
 	"github.com/danielbodart/tally/internal/input"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/modules/cec"
@@ -25,6 +27,7 @@ import (
 	"github.com/danielbodart/tally/internal/modules/denon"
 	"github.com/danielbodart/tally/internal/modules/ir"
 	"github.com/danielbodart/tally/internal/modules/ir/lirctest"
+	"github.com/danielbodart/tally/internal/state"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
 	"github.com/danielbodart/tally/look/render/textwidth"
@@ -120,9 +123,11 @@ func room(input string) denon.Status {
 // recorder is an engine Surface that keeps the newest views and tells
 // each change.
 type recorder struct {
-	mu      sync.Mutex
-	keys    [config.KeyCount]view.Key
-	panels  [config.DialCount]view.Panel
+	mu     sync.Mutex
+	keys   [config.KeyCount]view.Key
+	panels [config.DialCount]view.Panel
+	// bigs counts the draws of a big view.
+	bigs    int
 	changed chan struct{}
 }
 
@@ -136,6 +141,9 @@ func (r *recorder) DrawKey(i int, k view.Key) {
 func (r *recorder) DrawPanel(i int, p view.Panel) {
 	r.mu.Lock()
 	r.panels[i] = p
+	if p.Kind == view.PanelBig {
+		r.bigs++
+	}
 	r.mu.Unlock()
 	r.tell()
 }
@@ -338,41 +346,110 @@ func (d *deck) check(name string) {
 		panels[i] = r.Panel(p)
 	}
 	d.rec.mu.Unlock()
-	got := r.Deck(keys, panels)
+	golden(d.t, name, r.Deck(keys, panels))
+}
+
+// golden checks an SVG against testdata/<name>.svg. With
+// TALLY_UPDATE_GOLDEN set it writes the SVG and a PNG at 2x.
+func golden(t *testing.T, name, got string) {
+	t.Helper()
 	path := filepath.Join("testdata", name+".svg")
 	if os.Getenv("TALLY_UPDATE_GOLDEN") != "" {
 		rs, err := raster.New()
 		if err != nil {
-			d.t.Fatal(err)
+			t.Fatal(err)
 		}
 		img, err := rs.Rasterize(got, 2)
 		if err != nil {
-			d.t.Fatal(err)
+			t.Fatal(err)
 		}
 		var b bytes.Buffer
 		if err := png.Encode(&b, img); err != nil {
-			d.t.Fatal(err)
+			t.Fatal(err)
 		}
 		if err := os.MkdirAll("testdata", 0o777); err != nil {
-			d.t.Fatal(err)
+			t.Fatal(err)
 		}
 		for file, data := range map[string][]byte{path: []byte(got), strings.TrimSuffix(path, ".svg") + ".png": b.Bytes()} {
 			if err := os.WriteFile(file, data, 0o666); err != nil {
-				d.t.Fatal(err)
+				t.Fatal(err)
 			}
 		}
 		return
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
-		d.t.Fatal(err)
+		t.Fatal(err)
 	}
 	if got != string(want) {
-		d.t.Errorf("%s differs from %s", name, path)
+		t.Errorf("%s differs from %s", name, path)
+		if dir := os.Getenv("TALLY_GOT_DIR"); dir != "" {
+			_ = os.WriteFile(filepath.Join(dir, name+".svg"), []byte(got), 0o666)
+		}
 	}
 }
 
+// The source keys on one sheet: a row for each source, and a column for
+// each state: idle, asleep, busy and live. A live logo takes the brand
+// colour of its state's "iconColor"; the PC is grey when READY, as
+// asleep, and has no asleep state.
+func TestSourceKeySheet(t *testing.T) {
+	cfg := newDeck(t, false, nil).cfg
+	m, err := textwidth.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := render.Renderer{M: m, Layout: cfg.Theme}
+	cols := []struct{ head, state string }{{"IDLE", "on"}, {"ASLEEP", "standby"}, {"BUSY", "running"}, {"LIVE", "live"}}
+	const cell, gap, left, top = 120, 16, 150, 40
+	var b strings.Builder
+	rows := 0
+	for _, k := range cfg.Keys {
+		ck, ok := k.(*config.CommandKey)
+		if !ok {
+			continue
+		}
+		if _, live := ck.States.Lookup("live"); !live {
+			continue
+		}
+		y := top + rows*(cell+gap)
+		b.WriteString(`<text x="16" y="` + strconv.Itoa(y+cell/2+6) + `" fill="#C8CCD4" font-family="` + theme.FontFamily + `" font-weight="600" font-size="20">` + ck.ID + `</text>`)
+		for c, col := range cols {
+			name := col.state
+			switch {
+			case ck.ID == "PC" && name == "on":
+				name = ""
+			case ck.ID == "PlayStation" && name == "on":
+				name = "idle"
+			}
+			if _, has := ck.States.Lookup(name); name != "" && !has || ck.ID == "PC" && name == "standby" {
+				continue
+			}
+			f := face.Select(ck.Face, ck.States, state.State{Name: name})
+			b.WriteString(`<g transform="translate(` + strconv.Itoa(left+c*(cell+gap)) + ` ` + strconv.Itoa(y) + `)">` + innerSVG(r.Face(f, cell)) + `</g>`)
+		}
+		rows++
+	}
+	for c, col := range cols {
+		b.WriteString(`<text x="` + strconv.Itoa(left+c*(cell+gap)+cell/2) + `" y="26" text-anchor="middle" fill="#8A8F98" font-family="` + theme.FontFamily + `" font-weight="600" font-size="16" letter-spacing="1.5">` + col.head + `</text>`)
+	}
+	w, h := left+len(cols)*(cell+gap), top+rows*(cell+gap)
+	golden(t, "source-keys", `<svg xmlns="http://www.w3.org/2000/svg" width="`+strconv.Itoa(w)+`" height="`+strconv.Itoa(h)+`" viewBox="0 0 `+strconv.Itoa(w)+` `+strconv.Itoa(h)+`"><rect width="`+strconv.Itoa(w)+`" height="`+strconv.Itoa(h)+`" fill="#16181C"/>`+b.String()+`</svg>`)
+}
+
+// innerSVG gives the content of an SVG document, with no <svg> element.
+func innerSVG(s string) string {
+	if i := strings.IndexByte(s, '>'); strings.HasPrefix(s, "<svg") && i >= 0 {
+		s = s[i+1:]
+	}
+	return strings.TrimSuffix(s, "</svg>")
+}
+
 func tap(x int) input.Event { return input.Event{Kind: input.StripTap, Index: x / 200, X: x} }
+
+func push(dial int) []input.Event {
+	return []input.Event{{Kind: input.DialDown, Index: dial}, {Kind: input.DialUp, Index: dial}}
+}
 
 func turn(dial, ticks int) input.Event {
 	return input.Event{Kind: input.DialTurn, Index: dial, Ticks: ticks}
@@ -389,7 +466,7 @@ func (d *deck) strip() view.Controls {
 func TestStateIdle(t *testing.T) {
 	d := newDeck(t, false, evening)
 	d.set(room("MPLAY"))
-	if c := d.strip().Row.Blocks[0]; c.Caption != "Google TV" || c.Label != "Navigate" || c.Pos != "1/4" {
+	if c := d.strip().Row.Blocks[0]; c.Caption != "Google TV" || c.Label != "Navigate" || c.Pos != "2/6" {
 		t.Errorf("controls block %+v", c)
 	}
 	d.check("idle")
@@ -503,6 +580,78 @@ func TestStateInputView(t *testing.T) {
 	}
 }
 
+// One step back from the first controls, the strip shows "Dials": the
+// small panels of the dials, as on the desk. The dials then act as small
+// panels: a turn of the volume shows no big view.
+func TestDialsControls(t *testing.T) {
+	d := newDeck(t, false, evening)
+	d.set(room("MPLAY"))
+	d.feed(turn(0, -1))
+	d.rec.mu.Lock()
+	vol, list := d.rec.panels[1].Kind, d.rec.panels[2].Kind
+	d.rec.mu.Unlock()
+	if vol != view.PanelLevel || list != view.PanelList {
+		t.Fatalf("panels %v %v", vol, list)
+	}
+	d.check("dials-controls")
+	d.feed(turn(1, 1))
+	d.rec.mu.Lock()
+	k := d.rec.panels[0].Kind
+	d.rec.mu.Unlock()
+	if k == view.PanelBig {
+		t.Errorf("a big view over the Dials")
+	}
+	// The controls dial goes back to the first controls.
+	d.feed(push(0)...)
+	if c := d.strip().Row.Blocks[0]; c.Label != "Navigate" {
+		t.Errorf("after a push %+v", c)
+	}
+}
+
+// The D-pad gives dials 3 and 4 to the navigation of the Sky puck. A
+// step goes at once; the steps after it wait for the rate, and drop when
+// the dial stops. Each step and each drop goes to the log.
+func TestDpad(t *testing.T) {
+	d := newDeck(t, false, map[string]string{"projector": "on", "denon": "on", "sky": "on", "googletv": "standby", "bluray": "standby"})
+	d.set(room("SAT/CBL"))
+	d.auto()
+	// The strip shows the Sky controls when the bus says the puck is on.
+	d.until(func() bool { return d.strip().Row.Blocks[0].Caption == "Sky" })
+	d.feed(turn(0, 1))
+	d.until(func() bool { c := d.strip(); return c.Shift == 0 && c.Row.Blocks[0].Label == "D-pad" })
+	d.check("dpad")
+	count := func(step string) int {
+		n := 0
+		for _, l := range d.log.all() {
+			if l == "Sky D-pad: ir.send sky "+step+": sent, no check" {
+				n++
+			}
+		}
+		return n
+	}
+	d.feed(turn(2, 3))
+	d.until(func() bool {
+		return count("down") > 0 && slices.ContainsFunc(d.log.all(), func(s string) bool { return strings.Contains(s, "dropped") })
+	})
+	if n := count("down"); n < 1 || n > 2 {
+		t.Errorf("%d steps down went; log %q", n, d.log.all())
+	}
+	d.feed(push(2)...)
+	d.feed(turn(3, -1))
+	d.feed(push(3)...)
+	d.until(func() bool { return count("ok") == 1 && count("left") == 1 && count("back") == 1 })
+	// Other controls give dial 3 its job back: the input list.
+	d.rec.mu.Lock()
+	bigs := d.rec.bigs
+	d.rec.mu.Unlock()
+	d.feed(turn(0, 1), turn(2, 1))
+	d.until(func() bool {
+		d.rec.mu.Lock()
+		defer d.rec.mu.Unlock()
+		return d.rec.bigs > bigs
+	})
+}
+
 // A tap on the input view closes it, with no select.
 func TestInputViewTapCloses(t *testing.T) {
 	d := newDeck(t, false, evening)
@@ -565,11 +714,14 @@ func TestStateAllOffRunning(t *testing.T) {
 	<-d.rcv.blocked
 	// The CEC step polls each device until it says standby: the clock
 	// moves until it confirmed them all.
+	// The deck draws the strip a part at a time: wait for all parts.
 	for {
 		d.rec.mu.Lock()
-		k, p := d.rec.keys[3].Face, d.rec.panels[0]
+		k, ps := d.rec.keys[3].Face, d.rec.panels
 		d.rec.mu.Unlock()
-		if k.Sub == "…" && p.Kind == view.PanelStrip && p.Strip.Steps[0].Status == view.StepDone {
+		if k.Sub == "…" && !slices.ContainsFunc(ps[:], func(p view.Panel) bool {
+			return p.Kind != view.PanelStrip || len(p.Strip.Steps) == 0 || p.Strip.Steps[0].Status != view.StepDone
+		}) {
 			break
 		}
 		d.clk.Advance(500 * time.Millisecond)
