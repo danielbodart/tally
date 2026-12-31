@@ -15,10 +15,12 @@ const path = "/dev/uinput"
 // of the ioctls are those of the systems in the build line.
 const (
 	uiSetEvBit, uiSetKeyBit, uiSetRelBit  = 0x40045564, 0x40045565, 0x40045566
+	uiSetAbsBit, uiAbsSetup               = 0x40045567, 0x401c5504
 	uiDevSetup, uiDevCreate, uiDevDestroy = 0x405c5503, 0x5501, 0x5502
 
-	evSyn, evKey, evRel                 = 0, 1, 2
+	evSyn, evKey, evRel, evAbs          = 0, 1, 2, 3
 	relX, relY, relWheel, relWheelHiRes = 0, 1, 8, 11
+	absX, absY, absHatX, absHatY        = 0, 1, 16, 17
 )
 
 // device is an open virtual device. It goes away when it closes. One
@@ -30,7 +32,7 @@ type Mouse struct{ device }
 
 // OpenMouse makes a mouse with a name (at most 79 bytes).
 func OpenMouse(name string) (*Mouse, error) {
-	d, err := open(name, []uint16{ButtonLeft, ButtonRight}, []uint16{relX, relY, relWheel, relWheelHiRes})
+	d, err := open(name, []uint16{ButtonLeft, ButtonRight}, []uint16{relX, relY, relWheel, relWheelHiRes}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -43,30 +45,61 @@ type Keyboard struct{ device }
 // OpenKeyboard makes a keyboard with a name (at most 79 bytes). It can
 // press only the keys of keys, by their Linux codes.
 func OpenKeyboard(name string, keys []uint16) (*Keyboard, error) {
-	d, err := open(name, keys, nil)
+	d, err := open(name, keys, nil, nil)
 	if err != nil {
 		return nil, err
 	}
 	return &Keyboard{d}, nil
 }
 
-func open(name string, keys, axes []uint16) (device, error) {
+// Gamepad is an open virtual gamepad: a stick, a hat and buttons.
+type Gamepad struct {
+	device
+	buttons []uint16
+}
+
+// OpenGamepad makes a gamepad with a name (at most 79 bytes) and at most 16
+// buttons, by their Linux codes. The stick goes from -reach to reach.
+//
+// udev calls a device with BTN_SOUTH and the axes X and Y a joystick, and
+// gives the person at the computer access to it. SDL finds a gamepad by
+// BTN_SOUTH, and needs no entry in its list of gamepads for these codes.
+func OpenGamepad(name string, buttons []uint16, reach int) (*Gamepad, error) {
+	// No fuzz and no flat part: the values are filtered, and have a dead
+	// zone, before they come here.
+	d, err := open(name, buttons, nil, []axis{{absX, int32(reach)}, {absY, int32(reach)}, {absHatX, 1}, {absHatY, 1}})
+	if err != nil {
+		return nil, err
+	}
+	return &Gamepad{d, buttons}, nil
+}
+
+// axis is an absolute axis, from -reach to reach.
+type axis struct {
+	code  uint16
+	reach int32
+}
+
+func open(name string, keys, rel []uint16, abs []axis) (device, error) {
 	fd, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return device{}, fmt.Errorf("%s: %w", path, err)
 	}
 	d := device{fd}
-	if err := d.setup(name, keys, axes); err != nil {
+	if err := d.setup(name, keys, rel, abs); err != nil {
 		_ = syscall.Close(fd)
 		return device{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return d, nil
 }
 
-func (d device) setup(name string, keys, axes []uint16) error {
+func (d device) setup(name string, keys, rel []uint16, abs []axis) error {
 	types := []uint16{evKey}
-	if len(axes) > 0 {
+	if len(rel) > 0 {
 		types = append(types, evRel)
+	}
+	if len(abs) > 0 {
+		types = append(types, evAbs)
 	}
 	for _, s := range []struct {
 		request uintptr
@@ -74,12 +107,24 @@ func (d device) setup(name string, keys, axes []uint16) error {
 	}{
 		{uiSetEvBit, types},
 		{uiSetKeyBit, keys},
-		{uiSetRelBit, axes},
+		{uiSetRelBit, rel},
 	} {
 		for _, v := range s.values {
 			if err := d.ioctl(s.request, uintptr(v)); err != nil {
 				return err
 			}
+		}
+	}
+	for _, a := range abs {
+		if err := d.ioctl(uiSetAbsBit, uintptr(a.code)); err != nil {
+			return err
+		}
+		// struct uinput_abs_setup: the code, then the value, least, most,
+		// fuzz, flat and resolution.
+		v := [7]int32{2: -a.reach, 3: a.reach}
+		*(*uint16)(unsafe.Pointer(&v)) = a.code
+		if err := d.ioctlAt(uiAbsSetup, unsafe.Pointer(&v)); err != nil {
+			return err
 		}
 	}
 	// struct uinput_setup: the bus (USB), vendor, product, version, a name
@@ -89,14 +134,21 @@ func (d device) setup(name string, keys, axes []uint16) error {
 		binary.NativeEndian.PutUint16(setup[2*i:], v)
 	}
 	copy(setup[8:87], name)
-	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(d.fd), uiDevSetup, uintptr(unsafe.Pointer(&setup))); e != 0 {
-		return e
+	if err := d.ioctlAt(uiDevSetup, unsafe.Pointer(&setup)); err != nil {
+		return err
 	}
 	return d.ioctl(uiDevCreate, 0)
 }
 
 func (d device) ioctl(request, value uintptr) error {
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(d.fd), request, value); e != 0 {
+		return e
+	}
+	return nil
+}
+
+func (d device) ioctlAt(request uintptr, value unsafe.Pointer) error {
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(d.fd), request, uintptr(value)); e != 0 {
 		return e
 	}
 	return nil
@@ -146,6 +198,16 @@ func (d device) key(code uint16, down bool) error {
 		e.value = 1
 	}
 	return d.emit(e)
+}
+
+// Set gives the gamepad a state. The kernel passes on only what changed.
+func (d *Gamepad) Set(s PadState) error {
+	out := []event{{kind: evAbs, code: absX, value: int32(s.X)}, {kind: evAbs, code: absY, value: int32(s.Y)},
+		{kind: evAbs, code: absHatX, value: int32(s.HatX)}, {kind: evAbs, code: absHatY, value: int32(s.HatY)}}
+	for i, code := range d.buttons {
+		out = append(out, event{kind: evKey, code: code, value: int32(s.Buttons >> i & 1)})
+	}
+	return d.emit(out...)
 }
 
 // Close removes the device. The kernel releases its keys.

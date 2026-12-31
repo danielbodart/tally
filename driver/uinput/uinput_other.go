@@ -22,3 +22,12 @@ func OpenKeyboard(string, []uint16) (*Keyboard, error) { return nil, errors.ErrU
 
 func (*Keyboard) Key(uint16, bool) error { return errors.ErrUnsupported }
 func (*Keyboard) Close() error           { return nil }
+
+// Gamepad is an open virtual gamepad. Only Linux has one.
+type Gamepad struct{}
+
+// OpenGamepad gives errors.ErrUnsupported.
+func OpenGamepad(string, []uint16, int) (*Gamepad, error) { return nil, errors.ErrUnsupported }
+
+func (*Gamepad) Set(PadState) error { return errors.ErrUnsupported }
+func (*Gamepad) Close() error       { return nil }
