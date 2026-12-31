@@ -180,7 +180,7 @@ These are Dan's decisions.
 2. **The hard keys follow the live source.** The arrows go to Sky when Sky is live, and to the Blu-ray player when it is live.
 3. **A swipe to the left or right shows the next page.** It is equal to one turn of the controls dial of the deck.
    The pages wrap round, as the dial does.
-4. **A page is at least 80% full.** One screen shows about 5 keys. A group of controls starts a new page only when the page before it is that full.
+4. **A page is at least 80% full.** One screen shows about 5 keys. A group of controls starts a new page only when the page before it is that full, and when the new page also gets that full.
    If not, the group stacks below on the same page. The page Progress is an exception, because it comes and goes. A key that shows in part at the bottom tells that there is more.
 5. **The skip keys have two functions.** A short press is Previous or Next. A hold is Rewind or Forward.
 6. **The first page has the keys of the deck**, two across. The order is row 1 and then row 2 of the deck, from left to right.
@@ -231,7 +231,7 @@ This table gives the surface `sofa` of `examples/avdeck/layout.json`. See [The c
 | Idle | Nothing live: text and status | | Status page (proposal) |
 
 - Sky has one colour key, so all four colour keys send it.
-- Each source then has two pages: the keys, and one page of its own, with its name as the title.
+- Each source then has two pages: the first page, and one page of the source, with its name as the title. This page scrolls.
 - The list of the first page has no All off, because Power does it (rule 1).
 - The CEC keys and the sound modes are not tested on the devices. See `av-control.md`.
 

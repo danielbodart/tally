@@ -68,23 +68,36 @@ func (p *player) initPages() {
 	p.sources = make([]*playerSource, len(p.e.cfg.Strip.Sources))
 	for i := range p.cfg.Sources {
 		s := &p.cfg.Sources[i]
-		n := slices.IndexFunc(p.e.cfg.Strip.Sources, func(c config.StripSource) bool { return c.ID == s.ID })
+		at := slices.IndexFunc(p.e.cfg.Strip.Sources, func(c config.StripSource) bool { return c.ID == s.ID })
 		src := &playerSource{cfg: s}
-		p.sources[n] = src
+		p.sources[at] = src
 		var last *playerPage
 		height := 0
-		for _, g := range s.Groups {
-			if last == nil || height*10 >= screenH*8 {
-				// A group starts a page only after a page that is 80% full.
-				last, height = page(p.e.cfg.Strip.Sources[n].Label), 0
+		for n, g := range s.Groups {
+			// A group starts a page only after a page that is 80% full, and
+			// only if it and the groups after it fill the new one as much.
+			if last == nil || fills(height) && fills(groupsHeight(s.Groups[n:])) {
+				last, height = page(p.e.cfg.Strip.Sources[at].Label), 0
 				src.pages = append(src.pages, last)
 			}
 			items := p.newItems(g, height)
 			last.items = append(last.items, items...)
-			height += (len(items) + 1) / 2 * itemSize
+			height += groupHeight(len(items))
 		}
 		src.pages = slices.DeleteFunc(src.pages, func(pg *playerPage) bool { return len(pg.items) == 0 })
 	}
+}
+
+// fills says if this height of keys is 80% of the screen.
+func fills(height int) bool { return height*10 >= screenH*8 }
+
+func groupHeight(items int) int { return (items + 1) / 2 * itemSize }
+
+func groupsHeight(groups [][]config.SurfaceItem) (h int) {
+	for _, g := range groups {
+		h += groupHeight(len(g))
+	}
+	return h
 }
 
 // newItems makes the items of a group, from the height y on.

@@ -431,7 +431,8 @@ func TestPlayerApp(t *testing.T) {
 	did("close")
 }
 
-// A group starts a page only when the page before it is 80% full.
+// A group starts a page only when the page before it is 80% full, and the
+// new one also gets that full.
 func TestPlayerGroups(t *testing.T) {
 	b := `{"label": "B", "press": ["b"]}`
 	group := func(n int) string { return "[" + strings.TrimSuffix(strings.Repeat(b+",", n), ",") + "]" }
@@ -440,9 +441,12 @@ func TestPlayerGroups(t *testing.T) {
 		want   [][]int // the y of each item of each page
 	}{
 		{[]int{1, 1}, [][]int{{0, 120}}},
-		{[]int{1, 1, 1}, [][]int{{0, 120}, {0}}},
-		{[]int{3, 2}, [][]int{{0, 0, 120}, {0, 0}}},
-		{[]int{2, 6, 1}, [][]int{{0, 0, 120, 120, 240, 240, 360, 360}, {0}}},
+		{[]int{1, 1, 1}, [][]int{{0, 120, 240}}},
+		{[]int{1, 1, 1, 1}, [][]int{{0, 120}, {0, 120}}},
+		{[]int{4, 1, 4}, [][]int{{0, 0, 120, 120}, {0, 120, 120, 240, 240}}},
+		{[]int{6, 1, 4}, [][]int{{0, 0, 120, 120, 240, 240}, {0, 120, 120, 240, 240}}},
+		{[]int{3, 5}, [][]int{{0, 0, 120}, {0, 0, 120, 120, 240}}},
+		{[]int{2, 6, 1}, [][]int{{0, 0, 120, 120, 240, 240, 360, 360, 480}}},
 	} {
 		var gs []string
 		for _, n := range c.groups {
