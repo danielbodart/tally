@@ -280,15 +280,9 @@ func (d *drawer) shapes(g drawing, blocks link.Blocks) (wire.ID, error) {
 		if x != int(int16(x)) || y != int(int16(y)) {
 			return 0, fmt.Errorf("a shape at %d %d is too far away", x, y)
 		}
-		f.Shapes = append(f.Shapes, wire.Placed{Shape: id, X: int16(x), Y: int16(y), Color: rgb565(p.R, p.G, p.B), Alpha: p.Alpha})
+		f.Shapes = append(f.Shapes, wire.Placed{Shape: id, X: int16(x), Y: int16(y), Color: p.RGB565(), Alpha: p.Alpha})
 	}
 	return add(blocks, f.Bytes())
-}
-
-// rgb565 gives the nearest colour. A cut makes the dark greys green.
-func rgb565(r, g, b uint8) uint16 {
-	c := func(v uint8, top uint32) uint16 { return uint16((uint32(v)*top + 127) / 255) }
-	return c(r, 31)<<11 | c(g, 63)<<5 | c(b, 31)
 }
 
 func (d *drawer) keys(keys []view.HardKey) wire.Keys {

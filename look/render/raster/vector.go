@@ -27,6 +27,13 @@ type Placed struct {
 	Alpha   uint8
 }
 
+// RGB565 gives the nearest colour of a screen with 16 bits for each pixel. A
+// cut makes the dark greys green.
+func (p Placed) RGB565() uint16 {
+	c := func(v uint8, top uint32) uint16 { return uint16((uint32(v)*top + 127) / 255) }
+	return c(p.R, 31)<<11 | c(p.G, 63)<<5 | c(p.B, 31)
+}
+
 var errVector = errors.New("raster: the drawing has a gradient, a clip or an image")
 
 // Vectors gives the drawing of an SVG as filled shapes, from back to front.

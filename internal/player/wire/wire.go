@@ -172,8 +172,7 @@ type Ack struct{ Next byte }
 type Buzz byte
 
 const (
-	BuzzTick Buzz = iota + 1 // one short pulse
-	BuzzFail                 // two long pulses
+	BuzzFail Buzz = iota + 2 // two long pulses
 	BuzzFind                 // lights and pulses until a person has the player, or BuzzStop
 	BuzzStop                 // ends BuzzFind
 )

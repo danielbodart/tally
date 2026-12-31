@@ -25,7 +25,7 @@ const (
 
 	padSize, hintsH = view.BookWidth, view.BookHeight - view.TitleHeight - view.BookWidth
 	padRadius       = 14.0
-	padColor        = "#17181B"
+	padColor        = theme.Ground
 	dotColor        = "#33363C"
 )
 
@@ -120,7 +120,12 @@ func (d *drawer) cap(v view.Item, turned bool) drawing {
 
 // title draws the words at the bottom of the screen.
 func (d *drawer) title(s string) drawing {
-	return svg(view.BookWidth, view.TitleHeight, text(strings.ToUpper(s), 8, 19, 17, 1, weight, d.quiet()))
+	return drawing{svg: TitleSVG(d.quiet(), s), w: view.BookWidth, h: view.TitleHeight}
+}
+
+// TitleSVG gives the picture of a title in a colour.
+func TitleSVG(color, s string) string {
+	return svg(view.BookWidth, view.TitleHeight, text(strings.ToUpper(s), 8, 19, 17, 1, weight, color)).svg
 }
 
 // quiet is the colour of the words that are only a help.
@@ -129,14 +134,17 @@ func (d *drawer) quiet() string {
 	return idle.Sub
 }
 
-func (d *drawer) pad() drawing {
+func (d *drawer) pad() drawing { return drawing{svg: PadSVG(), w: padSize, h: padSize} }
+
+// PadSVG gives the picture of a trackpad.
+func PadSVG() string {
 	body := rect(inset, inset, padSize-2*inset, padSize-2*inset, padRadius, fill(padColor))
 	for y := 24.0; y < padSize; y += 24 {
 		for x := 24.0; x < padSize; x += 24 {
 			body += rect(x-1, y-1, 2, 2, 1, fill(dotColor))
 		}
 	}
-	return svg(padSize, padSize, body)
+	return svg(padSize, padSize, body).svg
 }
 
 func (d *drawer) hints() drawing {

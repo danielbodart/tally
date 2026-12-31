@@ -13,22 +13,18 @@ const letters = 95;
 pub const Font = enum(u16) { huge, percent, value, title, soft };
 pub const Shape = enum(u16) { info, panel, battery, page_dot, mark, bubble };
 
-pub const white = rgb(0xF4F4F5);
-pub const dim = rgb(0xA5A8AE);
-pub const off_dot = rgb(0x4A4D54);
-pub const green = rgb(0x2BD46A);
-pub const amber = rgb(0xF0962E);
-pub const red = rgb(0xFF453A);
-
-/// As Go does it: to the nearest step.
-pub fn rgb(comptime v: u24) u16 {
-    const c = struct {
-        fn f(x: u32, top: u32) u16 {
-            return @intCast((x * top + 127) / 255);
-        }
-    }.f;
-    return comptime c(v >> 16, 31) << 11 | c(v >> 8 & 0xff, 63) << 5 | c(v & 0xff, 31);
+// The colours of the theme of tally: the end of the file, in the order of `palette` in tools/assets.
+pub const white = paint(0);
+pub const dim = paint(1);
+pub const off_dot = paint(2);
+pub const green = paint(3);
+pub const battery_low = paint(4);
+pub const battery_critical = paint(5);
+const panel = paint(6);
+fn paint(comptime n: usize) u16 {
+    return comptime word(data.len - 2 * (7 - n));
 }
+
 fn word(at: usize) u16 {
     return std.mem.readInt(u16, data[at..][0..2], .little);
 }
@@ -109,7 +105,7 @@ test "a text has a width, and stays on the screen" {
     nothing(&screen, true, true);
     try std.testing.expect(width(.value, "Cannot save the key") < W * 8 and width(.soft, "The storage is full or broken") < W * 8);
     try std.testing.expect(std.mem.indexOfScalar(u16, &screen, white) != null);
-    try std.testing.expectEqual(rgb(0x26282C), screen[120 * W + 20]);
+    try std.testing.expectEqual(panel, screen[120 * W + 20]);
     _ = text(&screen, .value, 200, 318, "Outside \xff", white);
     textEnd(&screen, .huge, 10, 5, "888", white);
     drawCut(&screen, .battery, 16, 70, 0, null);

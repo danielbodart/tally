@@ -144,8 +144,8 @@ pub const Pad = struct {
     /// A key while the trackpad is open. `value`: 1 down, 0 up.
     pub fn key(p: *Pad, code: u16, value: i32, t: i64) void {
         const bit: u8 = switch (code) {
-            352, 28 => 1,
-            139, 127 => 2,
+            352 => 1,
+            139 => 2,
             103, 108 => {
                 p.wheel_dir = if (value == 0) 0 else if (code == 103) 1 else -1;
                 if (value == 1) p.turn(t, 350_000);
@@ -190,7 +190,7 @@ pub const Pad = struct {
     /// The keys that the trackpad takes.
     pub fn takes(code: u16) bool {
         return switch (code) {
-            352, 28, 139, 127, 103, 108 => true,
+            352, 139, 103, 108 => true,
             else => false,
         };
     }

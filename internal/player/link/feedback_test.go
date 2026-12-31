@@ -36,7 +36,7 @@ func TestBuzzComesOnce(t *testing.T) {
 			}
 		}
 		check("before")
-		for _, b := range []wire.Buzz{wire.BuzzFail, wire.BuzzFail, wire.BuzzTick} {
+		for _, b := range []wire.Buzz{wire.BuzzFail, wire.BuzzFail, wire.BuzzStop} {
 			r.tally.Buzz(b)
 			want = append(want, b)
 			check("a buzz")

@@ -148,7 +148,7 @@ func rgb(hex string) uint16 {
 		n := strings.IndexByte("0123456789ABCDEF", hex[i])
 		return uint8(n*16 + strings.IndexByte("0123456789ABCDEF", hex[i+1]))
 	}
-	return rgb565(v(1), v(3), v(5))
+	return raster.Placed{R: v(1), G: v(3), B: v(5)}.RGB565()
 }
 
 func TestColoursAreTheNearest(t *testing.T) {
@@ -156,7 +156,7 @@ func TestColoursAreTheNearest(t *testing.T) {
 		r, g, b uint8
 		want    uint16
 	}{{0, 0, 0, 0}, {255, 255, 255, 0xffff}, {0x26, 0x28, 0x2C, 5<<11 | 10<<5 | 5}, {4, 2, 5, 0<<11 | 0<<5 | 1}} {
-		if got := rgb565(c.r, c.g, c.b); got != c.want {
+		if got := (raster.Placed{R: c.r, G: c.g, B: c.b}).RGB565(); got != c.want {
 			t.Errorf("%d %d %d: %04x, want %04x", c.r, c.g, c.b, got, c.want)
 		}
 	}

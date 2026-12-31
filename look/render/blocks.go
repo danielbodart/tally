@@ -19,7 +19,7 @@ const (
 	blockFill    = "#26282C"
 	blockPressed = "#3A3D42"
 	blockDark    = "#0E0F11"
-	blockPart    = "#17181B"
+	blockPart    = theme.Ground
 	blockBorder  = "#26282C"
 	blockIcon    = "#E9EAEC"
 	blockOff     = "#7A7D84"

@@ -100,6 +100,10 @@ var onImage = Tone{BG: "#000000", Icon: "#F4F4F5", Label: "#F4F4F5", Sub: "#D5D7
 // round tells the one from the other.
 const Amber = "#F0962E"
 
+// Ground is the dark colour of a field that is not a key: a part of a block
+// on the strip, or a trackpad.
+const Ground = "#17181B"
+
 // The fixed values of a key face, in the 120 px design space. The sizes
 // that a config can change are in Layout.
 const (

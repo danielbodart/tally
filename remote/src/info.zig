@@ -115,7 +115,7 @@ pub const Info = struct {
         if (i.charge()) |pct| {
             const end = look.text(p, .huge, 16, 58, std.fmt.bufPrint(&b, "{d}", .{pct}) catch "", look.white);
             _ = look.text(p, .percent, end + 4, 58, "%", look.dim);
-            const color: u16 = if (pct < 15) look.red else if (pct < 35) look.amber else look.green;
+            const color: u16 = if (pct < 15) look.battery_critical else if (pct < 35) look.battery_low else look.green;
             // At least the round end shows.
             const right = 16 + @max(7, @divTrunc(208 * @as(i32, pct), 100));
             look.drawCut(p, .battery, 16, 70, right - 3, color);

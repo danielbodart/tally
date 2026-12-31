@@ -566,7 +566,7 @@ def keyboard(t, r):
 
 def pad(t, r):
     b = t.blocks
-    page = b.page(9, "title-trackpad", [("pad", 2, 2, 0, PAD, None)])
+    page = b.page(9, "title-trackpad", [("pad", 0, 0, 0, PAD, None)])
     t.show(b.book([page], [(EXIT, SHORT, 0, 0, 0, 0)]))
     r.wait(t.shown)
     r.wait(lambda: t.pointers)
@@ -597,7 +597,7 @@ def pad(t, r):
 def gamepad(t, r):
     """Two keys at the same time, a finger, the tilt, and nothing that stays down at the end."""
     b = t.blocks
-    page = b.page(9, "title-trackpad", [("pad", 2, 2, 3, HELD, None)], 320, 0)
+    page = b.page(9, "title-trackpad", [("pad", 0, 0, 3, HELD, None)], 320, 0)
     show = lambda: t.show(b.book([page], [(EXIT, SHORT, 0, 0, 0, 0), (UP, KEY_HELD, 0, 0, 0, 0), (OK, KEY_HELD, 0, 0, 0, 0)]))
     rates = lambda: r.file("root/sys/bus/i2c/devices/1-0019/data_rate")
     show()
@@ -628,7 +628,7 @@ def gamepad(t, r):
 def gamepad_dark(t, r):
     """The display stays on for the time of a pause, and goes off with all keys up."""
     b = t.blocks
-    t.show(b.book([b.page(9, "title-trackpad", [("pad", 2, 2, 3, HELD, None)], 320, 0)], [(OK, KEY_HELD, 0, 0, 0, 0)]))
+    t.show(b.book([b.page(9, "title-trackpad", [("pad", 0, 0, 3, HELD, None)], 320, 0)], [(OK, KEY_HELD, 0, 0, 0, 0)]))
     r.wait(lambda: t.tilts)
     start = time.monotonic()
     r.send(0, (1, OK, 1))

@@ -5,7 +5,7 @@
 //
 // tally sends all other pictures. look.bin has the letters and the panels
 // of the info screen and of the "No connection" screen, as remote/src/look.zig
-// reads them. faces.txt has a face and its shapes as blocks of
+// reads them, and at its end the colours. faces.txt has a face and its shapes as blocks of
 // internal/player/wire, one in each line, for remote/tools/emulate.py.
 package main
 
@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
@@ -92,11 +93,19 @@ func main() {
 	}
 }
 
-const (
-	panel, dim, word = "#26282C", "#A5A8AE", "#F4F4F5"
-	track, thin      = "#0E0F11", "#4A4D54"
-	green            = "#2BD46A"
+// The colours of tally. track and thin are only on the remote.
+var (
+	colors           = theme.Defaults().Colors
+	idle, _          = colors.Tone("idle")
+	panel, dim, word = idle.BG, idle.Sub, idle.Label
+	green            = colors.Base().LCD.Level
 )
+
+const track, thin = "#0E0F11", "#4A4D54"
+
+// palette is the end of look.bin: the colours that look.zig names, in its
+// order.
+var palette = []string{word, dim, thin, green, colors.BatteryLowColor(), colors.BatteryCriticalColor(), panel}
 
 func rect(x, y, w, h, rx float64, fill string) string {
 	return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s"/>`, x, y, w, h, rx, fill)
@@ -131,15 +140,15 @@ func look(m *textwidth.Measurer, ras *raster.Rasterizer) []byte {
 		// The info screen, without its values.
 		rect(2, 2, 236, 86, 10, panel) + rect(16, 70, 208, 7, 3.5, track) +
 			cell(0, 88, "TALLY") + cell(120, 88, "LINK") + cell(0, 140, "MEMORY") + cell(120, 140, "STORAGE") +
-			cell(0, 192, "RUNNING") + cell(120, 192, "SCROLL") + cell(0, 244, "RADIO") + cell(120, 244, "TILT") +
+			cell(0, 192, "UPTIME") + cell(120, 192, "SCROLL") + cell(0, 244, "RADIO") + cell(120, 244, "TILT") +
 			`<path d="M180 251v38 M161 270h38" fill="none" stroke="` + thin + `" stroke-width="1.5" stroke-linecap="round"/>` +
 			`<circle cx="180" cy="270" r="14" fill="none" stroke="` + thin + `" stroke-width="1.5"/>` +
 			text(8, 313, 17, 600, dim, "THIS REMOTE"),
-		rect(2, 102, 236, 90, 10, panel), // behind "No connection"
-		rect(0, 0, 208, 7, 3.5, green),   // the battery, cut at its value
-		rect(0, 0, 7, 7, 3.5, word),      // the end of the battery, and the dot of a page
-		rect(0, 0, 9, 9, 4.5, "#F0962E"), // the mark of a warning
-		rect(0, 0, 10, 10, 5, green),     // the dot of the tilt
+		rect(2, 102, 236, 90, 10, panel),   // behind "No connection"
+		rect(0, 0, 208, 7, 3.5, green),     // the battery, cut at its value
+		rect(0, 0, 7, 7, 3.5, word),        // the end of the battery, and the dot of a page
+		rect(0, 0, 9, 9, 4.5, theme.Amber), // the mark of a warning
+		rect(0, 0, 10, 10, 5, green),       // the dot of the tilt
 	}
 	table := make([]byte, 2*(ascii*len(fonts)+len(pictures)))
 	var data []byte
@@ -152,7 +161,7 @@ func look(m *textwidth.Measurer, ras *raster.Rasterizer) []byte {
 		for _, p := range ps {
 			data = le.AppendUint16(data, uint16(int16(p.X-x*raster.VectorUnit)))
 			data = le.AppendUint16(data, uint16(int16(p.Y-y*raster.VectorUnit)))
-			data = append(le.AppendUint16(data, rgb565(p)), p.Alpha)
+			data = append(le.AppendUint16(data, p.RGB565()), p.Alpha)
 			data = append(le.AppendUint16(data, uint16(len(p.Shape))), p.Shape...)
 		}
 	}
@@ -171,6 +180,11 @@ func look(m *textwidth.Measurer, ras *raster.Rasterizer) []byte {
 	for n, p := range pictures {
 		add(len(fonts)*ascii+n, p, 0, 0, 0)
 	}
+	for _, c := range palette {
+		ps, err := ras.Vectors(svg(rect(0, 0, 1, 1, 0, c)), 1)
+		check(err)
+		data = le.AppendUint16(data, ps[0].RGB565())
+	}
 	out := append(table, data...)
 	if len(out) > 0xffff {
 		panic("look.bin is too large for its table")
@@ -180,11 +194,6 @@ func look(m *textwidth.Measurer, ras *raster.Rasterizer) []byte {
 }
 
 var le = binary.LittleEndian
-
-func rgb565(p raster.Placed) uint16 {
-	c := func(v uint8, top int) uint16 { return uint16((int(v)*top + 127) / 255) }
-	return c(p.R, 31)<<11 | c(p.G, 63)<<5 | c(p.B, 31)
-}
 
 // testFaces gives the faces of the tests: "shape BYTES" or "NAME BYTES".
 func testFaces(r render.Renderer, ras *raster.Rasterizer) []byte {
@@ -200,7 +209,7 @@ func testFaces(r render.Renderer, ras *raster.Rasterizer) []byte {
 				seen[p.Shape] = true
 				fmt.Fprintf(&out, "shape %x\n", string(p.Shape))
 			}
-			face.Shapes = append(face.Shapes, wire.Placed{Shape: wire.IDOf([]byte(p.Shape)), X: int16(p.X), Y: int16(p.Y), Color: rgb565(p), Alpha: p.Alpha})
+			face.Shapes = append(face.Shapes, wire.Placed{Shape: wire.IDOf([]byte(p.Shape)), X: int16(p.X), Y: int16(p.Y), Color: p.RGB565(), Alpha: p.Alpha})
 		}
 		fmt.Fprintf(&out, "%s %x\n", name, face.Bytes())
 	}
@@ -211,15 +220,9 @@ func testFaces(r render.Renderer, ras *raster.Rasterizer) []byte {
 		}
 	}
 	for _, s := range []string{"Sources", "Sky", "Trackpad", "Keyboard"} {
-		add("title-"+strings.ToLower(s), svg(text(8, 19, 17, 600, dim, strings.ToUpper(s))), 240, 26)
+		add("title-"+strings.ToLower(s), player.TitleSVG(dim, s), view.BookWidth, view.TitleHeight)
 	}
-	dots := rect(0, 0, 236, 236, 14, "#17181B")
-	for y := range 9 {
-		for x := range 9 {
-			dots += rect(22+float64(x)*24-1, 22+float64(y)*24-1, 2, 2, 1, "#33363C")
-		}
-	}
-	add("pad", svg(dots), 236, 236)
+	add("pad", player.PadSVG(), view.BookWidth, view.BookWidth)
 	for c := 'A'; c <= 'Z'; c++ {
 		s := string(c)
 		add("key-"+s, svg(rect(0, 0, 56, 56, 8, panel)+text(20, 38, 30, 600, word, s)), 56, 56)
@@ -253,8 +256,7 @@ func vectors(file string, r render.Renderer, ras *raster.Rasterizer) {
 				ids[p.Shape] = id
 				shapes = append(shapes, p.Shape)
 			}
-			c := func(v uint8, top int) int { return (int(v)*top + 127) / 255 }
-			places = u16(u16(u16(u16(places, id), p.X+inset*raster.VectorUnit), p.Y+inset*raster.VectorUnit), c(p.R, 31)<<11|c(p.G, 63)<<5|c(p.B, 31))
+			places = u16(u16(u16(u16(places, id), p.X+inset*raster.VectorUnit), p.Y+inset*raster.VectorUnit), int(p.RGB565()))
 			places = append(places, p.Alpha, 0)
 			one = append(append(one, p.Shape...), 1, 2, 3, 4, 5)
 		}

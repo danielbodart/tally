@@ -15,6 +15,7 @@ import (
 
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/driver/harmonyrf"
+	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/player/wire"
@@ -116,8 +117,8 @@ const toolUsage = `usage: tally radio --check | --surface NAME [--replace]
   --replace       pair also if the remote belongs to a Harmony Hub now;
                   the remote then forgets that Hub
   --port NODE     the dongle, such as /dev/hidraw3 (default: the first one)
-  --listen ADDR   the address of tally on the cable (default 192.168.2.2:5578)
-  --remote ADDR   the address of the remote on the cable (default 192.168.2.1:5578)`
+  --listen ADDR   the address of tally on the cable (default ` + config.DefaultListen + `)
+  --remote ADDR   the address of the remote on the cable (default ` + config.DefaultRemote + `)`
 
 // tool is one run of `tally radio`.
 type tool struct {
@@ -141,8 +142,8 @@ func Command(args []string, store func(surface string) secure.Store, print func(
 	surface := f.String("surface", "", "")
 	replace := f.Bool("replace", false, "")
 	port := f.String("port", "", "")
-	listen := f.String("listen", "192.168.2.2:5578", "")
-	remote := f.String("remote", "192.168.2.1:5578", "")
+	listen := f.String("listen", config.DefaultListen, "")
+	remote := f.String("remote", config.DefaultRemote, "")
 	err := f.Parse(args)
 	if err == nil && f.NArg() > 0 {
 		err = fmt.Errorf("unknown argument %q", f.Arg(0))
@@ -195,7 +196,7 @@ func (t *tool) hear() {
 		case wire.Hello:
 			_ = t.sealed.Send(wire.Encode(1, wire.Ack{Next: m.First}))
 		case wire.Event:
-			_ = t.sealed.Send(wire.Encode(1, wire.Ack{Next: m.Seq%255 + 1}))
+			_ = t.sealed.Send(wire.Encode(1, wire.Ack{Next: link.After(m.Seq)}))
 		}
 	}
 }

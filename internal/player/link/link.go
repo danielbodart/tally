@@ -174,7 +174,7 @@ func (p *player) late(now time.Time, millis uint16) time.Duration {
 // must be fast, and it may call Show.
 func New(c Carrier, clk clock.Clock, id byte, out func(Output)) *Session {
 	return &Session{carrier: c, clk: clk, id: id, out: out, retired: map[byte]time.Time{},
-		feedback: wire.Feedback{Seq: 1, Buzz: wire.BuzzTick}}
+		feedback: wire.Feedback{Seq: 1, Buzz: wire.BuzzStop}}
 }
 
 // Run reads the frames until ctx or the carrier ends. It closes the carrier.
@@ -210,7 +210,7 @@ func (s *Session) Show(id wire.ID, blocks Blocks) {
 	if s.newest.gen != 0 && s.newest.id == id {
 		return
 	}
-	s.newest = book{gen: after(s.newest.gen), id: id, blocks: blocks}
+	s.newest = book{gen: After(s.newest.gen), id: id, blocks: blocks}
 	if s.player.connected {
 		s.sendRoot()
 	}
@@ -223,7 +223,7 @@ func (s *Session) Buzz(b wire.Buzz) {
 	if s.closed || !s.player.connected {
 		return
 	}
-	s.feedback = wire.Feedback{Seq: after(s.feedback.Seq), Buzz: b}
+	s.feedback = wire.Feedback{Seq: After(s.feedback.Seq), Buzz: b}
 	s.send(s.feedback)
 	s.feedbackAgain(feedbackTimes - 1)
 }
@@ -250,8 +250,8 @@ func (s *Session) feedbackAgain(n int) {
 	s.feedbackTimer = t
 }
 
-// after gives the number after n: 1 to 255, then 1 again.
-func after(n byte) byte { return n%255 + 1 }
+// After gives the number after n: 1 to 255, then 1 again.
+func After(n byte) byte { return n%255 + 1 }
 
 // ahead tells if the number b comes after a, at most half a round away.
 func ahead(a, b byte) bool {
@@ -452,7 +452,7 @@ func (s *Session) answer(w wire.Want) {
 
 func (s *Session) event(e wire.Event) {
 	if e.Seq != 0 && e.Seq == s.player.next {
-		s.player.next = after(e.Seq)
+		s.player.next = After(e.Seq)
 		if time.Duration(e.Age)*ageUnit+s.player.late(s.clk.Now(), e.Millis) > MaxAgeOf(s.carrier) {
 			s.queue = append(s.queue, Dropped{e})
 		} else {

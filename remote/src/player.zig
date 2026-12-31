@@ -448,6 +448,7 @@ fn place(col: i32, row: i32, w: i32, h: i32) i32 {
     return half + h + w + dn;
 }
 
+const ring_color = 0xad55; // a light grey
 /// The line round an item under the finger, with cut corners.
 fn ring(out: Screen, x: i32, y: i32, w: i32, h: i32, bottom: i32) void {
     var row: i32 = @max(-y, 0);
@@ -460,7 +461,7 @@ fn ring(out: Screen, x: i32, y: i32, w: i32, h: i32, bottom: i32) void {
                 col = w - cut - 4; // to the right side
                 if (end + @min(col, w - 1 - col) >= 13) continue;
             }
-            if (x + col >= 0 and x + col < W) out[@intCast((y + row) * W + x + col)] = 0xad55;
+            if (x + col >= 0 and x + col < W) out[@intCast((y + row) * W + x + col)] = ring_color;
         }
     }
 }

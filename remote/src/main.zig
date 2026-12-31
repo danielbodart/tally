@@ -290,7 +290,7 @@ const Remote = struct {
         if (value == 0) return keys.up(code, r.state, t);
         if (value != 1) return;
         if (r.info_on) switch (code) {
-            keys_.info, 174, 412, 158 => return r.setInfo(false), // Info, Exit, Back
+            keys_.info, 174, 412 => return r.setInfo(false), // Info, Exit, Back
             else => {},
         };
         // One touch of Star or Home can come as 2 or 3 presses.
@@ -350,7 +350,6 @@ const Remote = struct {
     fn buzz(r: *Remote, b: wire.Buzz, t: i64) void {
         sys.print("feedback {d}\n", .{@intFromEnum(b)});
         switch (b) {
-            .tick => motor.pulse(30),
             .fail => motor.twice(120, 100),
             .find => {
                 r.wakeUp(t);
