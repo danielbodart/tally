@@ -156,6 +156,9 @@ The battery life of this remote is not measured.
 
 - The program starts it with `mem` in `/sys/power/state`, 2 s after the display goes off. The driver refuses it on USB power.
 - The power source can say "battery" for a moment while the cable is in. The program waits for 10 s of battery without a break.
+- The power driver of Harmony-NG can lose the signal of the power chip, for example after a cable with a bad contact.
+  The driver then keeps the last source. On 2026-12-31 it said "usb" for 6.5 hours without a cable, and the remote did not sleep.
+  Linux also did not check for an empty battery. The program now asks the chip each second, and corrects the driver after 7 s.
 - A key, a movement and an hourly alarm wake the remote. A touch does not.
 - To go in and out takes 0.41 s. The key that wakes the remote also does its function.
 - The radio is off in deep sleep. tally cannot wake the remote.

@@ -37,6 +37,31 @@ pub fn wakeOf(event: []const u8) Wake {
     return .other;
 }
 
+/// A register of the power chip, a TPS6507x.
+fn chip(bus: i32, register: u8) ?u8 {
+    var reg = [1]u8{register};
+    var got = [1]u8{0};
+    var ask = [2]sys.I2c{ .{ .addr = 0x48, .len = 1, .buf = &reg }, .{ .addr = 0x48, .flags = 1, .len = 1, .buf = &got } };
+    return if (sys.i2c(bus, &ask)) got[0] else null;
+}
+
+/// Finds a driver that disagrees with its chip. The driver itself needs up to 5 seconds after a change. The limit is
+/// below `sure_seconds`: a wrong "battery" then never starts a sleep.
+const Doubt = struct {
+    const limit = 7;
+    readings: u8 = 0,
+
+    /// `input` is the register PPATH1: bits 7 and 6 say that USB or the cradle gives power. The driver always sets
+    /// some of the lower bits, so 0 is no answer of the chip.
+    fn lost(d: *Doubt, battery: bool, input: u8) bool {
+        d.readings = if (input != 0 and battery == (input & 0xc0 != 0)) d.readings + 1 else 0;
+        if (d.readings < limit) return false;
+        d.readings = 0;
+        return true;
+    }
+};
+var doubt: Doubt = .{};
+
 pub const Power = struct {
     root: []const u8 = "", // another place for the files, for tests
 
@@ -57,9 +82,21 @@ pub const Power = struct {
     pub fn openMotion(p: Power) i32 {
         return p.open("/dev/input/event1", 0) orelse -1;
     }
+    /// Call it about once a second. The power driver can lose the signal of the power chip. It then keeps the last
+    /// source for ever: the remote never sleeps, and Linux does not see an empty battery. So this asks the chip too.
     pub fn onBattery(p: Power) bool {
         var b: [32]u8 = undefined;
-        return std.mem.eql(u8, p.get(pmic ++ "powersource", &b), "battery");
+        const battery = std.mem.eql(u8, p.get(pmic ++ "powersource", &b), "battery");
+        const bus = p.open("/dev/i2c-1", 2) orelse return battery;
+        defer sys.close(bus);
+        const input = chip(bus, 0x01) orelse return battery;
+        if (!doubt.lost(battery, input)) return battery;
+        _ = chip(bus, 0x02); // this read ends the old signal, so that the chip can give a new one
+        const source = if (battery) "usb" else "battery";
+        const fd = p.open(pmic ++ "powersource", 1) orelse return battery;
+        defer sys.close(fd);
+        sys.print("power: the driver lost the signal of the chip, set to {s}, error {d}\n", .{ source, sys.writeError(fd, source) });
+        return !battery;
     }
     /// "configured" while a computer uses the USB network. Only for the log.
     fn usbState(p: Power, buf: []u8) []const u8 {
@@ -122,4 +159,16 @@ test "the names of the wake events" {
     try std.testing.expectEqual(Wake.motion, wakeOf("touch"));
     try std.testing.expectEqual(Wake.alarm, wakeOf("alarm"));
     try std.testing.expectEqual(Wake.other, wakeOf("none"));
+}
+test "a driver that disagrees with the chip for 7 readings lost its signal" {
+    var d: Doubt = .{};
+    for ([_]struct { bool, u8 }{ .{ false, 0x0d }, .{ true, 0x8d } }) |c| {
+        for (0..6) |_| try std.testing.expect(!d.lost(c[0], c[1]));
+        try std.testing.expect(d.lost(c[0], c[1]));
+        try std.testing.expect(!d.lost(c[0], c[1])); // and it counts from the start again
+        try std.testing.expect(!d.lost(!c[0], c[1])); // they agree
+        for (0..6) |_| try std.testing.expect(!d.lost(c[0], c[1]));
+        try std.testing.expect(!d.lost(!c[0], c[1]));
+    }
+    for (0..20) |_| try std.testing.expect(!d.lost(false, 0)); // no answer
 }

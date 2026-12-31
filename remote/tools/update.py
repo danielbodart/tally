@@ -253,6 +253,8 @@ def power(r):
     r.b.boot()
     inside = 0
     for ms in (1, 5, 10, 15, 20, 25, 30, 40, 50, 70, 100, 150, 200):
+        if r.b.state()[2] == 4:  # one more restart without a minute of work, and the starter rests
+            r.b.wait(lambda: r.b.state() == ("a", "-", 0), 30)
         with open(loader, "w") as f:  # the power goes this long after the start of the write
             f.write(whole.replace("exec ", f"timeout -s KILL {ms / 1000} ") + f": > {cut}\nexec sleep 9\n")
         r.b.wait(lambda: os.path.exists(cut) or r.b.state()[1] == "b", 30)
