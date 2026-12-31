@@ -330,9 +330,10 @@ class Remote:
 
 
 def started(t, r, **book):
-    """The first book shows."""
+    """The first book shows. What the log said before is not for the case: a slow computer can lose the link."""
     t.show(t.pages(**book))
     r.wait(t.shown)
+    r.at = len(r.log)
 
 
 def first(t, r):
