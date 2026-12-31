@@ -52,6 +52,7 @@ const (
 	Power               // it takes one later: the battery is low
 	Waits               // it has all of it, and starts it when nobody uses the player
 	Failed              // it had all of it, but could not write it
+	Kept                // a person loaded the program that runs: it stays until tally has another one
 )
 
 // Message is one of the messages of this package.

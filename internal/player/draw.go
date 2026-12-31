@@ -107,6 +107,9 @@ func (d *drawer) book(v view.Book) (b book, ok bool) {
 	if v.Stay {
 		w.Flags = wire.Stay
 	}
+	if v.App {
+		w.Flags |= wire.Running
+	}
 	for _, p := range pages {
 		id, err := add(b.blocks, d.page(p, b.blocks).Bytes())
 		if err != nil { // maxItems fit in a block

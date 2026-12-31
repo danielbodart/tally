@@ -160,7 +160,7 @@ func (p *player) show() {
 }
 
 func (p *player) book() view.Book {
-	b := view.Book{Turn: p.turn, Stay: p.works()}
+	b := view.Book{Turn: p.turn, Stay: p.works(), App: p.app != nil}
 	if p.app != nil {
 		b.Pages, b.Keys = p.app.pages(), p.appKeys()
 		return b

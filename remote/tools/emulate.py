@@ -3,7 +3,7 @@
   emulate.py QEMU OUT_DIR sim --peer HOST:PORT        the same program with `tally sim` as tally (docs/harmony-remote.md)
   emulate.py ... sim --peer HOST:PORT --dongle PATH --key FILE   over a simulated radio, with the file of tally that has the key
 Each case waits for what the program does, and not for a fixed time where that is possible."""
-import argparse, atexit, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
+import argparse, atexit, hashlib, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
 import secure
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,10 +41,10 @@ class Blocks(dict):
         height = height or max(y for _, _, y, *_ in items) + 118
         return self.add(struct.pack("<BBBBBBBBHHI", name, 50, 10, 30, 20, 50, bar, len(items), height, 0, self.faces[title]) + b)
 
-    def book(self, pages, keys=(), turn=0, open_=0, stay=False):
+    def book(self, pages, keys=(), turn=0, open_=0, stay=False, app=False):
         """keys: (code, flags, hold in 20 ms, protocol, frames, signal)"""
         k = self.add(bytes([len(keys)]) + b"".join(struct.pack("<HBBBBI", *x) for x in keys))
-        return self.add(struct.pack("<BBBBIB", 4, turn, open_, len(pages), k, stay) + b"".join(struct.pack("<I", p) for p in pages))
+        return self.add(struct.pack("<BBBBIB", 4, turn, open_, len(pages), k, stay + 2 * app) + b"".join(struct.pack("<I", p) for p in pages))
 
 
 ALL = ("sky", "googletv", "bluray", "alloff", "switch", "pc", "playstation", "lights")
@@ -71,6 +71,7 @@ class Tally(threading.Thread):
         self.known, self.sessions, self.hello = None, [], None
         self.events, self.pointers, self.tilts, self.buzzes = [], [], [], 0
         self.muted, self.acks, self.closed = False, True, False
+        self.file, self.size, self.asked = b"", 0, 0  # of an update
         self.secure = secure.Secure(KEY)
         self.frames = [0, 0, 0, 0]  # the frames and the bytes to tally, then to the remote
         self.start()
@@ -145,6 +146,15 @@ class Tally(threading.Thread):
                     self.news.notify_all()
 
     def take(self, kind, session, d):
+        if kind == 0x41 and self.file:  # an update (internal/player/wire/frozen)
+            self.put(self.secure.seal(struct.pack("<BII", 0xC1, self.size, len(self.file)) + self.file[:6]))
+        elif kind == 0x42:
+            first, count = session + 256 * d[0], d[1]
+            self.asked += count
+            for n in range(first, min(first + count, -(-len(self.file) // 12))):
+                self.put(self.secure.seal(struct.pack("<BH", 0xC2, n) + self.file[12 * n:12 * n + 12]))
+        if kind & 0x70 == 0x40:
+            return
         if kind == 1:
             self.hello = struct.unpack("<BBHHBBBBH", d)
             if session != self.known:
@@ -247,7 +257,7 @@ def free():
 
 
 class Remote:
-    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None, key_file="remote.key", air=None):
+    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None, key_file="remote.key", starter=False, air=None):
         self.folder, self.out, self.name, self.news, self.log, self.at = folder, out, name, news, "", 0
         path = lambda n: os.path.join(folder, n)
         open(path("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
@@ -300,7 +310,12 @@ class Remote:
         exe = os.path.join(HERE, "..", "zig-out", "bin", "tally-remote")
         device = str(rfspi[0]) if rfspi else path("rfspi")
         args = [str(limit), path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1]), device, self.key_file]
-        self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", pass_fds=rfspi)
+        env = dict(os.environ)
+        if starter:  # a starter that takes no update
+            open(path("loader"), "w").write("#!/bin/sh\nexit 7\n")
+            os.chmod(path("loader"), 0o755)
+            env.update(TALLY_RUNS="0a" * 32, TALLY_LOADER=path("loader"))
+        self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", pass_fds=rfspi, env=env)
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
@@ -936,6 +951,40 @@ def rest(t, r):
     r.wait(lambda: [e[2] for e in t.touches()] == [1, 2, 3])
 
 
+def update(t, r):
+    """An update does not load or start while an app shows, or while "find me" runs."""
+    pack = zlib.compressobj(9, zlib.DEFLATED, -15)
+    program = os.urandom(3000)
+    file = hashlib.sha256(program).digest() + pack.compress(program) + pack.flush()
+    started(t, r)
+    app = lambda: t.show(t.blocks.book([t.blocks.page(200, "title-keyboard", [("key-A", 2, 2, 1, 0, None)])], app=True))
+    app()
+    r.wait(t.shown)
+    t.buzz(1)
+    t.size, t.file = len(program), file
+    time.sleep(1.5)
+    assert t.asked == 0, "it loads while an app shows"
+    t.buzz(3)
+    r.wait("feedback 3")
+    t.show(t.pages())
+    r.wait(t.shown)
+    time.sleep(1.5)
+    assert t.asked == 0, "it loads during find me"
+    r.key(PLAY)
+    r.wait("found")
+    r.wait(lambda: t.asked >= len(file) // 12)
+    app()
+    r.wait(t.shown)
+    assert "update: " not in r.log
+    r.wait("display off")
+    dark = time.monotonic()
+    time.sleep(3)
+    assert "update: " not in r.log, "it starts while an app shows"
+    r.wait("update: " + hashlib.sha256(program).hexdigest()[:8])  # tally closed the app
+    r.wait("update: not taken, code 7")
+    assert time.monotonic() - dark > 3.5
+
+
 def crash(t, r):
     r.code = 2
     started(t, r)
@@ -1032,7 +1081,7 @@ KNOWN = b"TRK1" + KEY + struct.pack("<I", 7)
 CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
          alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: {"idle": 1000}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
-         rest: {}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
+         rest: {}, update: {"idle": 5000, "starter": True}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
          switch: {"air": {"cable": True, "off": True, "loss": 0.02}}, cut: {"air": {"cable": True, "cut": True}}, pair: {"air": {"tool": True, "off": True, "hub": 1, "loss": 0.02}}, crash: {"limit": -2000}, signal: {}}
 
 

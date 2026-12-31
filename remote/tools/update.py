@@ -103,8 +103,13 @@ class Room:
     def first(self, *a, **k):
         """The first version, good and on its own."""
         self.b.install(self.program("one", *a, **k))
+        self.free()
         assert self.b.boot()
         self.b.wait("version a is good")
+
+    def free(self):
+        """As if the version came from tally, and not from a person."""
+        os.remove(self.b.path("data/tally/kept"))
 
     def good(self, version, slot, seconds=40):
         self.b.wait(f"\nversion {version}\n", seconds)
@@ -121,6 +126,7 @@ def whole(r):
     """An update of the full size, and a downgrade with the key of the same tally. A person can use the remote during the load."""
     old = r.program("one", os.path.getsize(REAL))
     r.b.install(old)
+    r.free()
     r.b.boot()
     r.b.wait("version a is good")
     new = r.program("two", os.path.getsize(REAL))
@@ -289,7 +295,30 @@ def battery(r):
         p.wait()
 
 
-CASES = (alone, later, power, whole, link, broken, version, battery, full)  # the longest first
+def kept(r):
+    """A person loads a version. tally does not replace it by the program that it has then, but by the next one."""
+    r.b.install(r.program("one"))
+    r.b.boot()
+    r.b.wait("version a is good")
+    r.tally(two := r.program("two"))
+    r.said("a person installed the program")
+    r.b.wait(lambda: r.b.read("data/tally/kept").endswith(install.digest(two)[:12].encode() + b"\n"))
+    r.b.boot()
+    r.b.wait("tally: connected")
+    time.sleep(4)
+    assert r.b.state()[:2] == ("a", "-") and "an update to" not in r.log
+    r.tally(three := r.program("three"))
+    r.good("three", "b")
+    r.b.install(four := r.program("four"))  # the same one as tally
+    r.tally(four)
+    r.good("four", "a")
+    r.key(UP)
+    r.b.wait(lambda: r.b.read("data/tally/kept").endswith(b" 000000000000\n"))
+    r.tally(r.program("five"))
+    r.b.wait("version five")
+
+
+CASES = (kept, alone, later, power, whole, link, broken, version, battery, full)  # the longest first
 
 if __name__ == "__main__":
     qemu, tallies, name = sys.argv[1:4]

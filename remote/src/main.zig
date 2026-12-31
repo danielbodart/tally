@@ -473,8 +473,20 @@ const Remote = struct {
     }
     /// Loads a new program while nobody uses the remote, and starts it while the display is off.
     fn stepUpdate(r: *Remote, t: i64) void {
-        const quiet = !r.contact and r.find == null and !r.wake_due and t - r.input_at > 300_000 and !player.busy() and
-            !link.loading and link.waiting == 0 and !sender.active() and !keys.busy() and !pad.busy();
+        const quiet = update_.quiet(.{
+            .touching = r.contact,
+            .unused_for = t - r.input_at,
+            .finding = r.find != null,
+            .waking = r.wake_due,
+            .moving = player.busy(),
+            .loading = link.loading,
+            .events = link.waiting > 0,
+            .infrared = sender.active(),
+            .keys = keys.busy(),
+            .pointer = pad.busy(),
+            .app = player.isApp(),
+            .dark_for = if (r.screen.on) null else t - r.off_at,
+        });
         const charge = info.charge() orelse 0;
         update.step(.{
             .hello = link.hello_last != r.hello_seen,
@@ -484,6 +496,9 @@ const Remote = struct {
             .power = !r.on_battery or charge > 30,
         }, t);
         r.hello_seen = link.hello_last;
+        if (quiet) if (update.seen()) |digits| {
+            _ = sys.run(&.{ loader, "keep", (digits.* ++ .{0})[0..12 :0] }, environ, "");
+        };
         if (!quiet or r.screen.on or t - r.off_at < 1_000_000 or t < r.later or !update.power or !update.complete() or keyDown(r.key_state)) return;
         const new = update.take() orelse return sys.print("update: the program is wrong, and comes again\n", .{});
         sys.print("update: {s}\n", .{new.sum[0..8]});
@@ -725,6 +740,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     var life: Life = .{ .on = init.environ.getPosix("TALLY_STARTER") != null };
     update.runs = init.environ.getPosix(slots.env_runs) orelse "";
     update.refused = init.environ.getPosix(slots.env_refused) orelse "";
+    update.kept = init.environ.getPosix(slots.env_kept) orelse "";
     environ = init.environ.block.slice;
     loader = init.environ.getPosix("TALLY_LOADER") orelse loader;
 

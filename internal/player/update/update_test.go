@@ -139,6 +139,7 @@ func TestLog(t *testing.T) {
 		{frozen.Have{State: frozen.Ready, Runs: old}, "the remote runs the program abcdef01: an update to " + p.String() + " starts"},
 		{frozen.Have{State: frozen.Power, Runs: old}, "battery"},
 		{frozen.Have{State: frozen.Waits, Runs: old}, "display is off"},
+		{frozen.Have{State: frozen.Kept, Runs: old}, "a person installed the program abcdef01"},
 		{frozen.Have{State: 77, Runs: old}, "display is off"},
 		{frozen.Have{State: frozen.Failed, Runs: old}, "could not store"},
 		{frozen.Have{State: frozen.Ready, Runs: old, Refused: ours}, "did not work on the remote, which stays with abcdef01"},
@@ -147,7 +148,7 @@ func TestLog(t *testing.T) {
 		n := len(r.logs)
 		r.offer(t, c.have)
 		r.offer(t, c.have)
-		if state := frozen.State(77); c.have.State != state && len(r.logs) != n+1 || !strings.Contains(r.logs[len(r.logs)-1], c.want) {
+		if len(r.logs) != n+1 || !strings.Contains(r.logs[len(r.logs)-1], c.want) {
 			t.Errorf("%+v: log %q, want one more line with %q", c.have, r.logs, c.want)
 		}
 	}

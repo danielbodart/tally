@@ -46,6 +46,10 @@ type BookFlags byte
 // battery.
 const Stay BookFlags = 1
 
+// Running tells that an app shows, such as the trackpad. No update of the
+// program starts then. tally closes the app after Silence.
+const Running BookFlags = 2
+
 // Page is one screen, or more than one with a scroll.
 //
 // The bytes: Name, Hold, HoldFrom, BlinkOn, BlinkOff, Lap, Bar, the count of

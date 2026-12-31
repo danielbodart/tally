@@ -150,7 +150,7 @@ fn list(comptime T: type, b: []const u8, head: usize, count: usize) ?List(T) {
 
 const PageId = struct { id: Id };
 /// `stay` keeps the display on: a press that began on this remote runs.
-pub const BookFlags = packed struct(u8) { stay: bool = false, _: u7 = 0 };
+pub const BookFlags = packed struct(u8) { stay: bool = false, app: bool = false, _: u6 = 0 };
 pub const Book = struct {
     turn: u8,
     open: u8,

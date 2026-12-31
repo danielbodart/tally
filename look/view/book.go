@@ -12,6 +12,8 @@ type Book struct {
 	Keys  []HardKey
 	// Stay keeps the display on: a press that began on the surface runs.
 	Stay bool
+	// App tells that the pages are those of an app.
+	App bool
 }
 
 // The screen of a surface with pages, in px. The title is at its bottom.

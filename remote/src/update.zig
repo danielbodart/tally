@@ -25,14 +25,15 @@ const max_wrong = 3; // files with a wrong checksum
 
 /// The start of a SHA-256. It names a program.
 pub const Name = [6]u8;
-pub const State = enum(u8) { by_hand, ready, power, waits, failed };
+pub const State = enum(u8) { by_hand, ready, power, waits, failed, kept };
 
 /// Nothing if the text is no SHA-256.
 fn nameOf(sum: []const u8) Name {
+    return if (sum.len == 64) nameOfDigits(sum[0..12]) else @splat(0);
+}
+fn nameOfDigits(digits: []const u8) Name {
     var n: Name = @splat(0);
-    if (sum.len == 64) _ = std.fmt.hexToBytes(&n, sum[0..12]) catch {
-        n = @splat(0);
-    };
+    if (digits.len == 12) _ = std.fmt.hexToBytes(&n, digits) catch return @splat(0);
     return n;
 }
 
@@ -46,6 +47,30 @@ pub const Now = struct {
     power: bool, // on USB power, or the battery has enough
 };
 
+/// What a person or tally does with the remote.
+pub const Use = struct {
+    touching: bool = false,
+    unused_for: i64, // microseconds since the last key or touch
+    finding: bool = false, // "find me"
+    waking: bool = false,
+    moving: bool = false, // a page
+    loading: bool = false, // pages
+    events: bool = false, // on their way
+    infrared: bool = false,
+    keys: bool = false,
+    pointer: bool = false,
+    app: bool = false, // the trackpad, the keyboard or the gamepad shows
+    dark_for: ?i64 = null, // since the display went off
+};
+/// tally closes an app 3 s after the last message of a remote with a dark display. The remote does not see that.
+const app_us = 4_000_000;
+
+pub fn quiet(u: Use) bool {
+    if (u.touching or u.finding or u.waking or u.moving or u.loading or u.events or u.infrared or u.keys or u.pointer) return false;
+    if (u.app and (u.dark_for orelse 0) < app_us) return false;
+    return u.unused_for > 300_000;
+}
+
 var file: [max_chunks * chunk_size]u8 = @splat(0);
 var program: [max_program]u8 = @splat(0);
 
@@ -55,6 +80,10 @@ pub const Update = struct {
     runs: []const u8 = "",
     /// One that did not work here, or "".
     refused: []const u8 = "",
+
+    /// A person loaded the version that runs: the first digits of what tally had then, or slots.Kept.not_seen. "" is not so.
+    kept: []const u8 = "",
+    kept_text: [12]u8 = undefined,
 
     offer: ?Offer = null,
     reached: bool = false, // tally answered: the way for the next update works
@@ -71,9 +100,28 @@ pub const Update = struct {
 
     fn state(u: *const Update) State {
         if (u.runs.len == 0) return .by_hand;
+        if (u.stays()) return .kept;
         if (u.failed) return .failed;
         if (!u.power) return .power;
         return if (u.complete()) .waits else .ready;
+    }
+    /// The version of a person stays until tally has another program than at the time of the load.
+    fn stays(u: *const Update) bool {
+        if (u.kept.len == 0) return false;
+        if (std.mem.eql(u8, u.kept, slots.Kept.not_seen)) return true;
+        const name = nameOfDigits(u.kept);
+        return if (u.offer) |o| std.mem.eql(u8, &o.name, &name) else !std.mem.allEqual(u8, &name, 0);
+    }
+    /// The first look at what tally has, after a person loaded a version. The starter must keep it: `start keep`.
+    pub fn seen(u: *Update) ?*const [12]u8 {
+        if (!std.mem.eql(u8, u.kept, slots.Kept.not_seen)) return null;
+        const o = u.offer orelse return null;
+        if (o.size == 0) return null;
+        // If it is the same program, the remote is as after an update.
+        const name = if (std.mem.eql(u8, &o.name, &nameOf(u.runs))) @as(Name, @splat(0)) else o.name;
+        u.kept_text = std.fmt.bytesToHex(name, .lower);
+        u.kept = &u.kept_text;
+        return &u.kept_text;
     }
     fn chunks(o: Offer) u32 {
         return (o.file + chunk_size - 1) / chunk_size;
@@ -81,7 +129,7 @@ pub const Update = struct {
     /// An offer that this remote wants.
     fn wanted(u: *const Update) ?Offer {
         const o = u.offer orelse return null;
-        if (u.runs.len == 0 or u.failed or u.wrong >= max_wrong) return null;
+        if (u.runs.len == 0 or u.stays() or u.failed or u.wrong >= max_wrong) return null;
         if (o.size == 0 or o.size > max_program or o.file <= sum_size or o.file > file.len) return null;
         if (std.mem.eql(u8, &o.name, &nameOf(u.runs)) or std.mem.eql(u8, &o.name, &nameOf(u.refused))) return null;
         return o;
@@ -355,6 +403,45 @@ test "it goes on after a cut, and stops while a person uses the remote" {
     r.run(10_000);
     try expect(r.u.complete());
     try expect(r.p.asked < Update.chunks(r.p.offer) + 40 * burst);
+}
+test "nobody uses the remote" {
+    try expect(quiet(.{ .unused_for = 400_000 }));
+    try expect(!quiet(.{ .unused_for = 200_000 }));
+    inline for (.{ "touching", "finding", "waking", "moving", "loading", "events", "infrared", "keys", "pointer", "app" }) |name| {
+        var u: Use = .{ .unused_for = 100_000_000 };
+        @field(u, name) = true;
+        try expect(!quiet(u));
+        u.dark_for = app_us - 1;
+        try expect(!quiet(u));
+        u.dark_for = app_us;
+        try expect(quiet(u) == std.mem.eql(u8, name, "app"));
+    }
+}
+test "the version of a person stays until tally has another program" {
+    var b: [4000]u8 = undefined;
+    var c: [4000]u8 = undefined;
+    for ([_]bool{ false, true }) |same| {
+        var r: Rig = .{};
+        r.init();
+        r.u.kept = slots.Kept.not_seen;
+        r.p.has(makeFile(&b, some), some.len);
+        const name = std.fmt.bytesToHex(b[0..32].*, .lower);
+        if (same) r.u.runs = &name;
+        r.run(3000);
+        try testing.expectEqual(0, r.p.asked);
+        try testing.expectEqual(@intFromEnum(State.kept), r.p.have[1]);
+        const text = r.u.seen().?.*;
+        try testing.expectEqualStrings(if (same) "000000000000" else name[0..12], &text);
+        try expect(r.u.seen() == null);
+        // The remote starts again.
+        r.u = .{ .net = r.u.net, .runs = r.u.runs, .kept = &text };
+        r.run(3000);
+        try testing.expectEqual(0, r.p.asked);
+        r.p.has(makeFile(&c, some[1..]), some.len - 1);
+        r.u.opened();
+        r.run(5000);
+        try expect(r.u.complete());
+    }
 }
 test "what it does not take" {
     var b: [4000]u8 = undefined;

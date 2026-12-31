@@ -6,6 +6,9 @@ const sys = @import("sys.zig");
 const pmic = "/sys/bus/i2c/devices/1-0048/tps6507x-juniper/";
 const mcu = "/sys/bus/i2c/devices/1-0034/";
 
+/// The power chip can report "battery" for a moment while the cable is in: one reading is not enough.
+pub const sure_seconds = 10;
+
 pub const State = struct {
     battery_for: i64, // microseconds that the power source is the battery without a break, 0 on USB
     display_on: bool,
@@ -19,8 +22,7 @@ pub const State = struct {
 
 /// The display goes off first. Deep sleep follows 2 seconds later, as in Logitech's software.
 pub fn due(s: State) bool {
-    // The power chip can report "battery" for a moment while the cable is in: one reading is not enough.
-    if (s.battery_for < 10_000_000 or s.display_on or s.sending or s.touching or s.retry_in > 0) return false;
+    if (s.battery_for < sure_seconds * 1_000_000 or s.display_on or s.sending or s.touching or s.retry_in > 0) return false;
     // A key that is stuck for 5 minutes, for example under a cushion, must not empty the battery.
     if (s.key_down and s.unused_for < 300_000_000) return false;
     return s.off_for >= 2_000_000 and s.unused_for >= 2_000_000;

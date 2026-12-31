@@ -150,6 +150,7 @@ class Installer:
         text = self.change(f"load the program, {digest(program)[:12]}", f"{START} load {digest(program)}", program)
         if text:
             self.out(text)
+        self.out("tally does not replace this version, until it has another program than now")
         if now != init:
             self.put(INIT, init)
         if held:

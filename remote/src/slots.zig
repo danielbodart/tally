@@ -1,6 +1,7 @@
 //! The two versions of the program on the flash of the remote, and the rules that choose one. No input and output
 //! here: `disk` is start.zig's Disk, or a fake one that loses its power (the tests).
-//! In /data/tally: a/program and a/sha256, the same in b, the state, and "refused": a version that did not work here.
+//! In /data/tally: a/program and a/sha256, the same in b, the state, "refused": a version that did not work here,
+//! and "kept": a version that a person loaded.
 //! A file changes in this order: write FILE.new, fsync, rename, fsync of the directory. So a power cut leaves the old
 //! file or the new one. The state names a slot only when all of the slot is on the flash.
 const std = @import("std");
@@ -13,6 +14,8 @@ pub const linked = 2;
 /// The names in its environment: the checksums of the version that runs, and of a version that did not work here.
 pub const env_runs = "TALLY_RUNS";
 pub const env_refused = "TALLY_REFUSED";
+/// For a version that a person loaded: what tally had when it saw this version first, or `Kept.not_seen`.
+pub const env_kept = "TALLY_KEPT";
 /// The answer of `start load`, if it is not the time for a new version.
 pub const code_later = 3;
 
@@ -126,6 +129,27 @@ pub const Refused = struct {
     }
 };
 
+/// A person loaded this version. It stays while tally has the same program as at that time. So a release of tally does
+/// not replace the build of a developer at once, and the next release still comes.
+pub const Kept = struct {
+    sum: Sum,
+    /// The first digits of the checksum of the program that tally had, or 0 if that was this version.
+    tally: [12]u8,
+
+    pub const not_seen = "------------";
+
+    pub fn read(disk: anytype) ?Kept {
+        var b: [80]u8 = undefined;
+        const text = disk.read("kept", &b) orelse return null;
+        if (text.len != 78 or text[64] != ' ') return null;
+        return .{ .sum = text[0..64].*, .tally = text[65..77].* };
+    }
+    pub fn write(k: Kept, disk: anytype) bool {
+        var b: [80]u8 = undefined;
+        return save(disk, "kept", std.fmt.bufPrint(&b, "{s} {s}\n", .{ &k.sum, &k.tally }) catch return false, 0o644);
+    }
+};
+
 pub const Loaded = enum { trial, same, wrong_sum, not_written, later };
 /// Puts a new version in the slot that is not good, and on trial. `link`: it came over the link to tally.
 pub fn load(disk: anytype, program: []const u8, want: Sum, link: bool) Loaded {
@@ -142,6 +166,7 @@ pub fn load(disk: anytype, program: []const u8, want: Sum, link: bool) Loaded {
     // After a trial that did not reach tally, the version is still there.
     const there = std.mem.eql(u8, &(wanted(disk, spare) orelse @as(Sum, @splat(0))), &want) and valid(disk, spare);
     if (!there and (!save(disk, spare.program(), program, 0o755) or !save(disk, spare.sum(), &want, 0o644) or !valid(disk, spare))) return .not_written;
+    if (!link and !(Kept{ .sum = want, .tally = Kept.not_seen.* }).write(disk)) return .not_written;
     return if (saveState(disk, .{ .good = s.good, .trial = spare, .link = link })) .trial else .not_written;
 }
 
@@ -252,7 +277,7 @@ pub const Keeper = struct {
 const Fake = struct {
     const File = struct { name: []const u8 = "", now: ?[]const u8 = null, flash: ?[]const u8 = null, synced: bool = true };
     const After = enum { lost, half, kept };
-    files: [16]File = @splat(.{}),
+    files: [24]File = @splat(.{}),
     cut: usize = std.math.maxInt(usize),
     after: After = .lost,
     steps: usize = 0,
@@ -589,6 +614,16 @@ test "a version from the link comes only from a good one" {
     k.good(&f);
     try std.testing.expectEqual(State{ .good = .b }, read(&f));
     try std.testing.expectEqual(.trial, load(&f, "three", sumOf("three"), true));
+}
+test "a version that a person loads is kept, and one of the link is not" {
+    var f: Fake = .init();
+    defer f.arena.deinit();
+    try expect(Kept.read(&f) == null);
+    _ = update(&f);
+    try std.testing.expectEqual(Kept{ .sum = sumOf("one"), .tally = Kept.not_seen.* }, Kept.read(&f).?);
+    const k: Kept = .{ .sum = sumOf("one"), .tally = "0123456789ab".* };
+    try expect(k.write(&f));
+    try std.testing.expectEqual(k, Kept.read(&f).?);
 }
 test "a version that does not work is refused, and one that waits for tally is not" {
     var f: Fake = .init();

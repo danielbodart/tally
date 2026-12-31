@@ -61,6 +61,10 @@ pub const Player = struct {
     pub fn stays(p: *const Player) bool {
         return if (p.bookOf()) |b| b.flags.stay else false;
     }
+    /// The book is an app, such as the trackpad.
+    pub fn isApp(p: *const Player) bool {
+        return if (p.bookOf()) |b| b.flags.app else false;
+    }
     fn pageId(p: *const Player, n: usize) Id {
         return p.bookOf().?.pages.at(n).id;
     }

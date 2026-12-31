@@ -132,6 +132,8 @@ func (c *Carrier) tell(h frozen.Have) {
 		s = fmt.Sprintf("the remote runs the program %s: an update to %s starts", name(h.Runs), ours)
 	case h.State == frozen.Failed:
 		s = fmt.Sprintf("the remote could not store the program %s: look at its storage, and restart it", ours)
+	case h.State == frozen.Kept:
+		s = fmt.Sprintf("a person installed the program %s on the remote: it stays until tally has another one than %s", name(h.Runs), ours)
 	case h.State == frozen.Power:
 		s = fmt.Sprintf("the update to %s waits: the battery of the remote is low", ours)
 	default:

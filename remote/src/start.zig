@@ -2,6 +2,7 @@
 //! It is a file of its own: an update of the program does not touch it. slots.zig has the rules for the versions.
 //!   start run                 runs the program until it gets SIGTERM
 //!   start load SHA256 [link]  a new version from the input, which goes on trial at once. link: it came from tally
+//!   start keep DIGITS         what tally had when it saw the version that a person loaded (slots.Kept)
 //!   start use a|b             makes this version the good one, and starts it
 //!   start put FILE MODE SHA256  replaces a file with the input
 //!   start stop                ends `start run`
@@ -13,7 +14,9 @@ const linux = std.os.linux;
 const sys = @import("sys.zig");
 const slots = @import("slots.zig");
 const Motor = @import("motor.zig").Motor;
-const Power = @import("power.zig").Power;
+const power_ = @import("power.zig");
+const Power = power_.Power;
+const screen = @import("screen.zig");
 comptime {
     _ = @import("kuser.zig");
 }
@@ -182,13 +185,13 @@ fn wait(fds: []sys.PollFd, us: i64) void {
 
 /// No light, no picture and no vibration stays from a program that ended.
 fn dark() void {
-    for ([_][]const u8{ "/sys/class/backlight/ap3156_backlight/brightness", "/sys/class/leds/tps6507x:white/brightness" }) |path| {
+    for (screen.light_paths) |path| {
         const fd = openAt(&.{path}, 1, 0) orelse continue;
         sys.write(fd, "0");
         sys.close(fd);
     }
     if (openAt(&.{"/dev/fb0"}, 2, 0)) |fd| {
-        _ = sys.ioctl(fd, 0x4611, 4); // FBIOBLANK, power down
+        screen.blank(fd, true);
         sys.close(fd);
     }
     const power: Power = .{ .root = root };
@@ -243,10 +246,15 @@ const Child = struct {
         env[0] = "TALLY_STARTER=1";
         var runs: [100]u8 = undefined;
         var refused: [100]u8 = undefined;
+        var kept: [100]u8 = undefined;
         var given: usize = 1;
         if (slots.wanted(disk, slot)) |sum| {
             env[given] = std.fmt.bufPrintZ(&runs, slots.env_runs ++ "={s}", .{&sum}) catch unreachable;
             given += 1;
+            if (slots.Kept.read(disk)) |k| if (std.mem.eql(u8, &k.sum, &sum)) {
+                env[given] = std.fmt.bufPrintZ(&kept, slots.env_kept ++ "={s}", .{&k.tally}) catch unreachable;
+                given += 1;
+            };
         }
         if (slots.Refused.read(disk)) |r| if (r.times >= slots.max_alone) {
             env[given] = std.fmt.bufPrintZ(&refused, slots.env_refused ++ "={s}", .{&r.sum}) catch unreachable;
@@ -398,8 +406,7 @@ fn rest() void {
             const slept = power.sleep();
             log.line("deep sleep for {d} s, its end: {s}", .{ slept.seconds, @tagName(slept.wake) });
             if (slept.wake == .key) return;
-            // The power source can say "battery" for a moment while the cable is in: not less than 10 s.
-            sleep_at = sys.now() + @as(i64, if (slept.wake == .failed) 60 else 10) * second;
+            sleep_at = sys.now() + @as(i64, if (slept.wake == .failed) 60 else power_.sure_seconds) * second;
         }
     }
 }
@@ -509,6 +516,12 @@ fn load(want: slots.Sum, link: bool) u8 {
     startAgain();
     return say(0, "loaded. It is on trial");
 }
+fn keep(digits: []const u8) u8 {
+    var k = slots.Kept.read(disk) orelse return 1;
+    if (digits.len != k.tally.len) return 1;
+    k.tally = digits[0..k.tally.len].*;
+    return if (k.write(disk)) say(0, "noted what tally has") else 1;
+}
 fn use(slot: slots.Slot) u8 {
     if (!slots.valid(disk, slot)) return say(1, "this version is not there, or damaged. Nothing changed");
     const s = slots.read(disk);
@@ -573,7 +586,8 @@ pub fn main(init: std.process.Init.Minimal) u8 {
     if (is(a[0], "stop")) return stop();
     if (is(a[0], "status")) return status();
     if (is(a[0], "load")) if (sumArg(a[1])) |s| return load(s, is(a[2], "link"));
+    if (is(a[0], "keep")) return keep(a[1]);
     if (is(a[0], "use")) if (slots.Slot.of(a[1])) |s| return use(s);
     if (is(a[0], "put")) if (sumArg(a[3])) |s| return put(a[1], a[2], s);
-    return say(2, "start run | stop | status | load SHA256 [link] | use a|b | put FILE MODE SHA256");
+    return say(2, "start run | stop | status | load SHA256 [link] | keep DIGITS | use a|b | put FILE MODE SHA256");
 }

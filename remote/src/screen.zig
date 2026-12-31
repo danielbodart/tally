@@ -11,6 +11,13 @@ const pages = 3;
 /// The frame before it is copied to the screen, for a DRM display driver.
 var back: [W * H]u16 = @splat(0);
 
+/// The backlight, and the light behind the hard keys.
+pub const light_paths = [2][:0]const u8{ "/sys/class/backlight/ap3156_backlight/brightness", "/sys/class/leds/tps6507x:white/brightness" };
+/// Puts the panel off or on.
+pub fn blank(fb: i32, off: bool) void {
+    _ = sys.ioctl(fb, 0x4611, if (off) 4 else 0); // FBIOBLANK
+}
+
 pub const Screen = struct {
     fb: i32,
     map: [*]u16,
@@ -53,8 +60,8 @@ pub const Screen = struct {
             .can_pan = has_pages and !drm,
             .scanout = if (drm and has_pages) .open() else .{ .page = 0 },
             .vinfo = vinfo,
-            .light = power.open("/sys/class/backlight/ap3156_backlight/brightness", 1),
-            .key_light = power.open("/sys/class/leds/tps6507x:white/brightness", 1),
+            .light = power.open(light_paths[0], 1),
+            .key_light = power.open(light_paths[1], 1),
         };
         // The panel keeps the boot logo until it is blanked and unblanked once.
         s.sleep();
@@ -76,11 +83,11 @@ pub const Screen = struct {
     }
     pub fn sleep(s: *Screen) void {
         s.lights(false);
-        _ = sys.ioctl(s.fb, 0x4611, 4); // FBIOBLANK, power down
+        blank(s.fb, true);
         s.on = false;
     }
     pub fn wake(s: *Screen) void {
-        _ = sys.ioctl(s.fb, 0x4611, 0);
+        blank(s.fb, false);
         s.on = true;
         s.light_due = true;
     }

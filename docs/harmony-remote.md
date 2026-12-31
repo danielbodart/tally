@@ -820,6 +820,7 @@ The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it
 | `/data/tally/a`, `/data/tally/b` | Two slots. Each has a version of the program, and its checksum |
 | `/data/tally/state` | Which slot is good, which one is on trial, and the count of the tries |
 | `/data/tally/refused` | The checksum of the last version that did not work, and how many times |
+| `/data/tally/kept` | The checksum of the last version that a person installed, and what tally had then |
 | `/data/tally/failure` | The last failure. Each start of the remote writes it 8 times at most |
 | `/data/tally/init.sh.before` | The `init.sh` from before the first install |
 | `/tmp/tally/log`, `log.1` | The log, in RAM, 256 KB each. A restart removes it |
@@ -925,15 +926,24 @@ The first install with updates needs SSH: `./run harmony install --starter`.
 - The name of a version is the start of its SHA-256. It is on the info screen, in the log of tally, and in `./run harmony status`.
   So a release that does not change the program gives no update.
 
-If you install your own build with `./run harmony install`, tally replaces it. Set `"update": false` in the surface while you develop.
+#### A version that a person installs
+
+A version from `./run harmony install` stays while tally has the same program as at the first contact after the install.
+So a released tally does not replace the build of a developer. The next release with another program does.
+
+- The remote writes what tally had to `/data/tally/kept`, one time for each install.
+- If tally had the same version as the one that you installed, the next release comes as usual.
+- To keep your own build over releases, set `"update": false` in the surface.
 
 #### What happens
 
 1. The remote tells which version runs. tally tells which version it has.
 2. If they differ, the remote asks for the file, four pieces at a time. It asks only while nobody uses it and no page loads.
+   "Find me" and an open app (trackpad, keyboard, gamepad) are a use too.
    So a key press waits for four pieces at most. That is 16 ms on the radio.
 3. The file stays in RAM. After a cut of the link, or a deep sleep, the load goes on where it was. After a restart of the remote, it starts again.
 4. When the display is off for a second and nothing runs, the program gives the file to the starter, and the starter checks the SHA-256.
+   If an app was open, this waits for 4 s, because tally closes the app after 3 s of silence.
    The starter writes the file to the slot that is not good, and starts it on trial. The display then goes on for 30 s.
 
 - The remote needs USB power, or a battery above 30%, for the load and for the start.
