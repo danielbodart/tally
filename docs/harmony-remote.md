@@ -666,6 +666,7 @@ The code is in `driver/harmonyrf` (the dongle), `internal/radio` (the carrier an
 ### What the code does
 
 - The display is on: the transfer mode, so that tally can send at any time. The display is off: the normal mode, and no frame.
+  An [update](#updates-over-the-link) that loads also uses the transfer mode while the display is off.
 - An answer takes longer than 40 ms: the remote asks each 15 ms with an empty frame. So the link also works if the transfer mode does not.
 - tally drops a frame that waits longer than 500 ms for the remote. When somebody pulls the dongle out, tally tries again each 2 s.
 - Each frame is encrypted. One key and one session are for the cable and the radio together.
@@ -832,22 +833,21 @@ A new version goes in the slot that is not good. It is then on trial. One rule i
 | State | A start counts | It becomes good | It fails | Then |
 |---|---|---|---|---|
 | On trial, with a good version behind it | On the flash, before each start | See below | After 3 starts. At once, if the screen or the touch chip does not work, or if tally does not answer for 5 minutes | The good version starts |
-| Good, or the only version | On the flash, one time for each start of the remote. In RAM, each end | After 60 s | After 5 | The other version starts, if it is whole and did not fail before. If not, the starter rests |
+| Good, or the only version | On the flash, one time for each start of the remote. In RAM, each end | After 60 s | After 5 | The other version goes on trial, if it is whole and did not fail before. If not, the starter rests |
 | At rest | | | | One more try after a key press in deep sleep. The next start of the remote counts from 0 |
 
 - A version is good after 60 s, if the screen showed a picture and the touch chip answered.
   A version from tally must [also reach tally](#when-the-new-version-is-good). One from the installer does not need tally.
 - A version that hangs the whole remote also ends, because the count is on the flash.
-- The file `refused` has the version that failed. The starter never changes back to it by itself. So there is one change at most, and then a rest.
+- The file `refused` has the version that failed last. The starter never puts it on trial by itself. So if both versions fail, there is one change and then a rest.
 - A version that ended by itself each time is refused for good. If the remote restarted, a flat battery or a person can be the cause. Then this is one failure, and three are for good.
 - The starter checks the checksum of a version before each start. If the good version is damaged, the other one starts.
 - The starter writes to flash only when the remote or a trial starts, and when a version becomes good or fails.
 - It does not use the date.
 
-A page of tally can make each version fail, because the program shows what tally sends. Then the older version fails too, and the starter rests.
+A page of tally can make each version fail, because the program shows what tally sends. Then the older version fails too, the newer one starts again, and the starter rests.
 Repair tally or its config first, and restart the remote. SSH works at rest.
 The program has no start without the pages of tally: that is one more state, for a fault that tally can repair.
-After this fault, the remote refuses the newer version. To use it again, install it with SSH.
 
 #### A power cut
 
@@ -909,7 +909,7 @@ After a rollback, tally does not send the version that you left. It sends the ne
 
 #### When the remote does not come back
 
-1. Wait two minutes. A version that fails has some tries, and then the other version starts.
+1. Wait five minutes. A version that fails has some tries, and then the other version starts.
 2. Try SSH: `ssh root@192.168.2.1`. If it answers, read `./run harmony status` and `/tmp/tally/log`. Then roll back or install another version.
 3. If SSH does not answer, make sure that the cable carries data and power.
 4. Hold Off for about 8 s. The remote restarts, and SSH works before the program starts.
@@ -952,7 +952,7 @@ So a released tally does not replace the build of a developer. The next release 
 2. If they differ, the remote asks for the file, four pieces at a time. It asks only while nobody uses it and no page loads.
    "Find me" and an open app (trackpad, keyboard, gamepad) are a use too.
    So a key press waits for four pieces at most. That is 16 ms on the radio.
-3. The file stays in RAM. After a cut of the link, or a deep sleep, the load goes on where it was. After a restart of the remote, it starts again.
+3. The file stays in RAM. After a cut of the link, a change from the cable to the radio, or a deep sleep, the load goes on where it was. After a restart of the remote, it starts again.
 4. When the display is off for a second and nothing runs, the program gives the file to the starter, and the starter checks the SHA-256.
    If an app was open, this waits for 4 s, because tally closes the app after 3 s of silence.
    The starter writes the file to the slot that is not good, and starts it on trial. The display then goes on for 30 s.
@@ -1019,7 +1019,17 @@ A program from before these messages takes no update. Install a new one with SSH
 |---|---|---|
 | Cable, simulated in `qemu-arm` | Less than 2 s | Measured |
 | Cable, on the remote | 3 to 5 s | Calculated: 2600 questions, and 1.0 ms for each one and its first answer |
-| Radio | 50 to 80 s | Calculated: 12,900 frames at 263 a second, and 5 to 10 ms delay for each question |
+| Radio, with no loss | 60 s | Measured with the model of the radio |
+| Radio, with 5% loss | 115 to 130 s | Measured with the model of the radio |
+
+The same model tells what a load does to the rest, in milliseconds. Each value is from 20 to 100 tries in `qemu-arm`:
+
+| What | No loss | No loss, load | 5% loss | 5% loss, load |
+|---|---|---|---|---|
+| A key press to tally, in the middle | 3 | 3 | 3 | 3 |
+| The same, 95% of the presses | 5 | 8 | 59 | 56 |
+| A page change that needs no new shape, in the middle | 8 | 20 | 8 | 12 |
+| The same, 95% of the changes | 9 | 24 | 374 | 408 |
 
 These are times in which nobody uses the remote. A use stops the load until 0.3 s after the last key or touch.
 
@@ -1035,7 +1045,7 @@ mise install
 - `go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt` makes the shapes of the remote's own screens and the faces of its tests again.
 - The simulated cases run that binary in `qemu-arm`, with files in place of the devices. They need `qemu-arm` or Nix.
 - They do not simulate the screen driver, the touch chip or the battery. Test these on the remote.
-- The cases `radio`, `switch`, `cut` and `pair` use a model of the radio (`internal/radio/airsim`). So they need Go.
+- The cases `radio`, `away`, `switch`, `cut` and `pair` use a model of the radio (`internal/radio/airsim`). So they need Go.
 
 To run it from RAM, for a test on a remote where the start from flash is not installed:
 
