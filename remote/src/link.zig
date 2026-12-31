@@ -34,7 +34,6 @@ const first_parts = 4; // to ask for while the size of a block is not known
 const Slot = struct {
     id: Id = 0, // 0 is a free slot
     ref: u8 = 0, // the number of this load, so that a late part of another one does no harm
-    must: bool = false,
     sized: bool = false, // `parts` is right, and not a guess
     parts: usize = 0,
     len: usize = 0, // of the block, when the last part is here
@@ -45,10 +44,9 @@ const Slot = struct {
     const Set = std.StaticBitSet(@divExact(wire.max_block, wire.part_size));
 
     /// Not the bytes: they are many, and `got` tells which ones are right.
-    fn reset(s: *Slot, id: Id, must: bool, ref: u8) void {
+    fn reset(s: *Slot, id: Id, ref: u8) void {
         s.id = id;
         s.ref = ref;
-        s.must = must;
         s.sized = false;
         s.parts = first_parts;
         s.got = .initEmpty();
@@ -228,12 +226,7 @@ pub const Link = struct {
         const s = for (&l.slots) |*s| {
             if (s.ref == p.ref and s.id != 0) break s;
         } else return;
-        if (p.bytes.len == 0) { // tally does not know it: the next Root tells what is new
-            if (s.must) return l.stop("tally does not know a block");
-            s.id = 0;
-            l.look = false;
-            return;
-        }
+        if (p.bytes.len == 0) return l.stop("tally does not know a block"); // the next Root tells what is new
         const n: usize = p.index;
         const parts = @as(usize, p.last) + 1;
         if (n >= parts or p.bytes.len > wire.part_size or (n < p.last and p.bytes.len != wire.part_size)) return;
@@ -252,7 +245,7 @@ pub const Link = struct {
         if (s.got.count() < s.parts) return;
         const block = s.bytes[0..s.len];
         if (wire.idOf(block) != s.id) { // wrong bytes: ask again, but not at once
-            s.reset(s.id, s.must, l.newRef());
+            s.reset(s.id, l.newRef());
             for (0..first_parts) |k| s.asked.set(k);
             return;
         }
@@ -285,18 +278,15 @@ pub const Link = struct {
     const Finder = struct {
         link: *Link,
         missing: *bool,
-        pub fn visit(f: Finder, id: Id, must: bool) error{Stop}!void {
+        pub fn visit(f: Finder, id: Id) error{Stop}!void {
             if (f.link.store.has(id)) return;
-            if (must) f.missing.* = true;
+            f.missing.* = true;
             var free: ?*Slot = null;
             for (&f.link.slots) |*s| {
-                if (s.id == id) {
-                    s.must = s.must or must;
-                    return;
-                }
+                if (s.id == id) return;
                 if (s.id == 0) free = s;
             }
-            (free orelse return error.Stop).reset(id, must, f.link.newRef());
+            (free orelse return error.Stop).reset(id, f.link.newRef());
         }
     };
     /// The next step of a load.
@@ -347,7 +337,7 @@ pub const Link = struct {
     }
     fn complete(l: *Link, root: wire.Root, t: i64) void {
         const book = wire.Book.parse(l.store.get(root.book).?).?;
-        if (book.keys == 0 or l.store.has(book.keys)) l.keys = book.keys;
+        l.keys = book.keys;
         l.shown = root.book;
         if (l.me.shown == root.gen) return;
         l.me.shown = root.gen;
@@ -550,7 +540,7 @@ const Rig = struct {
         try testing.expectEqual(book, r.link.shown);
         const All = struct {
             store: *Store,
-            pub fn visit(a: @This(), id: Id, _: bool) error{Stop}!void {
+            pub fn visit(a: @This(), id: Id) error{Stop}!void {
                 if (!a.store.has(id)) return error.Stop;
             }
         };

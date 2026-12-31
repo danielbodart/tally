@@ -56,7 +56,7 @@ pub const Store = struct {
     pub fn markBook(s: *Store, id: Id) void {
         const Marker = struct {
             store: *Store,
-            pub fn visit(m: @This(), block: Id, _: bool) error{Stop}!void {
+            pub fn visit(m: @This(), block: Id) error{Stop}!void {
                 m.store.mark(block);
             }
         };
@@ -81,13 +81,13 @@ pub const Store = struct {
         }
     }
 
-    /// Calls v.visit(id, must) for each block of a book, as far as the blocks are here: the book first, and
-    /// each block before the ones that it names. `must` is false for the keys: a book shows without them.
+    /// Calls v.visit(id) for each block of a book, as far as the blocks are here: the book first, and each
+    /// block before the ones that it names. The keys are one of them, so a key works when its page shows.
     pub fn each(s: *const Store, id: Id, v: anytype) error{ Stop, Bad }!void {
-        try v.visit(id, true);
+        try v.visit(id);
         const book = wire.Book.parse(s.get(id) orelse return) orelse return error.Bad;
-        if (book.keys != 0) try v.visit(book.keys, false);
-        for (0..book.pages.len()) |n| try v.visit(book.pages.at(n).id, true);
+        if (book.keys != 0) try v.visit(book.keys);
+        for (0..book.pages.len()) |n| try v.visit(book.pages.at(n).id);
         for (0..book.pages.len()) |n| {
             const page = wire.Page.parse(s.get(book.pages.at(n).id) orelse continue) orelse return error.Bad;
             if (page.title != 0) try s.eachOfFace(page.title, v);
@@ -100,9 +100,9 @@ pub const Store = struct {
         }
     }
     fn eachOfFace(s: *const Store, id: Id, v: anytype) error{ Stop, Bad }!void {
-        try v.visit(id, true);
+        try v.visit(id);
         const face = wire.Face.parse(s.get(id) orelse return) orelse return error.Bad;
-        for (0..face.shapes.len()) |n| try v.visit(face.shapes.at(n).shape, true);
+        for (0..face.shapes.len()) |n| try v.visit(face.shapes.at(n).shape);
     }
 };
 
