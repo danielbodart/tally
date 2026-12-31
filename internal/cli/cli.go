@@ -18,7 +18,7 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/module"
-	"github.com/danielbodart/tally/internal/player/link"
+	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
@@ -84,7 +84,7 @@ type env struct {
 	// stateFile is the overrides file of the configuration mode.
 	stateFile func() string
 	// listen opens the carrier of a remote at an address of tally.
-	listen func(addr, remote string) (link.Carrier, error)
+	listen func(addr, remote string) (secure.Below, error)
 }
 
 func newEnv(version string, stdout, stderr io.Writer) *env {

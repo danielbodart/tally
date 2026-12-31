@@ -4,10 +4,10 @@
 const std = @import("std");
 
 pub const version = 3;
-pub const part_size = 16;
+pub const part_size = 12;
 pub const max_frame = 4 + part_size; // a full part. secure.zig adds up to the 25 bytes of the radio
 pub const window = 16; // parts that are asked for and are not here yet
-pub const max_block = 4096;
+pub const max_block = 256 * part_size;
 pub const max_pages = 8;
 pub const max_w = 240;
 pub const max_h = 320;
@@ -25,10 +25,10 @@ pub const Kind = enum(u8) { key_press = 1, key_hold, key_repeat, key_release, ta
 pub const Buzz = enum(u8) { tick = 1, fail, find, _ };
 
 // The fields are in the order of the bytes.
-pub const Hello = struct { version: u8 = version, caps: Caps, width: u16 = max_w, height: u16 = max_h, battery: u8 = 255, on_power: bool = false, shown: u8 = 0, first: u8 = 1 };
+pub const Hello = struct { version: u8 = version, caps: Caps, width: u16 = max_w, height: u16 = max_h, battery: u8 = 255, on_power: bool = false, shown: u8 = 0, first: u8 = 1, millis: u16 = 0 };
 /// `ref` is a number of the load, which the parts bring back. `first` is the index of a part.
 pub const Want = struct { ref: u8, id: Id, first: u8, count: u8 };
-pub const Event = struct { seq: u8, age: u8 = 0, kind: Kind, code: u16 = 0, page: Id = 0, touch: u8 = 0 };
+pub const Event = struct { seq: u8, age: u8 = 0, kind: Kind, code: u16 = 0, page: Id = 0, touch: u8 = 0, millis: u16 = 0 };
 pub const Pointer = struct { seq: u16 = 0, buttons: u8 = 0, taps: u8 = 0, holds: u8 = 0, x: u16 = 0, y: u16 = 0, wheel: u16 = 0, millis: u16 = 0 };
 pub const Root = struct { gen: u8, book: Id, next: u8 };
 /// `last` is the index of the last part. No bytes: tally does not know the block.
@@ -295,9 +295,9 @@ test "the examples of Go: each message and block, both ways" {
             try std.testing.expectEqualSlices(u8, b, make.keys(&out, &.{ .{ .code = 116, .flags = .{ .long = true }, .hold = 50 }, back }));
         } else {
             const want: Message = switch (std.meta.stringToEnum(std.meta.Tag(Message), name).?) {
-                .hello => .{ .hello = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true }, .battery = 87, .on_power = true, .shown = 5, .first = 9 } },
+                .hello => .{ .hello = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true }, .battery = 87, .on_power = true, .shown = 5, .first = 9, .millis = 0x0b0a } },
                 .want => .{ .want = .{ .ref = 21, .id = 0x11223344, .first = 20, .count = 16 } },
-                .event => .{ .event = .{ .seq = 7, .age = 3, .kind = .tap, .code = 0x0162, .page = 0xa1b2c3d4, .touch = 12 } },
+                .event => .{ .event = .{ .seq = 7, .age = 3, .kind = .tap, .code = 0x0162, .page = 0xa1b2c3d4, .touch = 12, .millis = 0x0f0e } },
                 .pointer => .{ .pointer = .{ .seq = 0x0201, .buttons = 1, .taps = 4, .holds = 5, .x = 0x0706, .y = 0x0908, .wheel = 0xffff, .millis = 0x0d0c } },
                 .root => .{ .root = .{ .gen = 6, .book = 0x55667788, .next = 10 } },
                 .part => .{ .part = .{ .ref = 21, .index = 2, .last = 5, .bytes = &.{ 1, 2, 3, 4 } } },

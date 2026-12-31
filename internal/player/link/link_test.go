@@ -362,9 +362,9 @@ func TestMessages(t *testing.T) {
 		outs int            // after Connected
 	}{
 		{"an unknown block", []msg{{1, wire.Want{Ref: 7, ID: 5, First: 2, Count: 3}}}, []wire.Message{wire.Part{Ref: 7, Index: 2, Bytes: []byte{}}}, 0},
-		{"the end of a block", []msg{{1, wire.Want{Ref: 7, ID: wire.IDOf(long), First: 31, Count: 9}}},
-			[]wire.Message{wire.Part{Ref: 7, Index: 31, Last: 31, Bytes: long[496:]}}, 0},
-		{"after the end of a block", []msg{{1, wire.Want{ID: wire.IDOf(long), First: 32, Count: 9}}}, nil, 0},
+		{"the end of a block", []msg{{1, wire.Want{Ref: 7, ID: wire.IDOf(long), First: 41, Count: 9}}},
+			[]wire.Message{wire.Part{Ref: 7, Index: 41, Last: 41, Bytes: long[492:]}}, 0},
+		{"after the end of a block", []msg{{1, wire.Want{ID: wire.IDOf(long), First: 42, Count: 9}}}, nil, 0},
 		{"the Seq goes round", []msg{{1, key(255, 0)}, {1, key(1, 0)}}, []wire.Message{wire.Ack{Next: 1}, wire.Ack{Next: 2}}, 2},
 		{"a repeat", []msg{{1, key(255, 0)}, {1, key(255, 0)}}, []wire.Message{wire.Ack{Next: 1}, wire.Ack{Next: 1}}, 1},
 		{"a gap", []msg{{1, key(1, 0)}}, []wire.Message{wire.Ack{Next: 255}}, 0},

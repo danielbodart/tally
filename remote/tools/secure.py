@@ -63,10 +63,10 @@ class Secure:
         """None if there is no session."""
         if not self.live:
             return None
-        form, tag = (0xC0, 4) if frame[0] == 0x82 else (0x80, 8)
+        form = 0xC0 if frame[0] == 0x82 else 0x80
         n, self.live["n"] = self.live["n"], self.live["n"] + 1
         text, t = ascon(self.live["down"], struct.pack("<QQ", form, n), frame[1:] if form == 0xC0 else frame)
-        return struct.pack(">H", form << 8 | n % 16384) + text + t[:tag]
+        return struct.pack(">H", form << 8 | n % 16384) + text + t[:8]
 
     def open(self, b, answer):
         """The frame, or None. `answer` sends a frame of the handshake."""

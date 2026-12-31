@@ -1,7 +1,7 @@
 # Examples of each message (session 0x5a) and block, for Go and Zig. Write again: go test ./internal/player/wire -update
-hello 015a030ff000400157010509
+hello 015a030ff0004001570105090a0b
 want 025a15443322111410
-event 035a0703056201d4c3b2a10c
+event 035a0703056201d4c3b2a10c0e0f
 pointer 045a010201040506070809ffff0c0d
 root 815a06887766550a
 part 8215020501020304

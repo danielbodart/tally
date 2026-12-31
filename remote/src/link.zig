@@ -120,6 +120,7 @@ pub const Link = struct {
     }
     pub fn hello(l: *Link, t: i64) void {
         l.me.first = if (l.waiting > 0) l.events[0].event.seq else l.seq;
+        l.me.millis = millis(t);
         l.send(.{ .hello = l.me });
         l.hello_sent = t;
         l.hello_last = t;
@@ -148,6 +149,7 @@ pub const Link = struct {
     fn sendEvent(l: *Link, n: usize, t: i64) void {
         var e = l.events[n].event;
         e.age = @intCast(std.math.clamp(@divTrunc(t - l.events[n].at, 10_000), 0, 255));
+        e.millis = millis(t);
         l.send(.{ .event = e });
     }
     /// tally has each event before `next`. Another number is from another session or late.
@@ -366,6 +368,10 @@ pub const Link = struct {
     }
 };
 
+/// So tally knows an event that was long on its way.
+fn millis(t: i64) u16 {
+    return @truncate(@as(u64, @bitCast(@divTrunc(t, 1000))));
+}
 /// The number after n: 1 to 255, then 1 again.
 fn after(n: u8) u8 {
     return n % 255 + 1;

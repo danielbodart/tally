@@ -14,8 +14,8 @@ import (
 
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/core"
-	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/playertest"
+	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/look/theme"
 )
@@ -35,7 +35,7 @@ func writeConfig(t *testing.T, text string) string {
 // The daemon starts a surface only when it is told to.
 func TestSurfacesNeedTheFlag(t *testing.T) {
 	f := newFixture(t)
-	f.env.listen = func(string, string) (link.Carrier, error) {
+	f.env.listen = func(string, string) (secure.Below, error) {
 		t.Error("the daemon listens for a remote")
 		return nil, errors.New("no")
 	}
@@ -55,11 +55,11 @@ func TestARemoteOfTheDaemon(t *testing.T) {
 	clk := f.env.clock.(*clock.Fake)
 	net := playertest.NewNet(clk, 1, playertest.Faults{Delay: time.Millisecond})
 	tries := 0
-	f.env.listen = func(string, string) (link.Carrier, error) {
+	f.env.listen = func(string, string) (secure.Below, error) {
 		if tries++; tries < 3 {
 			return nil, errors.New("no cable")
 		}
-		return net.Tally(), nil
+		return playertest.Cable(net.Tally(), "the cable"), nil
 	}
 	code := make(chan int)
 	go func() { code <- f.run("--config", writeConfig(t, sofaConfig), "--surfaces") }()

@@ -18,9 +18,9 @@ const file = "testdata/messages.txt"
 // fields shows.
 var (
 	messages = []Message{
-		Hello{Version: 3, Caps: CapTouch | CapHardKeys | CapIR | CapVibrate, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9},
+		Hello{Version: 3, Caps: CapTouch | CapHardKeys | CapIR | CapVibrate, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9, Millis: 0x0b0a},
 		Want{Ref: 21, ID: 0x11223344, First: 20, Count: 16},
-		Event{Seq: 7, Age: 3, Kind: Tap, Code: 0x0162, Page: 0xa1b2c3d4, Touch: 12},
+		Event{Seq: 7, Age: 3, Kind: Tap, Code: 0x0162, Page: 0xa1b2c3d4, Touch: 12, Millis: 0x0f0e},
 		Pointer{Seq: 0x0201, Buttons: 1, Taps: 4, Holds: 5, X: 0x0706, Y: 0x0908, Wheel: 0xffff, Millis: 0x0d0c},
 		Root{Gen: 6, Book: 0x55667788, Next: 10},
 		Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte{1, 2, 3, 4}},

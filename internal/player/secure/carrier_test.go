@@ -78,7 +78,11 @@ func newRig(t *testing.T, f playertest.Faults) *rig {
 
 func (r *rig) startTally() {
 	r.tally.stop()
-	r.tally = read(secure.New(tap{r.net.Tally(), &r.down}, r.store, r.pairs, func(s string) { r.logs = append(r.logs, s) }))
+	cable := ""
+	if r.pairs {
+		cable = "the cable"
+	}
+	r.tally = read(secure.New(playertest.Cable(tap{r.net.Tally(), &r.down}, cable), r.store, r.clk, func(s string) { r.logs = append(r.logs, s) }))
 }
 
 func (r *rig) startPlayer() {
@@ -145,7 +149,8 @@ func TestHandshake(t *testing.T) {
 		want  string
 	}{
 		{"the first contact", func() {}, "OOpa"},
-		{"the same session", func() { r.clk.Advance(time.Hour) }, ""},
+		{"the same session", func() { r.clk.Advance(time.Second) }, ""},
+		{"after a silence", func() { r.clk.Advance(time.Hour) }, "Oa"},
 		{"the player starts again", r.startPlayer, "Oa"},
 		{"tally starts again", r.startTally, "Oa"},
 	} {
@@ -170,6 +175,7 @@ func TestLostHandshake(t *testing.T) {
 			case 1:
 				r.startTally()
 			case 2: // both, and the flash is empty
+				r.clk.Advance(time.Minute) // until the next new key
 				r.flash = &playertest.Flash{}
 				r.startTally()
 				r.startPlayer()
@@ -217,8 +223,9 @@ func TestStoreFails(t *testing.T) {
 		t.Error("a session with a key that tally forgets")
 	}
 	r.store.Fail = nil
+	r.clk.Advance(time.Minute)
 	r.mustTalk("space again")
-	if s := strings.Join(r.logs, "\n"); strings.Count(s, "no space") != 1 {
+	if s := strings.Join(r.logs, "\n"); strings.Count(s, "cannot write") != 1 {
 		t.Errorf("log %q", r.logs)
 	}
 }
@@ -278,7 +285,7 @@ func TestReplayedHandshakes(t *testing.T) {
 func TestOldProgram(t *testing.T) {
 	r := newRig(t, good)
 	for range 3 {
-		_ = tap{r.net.Player(), &r.up}.Send(hello)
+		_ = tap{r.net.Player(), &r.up}.Send(hello[:12]) // the size of its version
 		r.clk.Advance(5 * time.Millisecond)
 	}
 	if len(r.tally.got) != 0 || len(r.logs) != 1 || !strings.Contains(r.logs[0], "does not encrypt") {

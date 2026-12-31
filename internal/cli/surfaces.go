@@ -27,7 +27,7 @@ import (
 const listenEvery = 2 * time.Second
 
 // listenUDP opens the carrier of a remote.
-func listenUDP(addr, remote string) (link.Carrier, error) {
+func listenUDP(addr, remote string) (secure.Below, error) {
 	c, err := udp.Listen(addr, remote)
 	if err != nil {
 		return nil, err // not c: a nil *Carrier is not a nil Carrier
@@ -120,9 +120,8 @@ func (m *remote) run(ctx context.Context) {
 		}
 		told = false
 		m.log("waits for the remote on " + m.cfg.Listen)
-		c = secure.New(c, m.env.keyFile(m.cfg.Name), true, m.log) // UDP is the cable, so it pairs
 		m.mu.Lock()
-		p := player.New(m.r, m.v, c, m.env.clock, m.input, m.log)
+		p := player.New(m.r, m.v, secure.New(c, m.env.keyFile(m.cfg.Name), m.env.clock, m.log), m.env.clock, m.input, m.log)
 		m.player = p
 		p.Show(m.book)
 		m.mu.Unlock()

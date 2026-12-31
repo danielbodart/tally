@@ -17,7 +17,7 @@ func IDOf(block []byte) ID {
 }
 
 // MaxBlock is the most bytes in a block.
-const MaxBlock = 4096
+const MaxBlock = 256 * PartSize
 
 // Book is all that a player can show without a new message: pages side by
 // side, which a swipe turns and which go round, and the table of the hard

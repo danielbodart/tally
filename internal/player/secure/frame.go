@@ -8,8 +8,8 @@
 // new keys for a session, one for each direction. A sealed frame is:
 //
 //	2 bytes      the form, 2 bits, and the last 14 bits of the counter, big endian
-//	0..19 bytes  the encrypted frame
-//	8 bytes      the tag, or 4 bytes for a Part
+//	3..15 bytes  the encrypted frame
+//	8 bytes      the tag
 //
 // The form of a Part is its type, so the type does not go. The nonce of
 // Ascon-AEAD128 is the form and the whole counter, so the tag also covers
@@ -45,7 +45,7 @@ const (
 )
 
 const (
-	head, tagSize, partTag = 2, 8, 4
+	head, tagSize = 2, 8
 	// The counter in a frame has 14 bits. The other bits come from the last
 	// frame, at most half a round away.
 	round = 1 << 14
@@ -65,16 +65,16 @@ type Sender struct {
 
 // Seal gives the sealed frame.
 func (s *Sender) Seal(frame []byte) []byte {
-	form, tagged := byte(formMessage), tagSize
+	form := byte(formMessage)
 	if wire.Type(frame[0]) == wire.TypePart {
-		form, tagged, frame = formPart, partTag, frame[1:]
+		form, frame = formPart, frame[1:]
 	}
 	n := s.next
 	s.next++
-	b := make([]byte, head+len(frame), head+len(frame)+tagged)
+	b := make([]byte, head+len(frame), head+len(frame)+tagSize)
 	binary.BigEndian.PutUint16(b, uint16(form)<<8|uint16(n%round))
 	tag := ascon((*[16]byte)(&s.key), nonce(form, n), b[head:], frame, false)
-	return append(b, tag[:tagged]...)
+	return append(b, tag[:tagSize]...)
 }
 
 func nonce(form byte, counter uint64) *[16]byte {
@@ -89,33 +89,24 @@ type Receiver struct {
 	// top is the counter after the newest frame, and bit i of seen is the
 	// frame i+1 before it.
 	top, seen uint64
-	parts     bool // takes a Part: only a player does
 }
 
 // Open gives the frame. It is false for a frame that the other side did
 // not seal, or that came before.
 func (r *Receiver) Open(b []byte) ([]byte, bool) {
-	if len(b) < head {
+	if len(b) < head+tagSize || b[0]&formMessage == 0 {
 		return nil, false
 	}
-	form, tagged := b[0]&0xc0, tagSize
-	if form == formPart && r.parts {
-		tagged = partTag
-	} else if form != formMessage {
-		return nil, false
-	}
-	if len(b) < head+tagged {
-		return nil, false
-	}
+	form := b[0] & formPart
 	n := nearest(r.top, uint64(binary.BigEndian.Uint16(b))%round)
 	if n < r.top && (r.top-n > window || r.seen>>(r.top-n-1)&1 != 0) {
 		return nil, false
 	}
-	text, tag := b[head:len(b)-tagged], b[len(b)-tagged:]
+	text, tag := b[head:len(b)-tagSize], b[len(b)-tagSize:]
 	out := make([]byte, 1+len(text))
 	out[0] = byte(wire.TypePart)
 	want := ascon((*[16]byte)(&r.key), nonce(form, n), out[1:], text, true)
-	if subtle.ConstantTimeCompare(tag, want[:tagged]) != 1 {
+	if subtle.ConstantTimeCompare(tag, want[:tagSize]) != 1 {
 		return nil, false
 	}
 	if n >= r.top {
@@ -167,14 +158,15 @@ func read(kind byte, size int, b []byte) (value [16]byte, tag []byte, ok bool) {
 
 // Open is the first frame of a handshake, from the player. ours is fresh:
 // it is never the same twice for one key. Its first 8 bytes are a number
-// that only goes up.
+// that only goes up, and byte 8 is wire.Version. So the version is also in
+// the keys of the session.
 func Open(key Key, ours [16]byte) []byte { return handshake(kindOpen, ours, mac(key, kindOpen, ours)) }
 
-// readOpen gives the fresh value of an Open, if it has this key.
-func readOpen(key Key, b []byte) (theirs [16]byte, ok bool) {
+// opens tells if an Open has this key.
+func opens(key Key, b []byte) bool {
 	theirs, tag, ok := read(kindOpen, openSize, b)
 	want := mac(key, kindOpen, theirs)
-	return theirs, ok && subtle.ConstantTimeCompare(tag, want[:tagSize]) == 1
+	return ok && subtle.ConstantTimeCompare(tag, want[:tagSize]) == 1
 }
 
 // accept is the answer of tally. ours is random.
@@ -191,7 +183,7 @@ func Accepted(key Key, ours [16]byte, b []byte) (*Sender, *Receiver, bool) {
 		return nil, nil, false
 	}
 	up, down := sessionKeys(key, ours, theirs)
-	return &Sender{key: up}, &Receiver{key: down, parts: true}, true
+	return &Sender{key: up}, &Receiver{key: down}, true
 }
 
 // sessionKeys gives the keys to tally and to the player.

@@ -94,11 +94,11 @@ pub fn gone(out: Screen) void {
     _ = text(out, .title, 23, top + 19, "NO CONNECTION", white);
 }
 /// The screen before the first book.
-pub fn nothing(out: Screen, is_gone: bool) void {
+pub fn nothing(out: Screen, is_gone: bool, no_key: bool) void {
     pixels.fill(out, 0);
     draw(out, .panel, 0, 0, null);
-    textMiddle(out, .value, W / 2, 143, if (is_gone) no_connection else "Waiting for tally", white);
-    textMiddle(out, .soft, W / 2, 166, if (is_gone) "tally does not answer" else "The pages come soon", dim);
+    textMiddle(out, .value, W / 2, 143, if (no_key) "Cannot save the key" else if (is_gone) no_connection else "Waiting for tally", white);
+    textMiddle(out, .soft, W / 2, 166, if (no_key) "The storage is full or broken" else if (is_gone) "tally does not answer" else "The pages come soon", dim);
     if (is_gone) gone(out);
 }
 
@@ -106,7 +106,8 @@ var screen: [W * H]u16 = undefined;
 test "a text has a width, and stays on the screen" {
     try std.testing.expect(width(.value, "Connected") > 60 * 8 and width(.value, "Connected") < 90 * 8);
     try std.testing.expectEqual(0, width(.percent, "x")); // not in this font
-    nothing(&screen, true);
+    nothing(&screen, true, true);
+    try std.testing.expect(width(.value, "Cannot save the key") < W * 8 and width(.soft, "The storage is full or broken") < W * 8);
     try std.testing.expect(std.mem.indexOfScalar(u16, &screen, white) != null);
     try std.testing.expectEqual(rgb(0x26282C), screen[120 * W + 20]);
     _ = text(&screen, .value, 200, 318, "Outside \xff", white);

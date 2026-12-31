@@ -303,7 +303,7 @@ The rest of tally does not know which one is in use.
 
 **A frame has at most 25 bytes, with the encryption.** That is the payload of one application frame of the radio
 (`docs/HARMONY_RF_PROTOCOL.md` of Harmony-NG, sections 3.1 and 3.2). The cable keeps the same limit.
-A message has at most 15 bytes. A part of a block has 16 bytes of the block, and 3 bytes that tell its place.
+A message has at most 15 bytes. A part of a block has 12 bytes of the block, and 3 bytes that tell its place. A block has at most 3072 bytes.
 Thus a design that works on the cable also fits the radio.
 
 ### Principles
@@ -334,7 +334,8 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 | tally to remote | Ack | The last event that tally has |
 | tally to remote | Feedback | A vibration |
 
-tally drops an event that is older than 500 ms.
+tally drops an event that is older than 500 ms. The remote tells the age of the event.
+A Hello and an Event also have the clock of the remote, in ms. So tally sees by its own clock that a frame was long on its way.
 A firewall drops the frames that the remote starts. So tally calls the remote each second.
 
 ### The secure link
@@ -357,18 +358,24 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - **The cable.** It gives a new key to the remote, and the key is not encrypted there. SSH over the same cable gives more.
 - **The time and the length of each frame.** They tell when a person uses the remote, and if it is a press or a pointer. They also show the rhythm of typing.
 - **Old frames after a theft of the key.** A person who recorded the frames and gets the key later can read them.
-- **A held frame.** A person who blocks the last frames can send one of them later, once, until a newer event replaces it. This needs a radio that blocks and receives at the same time.
+- **A short delay.** A person who blocks a frame can send it later, once. This needs a radio that blocks and receives at the same time.
+  tally drops an event that comes more than 500 ms late, and ends a session after 3 s of silence.
+  If the person holds all frames from the start of a session, tally cannot see the delay. Then the limit is 3 s.
 
 #### The key
 
 - Each remote shares one random key of 128 bits with tally. tally makes it.
 - tally gives the key over the cable, at the first contact. There is no step for a person, and no PIN.
 - A remote with a key of another tally also gets a new key over the cable. Both logs tell this.
+- tally gives a new key at most once a minute, because each one is a write to flash. The key is for one address, and only for 10 s.
+- tally takes a frame of the cable only from the network adapter that has the `listen` address. Only Linux can check this.
+- If `listen` is `0.0.0.0`, tally takes frames from each adapter. Do not use it for a real remote.
 - **A radio never gives a key.** A remote with no key, or with another key, has no link over a radio.
 - There is no message without encryption. A program that does not encrypt gets no answer, and tally writes one line in the log.
 - tally keeps the key in `$XDG_STATE_HOME/tally/remote-<surface>.key`. Only the user can read it.
 - The remote keeps the key in `/mnt/data/tally-remote.key`. The last argument of the program gives another path.
-- If the remote cannot write this file, it has no link.
+- If the remote cannot write this file, it has no link. The screen shows "Cannot save the key".
+- If somebody restores an old copy of this file, its count of the starts is too low. The cable then gives a new key. A radio cannot.
 - To give a new key, delete the file on the remote, connect the cable, and start the program again.
 
 #### The frames
@@ -378,7 +385,7 @@ The cipher is Ascon-AEAD128 (NIST SP 800-232). It is the fastest one on this pro
 | Frame | Byte 0 | Then | Tag |
 |---|---|---|---|
 | Message | `10` and 6 bits of the counter | 8 bits of the counter, then the encrypted message: 3 to 15 bytes | 8 bytes |
-| Part | `11` and 6 bits of the counter | 8 bits of the counter, then the encrypted part: 4 to 19 bytes | 4 bytes |
+| Part | `11` and 6 bits of the counter | 8 bits of the counter, then the encrypted part: 4 to 15 bytes | 8 bytes |
 | Open, from the remote | `0x21` | The fresh value of the remote, 16 bytes | 8 bytes |
 | Accept, from tally | `0x22` | The fresh value of tally, 16 bytes | 8 bytes |
 | Pair, from tally, on the cable only | `0x23` | The key, 16 bytes | None |
@@ -393,17 +400,21 @@ The cipher is Ascon-AEAD128 (NIST SP 800-232). It is the fastest one on this pro
 1. The remote sends Open. tally checks its tag.
 2. tally sends Accept. The remote checks its tag.
 3. Each side makes the two keys of the session, one for each direction. They are HMAC-SHA256 of the shared key and both fresh values.
+   The fresh value of the remote has the version of the messages. So two versions never share a session.
 4. The remote sends a Hello with the new key. tally uses the new session only from then on.
 
 | When | Added frames |
 |---|---|
 | The first contact on the cable | 4: Open, Pair, Open, Accept |
 | The program on the remote starts | 2: Open, Accept |
-| Deep sleep and wake | 0: the session stays in the RAM of the remote |
+| Deep sleep and wake, or 3 s with no frame | 2: Open, Accept |
 | tally starts again | 2, and the first Hello or key press that gets no answer |
 
 The remote starts a handshake when a message has no answer for 40 ms. The last session stays in use until the new one is complete.
 So a lost frame of the handshake costs only time.
+If tally still does not answer, the remote sends two of them. Then it waits until the session ends, and sends one with each message.
+
+Each side ends a session that has no frame for some time: the remote after 2.5 s, tally after 3 s.
 
 #### Why no nonce comes twice
 
@@ -413,18 +424,15 @@ A nonce must never come twice with the same key. The counter starts at 0 in each
 - **What the remote sends:** the fresh value of the remote has the count of its starts and the count of its sessions since the start.
   The remote writes the new count of the starts to flash before it uses the key. It counts a session before it uses the keys of the session.
   So the value never comes twice for one shared key. An old Accept does not fit it, and the remote drops that Accept.
-- This needs no random number, and no clock. The remote also adds 64 random bits, for the case that somebody restores an old copy of its flash.
+- This needs no random number, and no clock. The remote also adds 56 random bits, for the case that somebody restores an old copy of its flash.
 - Each new contact gets a new shared key. tally sends the same key again only while no session had it, because a Pair can get lost.
-- Deep sleep keeps the counters, because it keeps the RAM.
+- Deep sleep keeps the RAM, and with it the count of the sessions.
 - The flash gets one write for each start of the program, and one for each new key.
 
 #### Why these tags
 
-- **A message has a tag of 8 bytes, because there is room.** It costs no added frame. A guess is right one time in 2^64.
-- **A part has a tag of 4 bytes.** With 8 bytes, a part has 12 bytes of a block in place of 16, and a page needs a third more frames.
-- The remote takes 32 wrong parts at once, then 8 a second. After that, it drops all parts for a short time, and still takes the messages.
-  At that rate, one wrong part gets through in about 17 years. It can damage one picture or one page until the next change.
-- tally takes no frame with a short tag.
+Each frame has a tag of 8 bytes. A guess is right one time in 2^64, so no limit of the guesses is necessary.
+A short tag for parts saves frames, but it needs such a limit. Then a person nearby can use the limit to block the pages.
 
 #### What it costs
 
@@ -432,13 +440,14 @@ Measured with `tally sim` and the program in `qemu-arm`, for the first page of t
 
 | | Before | After |
 |---|---|---|
-| Frames to tally, for the first page | 97 | 100 |
-| Frames to the remote, for the first page | 308 | 331 |
-| All bytes, for the first page | 8740 | 9768 |
-| A press of a hard key and its answer | 2 frames, 15 bytes | 2 frames, 35 bytes |
+| Frames to tally, for the first page | 97 | 117 |
+| Frames to the remote, for the first page | 308 | 430 |
+| All bytes, for the first page | 8740 | 12674 |
+| A press of a hard key and its answer | 2 frames, 15 bytes | 2 frames, 37 bytes |
 
 - Before, a full part had 27 bytes with its header, and did not fit in a frame of the radio.
-- The time of this program on the remote is not measured yet. At 12 µs for a frame, the first page needs about 5 ms.
+- The time of this program on the remote is not measured yet. At 12 µs for a frame, the first page needs about 7 ms.
+- The remote keeps shapes, so only the first page of a start needs this many frames.
 
 ### The screen is a player
 

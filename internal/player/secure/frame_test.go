@@ -67,10 +67,10 @@ func filled(from byte) (b [16]byte) {
 // The values of testdata/frames.txt.
 var (
 	exampleKey   = Key(filled(0x10))
-	playerFresh  = filled(0x30)
+	playerFresh  = func() [16]byte { b := filled(0x30); b[8] = wire.Version; return b }()
 	tallyFresh   = filled(0x50)
-	exampleHello = wire.Encode(0x5a, wire.Hello{Version: wire.Version, Caps: 15, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9})
-	examplePart  = wire.Encode(0x5a, wire.Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte("0123456789abcdef")})
+	exampleHello = wire.Encode(0x5a, wire.Hello{Version: wire.Version, Caps: 15, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9, Millis: 0x0b0a})
+	examplePart  = wire.Encode(0x5a, wire.Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte("0123456789ab")})
 	exampleAck   = wire.Encode(0x5a, wire.Ack{Next: 11})
 	counters     = []uint64{0, 1, round - 1, round, 1<<32 + 5}
 )
@@ -120,7 +120,7 @@ func TestExamples(t *testing.T) {
 // ends gives a session with its two ends.
 func ends() (toPlayer *Sender, player *Receiver, toTally *Sender, tally *Receiver) {
 	up, down := sessionKeys(exampleKey, playerFresh, tallyFresh)
-	return &Sender{key: down}, &Receiver{key: down, parts: true}, &Sender{key: up}, &Receiver{key: up}
+	return &Sender{key: down}, &Receiver{key: down}, &Sender{key: up}, &Receiver{key: up}
 }
 
 func TestSizes(t *testing.T) {
@@ -161,12 +161,9 @@ func TestTampered(t *testing.T) {
 			t.Errorf("%x opens to %x, want %x", c.b, f, c.frame)
 		}
 	}
-	// A frame does not open in the other direction, and tally takes no Part.
+	// A frame does not open in the other direction.
 	if _, ok := tally.Open(down.Seal(exampleAck)); ok {
 		t.Error("tally takes its own frame")
-	}
-	if _, ok := tally.Open(up.Seal(examplePart)); ok {
-		t.Error("tally takes the short tag of a Part")
 	}
 }
 
@@ -234,7 +231,7 @@ func FuzzOpen(f *testing.F) {
 			t.Error("a wrong frame changes the receiver")
 		}
 		tally.Open(b)
-		readOpen(exampleKey, b)
+		opens(exampleKey, b)
 		Accepted(exampleKey, playerFresh, b)
 		Paired(b)
 	})

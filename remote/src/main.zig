@@ -65,7 +65,7 @@ var store: store_.Store = .{};
 var faces: store_.Faces = .{};
 var player: player_.Player = .{ .store = &store, .faces = &faces };
 var udp: sys.Udp = .{};
-var secure: secure_.Secure = .{ .net = .{ .context = &udp, .send = sys.Udp.send }, .save = saveKey, .cable = true, .clock = sys.now };
+var secure: secure_.Secure = .{ .net = .{ .context = &udp, .send = sys.Udp.send }, .save = saveKey, .clock = sys.now };
 var key_file: [:0]const u8 = "";
 var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true } } };
 var info: Info = .{ .power = .{} };
@@ -345,7 +345,7 @@ const Remote = struct {
         if (r.info_on) {
             info.draw(out, r.state, link.round_trip, r.screen.rate());
         } else if (player.count() == 0) {
-            look.nothing(out, r.state == .gone);
+            look.nothing(out, r.state == .gone, secure.full);
             player.dirty = false;
         } else {
             player.draw(out, t);
@@ -365,6 +365,7 @@ const Remote = struct {
         r.away_us += start - r.off_at + slept.seconds * 1_000_000;
         r.off_at = t; // after an alarm: 2 seconds, then deep sleep again
         r.new_session = true;
+        secure.session = null; // the clock stood still, and tally keeps no session that long
         // What came before the sleep is no sign that tally is there now.
         var b: [64]u8 = undefined;
         while (udp.receive(&b) != null) {}
@@ -374,9 +375,10 @@ const Remote = struct {
 
     /// What tally sent, and the timers of the link.
     fn stepLink(r: *Remote, t: i64) void {
+        const full = secure.full;
         for (0..64) |_| {
             var b: [64]u8 = undefined;
-            switch (secure.receive(udp.receive(&b) orelse break, sys.now())) {
+            switch (secure.receive(udp.receive(&b) orelse break, true, sys.now())) { // UDP is the cable
                 .nothing => {},
                 .opened => link.hello(sys.now()),
                 .frame => |f| link.receive(f, sys.now()),
@@ -384,6 +386,7 @@ const Remote = struct {
         }
         secure.step(t);
         link.step(t);
+        if (secure.full != full) r.dirty = true;
         if (r.screen.on or r.wake_due) r.setState(link.state(t));
         if (link.shown != player.book) {
             player.show(link.shown, t);
@@ -606,7 +609,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     const start = r.last;
     key_file = args.key;
     var file: [64]u8 = undefined;
-    var random: [8]u8 = undefined;
+    var random: [7]u8 = undefined;
     for (&random) |*b| b.* = sys.random();
     secure.start(sys.readFile(key_file, &file), random);
     link.start(sys.random(), start);

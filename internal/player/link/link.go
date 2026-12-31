@@ -126,6 +126,23 @@ type player struct {
 	hello     wire.Hello
 	next      byte // the Seq of the event that tally expects
 	pointer   *wire.Pointer
+	// sent is the time on the player in the last frame, in ms, and early is
+	// the time here minus sent for the frame that was the least time on its
+	// way.
+	sent, early int64
+	clocked     bool
+}
+
+// late gives how much longer than the fastest one a frame was on its way.
+// The clock of tally tells it, because somebody can hold a frame back. The
+// frame has only the low bits of the time.
+func (p *player) late(now time.Time, millis uint16) time.Duration {
+	p.sent += int64(int16(millis - uint16(p.sent)))
+	d := now.UnixMilli() - p.sent
+	if !p.clocked || d < p.early {
+		p.early, p.clocked = d, true
+	}
+	return time.Duration(d-p.early) * time.Millisecond
 }
 
 // New makes a session. Give each one another id than the last one, so that
@@ -311,6 +328,8 @@ func (s *Session) meet(session byte, h wire.Hello) bool {
 	if p.connected && (h.Battery != p.hello.Battery || h.OnPower != p.hello.OnPower) {
 		s.queue = append(s.queue, Battery{h.Battery, h.OnPower})
 	}
+	p.early++ // the two clocks do not run at the same speed
+	p.late(now, h.Millis)
 	p.hello = h
 	if s.shown.gen != h.Shown {
 		s.shown = book{}
@@ -351,7 +370,7 @@ func (s *Session) onSilence() {
 			s.silence = s.clk.AfterFunc(left, s.onSilence)
 		} else {
 			s.stopTimers()
-			s.player.connected = false
+			s.player.connected, s.player.clocked = false, false
 			// A click of before the silence must not come after it.
 			s.player.pointer = nil
 			s.queue = append(s.queue, Lost{})
@@ -389,7 +408,7 @@ func (s *Session) answer(w wire.Want) {
 func (s *Session) event(e wire.Event) {
 	if e.Seq != 0 && e.Seq == s.player.next {
 		s.player.next = after(e.Seq)
-		if time.Duration(e.Age)*ageUnit > MaxAge {
+		if time.Duration(e.Age)*ageUnit+s.player.late(s.clk.Now(), e.Millis) > MaxAge {
 			s.queue = append(s.queue, Dropped{e})
 		} else {
 			s.queue = append(s.queue, Event{e})

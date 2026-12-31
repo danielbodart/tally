@@ -15,6 +15,9 @@ import (
 // handshake.
 const patience = 40 * time.Millisecond
 
+// silence is how long a session lives without a frame. tally keeps it longer.
+const silence = 2500 * time.Millisecond
+
 // Flash is what a player keeps over a restart: its key, and how many times
 // it started with it.
 type Flash struct {
@@ -39,6 +42,8 @@ type Secure struct {
 	receive *secure.Receiver
 	hello   []byte    // the last one, until an answer
 	asked   time.Time // the first frame with no answer, or 0
+	last    time.Time // the last frame that went
+	heard   time.Time // the last frame that came, or the start of the session
 	timer   clock.Timer
 	closed  bool
 }
@@ -47,7 +52,10 @@ type Secure struct {
 func NewSecure(under link.Carrier, clk clock.Clock, flash *Flash, pairs bool) *Secure {
 	flash.Starts++
 	s := &Secure{under: under, clk: clk, flash: flash, pairs: pairs}
-	s.frames, s.stop = secure.Pipe(under, s.take)
+	s.frames, s.stop = secure.Pipe(under.Receive(), func(b []byte) ([]byte, bool) {
+		f := s.take(b)
+		return f, f != nil
+	})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.look()
@@ -61,6 +69,11 @@ func (s *Secure) Send(frame []byte) error {
 	if wire.Type(frame[0]) == wire.TypeHello {
 		s.hello = append([]byte(nil), frame...)
 	}
+	now := s.clk.Now()
+	if now.Sub(s.last) >= silence || now.Sub(s.heard) >= silence {
+		s.send, s.receive = nil, nil
+	}
+	s.last = now
 	if s.asked.IsZero() && wire.Type(frame[0]) != wire.TypePointer {
 		s.asked = s.clk.Now()
 		if s.send == nil {
@@ -75,6 +88,7 @@ func (s *Secure) Send(frame []byte) error {
 
 func (s *Secure) fresh() (b [16]byte) {
 	binary.LittleEndian.PutUint64(b[:], uint64(s.flash.Starts)<<32|uint64(s.opens))
+	b[8] = wire.Version
 	return b
 }
 
@@ -106,7 +120,7 @@ func (s *Secure) take(b []byte) []byte {
 	defer s.mu.Unlock()
 	if s.receive != nil {
 		if f, ok := s.receive.Open(b); ok {
-			s.asked, s.hello = time.Time{}, nil
+			s.asked, s.hello, s.heard = time.Time{}, nil, s.clk.Now()
 			return f
 		}
 	}
@@ -125,7 +139,8 @@ func (s *Secure) take(b []byte) []byte {
 	if send, receive, ok := secure.Accepted(*s.flash.Key, s.fresh(), b); ok {
 		s.send, s.receive = send, receive
 		s.opens++
-		s.asked = s.clk.Now()
+		s.heard = s.clk.Now()
+		s.asked, s.last = s.heard, s.heard
 		if s.hello != nil {
 			_ = s.under.Send(s.send.Seal(s.hello))
 		}
@@ -144,6 +159,29 @@ func (s *Secure) Close() error {
 	s.mu.Unlock()
 	s.stop()
 	return s.under.Close()
+}
+
+// Cable makes an end of a Net the carrier below the one of tally. address
+// is that of the player, or "" for a radio.
+func Cable(e link.Carrier, address string) secure.Below {
+	c := below{Carrier: e}
+	c.frames, c.stop = secure.Pipe(e.Receive(), func(b []byte) (secure.Frame, bool) {
+		return secure.Frame{Bytes: b, Cable: address, Reply: e.Send}, b != nil
+	})
+	return c
+}
+
+type below struct {
+	link.Carrier
+	frames <-chan secure.Frame
+	stop   func()
+}
+
+func (c below) Receive() <-chan secure.Frame { return c.frames }
+
+func (c below) Close() error {
+	c.stop()
+	return c.Carrier.Close()
 }
 
 // Memory is a secure.Store with no file.

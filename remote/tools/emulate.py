@@ -145,7 +145,7 @@ class Tally(threading.Thread):
 
     def take(self, kind, session, d):
         if kind == 1:
-            self.hello = struct.unpack("<BBHHBBBB", d)
+            self.hello = struct.unpack("<BBHHBBBBH", d)
             if session != self.known:
                 self.known = session
                 self.sessions.append(session)
@@ -158,11 +158,11 @@ class Tally(threading.Thread):
         elif kind == 2:
             ref, id_, first, count = struct.unpack("<BIBB", d)
             b = self.blocks.get(id_, b"")
-            last = max(len(b) - 1, 0) // 16
+            last = max(len(b) - 1, 0) // 12
             for n in range(first, min(last + 1, first + count)) if b else [first]:
-                self.send(0x82, bytes([ref, n, last]) + b[16 * n:16 * n + 16])
+                self.send(0x82, bytes([ref, n, last]) + b[12 * n:12 * n + 12])
         elif kind == 3 and self.acks:
-            e = struct.unpack("<BBBHIB", d)  # seq, age, kind, code, page, touch
+            e = struct.unpack("<BBBHIBH", d)[:6]  # seq, age, kind, code, page, touch, and the time
             if e[0] == self.next:
                 self.next = self.next % 255 + 1
                 self.events.append(e[2:])
@@ -196,12 +196,12 @@ def codes(data):
 
 
 class Remote:
-    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None):
+    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None, key_file="remote.key"):
         self.folder, self.out, self.name, self.news, self.log, self.at = folder, out, name, news, "", 0
         path = lambda n: os.path.join(folder, n)
         open(path("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
         open(path("ir"), "wb").close()
-        self.key_file = path("remote.key")
+        self.key_file = path(key_file)
         if key:
             open(self.key_file, "wb").write(key)
         chip = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/"
@@ -362,6 +362,15 @@ def stranger(t, r):
     assert r.file("remote.key") == b"TRK1" + KEY + struct.pack("<I", 1)
     r.key(PLAY)
     r.wait(lambda: t.keys() == [(PRESS, PLAY)])
+
+
+def unsaved(t, r):
+    """The remote cannot write the key: no link, the screen tells it, and the log has one line."""
+    r.wait("cannot write the file with the key")
+    r.wait("tally: gone")
+    time.sleep(2.5)
+    r.shot()
+    assert not t.hello and secure.ACCEPT not in t.secure.kinds and r.log.count("cannot write") == 1
 
 
 def alone(t, r):
@@ -771,7 +780,7 @@ def signal(t, r):
 
 
 SHORT_IDLE, ON_BATTERY = {"idle": 700}, {"idle": 300, "battery": True}
-CASES = {first: {}, paired: {}, known: {"key": b"TRK1" + KEY + struct.pack("<I", 7)}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
+CASES = {first: {}, paired: {}, known: {"key": b"TRK1" + KEY + struct.pack("<I", 7)}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
          alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 600}, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300},
          rest: {}, crash: {"limit": -2000}, signal: {}}

@@ -5,9 +5,9 @@
 // A firewall drops what the player sends, until tally sends something to
 // the player. So tally calls the player each second.
 //
-// It does not read the frames, and it checks only the address of the
-// sender: package secure does the rest. So listen only on the address of
-// the cable.
+// Who is on the cable can get the key of the player. So a frame counts only
+// if it came in on the network adapter that has the address of tally, and
+// from the address of the player. Package secure does the rest.
 package udp
 
 import (
@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/internal/player/link"
+	"github.com/danielbodart/tally/internal/player/secure"
 )
 
 // callEvery is the time between two calls.
@@ -29,11 +30,11 @@ const queued = 256
 // ErrNoPlayer tells that no player spoke yet.
 var ErrNoPlayer = errors.New("udp: no player yet")
 
-// Carrier is a link.Carrier over UDP.
+// Carrier is a secure.Below over UDP.
 type Carrier struct {
 	conn   *net.UDPConn
 	player netip.Addr // takes frames only from here; any address if not valid
-	frames chan []byte
+	frames chan secure.Frame
 	closed chan struct{}
 
 	mu   sync.Mutex
@@ -57,7 +58,11 @@ func Listen(addr, player string) (*Carrier, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Carrier{conn: conn, frames: make(chan []byte, queued), closed: make(chan struct{})}
+	c := &Carrier{conn: conn, frames: make(chan secure.Frame, queued), closed: make(chan struct{})}
+	if err := arrivals(conn); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
 	if to != nil {
 		c.player = to.AddrPort().Addr().Unmap()
 	}
@@ -84,7 +89,7 @@ func (c *Carrier) Send(frame []byte) error {
 }
 
 // Receive gives the frames of the player.
-func (c *Carrier) Receive() <-chan []byte { return c.frames }
+func (c *Carrier) Receive() <-chan secure.Frame { return c.frames }
 
 // Close closes the address. Receive then ends.
 func (c *Carrier) Close() error { return c.conn.Close() }
@@ -107,22 +112,27 @@ func (c *Carrier) read() {
 	defer close(c.frames)
 	defer close(c.closed)
 	var buf [link.MaxFrame + 1]byte // one more, so that a longer frame shows
+	var control [64]byte
+	on := adapter{address: c.Addr().Addr()}
 	for {
-		n, from, err := c.conn.ReadFromUDPAddrPort(buf[:])
+		n, size, _, from, err := c.conn.ReadMsgUDPAddrPort(buf[:], control[:])
 		if errors.Is(err, net.ErrClosed) {
 			return
 		}
 		if err != nil {
 			continue // the cable is out, or the frame is too long
 		}
-		if n == 0 || n > link.MaxFrame || c.player.IsValid() && c.player != from.Addr().Unmap() {
+		if n == 0 || n > link.MaxFrame || c.player.IsValid() && c.player != from.Addr().Unmap() || !on.right(control[:size]) {
 			continue
 		}
 		c.mu.Lock()
 		c.peer = from
 		c.mu.Unlock()
 		select {
-		case c.frames <- append([]byte(nil), buf[:n]...):
+		case c.frames <- secure.Frame{Bytes: append([]byte(nil), buf[:n]...), Cable: from.String(), Reply: func(b []byte) error {
+			_, err := c.conn.WriteToUDPAddrPort(b, from)
+			return err
+		}}:
 		default:
 		}
 	}

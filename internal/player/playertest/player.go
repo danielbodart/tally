@@ -226,7 +226,7 @@ func (p *Player) send(m wire.Message) { _ = p.carrier.Send(wire.Encode(p.session
 func (p *Player) hello() {
 	p.helloAt = p.clk.Now()
 	p.send(wire.Hello{Version: wire.Version, Caps: wire.CapTouch | wire.CapHardKeys, Width: Width, Height: Height,
-		Battery: p.battery, OnPower: true, Shown: p.shown.Gen, First: p.first})
+		Battery: p.battery, OnPower: true, Shown: p.shown.Gen, First: p.first, Millis: uint16(p.helloAt.UnixMilli())})
 }
 
 // work sends what is due, again and again.
@@ -267,6 +267,7 @@ func (p *Player) sendEvents() {
 		if e.sent.IsZero() || now.Sub(e.sent) >= again {
 			e.sent = now
 			e.Age = byte(min(255, now.Sub(e.at)/(10*time.Millisecond)))
+			e.Millis = uint16(now.UnixMilli())
 			p.send(e.Event)
 		}
 	}

@@ -37,8 +37,8 @@ func TestOnePlayer(t *testing.T) {
 	}
 	expect := func(want []byte) {
 		t.Helper()
-		if got := <-c.Receive(); !bytes.Equal(got, want) {
-			t.Fatalf("% x, want % x", got, want)
+		if got := <-c.Receive(); !bytes.Equal(got.Bytes, want) {
+			t.Fatalf("% x, want % x", got.Bytes, want)
 		}
 	}
 	reads := func(conn *net.UDPConn, want []byte) {
@@ -93,8 +93,8 @@ func TestCall(t *testing.T) {
 	defer func() { _ = other.Close() }()
 	_, _ = other.Write([]byte{1})
 	_, _ = player.WriteToUDPAddrPort([]byte{2}, c.Addr())
-	if got := <-c.Receive(); !bytes.Equal(got, []byte{2}) {
-		t.Errorf("% x, want the frame of the player", got)
+	if got := <-c.Receive(); !bytes.Equal(got.Bytes, []byte{2}) || got.Cable != player.LocalAddr().String() {
+		t.Errorf("%v, want the frame of the player", got)
 	}
 	_ = c.Close()
 	for range c.Receive() {

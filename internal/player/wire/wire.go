@@ -29,7 +29,7 @@ const (
 	// MaxFrame is the most bytes in a frame: those of a full Part.
 	MaxFrame = 4 + PartSize
 	// PartSize is the bytes of a block in each Part but the last one.
-	PartSize = 16
+	PartSize = 12
 	// Window is the most parts that a player asks for and does not have yet.
 	Window = 16
 )
@@ -74,8 +74,9 @@ type Hello struct {
 	Height  uint16
 	Battery byte // percent, or 255 if it is not known
 	OnPower bool
-	Shown   byte // the Gen of the Root that shows, 0 for none
-	First   byte // the Seq of the oldest event that tally did not acknowledge, or of the next one
+	Shown   byte   // the Gen of the Root that shows, 0 for none
+	First   byte   // the Seq of the oldest event that tally did not acknowledge, or of the next one
+	Millis  uint16 // the time on the player
 }
 
 // Want asks for Count parts of a block, from the part First on. The parts
@@ -111,6 +112,9 @@ type Event struct {
 	Code  uint16
 	Page  ID // the page of the touch
 	Touch byte
+	// Millis is the time on the player when it sends the event. So tally
+	// knows an event that was long on its way.
+	Millis uint16
 }
 
 // Pointer is the state of a page's Pad. All values but Buttons are totals
@@ -181,7 +185,7 @@ func oneIf(v bool) byte {
 func (m Hello) data(b []byte) []byte {
 	b = append(b, m.Version, byte(m.Caps))
 	b = le.AppendUint16(le.AppendUint16(b, m.Width), m.Height)
-	return append(b, m.Battery, oneIf(m.OnPower), m.Shown, m.First)
+	return le.AppendUint16(append(b, m.Battery, oneIf(m.OnPower), m.Shown, m.First), m.Millis)
 }
 
 func (m Want) data(b []byte) []byte {
@@ -190,7 +194,7 @@ func (m Want) data(b []byte) []byte {
 
 func (m Event) data(b []byte) []byte {
 	b = le.AppendUint16(append(b, m.Seq, m.Age, byte(m.Kind)), m.Code)
-	return append(le.AppendUint32(b, uint32(m.Page)), m.Touch)
+	return le.AppendUint16(append(le.AppendUint32(b, uint32(m.Page)), m.Touch), m.Millis)
 }
 
 func (m Pointer) data(b []byte) []byte {
@@ -237,7 +241,7 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 		return 0, Part{frame[1], frame[2], frame[3], frame[4:]}, nil
 	}
 	d := frame[2:]
-	size := map[Type]int{TypeHello: 10, TypeWant: 7, TypeEvent: 10, TypePointer: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
+	size := map[Type]int{TypeHello: 12, TypeWant: 7, TypeEvent: 12, TypePointer: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
 	t := Type(frame[0])
 	if n, ok := size[t]; !ok || len(d) != n {
 		return 0, nil, ErrFrame
@@ -245,11 +249,11 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 	id := func(at int) ID { return ID(le.Uint32(d[at:])) }
 	switch t {
 	case TypeHello:
-		m = Hello{d[0], Caps(d[1]), le.Uint16(d[2:]), le.Uint16(d[4:]), d[6], d[7] != 0, d[8], d[9]}
+		m = Hello{d[0], Caps(d[1]), le.Uint16(d[2:]), le.Uint16(d[4:]), d[6], d[7] != 0, d[8], d[9], le.Uint16(d[10:])}
 	case TypeWant:
 		m = Want{d[0], id(1), d[5], d[6]}
 	case TypeEvent:
-		m = Event{d[0], d[1], Kind(d[2]), le.Uint16(d[3:]), id(5), d[9]}
+		m = Event{d[0], d[1], Kind(d[2]), le.Uint16(d[3:]), id(5), d[9], le.Uint16(d[10:])}
 	case TypePointer:
 		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
 	case TypeRoot:
