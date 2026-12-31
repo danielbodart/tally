@@ -26,9 +26,9 @@ const Usage = `usage:
       shorter (default 1). --deep is the time from light to deep standby
       of the Sky puck (default 330s). The surfaces of the config, such
       as a remote, start too. No Stream Deck is necessary; --no-deck
-      does not look for one. The trackpad and the keyboard of a remote
-      only write the log; with --mouse they move the pointer and type on
-      this computer. Type help on stdin for the room commands.`
+      does not look for one. The trackpad, the keyboard and the gamepad
+      of a remote only write the log; with --mouse they work on this
+      computer. Type help on stdin for the room commands.`
 
 // Main runs `tally sim` with the arguments after "sim", and gives the
 // exit code. It runs the normal daemon (`tally --config FILE`) with the

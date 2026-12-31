@@ -23,6 +23,15 @@ func (c *fakeTarget) Button(b int, d bool)   { c.add("button %d %v", b, d) }
 func (c *fakeTarget) Type(k uint16, s bool)  { c.add("type %d %v", k, s) }
 func (c *fakeTarget) Close()                 { c.add("close") }
 
+// fakePad is a gamepad on the same list.
+type fakePad struct{ *fakeTarget }
+
+func (p fakePad) Set(s PadState) error {
+	p.add("buttons %#x, stick %d %d, arrows %d %d", s.Buttons, s.X, s.Y, s.HatX, s.HatY)
+	return nil
+}
+func (p fakePad) Close() error { p.add("gamepad closed"); return nil }
+
 func (c *fakeTarget) check(t *testing.T, want ...string) {
 	t.Helper()
 	if !slices.Equal(c.did, want) {
@@ -144,7 +153,7 @@ func TestTarget(t *testing.T) {
 		}
 		opened++
 		return c, nil
-	}})
+	}, Gamepad: func(func(string)) (Pad, error) { return fakePad{c}, nil }})
 	h := modtest.New(time.Unix(0, 0))
 	h.Mount(m, nil)
 	apps := m.Provides().Apps
@@ -163,14 +172,17 @@ func TestTarget(t *testing.T) {
 		}
 		h.OnLoop(s.Close)
 	}
-	c.check(t)
+	// The gamepad goes away with its app, and the other two do not.
+	c.check(t, released, "gamepad closed")
 	h.Close()
 	c.check(t, "close")
 	if opened != 1 {
 		t.Errorf("opened %d times", opened)
 	}
-	if _, err := New(Options{}).Provides().Apps[0].Open(h, nil); err == nil {
-		t.Error("an app opens with no target")
+	for _, a := range New(Options{}).Provides().Apps {
+		if _, err := a.Open(h, nil); err == nil {
+			t.Errorf("%s opens with no target", a.Name)
+		}
 	}
 }
 
@@ -186,7 +198,15 @@ func TestLogOnly(t *testing.T) {
 	c.Button(0, true)
 	c.Type(30, false)
 	c.Close()
-	want := []string{"hid: move 61 -40, wheel 0", "hid: move 1 0, wheel -1", "hid: button 0, down true", "hid: key 30, shift false"}
+	g, err := LogOnly().Gamepad(func(s string) { logs = append(logs, s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []int{0, 100, padReach / 2, padReach/2 + 100} {
+		_ = g.Set(PadState{X: x, Buttons: 1})
+	}
+	want := []string{"hid: move 61 -40, wheel 0", "hid: move 1 0, wheel -1", "hid: button 0, down true", "hid: key 30, shift false",
+		"hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4", "hid: gamepad buttons 0x1, arrows 0 0, stick 2/4 0/4"}
 	if !slices.Equal(logs, want) {
 		t.Errorf("%q, want %q", logs, want)
 	}

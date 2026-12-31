@@ -49,7 +49,7 @@ The simulator starts the surfaces of the layout. `examples/avdeck/layout.json` h
    ```
 
 The log shows `sofa: the remote is there`. A remote that sleeps, or that is not connected, is not an error.
-The trackpad and the keyboard only write the log. To move the pointer and type on this computer, add `--mouse`.
+The trackpad, the keyboard and the gamepad only write the log. To use them on this computer, add `--mouse`.
 The action `surface.find` works too. See [Find the remote](harmony-remote.md#find-the-remote).
 
 Only the play room is simulated. A layout that uses other modules, such as `headset` or `atem`, reaches the real devices.
@@ -63,7 +63,7 @@ When the simulator stops, the hard keys of the remote send their real IR signals
 | `--speed N` | `1` | Divide each delay by N. `4` is four times faster. |
 | `--deep DURATION` | `330s` | The time from light standby to deep standby of the Sky puck, before `--speed`. The real puck took 331 s in one test. |
 | `--no-deck` | off | Do not look for a Stream Deck. |
-| `--mouse` | off | The trackpad and the keyboard of a remote work on this computer. Your user needs write access to `/dev/uinput`. |
+| `--mouse` | off | The trackpad, the keyboard and the gamepad of a remote work on this computer. Your user needs write access to `/dev/uinput`. |
 
 The configuration mode keeps its overrides in `$XDG_STATE_HOME/tally-sim/tally/theme.json`.
 The key of a simulated remote is in the same directory. So the simulator and the daemon have different keys, and the cable gives a new key at each change.

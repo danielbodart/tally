@@ -28,7 +28,7 @@ type Drivers struct {
 	Denon denon.Options
 	CEC   cec.Options
 	IR    ir.Options
-	// HID is the mouse and the keyboard that the apps of a remote use.
+	// HID is the mouse, keyboard and gamepad that the apps of a remote use.
 	// Standard gives none.
 	HID hid.Options
 }

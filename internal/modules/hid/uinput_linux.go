@@ -2,8 +2,9 @@ package hid
 
 import "github.com/danielbodart/tally/driver/uinput"
 
-// Uinput gives a mouse and a keyboard on this computer, with /dev/uinput.
-// Your user needs write access to it. They are two devices: a program
+// Uinput gives a mouse, a keyboard and a gamepad on this computer, with
+// /dev/uinput.
+// Your user needs write access to it. They are three devices: a program
 // that takes keyboards for itself, such as keyd, would also take the
 // mouse, and the pointer would not move.
 func Uinput() Options {
@@ -17,23 +18,20 @@ func Uinput() Options {
 			_ = m.Close()
 			return nil, err
 		}
-		return &uinputTarget{mouse: m, keyboard: k, log: log}, nil
+		return &uinputTarget{mouse: m, keyboard: k, teller: teller{log: log}}, nil
+	}, Gamepad: func(func(string)) (Pad, error) {
+		p, err := uinput.OpenGamepad("Harmony remote gamepad", padButtons, padReach)
+		if err != nil {
+			return nil, err
+		}
+		return uinputPad{p}, nil
 	}}
 }
 
 type uinputTarget struct {
 	mouse    *uinput.Mouse
 	keyboard *uinput.Keyboard
-	log      func(string)
-	failed   bool
-}
-
-// told logs the first error of a row of errors.
-func (t *uinputTarget) told(err error) {
-	if err != nil && !t.failed {
-		t.log("hid: " + err.Error())
-	}
-	t.failed = err != nil
+	teller
 }
 
 func (t *uinputTarget) Move(x, y, wheel int) { t.told(t.mouse.Move(x, y, wheel)) }
@@ -52,3 +50,7 @@ func (t *uinputTarget) Type(code uint16, shift bool) {
 }
 
 func (t *uinputTarget) Close() { _, _ = t.mouse.Close(), t.keyboard.Close() }
+
+type uinputPad struct{ *uinput.Gamepad }
+
+func (p uinputPad) Set(s PadState) error { return p.Gamepad.Set(uinput.PadState(s)) }

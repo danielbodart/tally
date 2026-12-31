@@ -57,7 +57,8 @@ func TestOnTheScreen(t *testing.T) {
 		for end := time.Now().Add(20 * time.Second); !ok(); runtime.Gosched() {
 			select {
 			case i := <-inputs:
-				if i, ok := i.(module.Touch); ok {
+				switch i.(type) {
+				case module.Touch, module.Tilt:
 					s.Input(i)
 				}
 			default:
@@ -93,6 +94,13 @@ func TestOnTheScreen(t *testing.T) {
 	}
 	until("the trackpad", shows(1))
 	picture("trackpad", 0, 0)
+
+	s = OpenGamepad(fakePad{c}, func(s string) { t.Error(s) }, p.Show)
+	until("the gamepad", func() bool { all, _ := remote.Shown(); return len(all) == 1 && len(all[0].Items) == len(padZones) })
+	picture("gamepad", 0, 0)
+	remote.Tilt(wire.Tilt{Keys: 1, Touch: 4})
+	until("the hat and a zone", func() bool { return len(c.did) == 1 })
+	c.check(t, "buttons 0x2, stick 0 0, arrows 1 0")
 
 	s = OpenKeyboard(c, func(b view.Book) { p.Show(b) })
 	until("the keyboard", shows(2))

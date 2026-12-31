@@ -303,10 +303,28 @@ func TestARemoteInTheRoom(t *testing.T) {
 
 	r.remote.Touch(wire.Tap, pcItem+1)
 	r.until("the PC is live in the room", func() bool { return r.logged("denon: input AUX2") && r.sofa.sub(pcItem) == view.LiveWord })
-	r.until("the page of the PC", r.pages(2))
+	r.until("the pages of the PC", r.pages(3))
 	if bytes.Equal(picture(), before) {
 		t.Error("the remote draws the old state of the PC")
 	}
+
+	// The three apps fill 80% of a page, so the sound mode is on the next one.
+	r.remote.Open(1)
+	r.remote.Touch(wire.Tap, 3)
+	r.until("the gamepad", func() bool { p, _ := r.remote.Shown(); return len(p) == 1 && len(p[0].Items) == 4 && p[0].Bar == 0 })
+	if slices.ContainsFunc(r.remote.Keys(), func(k wire.Key) bool { return k.Code == 116 }) {
+		t.Error("Power acts in the gamepad")
+	}
+	r.until("OK", func() bool {
+		r.remote.Tilt(wire.Tilt{Right: -1000, Keys: 1 << 4}) // the first one is the centre
+		return r.logged("hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4")
+	})
+	r.until("the stick is right", func() bool {
+		r.remote.Tilt(wire.Tilt{Right: -500, Up: -866, Keys: 1})
+		return r.logged("hid: gamepad buttons 0x0, arrows 1 0, stick 4/4 0/4")
+	})
+	r.remote.Key(wire.KeyPress, 174)
+	r.until("the gamepad lets go", func() bool { return r.logged("hid: gamepad buttons 0x0, arrows 0 0, stick 0/4 0/4") && r.pages(3)() })
 
 	r.remote.Open(1)
 	r.remote.Touch(wire.Tap, 1)

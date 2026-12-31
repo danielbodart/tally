@@ -92,7 +92,7 @@ A module is one feature. It joins a driver to the contracts. Examples:
 | `denon` | `denon` | The input, power, volume, mute and sound mode, and their actions |
 | `cec` | `cec` | Device power, the active source, and remote keys |
 | `ir` | `ir`, `lirc` | The one IR queue of the room, its emitters, the code library and `tally ir learn` |
-| `hid` | `uinput` (Linux) | The trackpad and the keyboard of a remote, as apps |
+| `hid` | `uinput` (Linux) | The trackpad, the keyboard and the gamepad of a remote, as apps |
 
 - A module does not import another module.
 - The headset logic is in the `headset` module, not in the engine.
@@ -279,7 +279,7 @@ The core, the module host, the modules, the engine, the config, the CLI and the 
 | `github.com/danielbodart/tally/driver/pulse` | PulseAudio and PipeWire's pulse server (Linux). |
 | `github.com/danielbodart/tally/driver/ir` | The IR codes: RC6, NEC, SIRC, raw and Pronto. Pure: no I/O. |
 | `github.com/danielbodart/tally/driver/lirc` | The LIRC API of an IR transceiver (Linux). |
-| `github.com/danielbodart/tally/driver/uinput` | A virtual mouse and keyboard (Linux). |
+| `github.com/danielbodart/tally/driver/uinput` | A virtual mouse, keyboard and gamepad (Linux). |
 | `github.com/danielbodart/tally/look/view` | The views: plain data from the engine to the renderer. |
 | `github.com/danielbodart/tally/look/theme` | The design tokens, the icons and the presets. |
 | `github.com/danielbodart/tally/look/svgicon` | An icon from the text of an SVG file in one colour. |

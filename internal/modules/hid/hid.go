@@ -1,13 +1,14 @@
-// Package hid is the mouse and keyboard module. It gives two apps for a
-// surface with a touchscreen:
+// Package hid is the mouse, keyboard and gamepad module. It gives three
+// apps for a surface with a touchscreen:
 //
 //   - "hid.trackpad": the pointer of a computer. A tap is a left click, a
 //     hold a right click. The Back key closes it.
 //   - "hid.keyboard": the keys of a computer. The arrows, OK, Back and Play
 //     type too, so only Exit closes it.
+//   - "hid.gamepad": a gamepad, for a surface that also has a motion
+//     sensor. The Back key closes it.
 //
-// The driver is in Options: Uinput moves the pointer of this computer
-// (Linux). LogOnly only writes the log. With no driver the apps do not
+// The driver is in Options: Uinput is this computer (Linux). LogOnly only writes the log. With no driver the apps do not
 // open.
 package hid
 
@@ -25,6 +26,7 @@ const (
 	Name     = "hid"
 	Trackpad = "hid.trackpad"
 	Keyboard = "hid.keyboard"
+	Gamepad  = "hid.gamepad"
 )
 
 // Target is the mouse and the keyboard of a computer.
@@ -37,10 +39,20 @@ type Target interface {
 	Close()
 }
 
-// Options are the driver. The module opens the target with the first app,
-// and closes it at its stop. nil is no target.
+// Pad is a gamepad of a computer.
+type Pad interface {
+	Set(PadState) error
+	Close() error
+}
+
+// Options are the driver. nil is no target.
 type Options struct {
+	// Open opens the mouse and the keyboard. The module opens them with the
+	// first of their apps, and closes them at its stop.
 	Open func(log func(string)) (Target, error)
+	// Gamepad opens a gamepad. It is there only while its app is open: a
+	// game counts the gamepads.
+	Gamepad func(log func(string)) (Pad, error)
 }
 
 // New gives the hid module.
@@ -66,6 +78,16 @@ func (m *mod) Provides() module.Provides {
 	return module.Provides{Apps: []module.App{
 		app(Trackpad, core.Caps{Touch: true}, OpenTrackpad),
 		app(Keyboard, core.Caps{Touch: true}, OpenKeyboard),
+		{Name: Gamepad, Needs: core.Caps{Touch: true, Tilt: true}, Open: func(h module.Host, show func(view.Book)) (module.Session, error) {
+			if m.o.Gamepad == nil {
+				return nil, errors.New("this tally has no gamepad")
+			}
+			p, err := m.o.Gamepad(h.Log)
+			if err != nil {
+				return nil, err
+			}
+			return OpenGamepad(p, h.Log, show), nil
+		}},
 	}}
 }
 
@@ -95,7 +117,10 @@ func (m *mod) open(log func(string)) error {
 
 // LogOnly gives a target that only writes the log.
 func LogOnly() Options {
-	return Options{Open: func(log func(string)) (Target, error) { return &logTarget{log: log}, nil }}
+	return Options{
+		Open:    func(log func(string)) (Target, error) { return &logTarget{log: log}, nil },
+		Gamepad: func(log func(string)) (Pad, error) { return &logPad{log: log}, nil },
+	}
 }
 
 type logTarget struct {
@@ -123,3 +148,34 @@ func (t *logTarget) Type(code uint16, shift bool) {
 }
 
 func (*logTarget) Close() {}
+
+type logPad struct {
+	log  func(string)
+	last PadState // the state in the log
+}
+
+// Set logs each button and arrow, and the stick in steps of a quarter.
+func (p *logPad) Set(s PadState) error {
+	const step = padReach / 4
+	s.X, s.Y = s.X/step, s.Y/step
+	if s != p.last {
+		p.log(fmt.Sprintf("hid: gamepad buttons %#x, arrows %d %d, stick %d/4 %d/4", s.Buttons, s.HatX, s.HatY, s.X, s.Y))
+		p.last = s
+	}
+	return nil
+}
+
+func (*logPad) Close() error { return nil }
+
+// teller logs the first error of a row of errors.
+type teller struct {
+	log    func(string)
+	failed bool
+}
+
+func (t *teller) told(err error) {
+	if err != nil && !t.failed {
+		t.log("hid: " + err.Error())
+	}
+	t.failed = err != nil
+}

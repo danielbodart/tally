@@ -96,12 +96,15 @@ var padKeys = []uint16{core.KeyOK, core.KeyMenu, core.KeyUp, core.KeyDown}
 
 // underApp gives the keys of the surface that still act while the app is
 // open: those of the source do not. A trackpad takes OK and Menu as the
-// buttons of the mouse, and Up and Down as its wheel.
+// buttons of the mouse, and Up and Down as its wheel. In a gamepad, Power
+// does nothing: its short press can switch the room off, and in a game a
+// thumb is near it. Exit and then Power still work.
 func (p *player) underApp() []config.HardKey {
 	pad := slices.ContainsFunc(p.app.book.Pages, func(pg view.Page) bool { return pg.Pad })
+	gamepad := slices.ContainsFunc(p.app.book.Pages, func(pg view.Page) bool { return pg.Gamepad })
 	var out []config.HardKey
 	for _, h := range p.cfg.Hard {
-		if h.Code == core.KeyExit || p.app.takes(h.Code) || pad && slices.Contains(padKeys, h.Code) {
+		if h.Code == core.KeyExit || p.app.takes(h.Code) || pad && slices.Contains(padKeys, h.Code) || gamepad && h.Code == core.KeyPower {
 			continue
 		}
 		out = append(out, h)

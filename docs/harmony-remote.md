@@ -23,6 +23,7 @@ These parts run on one remote, a Harmony Ultimate One:
 - Deep sleep on battery. A key or a lift of the remote ends it.
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
+- A gamepad with the tilt as its stick, in the simulation. See [The gamepad](#the-gamepad). Nobody tried it on the real remote.
 - Vibration for a tap, a hold and a source that is live.
 - The "find me" alert, in the simulation. See [Find the remote](#find-the-remote).
 
@@ -33,10 +34,9 @@ This start works in the simulation, and the starter ran on the real remote from 
 
 - A test of `tally sim` with the real remote. Until now, only a simulated remote used it.
 - The remote on the real play room. The daemon starts it only with `--surfaces`.
-- A computer for the trackpad and the keyboard. Only `tally sim --mouse` moves a pointer, on its own computer.
+- A computer for the trackpad, the keyboard and the gamepad. Only `tally sim --mouse` has them, on its own computer.
 - The radio. No message went over the air yet.
 - The first install of the start from flash on the real remote.
-- A gamepad (tilt, with the arrows as its directions).
 
 ## Terms
 
@@ -121,6 +121,7 @@ The keys come from `/dev/input/event0`. These are the Linux key codes:
 ### Motion sensor
 
 The sensor sits a quarter turn from the screen. On the screen, right is the Y of the sensor and up is its X.
+`turned` in `remote/src/info.zig` does this for the info screen and for the gamepad.
 
 ### Vibration
 
@@ -226,7 +227,7 @@ This table gives the surface `sofa` of `examples/avdeck/layout.json`. See [The c
 | Blu-ray | Transport: Prev, Next | Rewind and Forward, short press | |
 | Blu-ray | Menus: Home, Top menu, Pop-up | Home | Page of the source |
 | All but idle | Sound: Sound mode | | Page of the source |
-| PC | | | Trackpad and Keyboard |
+| PC | | | Trackpad, Keyboard and Gamepad |
 | Idle | Nothing live: text and status | | Status page (proposal) |
 
 - Sky has one colour key, so all four colour keys send it.
@@ -262,11 +263,44 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - The times of a hold are those of the theme (`theme.gestures`), for an item and for a hard key.
 - The key of a failed press shows the failure, as on the deck. A failed hard key makes the remote vibrate.
 - When nothing is live, only the hard keys of the surface work.
-- Exit closes the trackpad and the keyboard. Back also closes the trackpad. On the keyboard, Back deletes.
+- Exit closes each app. Back also closes the trackpad and the gamepad. On the keyboard, Back deletes.
 - The keyboard has a page of letters and signs that scrolls, and a page of numbers. A swipe goes from one to the other.
 - The computer must have the UK keyboard layout.
-- An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all mouse buttons.
-- The volume keys work while an app is open.
+- An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all buttons.
+- The volume keys work while an app is open. Power also works, but not in the gamepad.
+
+### The gamepad
+
+Hold the remote sideways, with its top to the right. The arrows are then under the left thumb, as on each gamepad.
+The screen and the play keys are under the right thumb.
+
+| Part of the remote | Gamepad |
+|---|---|
+| Turn it like a steering wheel | Stick left and right |
+| Move the upper edge away from you, or to you | Stick up and down |
+| Arrows, as you see them | Hat: Up is right, Right is down, Down is left, Left is up |
+| OK | A, the main button |
+| Screen, four zones | X and Y at the top, A and B below |
+| Rewind, Forward | Left and right trigger |
+| Record, Stop | Left and right shoulder button |
+| Pause, Play | Select, Start |
+| Guide | The button with the logo |
+| Menu | The position of now is the centre of the stick |
+| Volume, Mute | As before |
+| Back, Exit | Close the gamepad |
+| Power | Nothing |
+
+- Power does nothing, because one short press switches the room off, and it is near the right thumb. Press Exit and then Power.
+- The position at the start is the centre.
+- The dead zone is 3 degrees, and the stick is at its end at 35 degrees. These numbers, the curve and the signs of the directions are at the top of `internal/modules/hid/gamepad.go`.
+- The driver of the keys can report two or more keys at the same time. Nobody tested if the keys of this remote do, for example for two arrows.
+- The screen reports only one finger, so only one zone works at a time. A zone and a hard key work together.
+- The remote reads the sensor 100 times each second in the gamepad. Its filter adds about 15 ms.
+- The remote does not vibrate in the gamepad, because the sensor feels it.
+- The display stays on while the remote moves or a key changes, and for 60 s after that. Then the usual 30 s start.
+- The gamepad is a third virtual device beside the mouse and the keyboard. It exists only while the app is open.
+  Linux calls it a joystick, and SDL knows its buttons with no extra settings.
+- When the app closes, all buttons go up and the stick goes to the centre.
 
 ### Find the remote
 
@@ -365,6 +399,7 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 | Remote to tally | Want | The parts of a block that it does not have, and a number for this load |
 | Remote to tally | Event | A tap or a hold of an item, a hard key, or the end of the "find me" alert, with its age |
 | Remote to tally | Pointer | The totals of the trackpad |
+| Remote to tally | Tilt | The state of the gamepad: the keys that are down, the zone under the finger, and the tilt |
 | tally to remote | Root | The newest book |
 | tally to remote | Part | A part of a block, with the number of the load |
 | tally to remote | Ack | The last event that tally has |
@@ -372,6 +407,7 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 
 tally drops an event that is older than 500 ms. The remote tells the age of the event.
 A Hello and an Event also have the clock of the remote, in ms. So tally sees by its own clock that a frame was long on its way.
+A Tilt has 13 bytes, and 23 bytes with the encryption. The remote sends it at once for a key or a finger. For a movement, 20 ms or more are between two messages.
 A firewall drops the frames that the remote starts. So tally calls the remote each second.
 
 ### The secure link
@@ -728,7 +764,7 @@ To test the pages with no play-room device, run the simulator:
 go run . sim --config examples/avdeck/layout.json --no-deck
 ```
 
-With `--mouse`, the trackpad and the keyboard work on this computer.
+With `--mouse`, the trackpad, the keyboard and the gamepad work on this computer.
 Your user then needs write access to `/dev/uinput`. See [`simulator.md`](simulator.md).
 
 The program for the remote also runs in `qemu-arm` with the simulator:
