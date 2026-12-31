@@ -428,9 +428,10 @@ func (g *rig) settle() { settle(g.e) }
 // run is the fake runner as the command module's Run.
 func (g *rig) run(argv []string) command.Output { return g.r.Run(argv) }
 
-// advance moves the fake time and lets the loop take what fired.
+// advance moves the fake time and lets the loop take what fired, one
+// timer after the other: the loop reads the time and starts new timers.
 func (g *rig) advance(d time.Duration) {
-	g.clk.Advance(d)
+	g.clk.AdvanceEach(d, g.settle)
 	g.settle()
 }
 

@@ -64,6 +64,24 @@ func TestATimerCanStartATimerThatFallsDueInTheSameAdvance(t *testing.T) {
 	}
 }
 
+func TestAdvanceEachWaitsForTheWorkOfATimer(t *testing.T) {
+	c := NewFake(start)
+	work, done := make(chan struct{}), make(chan struct{})
+	var ticks []time.Duration
+	go func() { // as the loop of an engine
+		for range work {
+			ticks = append(ticks, c.Now().Sub(start))
+			c.AfterFunc(time.Second, func() { work <- struct{}{} })
+			done <- struct{}{}
+		}
+	}()
+	c.AfterFunc(time.Second, func() { work <- struct{}{} })
+	c.AdvanceEach(3500*time.Millisecond, func() { <-done })
+	if want := []time.Duration{time.Second, 2 * time.Second, 3 * time.Second}; !reflect.DeepEqual(ticks, want) {
+		t.Fatalf("got %v, want %v", ticks, want)
+	}
+}
+
 func TestATimerAtExactlyTheEndFires(t *testing.T) {
 	c := NewFake(start)
 	fired := false

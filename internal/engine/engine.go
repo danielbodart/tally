@@ -237,9 +237,17 @@ func (e *Engine) stopControls() {
 }
 
 // post queues f for the loop. It never blocks. After Stop it drops f.
-func (e *Engine) post(f func()) {
+func (e *Engine) post(f func()) { e.enqueue(f, false) }
+
+// enqueue is post. With parked, it also counts the caller as parked, in
+// the same step: between two steps, Settle would not wait for f.
+func (e *Engine) enqueue(f func(), parked bool) {
 	e.mu.Lock()
+	if parked {
+		e.parked++
+	}
 	if e.stopped {
+		e.quiet.Broadcast()
 		e.mu.Unlock()
 		return
 	}
@@ -301,6 +309,17 @@ func (e *Engine) park() (unpark func()) {
 	e.parked++
 	e.quiet.Broadcast()
 	e.mu.Unlock()
+	return e.unparker()
+}
+
+// postParked is post and then park, in one step.
+func (e *Engine) postParked(f func(unpark func())) (unpark func()) {
+	unpark = e.unparker()
+	e.enqueue(func() { f(unpark) }, true)
+	return unpark
+}
+
+func (e *Engine) unparker() func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {

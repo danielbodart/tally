@@ -76,9 +76,10 @@ func (f findAction) Do(ctx context.Context, _ core.Exec, args []string) core.Res
 	if len(args) != 1 {
 		return core.Result{Code: 2, Stderr: core.SurfaceFind + " needs one argument: the name of a surface"}
 	}
-	a := &alert{unpark: f.e.park(), done: make(chan core.Result, 1)}
+	a := &alert{done: make(chan core.Result, 1)}
 	var on *player
-	f.e.post(func() {
+	unpark := f.e.postParked(func(unpark func()) {
+		a.unpark = unpark
 		if ctx.Err() != nil {
 			return
 		}
@@ -95,7 +96,7 @@ func (f findAction) Do(ctx context.Context, _ core.Exec, args []string) core.Res
 	case r := <-a.done:
 		return r
 	case <-ctx.Done():
-		a.unpark()
+		unpark()
 		// A newer press took the work queue. If it is the same key again, it
 		// ends the alert and must not start another one: so it comes first.
 		f.e.post(func() {

@@ -80,7 +80,12 @@ func (t *fakeTimer) Stop() bool {
 
 // Advance moves the time on by d. Each timer that falls due fires at its
 // own time: Now gives that time while its function runs.
-func (c *Fake) Advance(d time.Duration) {
+func (c *Fake) Advance(d time.Duration) { c.AdvanceEach(d, func() {}) }
+
+// AdvanceEach is Advance, with a call of settled after each timer. If a
+// timer only gives work to another goroutine, settled must wait for that
+// work: else the time moves on while the work reads it or starts a timer.
+func (c *Fake) AdvanceEach(d time.Duration, settled func()) {
 	c.mu.Lock()
 	end := c.now.Add(d)
 	for {
@@ -92,6 +97,7 @@ func (c *Fake) Advance(d time.Duration) {
 		c.now = t.at
 		c.mu.Unlock()
 		t.f()
+		settled()
 		c.mu.Lock()
 	}
 	c.now = end

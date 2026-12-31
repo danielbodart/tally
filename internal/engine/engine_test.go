@@ -30,6 +30,7 @@ func (g *rig) waitFor(t *testing.T, what string, ok func() bool) {
 		g.settle()
 		runtime.Gosched()
 	}
+	g.settle() // the event that made it true can have more work
 }
 
 func (g *rig) face(i int) view.Face {
