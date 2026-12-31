@@ -31,6 +31,8 @@ type Surface struct {
 	// ProgressPage tells that the page of the work queue does not open by
 	// itself.
 	ProgressPage bool
+	// Update lets tally give the surface the program that belongs to it.
+	Update bool
 }
 
 // Harmony is the kind of a Harmony remote on its USB cable.
@@ -117,7 +119,7 @@ func (c *checker) surfaces(v any, path string, cfg *Config) []Surface {
 }
 
 func (c *checker) surface(name string, v any, path string, cfg *Config) Surface {
-	o := jsonx.Obj(v, path, "kind", "listen", "remote", "radio", "home", "hard", "items", "sources", "progress", "note")
+	o := jsonx.Obj(v, path, "kind", "listen", "remote", "radio", "home", "hard", "items", "sources", "progress", "update", "note")
 	jsonx.Str(orEmpty(o.Get("note")), path+".note")
 	s := Surface{Name: name, Kind: jsonx.Str(orEmpty(o.Get("kind")), path+".kind"),
 		Listen: address(o.Get("listen"), path+".listen", DefaultListen), Remote: address(o.Get("remote"), path+".remote", DefaultRemote)}
@@ -145,6 +147,7 @@ func (c *checker) surface(name string, v any, path string, cfg *Config) Surface 
 			}
 		}
 	}
+	s.Update = !jsonx.Defined(o.Get("update")) || jsonx.Bool(o.Get("update"), path+".update")
 	s.Hard = c.hard(o.Get("hard"), path+".hard", cfg, nil, nil)
 	if v := o.Get("progress"); jsonx.Defined(v) {
 		switch jsonx.Str(v, path+".progress") {

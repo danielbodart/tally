@@ -10,6 +10,7 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/wire"
+	"github.com/danielbodart/tally/internal/player/wire/frozen"
 )
 
 // Frame is a frame of a player, with the way that it came.
@@ -77,6 +78,9 @@ type session struct {
 	send    Sender
 	receive Receiver
 	heard   time.Time // the last frame, or the start
+	// other is true if the player has another wire.Version. Then only the
+	// messages of package frozen go, in both directions.
+	other bool
 }
 
 // offer is a key that went to a player on the cable. It takes the place of
@@ -106,7 +110,7 @@ func New(under Below, store Store, clk clock.Clock, log func(string)) *Carrier {
 func (c *Carrier) Send(frame []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.lives(c.live) {
+	if !c.lives(c.live) || c.live.other && !frozen.Is(frame) {
 		return ErrNoSession
 	}
 	return c.under.Send(c.live.send.Seal(frame))
@@ -145,6 +149,9 @@ func (c *Carrier) receive(f Frame) []byte {
 			if s == c.next {
 				c.live, c.next = s, nil
 			}
+			if s.other && !frozen.Is(b) {
+				return nil
+			}
 			return b
 		}
 	}
@@ -172,8 +179,6 @@ func (c *Carrier) open(f Frame, theirs [16]byte) {
 	switch old := ours && n>>starts < c.newest>>starts; {
 	case !ours && f.Cable == "":
 		c.tell("a remote has another key: connect it with the cable once")
-	case theirs[8] != wire.Version:
-		c.tell("the program on the remote uses another version of the messages: install the program of this tally")
 	case ours && !old:
 		c.answer(f, theirs, n)
 	case f.Cable == "":
@@ -214,11 +219,15 @@ func (c *Carrier) answer(f Frame, theirs [16]byte, n uint64) {
 	if n < c.newest {
 		return
 	}
+	other := theirs[8] != wire.Version
+	if other {
+		c.tell("the program on the remote uses another version of the messages: it can only get an update")
+	}
 	if n > c.newest || !c.lives(c.next) {
 		ours := random()
 		up, down := sessionKeys(*c.key, theirs, ours)
 		c.newest = n
-		c.next = &session{Sender{key: down}, Receiver{key: up}, c.clk.Now()}
+		c.next = &session{Sender{key: down}, Receiver{key: up}, c.clk.Now(), other}
 		c.accept = accept(*c.key, theirs, ours)
 	}
 	_ = f.Reply(c.accept)

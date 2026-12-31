@@ -23,6 +23,8 @@ const silence = 2500 * time.Millisecond
 type Flash struct {
 	Key    *secure.Key
 	Starts uint32
+	// Version is the wire.Version of the program, or 0 for the one of here.
+	Version byte
 }
 
 // Secure is the side of the player of package secure, as remote/src/secure.zig
@@ -88,7 +90,9 @@ func (s *Secure) Send(frame []byte) error {
 
 func (s *Secure) fresh() (b [16]byte) {
 	binary.LittleEndian.PutUint64(b[:], uint64(s.flash.Starts)<<32|uint64(s.opens))
-	b[8] = wire.Version
+	if b[8] = wire.Version; s.flash.Version != 0 {
+		b[8] = s.flash.Version
+	}
 	return b
 }
 
@@ -128,7 +132,7 @@ func (s *Secure) take(b []byte) []byte {
 		return nil // no handshake is on its way
 	}
 	if key, ok := secure.Paired(b); ok && s.pairs && (s.flash.Key == nil || *s.flash.Key != key) {
-		*s.flash = Flash{Key: &key, Starts: 1}
+		s.flash.Key, s.flash.Starts = &key, 1
 		s.opens = 0
 		s.open()
 		return nil

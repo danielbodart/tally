@@ -155,6 +155,7 @@ func TestSurfaceErrors(t *testing.T) {
 		"no kind":        {`{}`, `config.surfaces.sofa.kind: must be "harmony"`},
 		"listen":         {`{"kind": "harmony", "listen": ":5578"}`, "must be an address and a port"},
 		"remote":         {`{"kind": "harmony", "remote": "sofa"}`, `config.surfaces.sofa.remote: must be an address and a port, such as "192.168.2.1:5578"`},
+		"update":         {`{"kind": "harmony", "update": "no"}`, `config.surfaces.sofa.update: must be true or false`},
 		"progress":       {`{"kind": "harmony", "progress": "no"}`, `config.surfaces.sofa.progress: must be "open" or "page"`},
 		"radio":          {`{"kind": "harmony", "radio": "yes"}`, `config.surfaces.sofa.radio: must be "auto" or the device node of the dongle, such as "/dev/hidraw3"`},
 		"two surfaces":   {`{"kind": "harmony"}, "bed": {"kind": "harmony"}`, `config.surfaces.bed.listen: the surface "sofa" has the same address`},

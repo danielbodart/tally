@@ -21,6 +21,7 @@ import (
 // Usage is the usage text of `tally sim`.
 const Usage = `usage:
   tally sim --config FILE [--speed N] [--deep DURATION] [--no-deck] [--mouse]
+            [--program FILE]
       run the deck with a simulated play room in place of the Denon,
       the CEC bus and the IR unit. --speed N makes each delay N times
       shorter (default 1). --deep is the time from light to deep standby
@@ -28,7 +29,8 @@ const Usage = `usage:
       as a remote, start too. No Stream Deck is necessary; --no-deck
       does not look for one. The trackpad, the keyboard and the gamepad
       of a remote only write the log; with --mouse they work on this
-      computer. Type help on stdin for the room commands.`
+      computer. --program is the program for a Harmony remote: a remote
+      with another one gets it. Type help on stdin for the room commands.`
 
 // Main runs `tally sim` with the arguments after "sim", and gives the
 // exit code. It runs the normal daemon (`tally --config FILE`) with the
@@ -66,6 +68,13 @@ func Main(version string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		out.line("room: " + l)
 	}
 	go controls(room, stdin, &lines{w: stdout, mu: mu})
+	var program []byte
+	if o.program != "" {
+		if program, err = os.ReadFile(o.program); err != nil {
+			fmt.Fprintln(stderr, "tally sim: "+err.Error())
+			return 1
+		}
+	}
 	system := func(log func(string)) cli.System {
 		d := room.Drivers()
 		d.HID = hid.LogOnly()
@@ -74,6 +83,7 @@ func Main(version string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		}
 		sys := app.With(log, d)
 		sys.Surfaces = true
+		sys.RemoteProgram = program
 		if o.noDeck {
 			sys.Decks = surface.None{}
 		}
@@ -115,6 +125,8 @@ type options struct {
 	help   bool
 	noDeck bool
 	mouse  bool
+	// program is a file with the program for a remote, or "".
+	program string
 }
 
 func parseArgs(args []string) (options, error) {
@@ -137,7 +149,7 @@ func parseArgs(args []string) (options, error) {
 			return o, fmt.Errorf("unknown argument %q", a)
 		}
 		name, value, ok := strings.Cut(a, "=")
-		if name != "--config" && name != "--speed" && name != "--deep" {
+		if name != "--config" && name != "--speed" && name != "--deep" && name != "--program" {
 			return o, fmt.Errorf("unknown flag %s", name)
 		}
 		if !ok {
@@ -150,6 +162,8 @@ func parseArgs(args []string) (options, error) {
 		switch name {
 		case "--config":
 			o.config = value
+		case "--program":
+			o.program = value
 		case "--speed":
 			s, err := strconv.ParseFloat(value, 64)
 			if err != nil || s <= 0 {

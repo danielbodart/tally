@@ -15,6 +15,7 @@ import (
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/player/udp"
+	remoteupdate "github.com/danielbodart/tally/internal/player/update"
 	"github.com/danielbodart/tally/internal/player/wire"
 	"github.com/danielbodart/tally/internal/radio"
 	"github.com/danielbodart/tally/look/render"
@@ -48,6 +49,8 @@ type remote struct {
 	env  *env
 	v    player.Vectors
 	feed func(ev any)
+	// program is for a remote that has another one, or nil.
+	program *remoteupdate.Program
 
 	mu     sync.Mutex
 	r      render.Renderer
@@ -58,8 +61,9 @@ type remote struct {
 var _ engine.Player = (*remote)(nil)
 
 // remotes makes the remotes of the config. start is false for a tally that
-// must not start them: it only logs them.
-func (e *env) remotes(cfg *config.Config, start bool, r render.Renderer, feed func(name string, ev any)) (map[string]*remote, error) {
+// must not start them: it only logs them. program is the one of this tally
+// for a remote, or nil.
+func (e *env) remotes(cfg *config.Config, start bool, program []byte, r render.Renderer, feed func(name string, ev any)) (map[string]*remote, error) {
 	out := map[string]*remote{}
 	for _, s := range cfg.Surfaces {
 		if !start {
@@ -70,7 +74,13 @@ func (e *env) remotes(cfg *config.Config, start bool, r render.Renderer, feed fu
 		if err != nil {
 			return nil, err
 		}
-		out[s.Name] = &remote{cfg: s, env: e, r: r, v: v, feed: func(ev any) { feed(s.Name, ev) }}
+		m := &remote{cfg: s, env: e, r: r, v: v, feed: func(ev any) { feed(s.Name, ev) }}
+		if s.Update && program != nil {
+			if m.program, err = remoteupdate.Pack(program); err != nil {
+				return nil, err
+			}
+		}
+		out[s.Name] = m
 	}
 	return out, nil
 }
@@ -135,7 +145,8 @@ func (m *remote) run(ctx context.Context) {
 			m.log("waits for the remote on " + m.cfg.Listen + " and the radio")
 		}
 		m.mu.Lock()
-		p := player.New(m.r, m.v, secure.New(c, m.env.keyFile(m.cfg.Name), m.env.clock, m.log), m.env.clock, m.input, m.log)
+		sealed := secure.New(c, m.env.keyFile(m.cfg.Name), m.env.clock, m.log)
+		p := player.New(m.r, m.v, remoteupdate.Over(sealed, m.program, m.log), m.env.clock, m.input, m.log)
 		m.player = p
 		p.Show(m.book)
 		m.mu.Unlock()

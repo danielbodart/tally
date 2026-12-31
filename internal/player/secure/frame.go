@@ -14,6 +14,10 @@
 // The form of a Part is its type, so the type does not go. The nonce of
 // Ascon-AEAD128 is the form and the whole counter, so the tag also covers
 // the first 2 bytes.
+//
+// An update of the program goes through this too (package frozen). So the
+// handshake and the sealed frame never change, or a remote with an older
+// program needs SSH again.
 package secure
 
 import (

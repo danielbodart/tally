@@ -12,6 +12,7 @@ import (
 	"github.com/danielbodart/tally/internal/player/playertest"
 	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/player/wire"
+	"github.com/danielbodart/tally/internal/player/wire/frozen"
 )
 
 // hand is a carrier with the frames given by hand.
@@ -216,18 +217,32 @@ func TestCountGoesBack(t *testing.T) {
 	}
 }
 
+// A player with another version gets a session, but only for an update.
 func TestOtherVersion(t *testing.T) {
 	key := secure.Key{9}
 	a := newAttacked(t, &playertest.Memory{Key: &key})
 	f := fresh(1, 0)
 	f[8]++
-	for _, k := range []secure.Key{key, {}} {
-		if sent := a.put("x", secure.Open(k, f)); len(sent) > 0 {
-			t.Errorf("an answer to another version: % x", sent)
+	send := a.session(t, key, f)
+	for range 3 {
+		if sent := a.put("", send(wire.Hello{Version: wire.Version}), send(wire.Event{Seq: 1, Kind: wire.KeyPress, Code: 1})); len(sent) > 0 || len(a.outs) > 0 {
+			t.Errorf("answers % x, outputs %+v", sent, a.outs)
 		}
+	}
+	if err := a.c.Send(wire.Encode(1, wire.Ack{Next: 1})); err == nil || len(a.sent) > 0 {
+		t.Error("a message of this version goes")
+	}
+	if err := a.c.Send(frozen.Offer{}.Encode()); err != nil || len(a.sent) != 1 {
+		t.Errorf("no message for an update goes: %v", err)
 	}
 	if len(a.logs) != 1 {
 		t.Errorf("log %q", a.logs)
+	}
+	// The program of this version comes, in a new session.
+	send = a.session(t, key, fresh(2, 0))
+	a.put("", send(wire.Hello{Version: wire.Version}))
+	if len(a.outs) != 1 {
+		t.Errorf("outputs %+v", a.outs)
 	}
 }
 

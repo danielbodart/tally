@@ -42,7 +42,7 @@ func (e *env) daemon(path string, surfaces bool) error {
 	// The brightness is cut to a whole number, as the Uint8Array of the
 	// TS deck library cut it.
 	deck := surface.New(sys.Decks, r, rs, int(cfg.Brightness), func(ev input.Event) { eng.Feed(ev) }, e.log)
-	remotes, err := e.remotes(cfg, surfaces || sys.Surfaces, r, func(name string, ev any) { eng.FeedPlayer(name, ev) })
+	remotes, err := e.remotes(cfg, surfaces || sys.Surfaces, sys.RemoteProgram, r, func(name string, ev any) { eng.FeedPlayer(name, ev) })
 	if err != nil {
 		return err
 	}

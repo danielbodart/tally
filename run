@@ -61,7 +61,7 @@ test() {
 # a link-time -X; without one it says "development".
 compile() {
   CGO_ENABLED=0 GOOS=linux GOARCH="$2" \
-    go build -trimpath -ldflags "-s -w -X $VERSION_VAR=$1" -o "$3" .
+    go build -tags "${4:-}" -trimpath -ldflags "-s -w -X $VERSION_VAR=$1" -o "$3" .
 }
 
 build() {
@@ -80,10 +80,11 @@ release() {
   v=$(version)
   rm -rf "$dir"
   mkdir -p "$dir"
-  compile "$v" amd64 "$dir/tally-linux-x64"
-  compile "$v" arm64 "$dir/tally-linux-arm64"
-  cp systemd/tally.service "$dir/"
+  # First the program for the remote: harmony.go takes it into tally.
   (cd remote && zig build)
+  compile "$v" amd64 "$dir/tally-linux-x64" harmony
+  compile "$v" arm64 "$dir/tally-linux-arm64" harmony
+  cp systemd/tally.service "$dir/"
   cp remote/zig-out/bin/tally-remote "$dir/tally-remote-harmony"
   cp remote/zig-out/bin/tally-start "$dir/tally-start-harmony"
   (cd "$dir" && sha256sum tally-linux-x64 tally-linux-arm64 tally-remote-harmony tally-start-harmony tally.service > SHA256SUMS)

@@ -57,6 +57,9 @@ type System struct {
 	// Surfaces starts the surfaces of the config beside the deck, as the
 	// flag --surfaces does.
 	Surfaces bool
+	// RemoteProgram is the program for a Harmony remote. A remote with
+	// another one gets it, if the config allows that. nil is none.
+	RemoteProgram []byte
 }
 
 // Main runs tally with the arguments (without the program name) and
