@@ -435,7 +435,7 @@ Somebody near the radio can receive each frame, and can send frames. That person
 
 #### What it does not protect
 
-- **Jamming.** The remote then shows "No connection", and a hard key sends its IR signal.
+- **Jamming.** The remote then shows "No connection", and a hard key sends its IR signal. The pages still scroll and turn, and a tap is refused.
 - **The remote itself.** A person who opens it, or who has SSH, can read its key.
 - **The cable.** It gives a new key to the remote, and the key is not encrypted there.
 - **A stolen key.** It gives full control of the remote. See [Who can send a program](#who-can-send-a-program).

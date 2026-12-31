@@ -325,10 +325,9 @@ const Remote = struct {
             if (!r.contact) return;
             r.setInfo(false);
             motor.pulse(30);
-        } else if (r.state == .gone) {
+        } else if (player.count() == 0) {
             if (!r.contact) return;
             r.dead_touch = true;
-            sys.print("a touch without tally\n", .{});
             motor.refuse();
         } else if (r.owner == .gamepad) {
             r.pad_touch = r.contact;

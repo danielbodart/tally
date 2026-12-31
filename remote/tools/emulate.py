@@ -721,11 +721,17 @@ def gone(t, r):
     assert a == r.pixels(), "something moves without tally"
     r.tap(60, 60)
     r.pulsed(30, 30)
+    r.slide((100, 200), (100, 60))  # the pages still scroll and turn: they are in the memory of the remote
+    b = r.shot("scrolled")
+    assert a[:240 * 200] != b[:240 * 200] and a[240 * 294:] == b[240 * 294:]
+    r.slide((200, 100), (60, 100))
+    r.wait("page 1")
+    r.shot("page")
     t.muted = False
     r.wait("tally: connected")
     time.sleep(0.2)
     r.shot("back", still=False)
-    assert not t.events
+    assert not t.events and "page 0" not in r.log.split("page 1")[-1], "tally moves the page"
 
 
 def restart(t, r):
