@@ -40,7 +40,7 @@ const (
 )
 
 // surfaceCaps are the kinds of surfaces and their abilities.
-var surfaceCaps = map[string]core.Caps{Harmony: {Touch: true, Vibrate: true}}
+var surfaceCaps = map[string]core.Caps{Harmony: {Touch: true, Vibrate: true, Tilt: true}}
 
 // SurfaceSource is what a surface has for one source of the strip.
 type SurfaceSource struct {
@@ -409,7 +409,7 @@ func (c *checker) checkApp(name, path string, caps core.Caps) {
 		jsonx.Fail(path, `unknown app "`+name+`"; known: `+strings.Join(known, ", "))
 	}
 	if !caps.Has(apps[i].Needs) {
-		jsonx.Fail(path, `this surface cannot run the app "`+name+`": it has no touchscreen`)
+		jsonx.Fail(path, `this surface cannot run the app "`+name+`": it has no touchscreen or no motion sensor`)
 	}
 }
 

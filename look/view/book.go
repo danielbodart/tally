@@ -31,6 +31,10 @@ type Page struct {
 	// Pad makes the page a trackpad: a pad, with a short help under it. It
 	// has no Items.
 	Pad bool
+	// Gamepad makes the page a gamepad: a person holds the surface sideways,
+	// with its top to the right. The Items show their Cap turned, on the
+	// whole screen, with no Title.
+	Gamepad bool
 }
 
 // Item is a part of a page that shows a face, and that a finger can touch.
@@ -72,6 +76,7 @@ type HardKey struct {
 	Short   bool   // a short press acts
 	Long    bool   // a long press acts
 	Repeats bool   // the press acts again while the key is down
+	Held    bool   // on a Gamepad page, only its state counts, up or down
 	// Signal is the infrared code that the surface sends by itself for a
 	// short press when tally does not answer. Nil is none.
 	Signal *Signal

@@ -5,9 +5,35 @@ const std = @import("std");
 const sys = @import("sys.zig");
 const Pointer = @import("wire.zig").Pointer;
 
-pub const Pad = struct {
+/// When the newest state goes out: at once after a change, and then three times more. The last message can get
+/// lost, and no other one follows it.
+pub const Newest = struct {
     due: bool = false, // a message must go out
     seq: u16 = 0,
+    left: u8 = 0,
+    sent_at: i64 = 0,
+
+    /// The number of the message that must go out now.
+    pub fn take(n: *Newest, t: i64) ?u16 {
+        if (!n.due) return null;
+        n.due = false;
+        n.sent_at = t;
+        n.seq +%= 1;
+        return n.seq;
+    }
+    pub fn changed(n: *Newest) void {
+        n.due = true;
+        n.left = 3;
+    }
+    pub fn step(n: *Newest, t: i64) void {
+        if (n.left == 0 or t - n.sent_at < 30_000) return;
+        n.due = true;
+        n.left -= 1;
+    }
+};
+
+pub const Pad = struct {
+    out: Newest = .{},
     buttons: u8 = 0, // bit 0 left, bit 1 right
     taps: u8 = 0,
     holds: u8 = 0, // a finger held still: a right click
@@ -25,8 +51,6 @@ pub const Pad = struct {
     last: [2]i32 = .{ 0, 0 }, // sensor units, about 21 for each millimetre
     wheel_dir: i32 = 0, // an arrow key is held
     wheel_at: i64 = 0,
-    again: u8 = 0,
-    sent_at: i64 = 0,
     reports: u32 = 0,
 
     // A finger that moves less than this, about 2 mm, is still. It rolls while it lands, rests and lifts.
@@ -37,19 +61,15 @@ pub const Pad = struct {
 
     /// The message that must go out now.
     pub fn take(p: *Pad, t: i64) ?Pointer {
-        if (!p.due) return null;
-        p.due = false;
-        p.sent_at = t;
-        p.seq +%= 1;
-        return .{ .seq = p.seq, .buttons = p.buttons, .taps = p.taps, .holds = p.holds, .x = p.x, .y = p.y, .wheel = p.wheel, .millis = @truncate(@as(u64, @bitCast(@divTrunc(t, 1000)))) };
+        const seq = p.out.take(t) orelse return null;
+        return .{ .seq = seq, .buttons = p.buttons, .taps = p.taps, .holds = p.holds, .x = p.x, .y = p.y, .wheel = p.wheel, .millis = @truncate(@as(u64, @bitCast(@divTrunc(t, 1000)))) };
     }
     /// The trackpad opens, or tally is new: the state of now is where tally starts to count.
     pub fn open(p: *Pad) void {
         p.changed();
     }
     fn changed(p: *Pad) void {
-        p.due = true;
-        p.again = 3; // the last message can get lost, and no other one follows it
+        p.out.changed();
     }
     /// One report of the sensor, in its own units. True for a tap. A tap of two fingers is a right click,
     /// and a slide of two fingers scrolls.
@@ -145,17 +165,14 @@ pub const Pad = struct {
             p.changed();
         }
         if (p.wheel_dir != 0 and t >= p.wheel_at) p.turn(t, 60_000);
-        if (p.again > 0 and t - p.sent_at >= 30_000) {
-            p.due = true;
-            p.again -= 1;
-        }
+        p.out.step(t);
         return hold;
     }
     fn waits(p: *const Pad) bool {
         return p.down and !p.two and !p.moved and !p.spent;
     }
     pub fn busy(p: *const Pad) bool {
-        return p.again > 0 or p.wheel_dir != 0 or p.waits();
+        return p.out.left > 0 or p.wheel_dir != 0 or p.waits();
     }
     /// The trackpad closes: no button stays down.
     pub fn release(p: *Pad) void {

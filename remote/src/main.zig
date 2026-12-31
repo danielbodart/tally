@@ -17,9 +17,11 @@ const secure_ = @import("secure.zig");
 const keys_ = @import("keys.zig");
 const player_ = @import("player.zig");
 const slots = @import("slots.zig");
-const Info = @import("info.zig").Info;
+const info_ = @import("info.zig");
+const Info = info_.Info;
 const Motor = @import("motor.zig").Motor;
 const Pad = @import("pad.zig").Pad;
+const Gamepad = @import("gamepad.zig").Gamepad;
 const Screen = @import("screen.zig").Screen;
 comptime {
     _ = @import("kuser.zig");
@@ -67,11 +69,12 @@ var player: player_.Player = .{ .store = &store, .faces = &faces };
 var udp: sys.Udp = .{};
 var secure: secure_.Secure = .{ .net = .{ .context = &udp, .send = sys.Udp.send }, .save = saveKey, .clock = sys.now };
 var key_file: [:0]const u8 = "";
-var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true } } };
+var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true, .tilt = true } } };
 var info: Info = .{ .power = .{} };
 var sender: ir.Sender = .{ .fd = -1 };
 var keys: keys_.Keys = .{};
 var pad: Pad = .{};
+var gamepad: Gamepad = .{};
 var motor: Motor = .{ .fd = null, .bus = null };
 
 fn saveKey(bytes: []const u8) bool {
@@ -121,7 +124,7 @@ const Remote = struct {
     contact: bool = false,
     dead_touch: bool = false, // this touch does nothing until it lifts: it woke the display, or was cancelled
     pad_touch: bool = false, // the trackpad has this touch
-    pad_on: bool = false,
+    owner: player_.Owner = .page, // who has the page that shows
     touch_key_at: i64 = 0,
 
     used: i64, // the last key or touch, or what else keeps the display on
@@ -186,21 +189,44 @@ const Remote = struct {
     }
     fn sendPad(t: i64) void {
         if (pad.take(t)) |m| link.send(.{ .pointer = m });
+        if (gamepad.take(t)) |m| link.send(.{ .tilt = m });
     }
-    /// The trackpad gets touches and keys while its page shows.
+    /// A trackpad or a gamepad gets touches and keys while its page shows.
     fn stepPad(r: *Remote, t: i64) void {
-        const on = (r.screen.on or r.wake_due) and r.state != .gone and !r.info_on and player.padPage();
-        if (r.pad_on and !on) {
-            pad.release();
+        const owner: player_.Owner = if ((r.screen.on or r.wake_due) and r.state != .gone and !r.info_on) player.owner() else .page;
+        if (r.owner != owner) {
+            switch (r.owner) {
+                .page => {},
+                .trackpad => {
+                    pad.release();
+                    sys.print("trackpad left, {d} movements\n", .{pad.reports});
+                },
+                .gamepad => {
+                    gamepad.release();
+                    r.sensorRate("0x30"); // 25 readings a second, as the driver has it
+                    sys.print("gamepad left\n", .{});
+                },
+            }
             if (r.pad_touch) r.dead_touch = r.contact;
             r.pad_touch = false;
-            sys.print("trackpad left, {d} movements\n", .{pad.reports});
+            if (owner == .gamepad) r.sensorRate("0x50"); // 100 readings a second
         }
-        if (on and (!r.pad_on or r.peer != link.peer)) pad.open();
-        r.pad_on = on;
+        if (r.owner != owner or r.peer != link.peer) switch (owner) {
+            .page => {},
+            .trackpad => pad.open(),
+            .gamepad => gamepad.open(t),
+        };
+        r.owner = owner;
         r.peer = link.peer;
         if (pad.step(t)) motor.pulse(40);
+        if (owner == .gamepad) gamepad.sensor(info_.turned(info_.sensor(r.power)), t);
+        gamepad.tick(t);
         sendPad(t);
+    }
+    fn sensorRate(r: *Remote, rate: []const u8) void {
+        const fd = r.power.open("/sys/bus/i2c/devices/1-0019/data_rate", 1) orelse return;
+        defer sys.close(fd);
+        sys.write(fd, rate);
     }
 
     fn event(kind: wire.Kind, spot: player_.Spot, t: i64) void {
@@ -246,7 +272,11 @@ const Remote = struct {
             r.touch_key_at = t;
             return;
         }
-        if (r.pad_on and Pad.takes(code)) {
+        if (r.owner == .gamepad) if (link.heldBit(code)) |bit| {
+            gamepad.key(bit, value != 0, t);
+            return sendPad(t);
+        };
+        if (r.owner == .trackpad and Pad.takes(code)) {
             pad.key(code, value, t);
             sendPad(t);
             if (value != 0) return;
@@ -283,7 +313,11 @@ const Remote = struct {
             r.dead_touch = true;
             sys.print("a touch without tally\n", .{});
             motor.refuse();
-        } else if (r.pad_touch or (r.contact and r.pad_on and player.forPad(x, y))) {
+        } else if (r.owner == .gamepad) {
+            r.pad_touch = r.contact;
+            gamepad.finger(if (r.contact) player.zone(x, y) else 0, t);
+            sendPad(t);
+        } else if (r.pad_touch or (r.contact and r.owner == .trackpad and player.forPad(x, y))) {
             r.pad_touch = r.contact;
             if (pad.touch(r.contact, r.contact and Pad.second(motor.bus), r.raw[0], r.raw[1], t)) motor.pulse(20);
             sendPad(t);
@@ -301,7 +335,8 @@ const Remote = struct {
     fn cancelTouch(r: *Remote, t: i64) void {
         sys.print("touch: no signal for 2 s, cancelled\n", .{});
         pad.cancel(t);
-        r.dead_touch = !r.pad_on; // the trackpad goes on with a finger that rests
+        gamepad.again(t);
+        r.dead_touch = r.owner == .page; // the other two go on with a finger that rests
         r.pad_touch = false;
         player.cancel();
     }
@@ -315,6 +350,7 @@ const Remote = struct {
                 r.wakeUp(t);
                 player.cancel();
                 pad.cancel(t);
+                if (r.owner == .gamepad) gamepad.release();
                 r.pad_touch = false;
                 // tally ends it after 60 s. This limit is for a tally that is gone.
                 r.find = .{ .until = t + 65_000_000, .next = t };
@@ -475,7 +511,7 @@ const Remote = struct {
             // 12 ms for one frame: the panel shows about 85 frames each second.
             return @intCast(12 - std.math.clamp(@divTrunc(sys.now() - t, 1000), 0, 12));
         }
-        if (sender.active() or pad.busy() or keys.busy() or link.busy(t) or secure.busy() or motor.more > 0 or r.wake_due) return 10;
+        if (sender.active() or pad.busy() or r.owner == .gamepad or gamepad.out.left > 0 or keys.busy() or link.busy(t) or secure.busy() or motor.more > 0 or r.wake_due) return 10;
         if (r.screen.on and player.blinks()) return 20;
         return if (r.info_on or r.find != null) 50 else 100;
     }
@@ -646,6 +682,8 @@ pub fn main(init: std.process.Init.Minimal) void {
         r.stepUse(t);
         // A press runs. The limit is 10 minutes: a fault in tally must not drain the battery.
         if (r.screen.on and player.stays() and r.state == .ok and t - r.input_at < 20 * args.idle_us) r.used = t;
+        // A hand holds the gamepad: a minute with no movement and no key comes first.
+        if (r.owner == .gamepad and t - gamepad.moved_at < 2 * args.idle_us) r.used = t;
         if (r.screen.on and t - r.used > args.idle_us and !sender.active() and !player.busy()) r.displayOff(t);
         r.stepPower(t);
         // Without a book, the first moment decides between two pictures.

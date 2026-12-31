@@ -20,7 +20,7 @@ pub fn idOf(bytes: []const u8) Id {
     return @max(h, 1);
 }
 
-pub const Caps = packed struct(u8) { touch: bool = false, hard_keys: bool = false, ir: bool = false, vibrate: bool = false, _: u4 = 0 };
+pub const Caps = packed struct(u8) { touch: bool = false, hard_keys: bool = false, ir: bool = false, vibrate: bool = false, tilt: bool = false, _: u3 = 0 };
 pub const Kind = enum(u8) { key_press = 1, key_hold, key_repeat, key_release, tap, hold, found, _ };
 pub const Buzz = enum(u8) { tick = 1, fail, find, stop, _ };
 
@@ -30,6 +30,8 @@ pub const Hello = struct { version: u8 = version, caps: Caps, width: u16 = max_w
 pub const Want = struct { ref: u8, id: Id, first: u8, count: u8 };
 pub const Event = struct { seq: u8, age: u8 = 0, kind: Kind, code: u16 = 0, page: Id = 0, touch: u8 = 0, millis: u16 = 0 };
 pub const Pointer = struct { seq: u16 = 0, buttons: u8 = 0, taps: u8 = 0, holds: u8 = 0, x: u16 = 0, y: u16 = 0, wheel: u16 = 0, millis: u16 = 0 };
+/// `keys` has a bit for each key with the flag `held`, in the order of the table of the keys.
+pub const Tilt = struct { seq: u16 = 0, keys: u16 = 0, touch: u8 = 0, right: i16 = 0, up: i16 = 0, out: i16 = 0 };
 pub const Root = struct { gen: u8, book: Id, next: u8 };
 /// `last` is the index of the last part. No bytes: tally does not know the block.
 pub const Part = struct { ref: u8, index: u8, last: u8, bytes: []const u8 };
@@ -41,6 +43,7 @@ pub const Message = union(enum(u8)) {
     want: Want = 0x02,
     event: Event = 0x03,
     pointer: Pointer = 0x04,
+    tilt: Tilt = 0x05,
     root: Root = 0x81,
     part: Part = 0x82,
     ack: Ack = 0x83,
@@ -160,7 +163,7 @@ pub const Book = struct {
     }
 };
 
-pub const Motion = packed struct(u8) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, _: u4 = 0 };
+pub const Motion = packed struct(u8) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, held: bool = false, _: u3 = 0 };
 pub const Item = struct { face: Id, alt: Id = 0, track: Id = 0, x: u16, y: u16, touch: u8 = 0, motion: Motion = .{}, ring: u8 = 0 };
 pub const Page = struct {
     name: u8,
@@ -198,7 +201,7 @@ pub const Face = struct {
     }
 };
 
-pub const Flags = packed struct(u8) { short: bool = false, long: bool = false, repeats: bool = false, _: u5 = 0 };
+pub const Flags = packed struct(u8) { short: bool = false, long: bool = false, repeats: bool = false, held: bool = false, _: u4 = 0 };
 pub const Protocol = enum(u8) { none, sky, sony, _ };
 pub const Key = struct { code: u16, flags: Flags = .{}, hold: u8 = 0, protocol: Protocol = .none, frames: u8 = 0, signal: u32 = 0 };
 pub const Keys = struct {
@@ -212,6 +215,17 @@ pub const Keys = struct {
         for (0..k.list.len()) |n| {
             const key = k.list.at(n);
             if (key.code == code) return key;
+        }
+        return null;
+    }
+    /// The bit of a key in a Tilt. Null if the key is not one of a gamepad.
+    pub fn heldBit(k: Keys, code: u16) ?u4 {
+        var bit: u4 = 0;
+        for (0..k.list.len()) |n| {
+            const key = k.list.at(n);
+            if (!key.flags.held) continue;
+            if (key.code == code) return bit;
+            bit = std.math.add(u4, bit, 1) catch return null;
         }
         return null;
     }
@@ -299,6 +313,7 @@ test "the examples of Go: each message and block, both ways" {
                 .want => .{ .want = .{ .ref = 21, .id = 0x11223344, .first = 20, .count = 16 } },
                 .event => .{ .event = .{ .seq = 7, .age = 3, .kind = .tap, .code = 0x0162, .page = 0xa1b2c3d4, .touch = 12, .millis = 0x0f0e } },
                 .pointer => .{ .pointer = .{ .seq = 0x0201, .buttons = 1, .taps = 4, .holds = 5, .x = 0x0706, .y = 0x0908, .wheel = 0xffff, .millis = 0x0d0c } },
+                .tilt => .{ .tilt = .{ .seq = 0x0201, .keys = 0x0403, .touch = 5, .right = 0x0706, .up = -2, .out = 0x0b0a } },
                 .root => .{ .root = .{ .gen = 6, .book = 0x55667788, .next = 10 } },
                 .part => .{ .part = .{ .ref = 21, .index = 2, .last = 5, .bytes = &.{ 1, 2, 3, 4 } } },
                 .ack => .{ .ack = .{ .next = 11 } },
@@ -316,7 +331,7 @@ test "the examples of Go: each message and block, both ways" {
             }
         }
     }
-    try std.testing.expectEqual(12, seen);
+    try std.testing.expectEqual(13, seen);
 }
 test "wrong bytes give null and never read outside" {
     var random = std.Random.DefaultPrng.init(1);

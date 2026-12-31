@@ -20,7 +20,7 @@ type App struct {
 
 // Session is an app that is open on one surface.
 type Session interface {
-	// Input takes a Touch, a Key or a Pointer. It is false when the app
+	// Input takes a Touch, a Key, a Pointer or a Tilt. It is false when the app
 	// ends with it. The Exit key never comes: the surface ends the app.
 	Input(in any) bool
 	// Close ends the app, once: it releases all that it holds. The surface
@@ -57,4 +57,14 @@ type Pointer struct {
 	X, Y, Wheel int
 	Taps, Holds int
 	Buttons     byte // the hard buttons that are down: bit 0 left, bit 1 right
+}
+
+// Tilt is the state of a gamepad (view.Page.Gamepad): the newest one tells
+// all.
+type Tilt struct {
+	Keys  uint16 // the keys that are down: bit 0 is the first Held key of the book
+	Touch byte   // the ID of the item under the finger, or 0
+	// Right, Up and Out tell how far the right side, the top and the front of
+	// the surface point up, in 1/1000 of the gravity. All 0 is not known.
+	Right, Up, Out int
 }

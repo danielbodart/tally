@@ -13,6 +13,7 @@ pub const Key = [16]u8;
 
 const part_type = @intFromEnum(wire.Message.part);
 const pointer_type = @intFromEnum(wire.Message.pointer);
+const tilt_type = @intFromEnum(wire.Message.tilt);
 const form_message = 0x80;
 const form_part = 0xc0;
 const kind_open = 0x21;
@@ -212,7 +213,7 @@ pub const Secure = struct {
     pub fn send(context: *anyopaque, frame: []const u8) void {
         const s: *Secure = @ptrCast(@alignCast(context));
         const t = s.clock();
-        if (frame[0] != pointer_type) { // tally answers all but a pointer
+        if (frame[0] != pointer_type and frame[0] != tilt_type) { // tally answers all but these
             if (s.asked == null) s.asked = t;
         }
         if (t - @min(s.sent_at, s.heard_at) >= silence_us) s.session = null;

@@ -191,7 +191,7 @@ type appModule struct{ module.Module }
 func (appModule) Name() string            { return "x" }
 func (appModule) Section() module.Section { return module.Section{} }
 func (appModule) Provides() module.Provides {
-	return module.Provides{Apps: []module.App{{Name: "x.pad", Needs: core.Caps{Touch: true}}}}
+	return module.Provides{Apps: []module.App{{Name: "x.pad", Needs: core.Caps{Touch: true, Tilt: true}}}}
 }
 
 func TestSurfaceApps(t *testing.T) {
@@ -210,8 +210,10 @@ func TestSurfaceApps(t *testing.T) {
 	if err := check("x.pod", surfaceCaps[Harmony]); err == nil || err.Error() != `p: unknown app "x.pod"; known: x.pad` {
 		t.Errorf("wrong name: %v", err)
 	}
-	if err := check("x.pad", core.Caps{}); err == nil || !strings.Contains(err.Error(), "cannot run the app") {
-		t.Errorf("no touchscreen: %v", err)
+	for _, caps := range []core.Caps{{}, {Touch: true}, {Tilt: true}} {
+		if err := check("x.pad", caps); err == nil || !strings.Contains(err.Error(), "cannot run the app") {
+			t.Errorf("%+v: %v", caps, err)
+		}
 	}
 	if got := mods.Used(map[string]bool{"x.pad": true}); len(got) != 1 {
 		t.Errorf("the name of an app mounts %d modules", len(got))

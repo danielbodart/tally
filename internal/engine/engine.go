@@ -173,7 +173,7 @@ func (e *Engine) Feed(ev input.Event) { e.post(func() { e.deck.input(ev) }) }
 
 // FeedPlayer gives the engine an event of the player of a surface: a
 // PlayerConnected, a PlayerLost, a module.Touch, a module.Key or a
-// module.Pointer. It never blocks and is safe from any goroutine.
+// module.Tilt. It never blocks and is safe from any goroutine.
 func (e *Engine) FeedPlayer(name string, ev any) {
 	e.post(func() {
 		for _, p := range e.players {

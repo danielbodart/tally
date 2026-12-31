@@ -45,7 +45,7 @@ type Carrier interface {
 }
 
 // Output is what the session tells: a Connected, Battery, Lost,
-// WrongVersion, Event, Dropped or Pointer.
+// WrongVersion, Event, Dropped, Pointer or Tilt.
 type Output interface{ output() }
 
 // Connected tells that a player is there: a new one, one that started
@@ -79,6 +79,9 @@ type Pointer struct {
 	Buttons     byte // the buttons that are down now, as in wire.Pointer
 }
 
+// Tilt is the newest state of a gamepad.
+type Tilt struct{ wire.Tilt }
+
 func (Connected) output()    {}
 func (Battery) output()      {}
 func (Lost) output()         {}
@@ -86,6 +89,7 @@ func (WrongVersion) output() {}
 func (Event) output()        {}
 func (Dropped) output()      {}
 func (Pointer) output()      {}
+func (Tilt) output()         {}
 
 // Blocks are the blocks of a book by their ids.
 type Blocks map[wire.ID][]byte
@@ -126,6 +130,7 @@ type player struct {
 	hello     wire.Hello
 	next      byte // the Seq of the event that tally expects
 	pointer   *wire.Pointer
+	tilt      *wire.Tilt
 	// sent is the time on the player in the last frame, in ms, and early is
 	// the time here minus sent for the frame that was the least time on its
 	// way.
@@ -273,7 +278,7 @@ func (s *Session) take(session byte, m wire.Message) {
 		return
 	}
 	switch m.(type) {
-	case wire.Hello, wire.Want, wire.Event, wire.Pointer:
+	case wire.Hello, wire.Want, wire.Event, wire.Pointer, wire.Tilt:
 	default:
 		return // a message to a player
 	}
@@ -296,6 +301,11 @@ func (s *Session) take(session byte, m wire.Message) {
 		s.event(m)
 	case wire.Pointer:
 		s.pointer(m)
+	case wire.Tilt:
+		if old := s.player.tilt; old == nil || int16(m.Seq-old.Seq) > 0 {
+			s.player.tilt = &m
+			s.queue = append(s.queue, Tilt{m})
+		}
 	}
 }
 
@@ -372,7 +382,7 @@ func (s *Session) onSilence() {
 			s.stopTimers()
 			s.player.connected, s.player.clocked = false, false
 			// A click of before the silence must not come after it.
-			s.player.pointer = nil
+			s.player.pointer, s.player.tilt = nil, nil
 			s.queue = append(s.queue, Lost{})
 		}
 	}

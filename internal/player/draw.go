@@ -136,6 +136,9 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 	if v.Title != "" {
 		p.Title = d.face(where+", title", d.title(v.Title), blocks)
 	}
+	if v.Gamepad {
+		p.Bar = 0
+	}
 	put := func(i wire.Item, h int) {
 		if i.Face != 0 {
 			p.Items = append(p.Items, i)
@@ -156,17 +159,20 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 			d.once("%s, item %d is not on the screen", where, i.ID)
 			continue
 		}
-		put(d.item(where+", item "+strconv.Itoa(int(i.ID)), i, blocks), i.H)
+		put(d.item(where+", item "+strconv.Itoa(int(i.ID)), i, v.Gamepad, blocks), i.H)
 	}
 	return p
 }
 
 // item draws an item. Its Face is 0 if tally cannot draw it.
-func (d *drawer) item(where string, v view.Item, blocks link.Blocks) wire.Item {
+func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Blocks) wire.Item {
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
 	if v.Cap != "" {
-		out.Face = d.face(where, d.cap(v), blocks)
-		return out // no motion
+		out.Face = d.face(where, d.cap(v, gamepad), blocks)
+		if gamepad {
+			out.Motion = wire.Held
+		}
+		return out // nothing else moves
 	}
 	var draw func(ring) drawing
 	if v.Step != nil {
@@ -293,7 +299,7 @@ func (d *drawer) keys(keys []view.HardKey) wire.Keys {
 			break
 		}
 		w := wire.Key{Code: k.Code, Hold: units(millis(d.r.Layout.Gestures.LongPress))}
-		for flag, on := range map[wire.KeyFlags]bool{wire.KeyShort: k.Short, wire.KeyLong: k.Long, wire.KeyRepeats: k.Repeats} {
+		for flag, on := range map[wire.KeyFlags]bool{wire.KeyShort: k.Short, wire.KeyLong: k.Long, wire.KeyRepeats: k.Repeats, wire.KeyHeld: k.Held} {
 			if on {
 				w.Flags |= flag
 			}

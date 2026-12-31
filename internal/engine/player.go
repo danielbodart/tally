@@ -34,8 +34,8 @@ type Player interface {
 	SetLayout(l theme.Layout)
 }
 
-// The events of a player for FeedPlayer, beside module.Touch, module.Key
-// and module.Pointer.
+// The events of a player for FeedPlayer, beside module.Touch, module.Key,
+// module.Pointer and module.Tilt.
 type (
 	// PlayerConnected tells that the player is there, or that it started
 	// again: all its keys are up.
@@ -190,7 +190,7 @@ func (p *player) input(ev any) {
 		p.nav.stop()
 		p.closeApp()
 		p.show()
-	case module.Pointer:
+	case module.Pointer, module.Tilt:
 		if p.app != nil {
 			p.appInput(ev)
 		}

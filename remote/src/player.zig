@@ -20,6 +20,8 @@ const edge = 44;
 /// After this time without use, the remote starts again at the page Open.
 const forget_us = 180 * 1_000_000;
 
+/// Who gets the touches and the keys of the page that shows.
+pub const Owner = enum { page, trackpad, gamepad };
 /// Where a finger was: the page as it was then, and the number of the item.
 pub const Spot = struct { page: Id, touch: u8 };
 pub const Did = union(enum) { none, tap: Spot, hold: Spot };
@@ -153,9 +155,16 @@ pub const Player = struct {
         const f = wire.Face.parse(p.store.get(id) orelse return null) orelse return null;
         return .{ f.w, f.h };
     }
-    /// The page that shows has a trackpad.
-    pub fn padPage(p: *const Player) bool {
-        return p.off == 0 and p.pad() != null;
+    pub fn owner(p: *const Player) Owner {
+        if (p.off != 0) return .page;
+        if (p.pad() != null) return .trackpad;
+        const g = p.pageAt(p.at) orelse return .page;
+        for (0..g.items.len()) |n| if (g.items.at(n).motion.held) return .gamepad;
+        return .page;
+    }
+    /// The item of a gamepad at a place, or 0.
+    pub fn zone(p: *Player, x: i32, y: i32) u8 {
+        return if (p.hit(x, y)) |k| k.spot.touch else 0;
     }
     fn pad(p: *const Player) ?wire.Item {
         const g = p.pageAt(p.at) orelse return null;
@@ -679,7 +688,7 @@ test "a trackpad takes the touches on it, but not a swipe along the bottom of mo
     var b: [100]u8 = undefined;
     const pad = r.put(wire.make.page(&b, .{ .name = 9 }, &.{.{ .face = r.face(236, 292, 1), .x = 2, .y = 2, .motion = .{ .pad = true } }}));
     r.show(0, 0, &.{pad});
-    try testing.expect(r.p.padPage() and r.p.forPad(100, 285) and !r.p.forPad(100, 300));
+    try testing.expect(r.p.owner() == .trackpad and r.p.forPad(100, 285) and !r.p.forPad(100, 300));
     r.show(1, 0, &.{ pad, r.page(1, 1, .{}) });
     try testing.expect(r.p.forPad(100, 100) and !r.p.forPad(100, 285));
 }
@@ -701,6 +710,18 @@ test "without tally nothing moves by itself, and a long rest opens the first pag
     r.p.wake(200_000_000);
     try testing.expectEqual(0, r.p.at);
     try testing.expectEqual(0, r.p.scrolls[2].pos);
+}
+test "a gamepad has the whole page, and tells the item under the finger" {
+    const r = try Rig.init();
+    defer r.deinit();
+    var b: [200]u8 = undefined;
+    const held: wire.Motion = .{ .held = true };
+    const page = r.put(wire.make.page(&b, .{ .name = 9, .bar = 0 }, &.{ .{ .face = r.face(120, 160, 1), .x = 0, .y = 160, .touch = 1, .motion = held }, .{ .face = r.face(120, 160, 2), .x = 120, .y = 0, .touch = 4, .motion = held } }));
+    r.show(0, 0, &.{page});
+    try testing.expectEqual(.gamepad, r.p.owner());
+    try testing.expectEqual(1, r.p.zone(0, 319));
+    try testing.expectEqual(4, r.p.zone(239, 0));
+    try testing.expectEqual(0, r.p.zone(0, 0));
 }
 test "draws the faces of the pages near before a swipe needs them" {
     const r = try Rig.init();

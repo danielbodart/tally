@@ -241,6 +241,10 @@ func TestPages(t *testing.T) {
 	if len(p.Items) != 2 || p.Items[0].Motion != wire.Pad || p.Items[1].Y != 240 || p.Height != 294 {
 		t.Errorf("trackpad %+v", p)
 	}
+	p, _ = r.one(view.Page{Name: 2, Title: "Gamepad", Gamepad: true, Items: []view.Item{{ID: 7, W: 120, H: 160, Cap: "A"}}})
+	if len(p.Items) != 1 || p.Items[0].Motion != wire.Held || p.Items[0].Touch != 7 || p.Bar != 0 {
+		t.Errorf("gamepad %+v", p)
+	}
 	if _, ok := r.book(view.Book{}); ok {
 		t.Error("a book with no page")
 	}

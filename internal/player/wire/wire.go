@@ -42,6 +42,7 @@ const (
 	TypeWant    Type = 0x02
 	TypeEvent   Type = 0x03
 	TypePointer Type = 0x04
+	TypeTilt    Type = 0x05
 
 	TypeRoot     Type = 0x81
 	TypePart     Type = 0x82
@@ -63,6 +64,7 @@ const (
 	CapHardKeys                  // keys beside the screen
 	CapIR                        // an infrared transmitter
 	CapVibrate
+	CapTilt // a sensor that tells how the player is held
 )
 
 // Hello is what a player sends when its session starts, each second while
@@ -131,6 +133,20 @@ type Pointer struct {
 	Millis  uint16 // the time on the player
 }
 
+// Tilt is the state of a gamepad: a page with items that have the Motion
+// Held. It has no totals: the newest one tells all. A player sends it at
+// once for a key or a finger, and each 20 ms at most while the tilt changes.
+// The last one goes four times, as a Pointer does.
+type Tilt struct {
+	Seq   uint16
+	Keys  uint16 // the KeyHeld keys that are down: bit 0 is the first one in Keys
+	Touch byte   // the Touch of the item under the finger, or 0
+	// Right, Up and Out tell how far the right side, the top and the front of
+	// the player point up, in 1/1000 of the gravity. All 0 is not known: the
+	// player stopped.
+	Right, Up, Out int16
+}
+
 // Root names the newest Book. tally sends it when the book changes, as an
 // answer to a Hello, and each second.
 type Root struct {
@@ -171,6 +187,7 @@ func (Hello) kind() Type    { return TypeHello }
 func (Want) kind() Type     { return TypeWant }
 func (Event) kind() Type    { return TypeEvent }
 func (Pointer) kind() Type  { return TypePointer }
+func (Tilt) kind() Type     { return TypeTilt }
 func (Root) kind() Type     { return TypeRoot }
 func (Part) kind() Type     { return TypePart }
 func (Ack) kind() Type      { return TypeAck }
@@ -203,6 +220,14 @@ func (m Event) data(b []byte) []byte {
 func (m Pointer) data(b []byte) []byte {
 	b = append(le.AppendUint16(b, m.Seq), m.Buttons, m.Taps, m.Holds)
 	for _, v := range [...]uint16{m.X, m.Y, m.Wheel, m.Millis} {
+		b = le.AppendUint16(b, v)
+	}
+	return b
+}
+
+func (m Tilt) data(b []byte) []byte {
+	b = append(le.AppendUint16(le.AppendUint16(b, m.Seq), m.Keys), m.Touch)
+	for _, v := range [...]uint16{uint16(m.Right), uint16(m.Up), uint16(m.Out)} {
 		b = le.AppendUint16(b, v)
 	}
 	return b
@@ -244,7 +269,7 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 		return 0, Part{frame[1], frame[2], frame[3], frame[4:]}, nil
 	}
 	d := frame[2:]
-	size := map[Type]int{TypeHello: 12, TypeWant: 7, TypeEvent: 12, TypePointer: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
+	size := map[Type]int{TypeHello: 12, TypeWant: 7, TypeEvent: 12, TypePointer: 13, TypeTilt: 11, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
 	t := Type(frame[0])
 	if n, ok := size[t]; !ok || len(d) != n {
 		return 0, nil, ErrFrame
@@ -259,6 +284,9 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 		m = Event{d[0], d[1], Kind(d[2]), le.Uint16(d[3:]), id(5), d[9], le.Uint16(d[10:])}
 	case TypePointer:
 		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
+	case TypeTilt:
+		at := func(i int) int16 { return int16(le.Uint16(d[i:])) }
+		m = Tilt{le.Uint16(d), le.Uint16(d[2:]), d[4], at(5), at(7), at(9)}
 	case TypeRoot:
 		m = Root{d[0], id(1), d[5]}
 	case TypeAck:

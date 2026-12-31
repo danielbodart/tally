@@ -9,8 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KEY = bytes(range(16))  # of the remote and tally
 UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
 PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD, FOUND = 1, 2, 3, 4, 5, 6, 7
-BLINK, LAP, HOLDABLE, PAD = 1, 2, 4, 8
-SHORT, LONG, REPEATS = 1, 2, 4
+BLINK, LAP, HOLDABLE, PAD, HELD = 1, 2, 4, 8, 16
+SHORT, LONG, REPEATS, KEY_HELD = 1, 2, 4, 8
 
 
 def fnv(b):
@@ -68,7 +68,7 @@ class Tally(threading.Thread):
         self.port, self.peer = self.sock.getsockname()[1], None
         self.session, self.gen, self.book, self.next = 7, 0, None, 1
         self.known, self.sessions, self.hello = None, [], None
-        self.events, self.pointers, self.buzzes = [], [], 0
+        self.events, self.pointers, self.tilts, self.buzzes = [], [], [], 0
         self.muted, self.acks, self.closed = False, True, False
         self.secure = secure.Secure(KEY)
         self.frames = [0, 0, 0, 0]  # the frames and the bytes to tally, then to the remote
@@ -169,6 +169,8 @@ class Tally(threading.Thread):
             self.send(0x83, bytes([self.next]))
         elif kind == 4:
             self.pointers.append(struct.unpack("<HBBBHHHH", d))  # seq, buttons, taps, holds, x, y, wheel, millis
+        elif kind == 5:
+            self.tilts.append(struct.unpack("<HHBhhh", d))  # seq, keys, touch, right, up, out
 
     def keys(self):
         return [(k, code) for k, code, _, _ in self.events if k <= RELEASE]
@@ -207,7 +209,7 @@ class Remote:
         chip = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/"
         self.source = path("root/" + chip + "powersource")
         for f, v in {chip + "powersource": "battery" if battery else "usb", chip + "vbat": "4.05 0x0290", "sys/power/state": "", "dev/drv2605": "",
-                     "sys/bus/i2c/devices/1-0019/xyz": "160 364 -1000", "proc/uptime": "11563.37 52477.74",
+                     "sys/bus/i2c/devices/1-0019/xyz": "160 364 -1000", "sys/bus/i2c/devices/1-0019/data_rate": "", "proc/uptime": "11563.37 52477.74",
                      "proc/meminfo": "MemTotal: 61000 kB\nMemAvailable: 44032 kB", "mnt/data/x": "",
                      "sys/class/backlight/ap3156_backlight/brightness": "", "sys/class/leds/tps6507x:white/brightness": "", "sys/class/input/event2/device/inhibited": "",
                      "sys/bus/i2c/devices/1-0034/time": "1000", "sys/bus/i2c/devices/1-0034/wakeup_event": event}.items():
@@ -337,7 +339,7 @@ def first(t, r):
     r.wait("tally: gone" if t.muted else "tally: connected")
     r.shot("waiting")
     started(t, r)
-    assert t.hello[:4] == (3, 15, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
+    assert t.hello[:4] == (3, 31, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
     px = r.shot()
     assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
 
@@ -501,6 +503,50 @@ def pad(t, r):
     r.key(EXIT)
     r.wait(lambda: t.keys() == [(PRESS, EXIT)])
     assert not t.touches()
+
+
+def gamepad(t, r):
+    """Two keys at the same time, a finger, the tilt, and nothing that stays down at the end."""
+    b = t.blocks
+    page = b.page(9, "title-trackpad", [("pad", 2, 2, 3, HELD, None)], 320, 0)
+    show = lambda: t.show(b.book([page], [(EXIT, SHORT, 0, 0, 0, 0), (UP, KEY_HELD, 0, 0, 0, 0), (OK, KEY_HELD, 0, 0, 0, 0)]))
+    rates = lambda: r.file("root/sys/bus/i2c/devices/1-0019/data_rate")
+    show()
+    r.wait(lambda: t.tilts and t.tilts[-1][1:] == (0, 0, 364, 160, 1000))
+    with open(os.path.join(r.folder, "root/sys/bus/i2c/devices/1-0019/xyz"), "w") as f:
+        f.write("-500 -800 0\n")
+    r.wait(lambda: all(abs(a - w) < 10 for a, w in zip(t.tilts[-1][3:], (-800, -500, 0))))
+    r.send(0, (1, UP, 1))
+    r.wait(lambda: t.tilts[-1][1] == 1)
+    r.send(0, (1, OK, 1))
+    r.wait(lambda: t.tilts[-1][1] == 3)
+    r.send(0, (1, UP, 0))
+    r.wait(lambda: t.tilts[-1][1] == 2)
+    r.finger(120, 120, True)
+    r.wait(lambda: t.tilts[-1][2] == 3)
+    n = len(t.tilts)
+    time.sleep(0.4)
+    assert len(t.tilts) - n <= 4, "a remote that is still sends all the time"
+    assert rates() == b"0x50", rates()
+    r.key(EXIT)
+    r.wait(lambda: t.keys() == [(PRESS, EXIT)])
+    t.show(t.pages())
+    r.wait(lambda: t.tilts[-1][1:] == (0, 0, 0, 0, 0))
+    r.wait("gamepad left")
+    assert rates() == b"0x30" and not t.touches() and not r.pulses(), (rates(), r.pulses())
+
+
+def gamepad_dark(t, r):
+    """The display stays on for the time of a pause, and goes off with all keys up."""
+    b = t.blocks
+    t.show(b.book([b.page(9, "title-trackpad", [("pad", 2, 2, 3, HELD, None)], 320, 0)], [(OK, KEY_HELD, 0, 0, 0, 0)]))
+    r.wait(lambda: t.tilts)
+    start = time.monotonic()
+    r.send(0, (1, OK, 1))
+    r.wait(lambda: t.tilts[-1][1] == 1)
+    r.wait("display off", 15)
+    assert time.monotonic() - start > 2.8, "the display goes off too soon"
+    r.wait(lambda: t.tilts[-1][1:] == (0, 0, 0, 0, 0))
 
 
 def keys(t, r):
@@ -824,7 +870,7 @@ def signal(t, r):
 SHORT_IDLE = {"idle": 2000}
 ON_BATTERY = {**SHORT_IDLE, "battery": True}
 CASES = {first: {}, paired: {}, known: {"key": b"TRK1" + KEY + struct.pack("<I", 7)}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
-         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
+         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: {"idle": 1000}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
          rest: {}, crash: {"limit": -2000}, signal: {}}
 

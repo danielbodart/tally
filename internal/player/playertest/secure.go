@@ -74,7 +74,7 @@ func (s *Secure) Send(frame []byte) error {
 		s.send, s.receive = nil, nil
 	}
 	s.last = now
-	if s.asked.IsZero() && wire.Type(frame[0]) != wire.TypePointer {
+	if s.asked.IsZero() && wire.Type(frame[0]) != wire.TypePointer && wire.Type(frame[0]) != wire.TypeTilt {
 		s.asked = s.clk.Now()
 		if s.send == nil {
 			s.open()

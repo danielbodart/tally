@@ -91,8 +91,16 @@ func (d *drawer) step(s view.StepRow, w, h int, ring ring) drawing {
 	return drawing{svg: d.r.Step(s, max(1, w-2*inset), max(1, h-2*inset), ring.part), w: w, h: h, x: at, y: at}
 }
 
-// cap draws a small key with a text.
-func (d *drawer) cap(v view.Item) drawing {
+// cap draws a small key with a text. turned is for a player that a person
+// holds with its top to the right.
+func (d *drawer) cap(v view.Item, turned bool) drawing {
+	at := func(w, h int, body string) drawing { return svg(w, h, body) }
+	if turned {
+		v.W, v.H = v.H, v.W
+		at = func(w, h int, body string) drawing {
+			return svg(h, w, `<g transform="matrix(0 -1 1 0 0 `+n(float64(w))+`)">`+body+`</g>`)
+		}
+	}
 	idle, _ := d.r.Layout.Colors.Tone("idle")
 	bg, ink := idle.BG, idle.Label
 	w, h := float64(v.W), float64(v.H)
@@ -107,7 +115,7 @@ func (d *drawer) cap(v view.Item) drawing {
 	}
 	body := rect(capGap, capGap, w-2*capGap, h-2*capGap, capRadius, fill(bg)) +
 		d.centred(v.Cap, w/2, h/2+size*0.35, size, weight, ink)
-	return svg(v.W, v.H, body)
+	return at(v.W, v.H, body)
 }
 
 // title draws the words at the bottom of the screen.

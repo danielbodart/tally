@@ -29,11 +29,25 @@ pub fn field(s: []const u8, name: []const u8) ?u32 {
     var it = std.mem.tokenizeAny(u8, s[at + name.len ..], ": \n");
     return std.fmt.parseInt(u32, it.next() orelse return null, 10) catch null;
 }
-/// Where the dot of the spirit level is, from the middle. The sensor sits a quarter turn away from the screen.
+/// Reads the motion sensor: x, y and z, about 1000 for the gravity. All 0 if it does not answer.
+pub fn sensor(p: Power) [3]i32 {
+    var b: [40]u8 = undefined;
+    var it = std.mem.tokenizeScalar(u8, p.get("/sys/bus/i2c/devices/1-0019/xyz", &b), ' ');
+    var v: [3]i32 = undefined;
+    for (&v) |*x| x.* = std.fmt.parseInt(i32, it.next() orelse "0", 10) catch 0;
+    return v;
+}
+/// How far the right side, the top and the front of the remote point up. The sensor sits a quarter turn away
+/// from the screen. Change a sign here if a direction is wrong.
+pub fn turned(v: [3]i32) [3]i32 {
+    return .{ v[1], v[0], -v[2] };
+}
+/// Where the dot of the spirit level is, from the middle.
 pub fn bubble(v: [3]i32, reach: i32) [2]i32 {
+    const right, const up, _ = turned(v);
     return .{
-        std.math.clamp(@divTrunc(v[1] * reach, 1024), -reach, reach),
-        std.math.clamp(@divTrunc(-v[0] * reach, 1024), -reach, reach),
+        std.math.clamp(@divTrunc(right * reach, 1024), -reach, reach),
+        std.math.clamp(@divTrunc(-up * reach, 1024), -reach, reach),
     };
 }
 
@@ -75,8 +89,7 @@ pub const Info = struct {
     /// Reads the tilt each time and the rest once a second.
     pub fn update(i: *Info, t: i64) void {
         var b: [1500]u8 = undefined;
-        var it = std.mem.tokenizeScalar(u8, i.power.get("/sys/bus/i2c/devices/1-0019/xyz", &b), ' ');
-        for (&i.xyz) |*v| v.* = std.fmt.parseInt(i32, it.next() orelse "0", 10) catch 0;
+        i.xyz = sensor(i.power);
         if (i.read_at) |at| if (t - at < 1_000_000) return;
         i.read_at = t;
         i.memory_mb = if (field(i.power.get("/proc/meminfo", &b), "MemAvailable")) |kb| kb / 1024 else null;

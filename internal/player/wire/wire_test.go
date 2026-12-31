@@ -22,6 +22,7 @@ var (
 		Want{Ref: 21, ID: 0x11223344, First: 20, Count: 16},
 		Event{Seq: 7, Age: 3, Kind: Tap, Code: 0x0162, Page: 0xa1b2c3d4, Touch: 12, Millis: 0x0f0e},
 		Pointer{Seq: 0x0201, Buttons: 1, Taps: 4, Holds: 5, X: 0x0706, Y: 0x0908, Wheel: 0xffff, Millis: 0x0d0c},
+		Tilt{Seq: 0x0201, Keys: 0x0403, Touch: 5, Right: 0x0706, Up: -2, Out: 0x0b0a},
 		Root{Gen: 6, Book: 0x55667788, Next: 10},
 		Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte{1, 2, 3, 4}},
 		Ack{Next: 11},

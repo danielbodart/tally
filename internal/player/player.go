@@ -28,8 +28,8 @@ type Vectors interface {
 }
 
 // Input is what a person does on the player, or a change of the link: a
-// module.Touch, a module.Key, a module.Pointer or a Found, or a link.Connected,
-// link.Battery, link.Lost, link.WrongVersion or link.Dropped.
+// module.Touch, a module.Key, a module.Pointer, a module.Tilt or a Found, or
+// a link.Connected, link.Battery, link.Lost, link.WrongVersion or link.Dropped.
 type Input any
 
 // Found tells that a person ended the alert of Find.
@@ -151,6 +151,10 @@ func (p *Player) draw() {
 func (p *Player) input(o link.Output) {
 	if m, ok := o.(link.Pointer); ok {
 		p.out(module.Pointer{X: m.X, Y: m.Y, Wheel: m.Wheel, Taps: m.Taps, Holds: m.Holds, Buttons: m.Buttons})
+		return
+	}
+	if m, ok := o.(link.Tilt); ok {
+		p.out(module.Tilt{Keys: m.Keys, Touch: m.Touch, Right: int(m.Right), Up: int(m.Up), Out: int(m.Out)})
 		return
 	}
 	e, ok := o.(link.Event)

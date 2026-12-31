@@ -348,6 +348,11 @@ pub const Link = struct {
         return (wire.Keys.parse(l.store.get(l.keys) orelse return null) orelse return null).find(code);
     }
 
+    /// The bit of a hard key in the Tilt of a gamepad.
+    pub fn heldBit(l: *const Link, code: u16) ?u4 {
+        return (wire.Keys.parse(l.store.get(l.keys) orelse return null) orelse return null).heldBit(code);
+    }
+
     /// Does what is due at this time.
     pub fn step(l: *Link, t: i64) void {
         if (l.waiting > 0) {

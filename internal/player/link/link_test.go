@@ -246,6 +246,28 @@ func TestPointerTotals(t *testing.T) {
 	}
 }
 
+// The newest state of a gamepad wins: an older one that comes later does
+// nothing.
+func TestTiltIsTheNewest(t *testing.T) {
+	r := newRig(t, 11, faults(0.15))
+	r.until("connected", func() bool { return len(r.outs) > 0 })
+	const n = 300
+	for i := range n {
+		r.player.Tilt(wire.Tilt{Up: int16(i + 1)})
+		r.clk.Advance(5 * time.Millisecond)
+	}
+	r.clk.Advance(time.Second)
+	got := outputs[link.Tilt](r)
+	if len(got) < n/2 || len(got) == n {
+		t.Errorf("%d of %d states", len(got), n)
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i].Up <= got[i-1].Up {
+			t.Fatalf("%d comes after %d", got[i].Up, got[i-1].Up)
+		}
+	}
+}
+
 // The player starts again: it gets the book again, and its events start
 // from their new numbers.
 func TestPlayerStartsAgain(t *testing.T) {

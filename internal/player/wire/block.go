@@ -86,6 +86,9 @@ const (
 	// Pad is a trackpad: it gives Pointer messages and no Event, and it
 	// takes the swipe and the scroll.
 	Pad
+	// Held makes the page a gamepad. The Tilt messages tell which item has the
+	// finger, and there is no Event. The page has no swipe and no scroll.
+	Held
 )
 
 // Item is a face at a place on a page.
@@ -138,6 +141,9 @@ const (
 	KeyLong
 	// KeyRepeats: KeyRepeat while the key is down, and KeyRelease at the end.
 	KeyRepeats
+	// KeyHeld: on the page of a gamepad, the Tilt messages tell if the key is
+	// down, and there is no Event. At most 16 keys have it.
+	KeyHeld
 )
 
 // Key is one hard key.
