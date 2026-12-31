@@ -104,7 +104,7 @@ func TestARemoteOfTheDaemon(t *testing.T) {
 	logged("sofa: the remote is awake, battery 40%, on power")
 	stop()
 	<-done
-	logged("sofa: the remote is silent: it sleeps, or its cable is out")
+	logged("sofa: no link: the remote sleeps, is off or is out of reach")
 	f.sigs <- syscall.SIGTERM
 	if c := <-code; c != 0 {
 		t.Errorf("code %d: %s", c, f.stderr.text())

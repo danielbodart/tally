@@ -105,7 +105,9 @@ func OpenGamepad(p Pad, log func(string), show func(view.Book)) module.Session {
 		s.keys = append(s.keys, k.code)
 	}
 	s.keys = append(s.keys, padCentre)
-	book := view.Book{Pages: []view.Page{{Name: 1, Title: "Gamepad", Gamepad: true}}, Keys: []view.HardKey{{Code: core.KeyBack, Short: true}}}
+	// Power has no function: its short press can switch the room off, and in
+	// a game a thumb is near it. Exit and then Power still work.
+	book := view.Book{Pages: []view.Page{{Name: 1, Gamepad: true}}, Keys: []view.HardKey{{Code: core.KeyBack, Short: true}, {Code: core.KeyPower}}}
 	for _, code := range s.keys {
 		book.Keys = append(book.Keys, view.HardKey{Code: code, Held: true})
 	}

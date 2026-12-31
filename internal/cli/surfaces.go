@@ -161,7 +161,7 @@ func (m *remote) input(in player.Input) {
 	case link.Battery:
 		m.log("the remote is awake" + battery(in.Percent, in.OnPower))
 	case link.Lost:
-		m.log("the remote is silent: it sleeps, or its cable is out")
+		m.log(engine.NoLink)
 		m.feed(engine.PlayerLost{})
 	case player.Found:
 		m.feed(engine.PlayerFound{})

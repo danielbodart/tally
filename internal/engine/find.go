@@ -12,12 +12,16 @@ import (
 // core.SurfaceFind. It runs until a person has the player, so its key
 // shows that it runs, as for each other action. A second press ends it.
 
+// NoLink tells why a player is not there, as well as tally knows it.
+const NoLink = "no link: the remote sleeps, is off or is out of reach"
+
 // findFor is the longest time of an alert.
 const findFor = time.Minute
 
 var (
-	notThere = core.Result{Code: 1, Stderr: "the remote sleeps"}
-	notFound = core.Result{Code: 1, Stderr: "nobody found it"}
+	noLink       = core.Result{Code: 1, Stderr: NoLink}
+	startedAgain = core.Result{Code: 1, Stderr: "the remote started again"}
+	notFound     = core.Result{Code: 1, Stderr: "nobody found it"}
 )
 
 // alert is an alert that runs, and the action that waits for its end.
@@ -39,7 +43,7 @@ func (p *player) find(a *alert) {
 		p.endFind(core.Result{})
 		a.end(core.Result{})
 	case !p.there:
-		a.end(notThere)
+		a.end(noLink)
 	default:
 		p.alert = a
 		a.limit = p.e.after(findFor, func() { p.findEnded(a, notFound) })

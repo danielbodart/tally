@@ -167,7 +167,7 @@ func (p *player) book() view.Book {
 	}
 	for n, pg := range p.pages() {
 		b.Pages = append(b.Pages, pg.view())
-		if n == 0 && p.progress.on {
+		if n == 0 && p.working() {
 			// Beside the sources, so that it slides in from there.
 			b.Pages = append(b.Pages, p.progressView())
 		}
@@ -186,7 +186,11 @@ func (p *player) input(ev any) {
 		p.endFind(core.Result{})
 	case PlayerConnected, PlayerLost:
 		_, p.there = ev.(PlayerConnected)
-		p.endFind(notThere) // a player that started again does not know it
+		if p.there {
+			p.endFind(startedAgain) // it does not know the alert
+		} else {
+			p.endFind(noLink)
+		}
 		p.nav.stop()
 		p.closeApp()
 		p.show()

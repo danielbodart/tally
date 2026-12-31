@@ -25,7 +25,8 @@ func TestFind(t *testing.T) {
 		{"a person has it", func(p *playerRig, _ int) { p.feed(PlayerFound{}) }, ""},
 		{"the key again", func(p *playerRig, key int) { pressKey(p.rig, key); p.advance(sameMoment) }, ""},
 		{"nobody", func(p *playerRig, _ int) { p.advance(findFor) }, "nobody found it"},
-		{"the remote goes", func(p *playerRig, _ int) { p.feed(PlayerLost{}) }, "the remote sleeps"},
+		{"the remote goes", func(p *playerRig, _ int) { p.feed(PlayerLost{}) }, NoLink},
+		{"the remote starts again", func(p *playerRig, _ int) { p.feed(PlayerConnected{}) }, "the remote started again"},
 	} {
 		for key, kind := range []string{"an action", "a task"} {
 			t.Run(c.name+", "+kind, func(t *testing.T) {

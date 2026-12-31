@@ -100,7 +100,7 @@ func (m padModule) Input(in any) bool {
 func (m padModule) Provides() module.Provides {
 	return module.Provides{Apps: []module.App{
 		{Name: "x.pad", Needs: core.Caps{Touch: true}, Open: func(_ module.Host, show func(view.Book)) (module.Session, error) {
-			show(view.Book{Pages: []view.Page{{Name: 1, Title: "Pad", Pad: true}}, Keys: []view.HardKey{{Code: core.KeyBack, Short: true}}})
+			show(view.Book{Pages: []view.Page{{Name: 1, Title: "Pad", Pad: true}}, Keys: []view.HardKey{{Code: core.KeyBack, Short: true}, {Code: core.KeyOK}}})
 			m.add("open")
 			return m, nil
 		}},
@@ -384,8 +384,8 @@ func TestPlayerApp(t *testing.T) {
 		}
 	}
 	open()
-	// OK is the button of the mouse; Info stays with the surface.
-	if p.hard(core.KeyOK) != nil || p.hard(core.KeyBack) == nil || p.hard(core.KeyExit) == nil || p.hard(358) == nil {
+	// The app takes OK, with no function; Info stays with the surface.
+	if k := p.hard(core.KeyOK); k == nil || *k != (view.HardKey{Code: core.KeyOK}) || p.hard(core.KeyBack) == nil || p.hard(core.KeyExit) == nil || p.hard(358) == nil {
 		t.Errorf("hard keys %+v", p.book().Keys)
 	}
 	p.ran()
@@ -396,7 +396,7 @@ func TestPlayerApp(t *testing.T) {
 	p.ran("louder")
 	turn := p.book().Turn
 	p.key("exit", module.KeyPress)
-	did("close")
+	did("{Code:352 Kind:1}", "close")
 	closed(1)
 	if p.book().Turn != turn+1 {
 		t.Error("the end of the app does not turn the page")

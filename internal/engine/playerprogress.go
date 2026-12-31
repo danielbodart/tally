@@ -22,7 +22,6 @@ const (
 
 // progress is the page "Progress" of one player.
 type progress struct {
-	on bool
 	// back is the name of the page to show at the end, when the player
 	// opened the page by itself.
 	back byte
@@ -30,10 +29,12 @@ type progress struct {
 	mine *press
 }
 
+// working tells that the work queue shows, and so the page is there.
+func (p *player) working() bool { return len(p.e.work.shown().entries) > 0 }
+
 // followWork shows each change of the work queue.
 func (p *player) followWork() {
-	p.progress.on = len(p.e.work.shown().entries) > 0
-	if !p.progress.on && p.open == progressPage {
+	if !p.working() && p.open == progressPage {
 		p.open = p.progress.back
 	}
 	p.show()
@@ -47,7 +48,7 @@ func (p *player) follow(pr *press, from byte) {
 		return
 	}
 	g.mine = pr
-	if p.cfg.ProgressPage || !g.on || p.app != nil {
+	if p.cfg.ProgressPage || !p.working() || p.app != nil {
 		return
 	}
 	if p.open != progressPage {

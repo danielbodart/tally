@@ -139,8 +139,11 @@ func TestTheButtons(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", c.name, s, c.want)
 		}
 	}
-	if len(r.book.Keys) > 17 {
-		t.Errorf("%d keys do not fit the bits of a Tilt", len(r.book.Keys))
+	if len(r.Session.(*gamepad).keys) > 16 {
+		t.Error("the keys do not fit the bits of a Tilt")
+	}
+	if !slices.Contains(r.book.Keys, view.HardKey{Code: core.KeyPower}) {
+		t.Error("Power has a function")
 	}
 	// The zones, as the person sees them, fill the screen.
 	area := 0

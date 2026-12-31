@@ -312,7 +312,7 @@ func TestARemoteInTheRoom(t *testing.T) {
 	r.remote.Open(1)
 	r.remote.Touch(wire.Tap, 3)
 	r.until("the gamepad", func() bool { p, _ := r.remote.Shown(); return len(p) == 1 && len(p[0].Items) == 4 && p[0].Bar == 0 })
-	if slices.ContainsFunc(r.remote.Keys(), func(k wire.Key) bool { return k.Code == 116 }) {
+	if slices.ContainsFunc(r.remote.Keys(), func(k wire.Key) bool { return k.Code == 116 && k.Flags != 0 }) {
 		t.Error("Power acts in the gamepad")
 	}
 	r.until("OK", func() bool {
@@ -409,7 +409,7 @@ func TestTheDeckFindsTheRemote(t *testing.T) {
 	r.until("the remote is silent", func() bool { return r.clk.Now().Sub(from) > link.Silence+time.Second })
 	r.push(key)
 	r.until("it fails", step(view.StepFailed))
-	if !r.logged("the remote sleeps") {
+	if !r.logged(engine.NoLink) {
 		t.Error("the log does not tell why")
 	}
 }

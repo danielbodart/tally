@@ -18,9 +18,10 @@ type trackpad struct {
 // OpenTrackpad opens the trackpad for a target. Its end does not close the
 // target.
 func OpenTrackpad(t Target, show func(view.Book)) module.Session {
-	// OK and Menu are the mouse buttons: they come in the Pointer.
+	// OK and Menu are the mouse buttons, and Up and Down the wheel. They come
+	// in the Pointer, so here they have no function.
 	show(view.Book{Pages: []view.Page{{Name: 1, Title: "Trackpad", Pad: true}},
-		Keys: []view.HardKey{{Code: core.KeyBack, Short: true}}})
+		Keys: []view.HardKey{{Code: core.KeyBack, Short: true}, {Code: core.KeyOK}, {Code: core.KeyMenu}, {Code: core.KeyUp}, {Code: core.KeyDown}}})
 	return &trackpad{target: t}
 }
 

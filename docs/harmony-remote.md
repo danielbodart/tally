@@ -24,7 +24,7 @@ These parts run on one remote, a Harmony Ultimate One:
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
 - A gamepad with the tilt as its stick, in the simulation. See [The gamepad](#the-gamepad). Nobody tried it on the real remote.
-- Vibration for a tap, a hold and a source that is live.
+- Vibration for a tap and a hold, and for a press that failed.
 - The "find me" alert, in the simulation. See [Find the remote](#find-the-remote).
 
 The remote can start the program by itself, with a fallback to the last good version. See [The start from flash](#the-start-from-flash).
@@ -320,7 +320,8 @@ The action `surface.find` helps you to find a remote that is lost in the room. I
 - To end it, touch the remote, press one of its keys or lift it. That touch or key does nothing else.
 - You can also press the key again.
 - After 60 s, the press fails with "nobody found it".
-- In deep sleep the remote has no link. The press then fails at once with "the remote sleeps". A cable that is out gives the same text.
+- In deep sleep the remote has no link. The press then fails at once with "no link: the remote sleeps, is off or is out of reach".
+- If the remote starts again during the alert, the press fails with "the remote started again".
 - The alert is a press as each other: with `theme.strip.progress`, it takes the work queue. So it stops a press that runs, and a new press with steps stops it.
 
 The sensor also feels the vibration. So the remote looks for a lift only between two pulses, from 0.1 s after a pulse. This is not tested on a real remote.
