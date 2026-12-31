@@ -506,6 +506,33 @@ func advanceUntil(g *rig, res <-chan core.Result) core.Result {
 	}
 }
 
+// The projector came on by an earlier press, and it is not on the bus
+// while it warms up. A second cec.on waits for it. For a device that is
+// off when it is not on the bus, cec.on fails at once.
+func TestOnWaitsForADeviceThatWarmsUpOffTheBus(t *testing.T) {
+	g := newRig(t, true)
+	g.up()
+	g.bus.Leave(0)
+	res := make(chan core.Result, 1)
+	g.h.Do(core.ActionRef{Name: cec.On, Args: []string{"projector"}}, func(r core.Result) { res <- r })
+	g.h.Settle()
+	for range 5 {
+		g.h.Advance(cec.ConfirmEvery)
+	}
+	select {
+	case r := <-res:
+		t.Fatalf("ended while it warms up: %+v", r)
+	default:
+	}
+	g.bus.Place(0, cectest.Device{Path: "0.0.0.0", Power: "on"})
+	if r := advanceUntil(g, res); r.Failed() {
+		t.Errorf("%+v", r)
+	}
+	if r := g.run(cec.On, "switch"); !r.Failed() || !strings.Contains(r.Stderr, "is not on the CEC bus") {
+		t.Errorf("the switch: %+v", r)
+	}
+}
+
 // A device that does not turn on fails cec.on after ConfirmOnFor, with
 // the state that it kept.
 func TestOnFailsWhenTheDeviceStaysOff(t *testing.T) {

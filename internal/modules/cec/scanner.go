@@ -665,6 +665,12 @@ func (a deviceAction) Do(ctx context.Context, x core.Exec, args []string) core.R
 		}) {
 			return ctx.Err()
 		}
+		// It came on by an earlier command, and is not on the bus while it
+		// warms up: confirm waits for it.
+		warms := a.op == SendImageViewOn && d.Absent == StateWarming
+		if la < 0 && warms {
+			return nil
+		}
 		if la < 0 {
 			return errors.New(d.ID + " (" + d.Path + ") is not on the CEC bus")
 		}
@@ -676,7 +682,7 @@ func (a deviceAction) Do(ctx context.Context, x core.Exec, args []string) core.R
 			c = Command{Op: SendKey, To: la, Key: "power-on"}
 		}
 		acked, err := s.send(ctx, gen, c)
-		if err == nil && !acked {
+		if err == nil && !acked && !warms {
 			return errors.New(d.ID + " did not take the message: it is not on the CEC bus")
 		}
 		return err
