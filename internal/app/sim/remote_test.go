@@ -3,6 +3,8 @@ package sim
 import (
 	"bytes"
 	"context"
+	"os"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -174,6 +176,7 @@ type avRoom struct {
 	deck   *deckTape
 	sofa   *shown
 	remote *playertest.Player
+	sleep  func() // stops the remote
 	ras    *raster.Rasterizer
 
 	mu   sync.Mutex
@@ -181,7 +184,10 @@ type avRoom struct {
 }
 
 // newAVRoom makes the room. All is off, and the Denon has this input.
-func newAVRoom(t *testing.T, denonInput string) *avRoom {
+func newAVRoom(t *testing.T, denonInput string) *avRoom { return newAVRoomWith(t, denonInput, "") }
+
+// newAVRoomWith has another key in the place of Lights, if it is not "".
+func newAVRoomWith(t *testing.T, denonInput, key string) *avRoom {
 	t.Helper()
 	r := &avRoom{t: t, clk: clock.NewFake(time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))}
 	r.room = New(Options{Clock: r.clk, Timings: testTimings(), Log: r.log})
@@ -197,7 +203,12 @@ func newAVRoom(t *testing.T, denonInput string) *avRoom {
 		denon.New(denon.Options{Dial: func(string, int, func(string)) denon.Conn { return dialDirect(r.room) }}),
 		cec.New(d.CEC), ir.New(d.IR), hid.New(hid.LogOnly()))
 	must(err)
-	cfg, err := config.Load("../../../examples/avdeck/layout.json", mods)
+	layout, err := os.ReadFile("../../../examples/avdeck/layout.json")
+	must(err)
+	if key != "" {
+		layout = regexp.MustCompile(`\{"id": "Lights".*\}`).ReplaceAll(layout, []byte(key))
+	}
+	cfg, err := config.Parse(layout, mods)
 	must(err)
 	m, err := textwidth.New()
 	must(err)
@@ -205,8 +216,13 @@ func newAVRoom(t *testing.T, denonInput string) *avRoom {
 	must(err)
 	net := playertest.NewNet(r.clk, 3, playertest.Faults{Loss: 0.1, Repeat: 0.1, Delay: 2 * time.Millisecond, Jitter: 5 * time.Millisecond})
 	r.sofa = &shown{Player: player.New(render.Renderer{M: m, Layout: cfg.Theme}, r.ras, secure.New(playertest.Cable(net.Tally(), "the cable"), &playertest.Memory{}, r.clk, r.log), r.clk, func(in player.Input) {
-		if _, ok := in.(link.Connected); ok {
+		switch in.(type) {
+		case link.Connected:
 			in = engine.PlayerConnected{}
+		case link.Lost:
+			in = engine.PlayerLost{}
+		case player.Found:
+			in = engine.PlayerFound{}
 		}
 		r.eng.FeedPlayer("sofa", in)
 	}, r.log)}
@@ -219,7 +235,9 @@ func newAVRoom(t *testing.T, denonInput string) *avRoom {
 	var running sync.WaitGroup
 	r.eng.Start()
 	running.Go(func() { r.sofa.Run(ctx) })
-	running.Go(func() { r.remote.Run(ctx) })
+	awake, sleep := context.WithCancel(ctx)
+	r.sleep = sleep
+	running.Go(func() { r.remote.Run(awake) })
 	t.Cleanup(func() { r.eng.Stop(); stop(); running.Wait(); _ = r.room.Close() })
 	return r
 }
@@ -337,6 +355,44 @@ func TestNoSourceIsLiveOnTheWay(t *testing.T) {
 				t.Errorf("on with the input of the PC: %v; the PC showed LIVE: %v", between, flash)
 			}
 		})
+	}
+}
+
+// A key of the deck finds the remote: it buzzes until a person has it, or
+// the key is pressed again. A remote that sleeps cannot.
+func TestTheDeckFindsTheRemote(t *testing.T) {
+	r := newAVRoomWith(t, "BD", `{"id": "Lights", "icon": "bulb", "press": {"task": "Find the remote", "do": [{"action": "surface.find", "args": ["sofa"]}]}, "states": {"failed": {"sub": "FAILED"}}}`)
+	const key = 7
+	buzzed := func(want ...wire.Buzz) func() bool {
+		return func() bool { return slices.Equal(r.remote.Buzzes(), want) }
+	}
+	step := func(want view.StepStatus) func() bool {
+		return func() bool {
+			p := r.deck.left()
+			return p.Kind == view.PanelStrip && p.Strip.Steps[0].Name == "Find the remote" && p.Strip.Steps[0].Status == want
+		}
+	}
+	r.until("the sources", r.pages(1))
+	r.push(key)
+	r.until("the remote buzzes", buzzed(wire.BuzzFind))
+	r.until("the key runs", func() bool { return r.deck.sub(key) == view.RunningWord && step(view.StepRunning)() })
+	r.remote.Key(wire.Found, 0)
+	r.until("found", step(view.StepDone))
+	r.until("the end", func() bool { return r.deck.sub(key) != view.RunningWord && buzzed(wire.BuzzFind, wire.BuzzStop)() })
+
+	r.push(key)
+	r.until("the remote buzzes again", buzzed(wire.BuzzFind, wire.BuzzStop, wire.BuzzFind))
+	r.push(key)
+	r.until("the key stops it", buzzed(wire.BuzzFind, wire.BuzzStop, wire.BuzzFind, wire.BuzzStop))
+	r.until("done", step(view.StepDone))
+
+	r.sleep()
+	from := r.clk.Now()
+	r.until("the remote is silent", func() bool { return r.clk.Now().Sub(from) > link.Silence+time.Second })
+	r.push(key)
+	r.until("it fails", step(view.StepFailed))
+	if !r.logged("the remote sleeps") {
+		t.Error("the log does not tell why")
 	}
 }
 

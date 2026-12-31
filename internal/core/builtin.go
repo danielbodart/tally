@@ -22,11 +22,15 @@ const (
 	ControlsNext = "controls.next"
 	// ControlsFirst shows the first controls of the source that shows.
 	ControlsFirst = "controls.first"
+	// SurfaceFind makes the surface with the name of its argument easy to
+	// find, until a person has it. The only one that does not act on the
+	// deck.
+	SurfaceFind = "surface.find"
 )
 
 // BuiltinActions are the names of the built-in actions.
 func BuiltinActions() []string {
-	return []string{Brightness, PageShow, PageBack, ControlsNext, ControlsFirst}
+	return []string{Brightness, PageShow, PageBack, ControlsNext, ControlsFirst, SurfaceFind}
 }
 
 // BuiltinSources are the names of the built-in sources.

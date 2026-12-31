@@ -28,9 +28,12 @@ type Vectors interface {
 }
 
 // Input is what a person does on the player, or a change of the link: a
-// module.Touch, a module.Key or a module.Pointer, or a link.Connected,
+// module.Touch, a module.Key, a module.Pointer or a Found, or a link.Connected,
 // link.Battery, link.Lost, link.WrongVersion or link.Dropped.
 type Input any
+
+// Found tells that a person ended the alert of Find.
+type Found struct{}
 
 var keyKinds = map[wire.Kind]module.KeyKind{
 	wire.KeyPress: module.KeyPress, wire.KeyHold: module.KeyHold,
@@ -91,6 +94,16 @@ func (p *Player) redraw() {
 // Fail makes the player tell that a hard key failed: it buzzes. It never
 // waits.
 func (p *Player) Fail() { p.session.Buzz(wire.BuzzFail) }
+
+// Find starts or stops the alert that makes the player easy to find: it
+// vibrates and flashes. It never waits.
+func (p *Player) Find(on bool) {
+	if on {
+		p.session.Buzz(wire.BuzzFind)
+	} else {
+		p.session.Buzz(wire.BuzzStop)
+	}
+}
 
 // Run draws and talks until ctx or the carrier ends. It closes the carrier.
 func (p *Player) Run(ctx context.Context) {
@@ -153,6 +166,8 @@ func (p *Player) input(o link.Output) {
 			return
 		}
 		p.out(module.Touch{Page: name, Item: e.Touch, Hold: e.Kind == wire.Hold})
+	case e.Kind == wire.Found:
+		p.out(Found{})
 	case keyKinds[e.Kind] != 0:
 		p.out(module.Key{Code: e.Code, Kind: keyKinds[e.Kind]})
 	}

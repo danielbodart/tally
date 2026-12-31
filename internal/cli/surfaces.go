@@ -105,6 +105,15 @@ func (m *remote) Fail() {
 	}
 }
 
+// Find starts or stops the alert of the player.
+func (m *remote) Find(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.player != nil {
+		m.player.Find(on)
+	}
+}
+
 // run listens and plays until ctx ends.
 func (m *remote) run(ctx context.Context) {
 	told := false
@@ -140,6 +149,8 @@ func (m *remote) input(in player.Input) {
 	case link.Lost:
 		m.log("the remote is silent: it sleeps, or its cable is out")
 		m.feed(engine.PlayerLost{})
+	case player.Found:
+		m.feed(engine.PlayerFound{})
 	case link.WrongVersion:
 		m.log("the program on the remote uses version " + strconv.Itoa(int(in.Version)) + " of the messages, and tally version " +
 			strconv.Itoa(wire.Version) + ": install the program of this tally")

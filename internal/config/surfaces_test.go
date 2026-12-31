@@ -114,6 +114,26 @@ func TestSurfaceItems(t *testing.T) {
 	}
 }
 
+// The action that finds a surface works on each surface.
+func TestSurfaceFind(t *testing.T) {
+	const find = `{"action": "surface.find", "args": ["sofa"]}`
+	mustParseSurface(t, `{"kind": "harmony", "hard": {"up": {"press": `+find+`}}, "items": [{"label": "F", "press": `+find+`}]}`)
+	config := strings.Replace(surfaceOf(`{"kind": "harmony"}`), `["tv"]`, find, 1)
+	mods, err := module.NewRegistry(append(testMods().Modules(), ir.New(ir.Options{}))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse([]byte(v2(config)), mods)
+	if err != nil || !slices.Contains(c.Surfaces[0].Home, "TV") {
+		t.Fatalf("a key of the deck: %v", err)
+	}
+	surfaceCaps["still"] = core.Caps{Touch: true}
+	defer delete(surfaceCaps, "still")
+	if _, err := Parse([]byte(v2(strings.Replace(config, `"harmony"`, `"still"`, 1))), mods); err == nil || !strings.Contains(err.Error(), `config.keys[0].press.args: the surface "sofa" cannot vibrate`) {
+		t.Errorf("a surface that cannot vibrate: %v", err)
+	}
+}
+
 // The items of the surface come after those of each source.
 func TestItemsOfTheSurface(t *testing.T) {
 	s := mustParseSurface(t, `{"kind": "harmony", "progress": "page", "items": [{"key": "Off"}],
@@ -155,6 +175,8 @@ func TestSurfaceErrors(t *testing.T) {
 		"kind of a item": {items(`{"kind": "text", "text": "x"}`), `must be "button" or "cycle" on a page`},
 		"span":           {items(`{"label": "A", "span": 2, "press": ["x"]}`), "an item of a page has no span"},
 		"item key":       {items(`{"key": "Radio"}`), `no key has the id "Radio"`},
+		"find":           {hard(`"up": {"press": {"then": [["x"], {"action": "surface.find", "args": ["bed"]}]}}`), `config.surfaces.sofa.hard.up.press.then[1].args: no surface has the name "bed"`},
+		"find nothing":   {items(`{"label": "F", "press": {"action": "surface.find"}}`), `needs one argument: the name of a surface, such as ["sofa"]`},
 		"app":            {items(`{"app": "x.pad"}`), `needs "icon" or "label"`},
 	} {
 		if _, err := parseSurface(c.surface); err == nil || !strings.Contains(err.Error(), c.want) {

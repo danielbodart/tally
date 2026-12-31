@@ -101,6 +101,8 @@ const (
 	// Tap and Hold are for an item of a page.
 	Tap
 	Hold
+	// Found tells that a person ended BuzzFind.
+	Found
 )
 
 // Event is a key or a touch. The player sends it again until tally
@@ -154,7 +156,8 @@ type Buzz byte
 const (
 	BuzzTick Buzz = iota + 1 // one short pulse
 	BuzzFail                 // two long pulses
-	BuzzFind                 // lights and pulses until a touch or a key
+	BuzzFind                 // lights and pulses until a person has the player, or BuzzStop
+	BuzzStop                 // ends BuzzFind
 )
 
 // Feedback makes the player buzz. Seq changes for each one, and the player

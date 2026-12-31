@@ -28,6 +28,8 @@ type Player interface {
 	Show(b view.Book)
 	// Fail tells that a press of a hard key failed.
 	Fail()
+	// Find starts or stops the alert that makes the player easy to find.
+	Find(on bool)
 	// SetLayout draws every book again with another layout.
 	SetLayout(l theme.Layout)
 }
@@ -40,6 +42,8 @@ type (
 	PlayerConnected struct{}
 	// PlayerLost tells that the player is silent, or sleeps.
 	PlayerLost struct{}
+	// PlayerFound tells that a person ended the alert of Find.
+	PlayerFound struct{}
 )
 
 // player is the state of one player.
@@ -66,6 +70,11 @@ type player struct {
 	repeating map[uint16]int
 	// repeated tells that the key that is down did a repeat.
 	repeated bool
+
+	// there tells that the player is connected. alert is its alert that
+	// runs, or nil: see find.go.
+	there bool
+	alert *alert
 
 	shown view.Book
 	due   bool // a new book is on its way
@@ -106,6 +115,7 @@ func (p *player) start() {
 }
 
 func (p *player) stop() {
+	p.endFind(core.Result{})
 	p.closeApp()
 	p.nav.stop()
 	for _, i := range p.items() {
@@ -172,7 +182,11 @@ func (p *player) book() view.Book {
 // input takes an event of the player.
 func (p *player) input(ev any) {
 	switch ev := ev.(type) {
+	case PlayerFound:
+		p.endFind(core.Result{})
 	case PlayerConnected, PlayerLost:
+		_, p.there = ev.(PlayerConnected)
+		p.endFind(notThere) // a player that started again does not know it
 		p.nav.stop()
 		p.closeApp()
 		p.show()

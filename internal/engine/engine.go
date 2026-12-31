@@ -149,6 +149,7 @@ func New(cfg *config.Config, d Deps) *Engine {
 	e.work.e = e
 	e.deck = newDeck(e)
 	e.newPlayers()
+	e.actions[core.SurfaceFind] = findAction{e}
 	return e
 }
 

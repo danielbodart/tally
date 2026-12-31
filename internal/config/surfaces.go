@@ -40,7 +40,7 @@ const (
 )
 
 // surfaceCaps are the kinds of surfaces and their abilities.
-var surfaceCaps = map[string]core.Caps{Harmony: {Touch: true}}
+var surfaceCaps = map[string]core.Caps{Harmony: {Touch: true, Vibrate: true}}
 
 // SurfaceSource is what a surface has for one source of the strip.
 type SurfaceSource struct {
@@ -427,12 +427,12 @@ func refuseDeckOnly(a Action, path string) {
 	}
 }
 
-// deckOnly gives the name of a built-in action in a, or "": they all act
-// on the deck.
+// deckOnly gives the name of an action in a that acts on the deck, or "":
+// each built-in action does, but core.SurfaceFind.
 func deckOnly(a Action) string {
 	if a != nil {
 		for _, n := range a.Names() {
-			if core.IsBuiltinAction(n) {
+			if core.IsBuiltinAction(n) && n != core.SurfaceFind {
 				return n
 			}
 		}
@@ -447,6 +447,23 @@ func deckOnlyKey(k *CommandKey) string {
 		}
 	}
 	return ""
+}
+
+// checkFindRefs checks each use of core.SurfaceFind.
+func (c *checker) checkFindRefs(cfg *Config) {
+	for _, r := range c.findRefs {
+		if len(r.Args) != 1 {
+			jsonx.Fail(r.path+".args", `needs one argument: the name of a surface, such as ["sofa"]`)
+		}
+		name := r.Args[0]
+		i := slices.IndexFunc(cfg.Surfaces, func(s Surface) bool { return s.Name == name })
+		if i < 0 {
+			jsonx.Fail(r.path+".args", `no surface has the name "`+name+`"`)
+		}
+		if !surfaceCaps[cfg.Surfaces[i].Kind].Has(core.Caps{Vibrate: true}) {
+			jsonx.Fail(r.path+".args", `the surface "`+name+`" cannot vibrate`)
+		}
+	}
 }
 
 // keyID reads the id of a key that a surface can show.

@@ -50,6 +50,7 @@ The simulator starts the surfaces of the layout. `examples/avdeck/layout.json` h
 
 The log shows `sofa: the remote is there`. A remote that sleeps, or that is not connected, is not an error.
 The trackpad and the keyboard only write the log. To move the pointer and type on this computer, add `--mouse`.
+The action `surface.find` works too. See [Find the remote](harmony-remote.md#find-the-remote).
 
 Only the play room is simulated. A layout that uses other modules, such as `headset` or `atem`, reaches the real devices.
 When the simulator stops, the hard keys of the remote send their real IR signals.

@@ -87,6 +87,14 @@ type checker struct {
 	// keyRefs are the key sources that the config uses, for keyRefs:
 	// the id of each key and the path of its first use.
 	keyRefs []keyRef
+	// findRefs are the uses of core.SurfaceFind.
+	findRefs []findRef
+}
+
+// findRef is one use of the action core.SurfaceFind.
+type findRef struct {
+	core.ActionRef
+	path string
 }
 
 // keyRef is one use of the source "key".
@@ -222,6 +230,7 @@ func check(v any, mods *module.Registry) (_ *Config, err error) {
 	cfg.Theme = layout(o.Get("theme"), "config.theme", theme.Defaults())
 	cfg.Sleep = c.sleep(o.Get("sleep"), "config.sleep")
 	c.checkKeyRefs(cfg)
+	c.checkFindRefs(cfg)
 	return cfg, nil
 }
 
@@ -466,7 +475,11 @@ func (c *checker) actionRef(v any, path string) core.ActionRef {
 			if !c.hasAction(name) {
 				jsonx.Fail(path+".action", `unknown action "`+name+`"; no module of this tally gives it`)
 			}
-			return core.ActionRef{Name: name, Args: args}
+			ref := core.ActionRef{Name: name, Args: args}
+			if name == core.SurfaceFind {
+				c.findRefs = append(c.findRefs, findRef{ref, path})
+			}
+			return ref
 		case v.Has(core.If):
 			o := jsonx.Obj(v, path, core.If, "then", "else")
 			if !o.Has("then") {

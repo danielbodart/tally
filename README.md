@@ -277,6 +277,7 @@ The actions of tally:
 | `deck.brightness` | Sets the brightness of the deck. See [Deck brightness](#deck-brightness). |
 | `page.show` | Shows a page. See [Pages](#pages). |
 | `page.back` | Shows the page before the last `page.show`. See [Pages](#pages). |
+| `surface.find` | Makes a remote vibrate and flash, until you have it. See [Find the remote](docs/harmony-remote.md#find-the-remote). |
 | `controls.next`, `controls.first` | Show the next or the first controls on the strip. See [`docs/modules/strip.md`](docs/modules/strip.md). |
 
 tally also drops the pause in these conditions. Then it writes one line to the journal:

@@ -48,6 +48,7 @@ type fakeRemote struct {
 	book  view.Book
 	books int
 	fails int
+	finds []bool
 	// layouts are the calls of SetLayout.
 	layouts []theme.Layout
 }
@@ -63,6 +64,12 @@ func (p *fakeRemote) SetLayout(l theme.Layout) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.layouts = append(p.layouts, l)
+}
+
+func (p *fakeRemote) Find(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.finds = append(p.finds, on)
 }
 
 func (p *fakeRemote) Fail() {

@@ -8,7 +8,7 @@ import secure
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEY = bytes(range(16))  # of the remote and tally
 UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
-PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD = 1, 2, 3, 4, 5, 6
+PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD, FOUND = 1, 2, 3, 4, 5, 6, 7
 BLINK, LAP, HOLDABLE, PAD = 1, 2, 4, 8
 SHORT, LONG, REPEATS = 1, 2, 4
 
@@ -214,7 +214,8 @@ class Remote:
             os.makedirs(os.path.dirname(path("root/" + f)), exist_ok=True)
             open(path("root/" + f), "w").write(v + ("\n" if v else ""))
         self.pipes, self.code = [], 0
-        for n in ("keys", "touch"):
+        os.makedirs(path("root/dev/input"))
+        for n in ("keys", "touch", "root/dev/input/event1"):
             os.mkfifo(path(n))
             self.pipes.append(os.open(path(n), os.O_RDWR))
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:  # a free port
@@ -611,12 +612,52 @@ def find(t, r):
     t.buzz(2)
     r.pulsed(120, 120)
     r.wait("display off")
-    t.buzz(3)
-    r.wait("display on")
-    time.sleep(1)
+    kinds = lambda: [e[0] for e in t.events]
+    light = lambda: r.file("root/sys/class/backlight/ap3156_backlight/brightness")
+
+    def alert():
+        """It runs: the picture is white, and the pulses come."""
+        before = r.pulses()
+        t.buzz(3)
+        r.wait("feedback 3")
+        r.pulsed(*before, 250, 250)
+
+    def motion():
+        r.send(2, (3, 40, 1), (3, 40, 0))
+
+    alert()
+    assert "display on" in r.log and set(r.pixels()) == {0xFFFF} and light().endswith((b"31", b"310")), light()
     r.key(PLAY)
     r.wait("found")
-    assert len(r.pulses()) >= 4 and 150 in r.pulses() and not t.events, r.pulses()
+    r.wait(lambda: kinds() == [FOUND])
+    n = len(r.pulses())
+    r.shot()
+    assert light().endswith(b"26") and len(r.pulses()) == n, "it goes on"
+    alert()
+    motion()  # at a pulse: the remote feels its own vibration
+    time.sleep(0.1)
+    assert "found" not in r.log[r.at:]
+    for _ in range(20):  # a person lifts it
+        motion()
+        time.sleep(0.05)
+    r.wait("found")
+    r.wait(lambda: kinds() == [FOUND] * 2)
+    alert()
+    r.tap(60, 60)
+    r.wait("found")
+    r.wait(lambda: kinds() == [FOUND] * 3)
+    r.tap(60, 60)
+    r.wait(lambda: kinds() == [FOUND] * 3 + [TAP])
+    r.wait("display off")
+    alert()
+    r.tap(60, 60)  # while it wakes, or after it
+    r.wait("found")
+    alert()
+    t.buzz(4)
+    r.wait("feedback 4")
+    n = len(r.pulses())
+    time.sleep(0.8)
+    assert len(r.pulses()) == n and kinds() == [FOUND] * 3 + [TAP, FOUND], kinds()
 
 
 def wake(t, r):

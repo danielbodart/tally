@@ -63,8 +63,15 @@ pub const Screen = struct {
     }
     /// The boot loader leaves the key light on, while Linux reports 0: only a write switches it off.
     pub fn lights(s: Screen, yes: bool) void {
+        s.levels(if (yes) "26" else "0", yes);
+    }
+    /// The brightest light, or none: for a person who looks for the remote.
+    pub fn beacon(s: Screen, yes: bool) void {
+        s.levels(if (yes) "31" else "0", yes);
+    }
+    fn levels(s: Screen, screen: []const u8, yes: bool) void {
         // The levels of Logitech's software.
-        if (s.light) |fd| sys.write(fd, if (yes) "26" else "0");
+        if (s.light) |fd| sys.write(fd, screen);
         if (s.key_light) |fd| sys.write(fd, if (yes) "42" else "0");
     }
     pub fn sleep(s: *Screen) void {

@@ -102,10 +102,16 @@ func Checking(ctx context.Context, detail string) { noteOf(ctx, StepChecking, de
 // Composite tells if an action has more than one step: an all or a
 // then with two leaves or more, or an if (its test is a step too). A
 // single action, a single wait, or an all of one action is not
-// composite.
+// composite. SurfaceFind counts as two: it can run for a minute, and a
+// person must see why it failed.
 func (r ActionRef) Composite() bool {
 	n := 0
-	walkSteps(r, nil, "", func(string, ActionRef) { n++ })
+	walkSteps(r, nil, "", func(_ string, a ActionRef) {
+		n++
+		if a.Name == SurfaceFind {
+			n++
+		}
+	})
 	return n > 1
 }
 

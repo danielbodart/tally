@@ -24,6 +24,7 @@ These parts run on one remote, a Harmony Ultimate One:
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
 - Vibration for a tap, a hold and a source that is live.
+- The "find me" alert, in the simulation. See [Find the remote](#find-the-remote).
 
 The remote can start the program by itself, with a fallback to the last good version. See [The start from flash](#the-start-from-flash).
 This start works in the simulation, and the starter ran on the real remote from RAM. It is not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
@@ -35,7 +36,7 @@ This start works in the simulation, and the starter ran on the real remote from 
 - A computer for the trackpad and the keyboard. Only `tally sim --mouse` moves a pointer, on its own computer.
 - The radio. No message went over the air yet.
 - The first install of the start from flash on the real remote.
-- A gamepad (tilt, with the arrows as its directions) and a "find my remote" alert.
+- A gamepad (tilt, with the arrows as its directions).
 
 ## Terms
 
@@ -157,6 +158,19 @@ The battery life of this remote is not measured.
 - To go in and out takes 0.41 s. The key that wakes the remote also does its function.
 - The radio is off in deep sleep. tally cannot wake the remote.
 
+#### A shorter alarm for the "find me" alert
+
+The alert cannot start while the remote is in deep sleep. It could start at the next alarm, if the key waits that long. This does not exist.
+After an alarm, the remote is awake for about 2.4 s at 32 mA. Each alarm thus costs 0.02 mAh. These numbers come from an Elite, and are an estimate.
+
+| Alarm | Longest wait | Cost each day | Compared with 17 mA |
+|---|---|---|---|
+| Each hour (now) | 1 hour | 0.5 mAh | Less than 1% |
+| Each 5 minutes | 5 minutes | 6 mAh | 1.5% |
+| Each minute | 1 minute | 31 mAh | 8% |
+
+An hour is too long to wait. An alarm each minute agrees best with the 60 s of the alert.
+
 ## Design rules
 
 These are Dan's decisions.
@@ -254,6 +268,28 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all mouse buttons.
 - The volume keys work while an app is open.
 
+### Find the remote
+
+The action `surface.find` helps you to find a remote that is lost in the room. Its argument is the name of the surface. A key of each surface can use it:
+
+```json
+{
+  "id": "Find",
+  "label": "Find",
+  "press": { "task": "Find the remote", "do": [{ "action": "surface.find", "args": ["sofa"] }] }
+}
+```
+
+- The remote vibrates with long pulses. Its screen is white and at full light. The screen and the key lights flash, less than 2 times each second.
+- The key shows RUNNING until the alert ends. The work queue shows the task.
+- To end it, touch the remote, press one of its keys or lift it. That touch or key does nothing else.
+- You can also press the key again.
+- After 60 s, the press fails with "nobody found it".
+- In deep sleep the remote has no link. The press then fails at once with "the remote sleeps". A cable that is out gives the same text.
+- The alert is a press as each other: with `theme.strip.progress`, it takes the work queue. So it stops a press that runs, and a new press with steps stops it.
+
+The sensor also feels the vibration. So the remote looks for a lift only between two pulses, from 0.1 s after a pulse. This is not tested on a real remote.
+
 ### The page Progress
 
 This page shows the work queue: the same tasks as on the strip of the deck, in the same order, for the same time.
@@ -327,12 +363,12 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 |---|---|---|
 | Remote to tally | Hello | Version, abilities, screen, battery, and what it shows |
 | Remote to tally | Want | The parts of a block that it does not have, and a number for this load |
-| Remote to tally | Event | A tap or a hold of an item, or a hard key, with its age |
+| Remote to tally | Event | A tap or a hold of an item, a hard key, or the end of the "find me" alert, with its age |
 | Remote to tally | Pointer | The totals of the trackpad |
 | tally to remote | Root | The newest book |
 | tally to remote | Part | A part of a block, with the number of the load |
 | tally to remote | Ack | The last event that tally has |
-| tally to remote | Feedback | A vibration |
+| tally to remote | Feedback | A vibration, or the start or the end of the "find me" alert |
 
 tally drops an event that is older than 500 ms. The remote tells the age of the event.
 A Hello and an Event also have the clock of the remote, in ms. So tally sees by its own clock that a frame was long on its way.

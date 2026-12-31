@@ -242,7 +242,10 @@ const Remote = struct {
     }
     /// A hard key, or Star or Home. `value`: 1 down, 0 up, 2 a repeat of Linux.
     fn key(r: *Remote, code: u16, value: i32, t: i64) void {
-        if (value == 1 and r.endFind()) return;
+        if (value == 1 and r.found(t)) {
+            r.touch_key_at = t;
+            return;
+        }
         if (r.pad_on and Pad.takes(code)) {
             pad.key(code, value, t);
             sendPad(t);
@@ -267,10 +270,10 @@ const Remote = struct {
         const x = scale(r.raw[0], r.max[0], W);
         const y = scale(r.raw[1], r.max[1], H);
         if (!r.contact) player.lifted();
-        if (r.dead_touch) {
-            r.dead_touch = r.contact;
-        } else if (r.contact and r.endFind()) {
+        if (r.contact and r.found(t)) {
             r.dead_touch = true;
+        } else if (r.dead_touch) {
+            r.dead_touch = r.contact;
         } else if (r.info_on) {
             if (!r.contact) return;
             r.setInfo(false);
@@ -310,8 +313,13 @@ const Remote = struct {
             .fail => motor.twice(120, 100),
             .find => {
                 r.wakeUp(t);
-                r.find = .{ .until = t + 60_000_000, .next = t };
+                player.cancel();
+                pad.cancel(t);
+                r.pad_touch = false;
+                // tally ends it after 60 s. This limit is for a tally that is gone.
+                r.find = .{ .until = t + 65_000_000, .next = t };
             },
+            .stop => r.endFind(),
             _ => {},
         }
     }
@@ -319,19 +327,25 @@ const Remote = struct {
         const f = if (r.find) |*f| f else return;
         r.used = t;
         if (t >= f.until) {
-            _ = r.endFind();
+            r.endFind();
         } else if (t >= f.next and r.screen.on and !r.screen.light_due) {
             f.next = t + 300_000;
             f.light = !f.light;
-            r.screen.lights(f.light);
-            if (f.light) motor.pulse(150);
+            r.screen.beacon(f.light);
+            if (f.light) motor.pulse(250);
         }
     }
-    /// True if the key or touch ends "find me": then it does nothing more.
-    fn endFind(r: *Remote) bool {
-        if (r.find == null) return false;
+    fn endFind(r: *Remote) void {
+        if (r.find == null) return;
         r.find = null;
+        r.dirty = true;
         if (r.screen.on) r.screen.lights(true);
+    }
+    /// A person has the remote. True if that ends "find me": the key or touch then does nothing more.
+    fn found(r: *Remote, t: i64) bool {
+        if (r.find == null) return false;
+        r.endFind();
+        _ = link.event(.{ .kind = .found }, t, t);
         sys.print("found\n", .{});
         return true;
     }
@@ -342,7 +356,10 @@ const Remote = struct {
         const draws = faces.draws;
         const draw_us = faces.draw_us;
         r.dirty = false;
-        if (r.info_on) {
+        if (r.find != null) {
+            @memset(out, 0xffff); // the picture that gives the most light
+            player.dirty = false;
+        } else if (r.info_on) {
             info.draw(out, r.state, link.round_trip, r.screen.rate());
         } else if (player.count() == 0) {
             look.nothing(out, r.state == .gone, secure.full);
@@ -485,10 +502,15 @@ const Remote = struct {
             }
         }
     }
-    /// Motion only wakes the display, and only on battery.
+    /// Motion wakes the display, only on battery, and ends "find me".
     fn motionEvents(r: *Remote, events: []const sys.Event, t: i64) void {
-        if (r.screen.on or !r.on_battery) return;
-        for (events) |e| if (e.type == 3 and e.code == 40 and e.value == 1 and t - r.off_at > 2_000_000) r.wakeUp(t);
+        for (events) |e| {
+            if (e.type != 3 or e.code != 40 or e.value != 1) continue;
+            if (r.find != null) {
+                // The sensor feels the vibration too, and a moment longer.
+                if (t > motor.free_at + 100_000) _ = r.found(t);
+            } else if (!r.screen.on and r.on_battery and t - r.off_at > 2_000_000) r.wakeUp(t);
+        }
     }
     fn keyEvent(r: *Remote, e: sys.Event, t: i64) void {
         if (e.value == 1 and !r.screen.on) {

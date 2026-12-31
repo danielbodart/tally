@@ -21,8 +21,8 @@ pub fn idOf(bytes: []const u8) Id {
 }
 
 pub const Caps = packed struct(u8) { touch: bool = false, hard_keys: bool = false, ir: bool = false, vibrate: bool = false, _: u4 = 0 };
-pub const Kind = enum(u8) { key_press = 1, key_hold, key_repeat, key_release, tap, hold, _ };
-pub const Buzz = enum(u8) { tick = 1, fail, find, _ };
+pub const Kind = enum(u8) { key_press = 1, key_hold, key_repeat, key_release, tap, hold, found, _ };
+pub const Buzz = enum(u8) { tick = 1, fail, find, stop, _ };
 
 // The fields are in the order of the bytes.
 pub const Hello = struct { version: u8 = version, caps: Caps, width: u16 = max_w, height: u16 = max_h, battery: u8 = 255, on_power: bool = false, shown: u8 = 0, first: u8 = 1, millis: u16 = 0 };
