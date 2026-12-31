@@ -681,12 +681,12 @@ def wake(t, r):
 def stay(t, r):
     """A press that runs keeps the display on: not when tally is silent, and not longer than 20 times the time to dark."""
     started(t, r, stay=True)
-    time.sleep(2.5)
+    time.sleep(3)
     assert "display off" not in r.log
     ended = time.monotonic()
     t.show(t.pages())
     r.wait("display off")
-    assert time.monotonic() - ended > 0.5, "no time to dark after the end"
+    assert time.monotonic() - ended > 0.8, "no time to dark after the end"
     t.show(t.pages(stay=True))
     r.key(PLAY)
     r.wait("display on")
@@ -695,13 +695,13 @@ def stay(t, r):
     assert "display off" not in r.log[r.at:]
     t.muted = True
     r.wait("tally: gone")
-    r.wait("display off", 3)
+    r.wait("display off", 5)
     t.muted = False
     r.key(PLAY)
     r.wait("display on")
     pressed = time.monotonic()
-    r.wait("display off", 20)
-    assert 11 < time.monotonic() - pressed < 16, "the limit"
+    r.wait("display off", 30)
+    assert 19 < time.monotonic() - pressed < 25, "the limit"
 
 
 def sleep(t, r):
@@ -820,10 +820,12 @@ def signal(t, r):
     assert r.dark(), "a light stays on"
 
 
-SHORT_IDLE, ON_BATTERY = {"idle": 700}, {"idle": 300, "battery": True}
+# The display must not go off before the first book is there, also on a slow computer.
+SHORT_IDLE = {"idle": 2000}
+ON_BATTERY = {**SHORT_IDLE, "battery": True}
 CASES = {first: {}, paired: {}, known: {"key": b"TRK1" + KEY + struct.pack("<I", 7)}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
          alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
-         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 600}, sleep: ON_BATTERY, usb: {"idle": 300}, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: {"idle": 300},
+         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
          rest: {}, crash: {"limit": -2000}, signal: {}}
 
 

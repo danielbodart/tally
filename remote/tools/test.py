@@ -1,5 +1,5 @@
-"""Runs the simulated cases of tools/emulate.py, all at the same time, and beside them those of tools/starter.py,
-four at a time, because the first ones need the processor: test.py QEMU [OUT_DIR]
+"""Runs the simulated cases of tools/emulate.py, four for each processor, because they mostly wait, and beside them those
+of tools/starter.py, four at a time: test.py QEMU [OUT_DIR]
 OUT_DIR gets the screens of the cases as PNG files."""
 import os, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +13,7 @@ def run(tool, case, qemu, out):
 
 if __name__ == "__main__":
     qemu = sys.argv[1]
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(emulate.CASES)) as many, ThreadPoolExecutor(4) as few:
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4 * len(os.sched_getaffinity(0))) as many, ThreadPoolExecutor(4) as few:
         out = sys.argv[2] if len(sys.argv) > 2 else tmp
         os.makedirs(out, exist_ok=True)
         results = [pool.submit(run, tool, c.__name__, qemu, out) for tool, pool in ((emulate, many), (starter, few)) for c in tool.CASES]
