@@ -14,18 +14,22 @@ pub const Gamepad = struct {
     sent: [3]i32 = @splat(0), // the tilt of the last message
     rest: [3]i32 = @splat(0), // the tilt when the remote last moved
     read_at: ?i64 = null,
+    settled_at: i64 = 0, // before this, the sensor is not read
     moved_at: i64 = 0, // the last movement, key or finger
     lift_at: ?i64 = null, // the finger is away, if the sensor does not find it before this time
     again_until: i64 = 0, // the touch sensor starts again
 
     /// The filter follows a step to 63% in this time. It is the delay that the filter adds.
     const filter_us = 15_000;
+    /// The tap that opens the gamepad vibrates, and the sensor feels it. The first tilt is the centre of the stick.
+    const settle_us = 300_000;
     const least_us = 20_000; // between two messages for a movement
     const step = 6; // the least movement for a message, in units of the sensor: about a third of a degree
     const still = 60; // a hand that holds the remote moves it more than this; a table does not
 
     pub fn open(p: *Gamepad, t: i64) void {
         p.read_at = null;
+        p.settled_at = t + settle_us;
         p.moved_at = t;
         p.out.changed();
     }
@@ -67,7 +71,7 @@ pub const Gamepad = struct {
     }
     /// One reading of the sensor. All 0 is no reading.
     pub fn sensor(p: *Gamepad, v: [3]i32, t: i64) void {
-        if (std.mem.allEqual(i32, &v, 0)) return;
+        if (t < p.settled_at or std.mem.allEqual(i32, &v, 0)) return;
         const dt: i32 = @intCast(std.math.clamp(t - (p.read_at orelse t), 0, 1_000_000));
         const first = p.read_at == null;
         p.read_at = t;
@@ -99,9 +103,17 @@ pub const Gamepad = struct {
     }
 };
 
-test "a key and a finger go out at once, and all goes up at the end" {
+test "the vibration of the tap does not become the centre" {
     var p: Gamepad = .{};
     p.open(0);
+    p.sensor(.{ -500, 0, 800 }, 50_000);
+    try std.testing.expectEqual(wire.Tilt{ .seq = 1 }, p.take(50_000).?); // all 0 is not known
+    p.sensor(.{ -1000, 0, 0 }, 300_000);
+    try std.testing.expectEqual(-1000, p.take(300_000).?.right);
+}
+test "a key and a finger go out at once, and all goes up at the end" {
+    var p: Gamepad = .{};
+    p.open(-Gamepad.settle_us);
     p.key(3, true, 0);
     p.key(0, true, 0);
     p.finger(2, 0);
@@ -122,7 +134,7 @@ test "a key and a finger go out at once, and all goes up at the end" {
 }
 test "the filter is quick, and the messages have their pace" {
     var p: Gamepad = .{};
-    p.open(0);
+    p.open(-Gamepad.settle_us);
     p.sensor(.{ -1000, 0, 0 }, 0);
     _ = p.take(0);
     var t: i64 = 0;
@@ -141,7 +153,7 @@ test "the filter is quick, and the messages have their pace" {
 }
 test "a remote on a table does not move, and one in a hand does" {
     var p: Gamepad = .{};
-    p.open(0);
+    p.open(-Gamepad.settle_us);
     var t: i64 = 0;
     while (t < 1_000_000) : (t += 10_000) p.sensor(.{ @intCast(@mod(@divTrunc(t, 10_000), 2) * 16), 0, 1000 }, t);
     try std.testing.expectEqual(0, p.moved_at);
