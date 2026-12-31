@@ -141,30 +141,44 @@ pub const Udp = struct {
     }
 };
 
+/// A child that somebody waits for. radio.zig lets Linux forget the children that end, and then their exit code is gone.
+const Child = struct {
+    pid: usize,
+    before: linux.Sigaction = undefined,
+
+    fn start() ?Child {
+        var c: Child = .{ .pid = 0 };
+        const keep: linux.Sigaction = .{ .handler = .{ .handler = linux.SIG.DFL }, .mask = linux.sigemptyset(), .flags = 0 };
+        _ = linux.sigaction(.CHLD, &keep, &c.before);
+        c.pid = linux.fork();
+        if (!failed(c.pid)) return c;
+        _ = linux.sigaction(.CHLD, &c.before, null);
+        return null;
+    }
+    /// Its exit code, or 127 if it did not end well.
+    fn ended(c: Child) u32 {
+        defer _ = linux.sigaction(.CHLD, &c.before, null);
+        var status: u32 = 0;
+        while (true) {
+            const rc = linux.waitpid(@intCast(c.pid), &status, 0);
+            if (rc == c.pid) return if (status & 0x7f == 0) status >> 8 & 0xff else 127;
+            if (@as(usize, 0) -% rc != @intFromEnum(linux.E.INTR)) return 127;
+        }
+    }
+};
 /// The answer of a function that can crash. It runs in a child, so the crash ends only that one.
 pub fn inChild(f: *const fn () bool) bool {
-    const child = linux.fork();
-    if (failed(child)) return false;
-    if (child == 0) {
+    const child = Child.start() orelse return false;
+    if (child.pid == 0) {
         for (0..64) |fd| close(@intCast(fd)); // a crash also says nothing, and touches no device
         linux.exit_group(if (f()) 0 else 1);
     }
-    return ended(child) == 0;
-}
-/// The exit code of the child, or 127 if it did not end well.
-fn ended(child: usize) u32 {
-    var status: u32 = 0;
-    while (true) {
-        const rc = linux.waitpid(@intCast(child), &status, 0);
-        if (rc == child) return if (status & 0x7f == 0) status >> 8 & 0xff else 127;
-        if (@as(usize, 0) -% rc != @intFromEnum(linux.E.INTR)) return 127;
-    }
+    return child.ended() == 0;
 }
 /// Runs a program with this input, and waits for its end. Gives its exit code, or 127 if it did not run or end well.
 pub fn run(argv: [*:null]const ?[*:0]const u8, env: [*:null]const ?[*:0]const u8, input: []const u8) u32 {
-    const child = linux.fork();
-    if (failed(child)) return 127;
-    if (child == 0) {
+    const child = Child.start() orelse return 127;
+    if (child.pid == 0) {
         // The next version needs the network port and the screen of this one at once.
         for (3..64) |fd| close(@intCast(fd));
         var pipe: [2]i32 = undefined;
@@ -186,5 +200,20 @@ pub fn run(argv: [*:null]const ?[*:0]const u8, env: [*:null]const ?[*:0]const u8
         _ = linux.execve(argv[0].?, argv, env);
         linux.exit_group(127);
     }
-    return ended(child);
+    return child.ended();
+}
+
+test "the exit code of a child, also after the radio is on" {
+    const yes = struct {
+        fn f() bool {
+            return true;
+        }
+    }.f;
+    const ignore: linux.Sigaction = .{ .handler = .{ .handler = linux.SIG.IGN }, .mask = linux.sigemptyset(), .flags = 0 };
+    _ = linux.sigaction(.CHLD, &ignore, null);
+    try std.testing.expect(inChild(yes));
+    try std.testing.expectEqual(3, run(&.{ "/bin/sh", "-c", "read x; exit $x" }, &.{}, "3"));
+    var now_: linux.Sigaction = undefined;
+    _ = linux.sigaction(.CHLD, null, &now_);
+    try std.testing.expect(now_.handler.handler == linux.SIG.IGN);
 }

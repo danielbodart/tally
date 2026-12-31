@@ -38,6 +38,7 @@ class Box:
             path = os.path.join(self.stubs, name)
             open(path, "w").write(f'#!/bin/sh\necho {name} "$@" >> {self.root}/tmp/calls\n')
             os.chmod(path, 0o755)
+        self.fds = ()  # that the programs keep: the radio
         self.env = {**os.environ, "PATH": self.stubs + ":" + os.environ["PATH"], "TALLY_ROOT": self.root, "TALLY_SECOND_MS": str(SECOND)}
 
     def path(self, name):
@@ -86,7 +87,7 @@ class Box:
         if os.path.exists(self.path("mnt/data/kernel6/ui-upgrade-pending")) or not os.access(self.path("data/init.sh"), os.X_OK):
             return False
         text = self.here(self.read("data/init.sh").decode())
-        p = subprocess.Popen(["sh", "-c", text, "init.sh", "start"], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        p = subprocess.Popen(["sh", "-c", text, "init.sh", "start"], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, pass_fds=self.fds)
         self.processes.append(p)
         return True
 
@@ -442,18 +443,18 @@ def late(b):
 
 
 def older(b):
-    """The good version fails later: the older one runs. If that one fails too, the remote rests."""
+    """The good version fails later: the older one runs. If that one fails too, the remote rests, and then tries the good one."""
     fails = lambda n: program(n, f"[ -e {b.path('tmp/book')} ] && exit 2\nprintf '\\001'\n".encode() + LIVE)
-    ready(b, fails("one"), two := fails("two"))
+    ready(b, one := fails("one"), fails("two"))
     b.write("tmp/book", b"")
     b.boot()
     b.wait("only waits for SSH")
-    assert b.starts("two") == 5 and b.starts("one") == 5
-    assert b.state() == ("a", "-", 0) and b.read("data/tally/refused").split() == [install.digest(two).encode(), b"3"]
+    assert b.starts("two") == 10 and b.starts("one") == 3
+    assert b.state() == ("b", "-", 0) and b.read("data/tally/refused").split() == [install.digest(one).encode(), b"3"]
     os.remove(b.path("tmp/book"))
     b.boot()
-    b.wait("version one")
-    b.wait(lambda: b.state() == ("a", "-", 0))
+    b.wait("version two")
+    b.wait(lambda: b.state() == ("b", "-", 0))
 
 
 def early(b):

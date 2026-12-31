@@ -3,7 +3,7 @@
 TALLY_DIR gets the programs of tally: build() makes them. A folder is the remote (tools/starter.py).
 A program is a shell script that starts the real one, and then has as many bytes as a test wants."""
 import json, os, re, signal, socket, struct, subprocess, sys, tempfile, threading, time
-import install, starter
+import emulate, install, starter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REAL = os.path.join(HERE, "..", "zig-out", "bin", "tally-remote")
@@ -38,7 +38,8 @@ def port():
 class Room:
     """A remote and its tally."""
 
-    def __init__(self, qemu, tallies, folder, second=150):
+    def __init__(self, qemu, tallies, folder, second=150, loss=None):
+        """loss: with a simulated radio that loses this part of the packets."""
         self.folder, self.tallies, self.process, self.log = folder, tallies, None, ""
         self.b = b = starter.Box(qemu, folder)
         chip = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/"
@@ -50,6 +51,19 @@ class Room:
             os.mkfifo(b.path(n))
             self.pipes.append(os.open(b.path(n), os.O_RDWR))
         self.ports = port(), port()  # of tally, and of the remote
+        self.peer, more, address = self.ports[0], {}, self.ports[1]
+        self.air = None
+        if loss is not None:
+            address = port()
+            self.cable = emulate.Cable(self.ports[1], address, self.ports[0])
+            self.peer, more = self.cable.peer[1], {"radio": os.path.join(folder, "dongle")}
+            device = os.path.join(folder, "rfspi")
+            self.air = subprocess.Popen([emulate.built("internal/radio/airsim"), "--remote", device, "--dongle", more["radio"], f"--loss={loss}"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            assert self.air.stdout.readline() == "ready\n"
+            self.radio = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+            self.radio.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1)  # the least: the device takes few frames
+            self.radio.connect(device)
+            b.fds = (self.radio.fileno(),)
         b.env["TALLY_SECOND_MS"] = str(second)  # the signs of life of the real program come each real second
         b.env["TALLY_LOADER"] = os.path.join(b.stubs, "loader")
         with open(b.env["TALLY_LOADER"], "w") as f:
@@ -57,13 +71,13 @@ class Room:
         os.chmod(b.env["TALLY_LOADER"], 0o755)
         with open(os.path.join(folder, "config.json"), "w") as f:
             json.dump({"version": 2, "keys": [{"id": "TV", "label": "TV", "press": ["true"]}],
-                       "surfaces": {"sofa": {"kind": "harmony", "listen": f"127.0.0.1:{self.ports[0]}", "remote": f"127.0.0.1:{self.ports[1]}"}}}, f)
+                       "surfaces": {"sofa": {"kind": "harmony", "listen": f"127.0.0.1:{self.ports[0]}", "remote": f"127.0.0.1:{address}", **more}}}, f)
 
     def program(self, name, size=30_000, idle=1500, reach=True):
         """The real program. The bytes at the end are its own, so they pack as it does."""
         b = self.b
         args = [b.qemu, "-cpu", "arm926", "-r", "2.6.37", os.path.abspath(REAL), "0", *(b.path(x) for x in ("fb", "keys", "touch", "ir")), str(idle), b.root,
-                str(self.ports[1]), "127.0.0.1", str(self.ports[0] if reach else 9)]
+                str(self.ports[1]), "127.0.0.1", str(self.peer if reach else 9), *map(str, b.fds)]
         with open(REAL, "rb") as f:
             return b"#!/bin/sh\necho version " + name.encode() + b"\nexec " + " ".join(args).encode() + b"\n" + f.read(size)
 
@@ -92,6 +106,9 @@ class Room:
     def end(self):
         self.stop()
         self.b.off()
+        if self.air:
+            self.air.kill()
+            self.air.wait()
         for p in self.pipes:
             os.close(p)
 
@@ -295,6 +312,46 @@ def battery(r):
         p.wait()
 
 
+def on_air(r):
+    """The remote has the key and the permission for the radio, and its cable."""
+    # The display must stay on until the remote sees that the way changed.
+    one = r.program("one", idle=6000)
+    r.b.install(one)
+    r.free()
+    r.b.boot()
+    r.b.wait("version a is good")
+    r.tally(one)
+    r.said("the remote is there")
+    r.b.wait("radio: on")
+    r.b.wait(lambda: r.b.read("mnt/data/tally-remote.key.radio") == b"on")
+
+
+def radio(r):
+    """An update with no cable, over a radio that loses 5% of the packets."""
+    on_air(r)
+    r.cable.plugged = False
+    r.tally(new := r.program("two"))
+    r.said("an update to")
+    start = time.monotonic()
+    r.b.wait("update: ", 60)
+    print(f"{len(new)} bytes over the radio in {time.monotonic() - start:.1f} s")
+    r.good("two", "b")
+    r.said("runs the program of this tally, " + install.digest(new)[:8])
+
+
+def away(r):
+    """The cable goes in the middle of a load: it goes on over the radio."""
+    on_air(r)
+    r.stop()
+    r.cable.last = r.cable.carried + 800  # of 1700
+    r.tally(new := r.program("two"))
+    r.b.wait(lambda: not r.cable.plugged)
+    assert "update: " not in r.b.log(), "too fast for this test"
+    r.b.wait("update: ", 60)
+    r.good("two", "b")
+    assert r.b.read("data/tally/b/program") == new
+
+
 def kept(r):
     """A person loads a version. tally does not replace it by the program that it has then, but by the next one."""
     r.b.install(r.program("one"))
@@ -318,12 +375,12 @@ def kept(r):
     r.b.wait("version five")
 
 
-CASES = (kept, alone, later, power, whole, link, broken, version, battery, full)  # the longest first
+CASES = (radio, away, kept, alone, later, power, whole, link, broken, version, battery, full)  # the longest first
 
 if __name__ == "__main__":
     qemu, tallies, name = sys.argv[1:4]
     with tempfile.TemporaryDirectory() as folder:
-        r = Room(qemu, tallies, folder, 100 if name == "alone" else 150)
+        r = Room(qemu, tallies, folder, 100 if name == "alone" else 150, 0.05 if name in ("radio", "away") else None)
         try:
             globals()[name](r)
         except AssertionError as e:

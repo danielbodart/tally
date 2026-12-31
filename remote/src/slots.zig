@@ -235,16 +235,18 @@ pub const Keeper = struct {
         }
         // It failed, or it hangs the remote each time.
         if (k.fails >= max_fails or (k.first and k.s.tries >= max_fails)) {
-            // The other version can be better, if it did not fail here too. The note comes first, so there is no way
-            // back to this one, and no change without an end. A flat battery also ends the remote: this counts once.
+            // The other version can be better, if it did not fail here too. It can also be one that never ran, so it goes
+            // on trial. The note comes first, so there is no change without an end. A flat battery also ends the
+            // remote: this counts once.
             const o = g.other();
-            if (!valid(disk, o) or Refused.is(disk, o) or !Refused.add(disk, g, if (k.fails >= max_fails) max_refused else 1)) {
+            const change: State = .{ .good = g, .trial = o };
+            if (!valid(disk, o) or Refused.is(disk, o) or !Refused.add(disk, g, if (k.fails >= max_fails) max_refused else 1) or !saveState(disk, change)) {
                 // The next start of the remote begins to count again. So a person can always try.
                 k.clear(disk);
                 return null;
             }
-            g = o;
-            k.* = .{ .s = .{ .good = g } };
+            k.* = .{ .s = change };
+            return k.next(disk);
         }
         if (k.first) { // only once for each start of the remote: a crash each minute must not wear out the flash
             k.s.tries += 1;
@@ -683,7 +685,31 @@ test "a trial from the link that never becomes good ends, whatever it does" {
         try std.testing.expectEqual(max_refused, Refused.read(&f).?.times);
     }
 }
-test "the good version fails later: the other one runs, and there is no way back" {
+test "the good version fails later: the other one runs" {
+    for ([_]bool{ false, true }) |hangs| {
+        var f: Fake = .init();
+        defer f.arena.deinit();
+        var k = update(&f);
+        k.good(&f);
+        k = .{ .s = read(&f) };
+        for (0..max_fails) |_| {
+            try std.testing.expectEqual(.b, k.next(&f).?);
+            if (hangs) k = .{ .s = read(&f) } else k.ended();
+        }
+        try std.testing.expectEqual(.a, k.next(&f).?);
+        try expect(k.trial);
+        k.good(&f);
+        try std.testing.expectEqual(State{ .good = .a }, read(&f));
+        try std.testing.expectEqual(Refused{ .sum = sumOf("two"), .times = if (hangs) 1 else max_refused }, Refused.read(&f).?);
+        // The next version of tally comes as always.
+        try std.testing.expectEqual(.trial, load(&f, "three", sumOf("three"), true));
+        k = .{ .s = read(&f) };
+        try std.testing.expectEqual(.b, k.next(&f).?);
+        k.good(&f);
+        try std.testing.expectEqual(State{ .good = .b }, read(&f));
+    }
+}
+test "both versions fail later: a rest, and the newer one stays the good one" {
     for ([_]bool{ false, true }) |hangs| {
         var f: Fake = .init();
         defer f.arena.deinit();
@@ -692,21 +718,14 @@ test "the good version fails later: the other one runs, and there is no way back
         k = .{ .s = read(&f) };
         var starts = [2]usize{ 0, 0 };
         f.steps = 0;
-        for (0..100) |_| {
-            const s = k.next(&f) orelse break;
+        while (k.next(&f)) |s| {
             starts[@intFromEnum(s)] += 1;
+            try expect(starts[0] + starts[1] < 100);
             if (hangs) k = .{ .s = read(&f) } else k.ended();
         }
-        try std.testing.expectEqual([2]usize{ max_fails, max_fails }, starts);
-        try expect(k.next(&f) == null or hangs);
-        try expect(f.steps < 100);
-        try std.testing.expectEqual(Refused{ .sum = sumOf("two"), .times = if (hangs) 1 else max_refused }, Refused.read(&f).?);
-        // The next start of the remote tries the older one again, and not the other one.
-        k = .{ .s = read(&f) };
-        try std.testing.expectEqual(.a, k.next(&f).?);
-        k.good(&f);
-        // A new version of tally comes as always.
-        try std.testing.expectEqual(.trial, load(&f, "three", sumOf("three"), true));
+        try std.testing.expectEqual([2]usize{ max_tries, 2 * max_fails }, starts);
+        try expect(f.steps < 150);
+        // The fault is gone.
         k = .{ .s = read(&f) };
         try std.testing.expectEqual(.b, k.next(&f).?);
         k.good(&f);

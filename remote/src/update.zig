@@ -97,7 +97,7 @@ pub const Update = struct {
     answered: bool = false, // since the start of the session, the last change, or the last loss
     told: State = .by_hand,
     power: bool = false,
-    have_at: i64 = 0,
+    have_at: i64 = -have_us,
     base: u32 = 0, // all chunks before this one are here
     got: u8 = 0, // bit i is the chunk base+i
     asked_at: ?i64 = null,
@@ -157,6 +157,12 @@ pub const Update = struct {
         return u.loading() and u.answered;
     }
 
+    /// An answer of tally is due soon. The radio must bring it, also while the display is off.
+    pub fn waits(u: *const Update, t: i64) bool {
+        const asked = u.asked_at orelse t - 200_000;
+        return t - asked < 200_000 or (!u.answered and t - u.have_at < 200_000) or (!u.reached and t - u.probe_at < 200_000);
+    }
+
     /// A new session: tally can be another one.
     pub fn opened(u: *Update) void {
         u.answered = false;
@@ -197,7 +203,11 @@ pub const Update = struct {
         u.misses = 0;
         if (u.asked_at != null) u.asked_at = t;
         const all = @min(burst, chunks(o) - u.base);
-        if (@popCount(u.got) < all) return;
+        if (@popCount(u.got) < all) {
+            // They come in order. So after the last one, the others are lost, and nothing else will come.
+            if (index + 1 == u.base + all) u.asked_at = null;
+            return;
+        }
         u.base += all;
         u.got = 0;
         u.asked_at = null;

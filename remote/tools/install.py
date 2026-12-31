@@ -222,6 +222,8 @@ class Installer:
                 return self.out(text + "\nDone. The remote runs this version")
             if now == "rests":
                 raise Wrong("the version does not work. Nothing runs on the remote\n" + text)
+            if re.search(rf"^{now[-1:]}: spare", text, re.M) and time.monotonic() < end:
+                continue  # this one ended a moment ago, and the other one starts
             if now and not (mine and now == "runs " + mine[1]):
                 raise Wrong(f"this version does not run. The remote {now}\n{text}")
             if time.monotonic() > end:

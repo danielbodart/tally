@@ -457,7 +457,8 @@ fn run() u8 {
             while (true) sys.poll(&.{}, 1000);
         }
         dark();
-        if (end != null) wait(&.{}, second);
+        // Also after a new version came: the old one can still be in a write to the radio, which only one program can use.
+        if (!@as(*volatile bool, &stop_asked).*) wait(&.{}, second);
     }
 }
 

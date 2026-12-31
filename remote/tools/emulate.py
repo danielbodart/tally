@@ -225,6 +225,7 @@ class Cable(threading.Thread):
     def __init__(self, remote, own, tally):
         super().__init__(daemon=True)
         self.plugged, self.cut = True, False
+        self.carried, self.last = 0, None  # frames, and the number of the last one before somebody pulls the cable out
         self.to_remote, self.to_tally = (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(2))
         self.to_remote.bind(("127.0.0.1", 0))
         self.to_tally.bind(("127.0.0.1", own))
@@ -242,6 +243,9 @@ class Cable(threading.Thread):
             except OSError:
                 return
             if self.plugged:
+                self.carried += 1
+                if self.carried == self.last:
+                    self.plugged = False
                 try:
                     back.sendto(b, to)
                 except OSError:

@@ -459,7 +459,8 @@ const Remote = struct {
         secure.step(t);
         link.step(t);
         if (secure.full != full) r.dirty = true;
-        net.step(t, r.screen.on or r.wake_due or link.busy(t), link.busy(t));
+        const waiting = link.busy(t) or update.waits(t);
+        net.step(t, r.screen.on or r.wake_due or waiting, waiting);
         r.fds[4].fd = net.radio.fd;
         link.wait_us = if (net.onAir(t)) link_.radio_wait_us else link_.cable_wait_us;
         link.event_us = if (net.on) link_.radio_event_us else link_.cable_event_us;
