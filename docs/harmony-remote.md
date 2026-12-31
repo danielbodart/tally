@@ -14,7 +14,8 @@ This document gives the state, the hardware facts, the design rules, the message
 These parts run on one remote, a Harmony Ultimate One:
 
 - The program is a player: it shows the pages that tally sends, and it sends the touches and the hard keys. See [The screen is a player](#the-screen-is-a-player).
-- `tally sim` shows the pages of the AV deck and controls a simulated room. **It switches no real device.**
+- `tally sim` shows the pages of the AV deck on the real remote, and controls a simulated room. **It switches no real device.**
+- Without tally, a scroll and a swipe still work. Only a tap is refused.
 - The messages are encrypted, on the cable too. See [The secure link](#the-secure-link).
 - The IR signals that tally names for a hard key. The remote sends them when tally does not answer.
 - The display and the key lights go off after 30 s. A key wakes them and also works. A touch only wakes them.
@@ -23,21 +24,21 @@ These parts run on one remote, a Harmony Ultimate One:
 - Deep sleep on battery. A key or a lift of the remote ends it.
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
-- A gamepad with the tilt as its stick, in the simulation. See [The gamepad](#the-gamepad). Nobody tried it on the real remote.
+- A gamepad with the tilt as its stick. See [The gamepad](#the-gamepad). On the real remote, it had a test with simulated touches only.
 - Vibration for a tap and a hold, and for a press that failed.
 - The "find me" alert, in the simulation. See [Find the remote](#find-the-remote).
 
 The remote can start the program by itself, with a fallback to the last good version. See [The start from flash](#the-start-from-flash).
-tally gives the remote a new version of the program. See [Updates over the link](#updates-over-the-link). This works in the simulation only.
-The start works in the simulation, and the starter ran on the real remote from RAM. It is not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
+tally gives the remote a new version of the program. See [Updates over the link](#updates-over-the-link).
+Both work on the real remote, from RAM. They are not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
 
 ### What is only planned
 
-- A test of `tally sim` with the real remote. Until now, only a simulated remote used it.
 - The remote on the real play room. The daemon starts it only with `--surfaces`.
 - A computer for the trackpad, the keyboard and the gamepad. Only `tally sim --mouse` has them, on its own computer.
 - The radio. The code exists, and works with a simulated radio. No message went over the air yet. See [The radio](#the-radio).
 - The first install of the start from flash on the real remote.
+- A standard key exchange that protects old recordings. See [A possible improvement: Noise](#a-possible-improvement-noise).
 
 ## Terms
 
@@ -441,6 +442,7 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - **A stolen key.** It gives full control of the remote. See [Who can send a program](#who-can-send-a-program).
 - **The time and the length of each frame.** They tell when a person uses the remote, and if it is a press or a pointer. They also show the rhythm of typing.
 - **Old frames after a theft of the key.** A person who recorded the frames and gets the key later can read them.
+  This matters because of the keyboard: a person can type a password with it. See [A possible improvement: Noise](#a-possible-improvement-noise).
 - **A short delay.** A person who blocks a frame can send it later, once. This needs a radio that blocks and receives at the same time.
   tally drops an event that is older than 500 ms, or 1.5 s if the surface has a radio. It ends a session after 3 s of silence.
   If the person holds all frames from the start of a session, tally cannot see that part of the delay.
@@ -546,6 +548,35 @@ Measured with `tally sim` and the program in `qemu-arm`, for the first page of t
 - Before, a full part had 27 bytes with its header, and did not fit in a frame of the radio.
 - The time of this program on the remote is not measured yet. At 12 µs for a frame, the first page needs about 7 ms.
 - The remote keeps shapes, so only the first page of a start needs this many frames.
+
+#### A possible improvement: Noise
+
+This is not built. Decide it when the dongle is here and the times over the air are measured.
+
+**The aim:** a stolen key does not open old recordings, and tally has no key exchange of its own design.
+A thief with the key can still act as the remote. This change does not prevent that.
+
+**The design:** the exchange becomes `Noise_NNpsk0_25519_ChaChaPoly_SHA256`, with no change to the standard. ESPHome uses the same one.
+It uses the shared key and a new X25519 key pair on each side. The frames after it stay as they are: Ascon, tags of 8 bytes, 25 bytes at most.
+
+| | Now | With Noise |
+|---|---|---|
+| Frames of an exchange | 2 | 6 (calculated: two messages of 48 bytes) |
+| Time over the radio | About 8 ms | About 50 ms (calculated from 4 ms for each frame) |
+| Work of the remote | Very small | One X25519 of 20 to 26 ms (measured), and one more that it can do before |
+
+- An exchange stays necessary at each wake, because a session ends after 3 s of silence. A long session gets a new one each hour.
+- The remote must not start an exchange after only 40 ms with no answer. It first sends the message again in the same session.
+- Noise needs a shared key of 32 bytes. Ours has 16, so each remote must pair over the cable again.
+- **The handshake is frozen** (see [What never changes](#what-never-changes)). So tally must keep the old one until each remote has the new program.
+- In Go, `flynn/noise` and `golang.org/x/crypto` are candidates. Nobody checked them yet. In Zig, the exchange is our own code on top of `std.crypto`.
+- Test the Zig code against the Go library and against published vectors.
+
+**Considered and not chosen:**
+
+- X25519 mixed into our own exchange. We would join the standard parts by ourselves, and that is where faults are likely.
+- Noise with Ascon as its cipher. We found nobody who published it, so no other code can test ours.
+- EDHOC (RFC 9528). It needs more message formats, and its exchange has 101 bytes or more.
 
 ### The screen is a player
 
