@@ -5,6 +5,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const slots = @import("slots.zig");
+const sys = @import("sys.zig");
 const Net = @import("link.zig").Net;
 
 const type_have = 0x41;
@@ -22,6 +23,7 @@ const patience_us = 100_000; // for the chunks of a question
 const max_misses = 5; // questions with no answer, until it asks what tally has
 const have_us = 1_000_000;
 const max_wrong = 3; // files with a wrong checksum
+const probe_us = 500_000;
 
 /// The start of a SHA-256. It names a program.
 pub const Name = [6]u8;
@@ -86,7 +88,12 @@ pub const Update = struct {
     kept_text: [12]u8 = undefined,
 
     offer: ?Offer = null,
-    reached: bool = false, // tally answered: the way for the next update works
+    /// The way for the next update works: a piece of a program came. If tally has no program, its answer is enough.
+    reached: bool = false,
+    probe_at: i64 = -probe_us,
+    /// Whether the file unpacks well. The decompressor of Zig can end the program at a wrong file, so main.zig asks a
+    /// child.
+    whole: *const fn (*const fn () bool) bool = here,
     answered: bool = false, // since the start of the session, the last change, or the last loss
     told: State = .by_hand,
     power: bool = false,
@@ -160,7 +167,7 @@ pub const Update = struct {
         if (b.len == 15 and b[0] == type_offer) {
             const o: Offer = .{ .size = std.mem.readInt(u32, b[1..5], .little), .file = std.mem.readInt(u32, b[5..9], .little), .name = b[9..15].* };
             u.answered = true;
-            u.reached = true;
+            if (o.file <= sum_size) u.reached = true;
             u.asked_at = null;
             u.misses = 0;
             if (u.offer) |old| if (std.meta.eql(old, o)) return true; // go on where it was
@@ -177,6 +184,9 @@ pub const Update = struct {
         u.asked_at = null;
     }
     fn chunk(u: *Update, index: u32, bytes: []const u8, t: i64) void {
+        if (u.offer) |o| if (index == 0 and u.answered and bytes.len == chunk_size and std.mem.startsWith(u8, bytes, &o.name)) {
+            u.reached = true;
+        };
         const o = u.wanted() orelse return;
         // Before an offer of this session, nobody knows of which file it is.
         if (!u.answered or index < u.base or index >= @min(u.base + burst, chunks(o))) return;
@@ -202,6 +212,11 @@ pub const Update = struct {
             const b = [_]u8{ type_have, @intFromEnum(u.told) } ++ nameOf(u.runs) ++ nameOf(u.refused);
             u.net.send(u.net.context, &b);
         }
+        // One piece shows that this version can load the next one, also when it wants nothing now.
+        if (u.runs.len > 0 and u.answered and !u.reached and !u.loading() and t - u.probe_at >= probe_us) {
+            u.probe_at = t;
+            u.need(0, 1);
+        }
         if (!now.quiet or !u.loading() or !u.answered) return;
         if (u.asked_at) |at| {
             if (t - at < patience_us) return;
@@ -216,26 +231,37 @@ pub const Update = struct {
         // From the first one that is not here. One that comes twice does no harm.
         const first = u.base + @ctz(~u.got);
         const n = @min(u.base + burst, chunks(u.offer.?)) - first;
+        u.need(first, n);
+        u.asked_at = t;
+    }
+    fn need(u: *Update, first: u32, n: u32) void {
         const at = std.mem.toBytes(std.mem.nativeToLittle(u16, @intCast(first)));
         u.net.send(u.net.context, &.{ type_need, at[0], at[1], @intCast(n) });
-        u.asked_at = t;
     }
 
     /// The whole program, checked, for the starter. Null: the file was wrong, and comes again.
     pub fn take(u: *Update) ?struct { program: []const u8, sum: slots.Sum } {
         const o = u.wanted() orelse return null;
         if (!u.complete()) return null;
-        if (unpack(file[0..o.file], o.size)) |bytes| {
+        taken = o;
+        if (u.whole(unpacks)) if (unpack(file[0..o.file], o.size)) |bytes| {
             const sum = slots.sumOf(bytes);
             const want = std.fmt.bytesToHex(file[0..sum_size].*, .lower);
             if (std.mem.eql(u8, &sum, &want) and std.mem.eql(u8, &o.name, &nameOf(&sum))) return .{ .program = bytes, .sum = sum };
-        }
+        };
         u.wrong += 1;
         u.again();
         return null;
     }
 };
 
+var taken: Offer = undefined;
+fn unpacks() bool {
+    return unpack(file[0..taken.file], taken.size) != null;
+}
+fn here(f: *const fn () bool) bool {
+    return f();
+}
 fn unpack(bytes: []const u8, size: u32) ?[]const u8 {
     var in: std.Io.Reader = .fixed(bytes[sum_size..]);
     var out: std.Io.Writer = .fixed(program[0..size]);
@@ -286,6 +312,7 @@ const Peer = struct {
         } else for (0..b[3]) |k| {
             const i = std.mem.readInt(u16, b[1..3], .little) + k;
             const at = i * chunk_size;
+            if (at >= p.file.len) return;
             var c: [15]u8 = undefined;
             c[0] = type_chunk;
             std.mem.writeInt(u16, c[1..3], @intCast(i), .little);
@@ -428,7 +455,7 @@ test "the version of a person stays until tally has another program" {
         const name = std.fmt.bytesToHex(b[0..32].*, .lower);
         if (same) r.u.runs = &name;
         r.run(3000);
-        try testing.expectEqual(0, r.p.asked);
+        try testing.expectEqual(1, r.p.asked); // the one that shows the way
         try testing.expectEqual(@intFromEnum(State.kept), r.p.have[1]);
         const text = r.u.seen().?.*;
         try testing.expectEqualStrings(if (same) "000000000000" else name[0..12], &text);
@@ -436,12 +463,53 @@ test "the version of a person stays until tally has another program" {
         // The remote starts again.
         r.u = .{ .net = r.u.net, .runs = r.u.runs, .kept = &text };
         r.run(3000);
-        try testing.expectEqual(0, r.p.asked);
+        try testing.expectEqual(2, r.p.asked);
         r.p.has(makeFile(&c, some[1..]), some.len - 1);
         r.u.opened();
         r.run(5000);
         try expect(r.u.complete());
     }
+}
+test "the way for the next update: one piece of a program" {
+    var b: [4000]u8 = undefined;
+    const bytes = makeFile(&b, some);
+    const name = std.fmt.bytesToHex(bytes[0..32].*, .lower);
+    var r: Rig = .{};
+    r.init();
+    r.u.runs = &name; // after the update
+    r.p.has(bytes, some.len);
+    r.now.quiet = false; // a person looks at it
+    r.run(5000);
+    try expect(r.u.reached);
+    try testing.expectEqual(1, r.p.asked);
+    // Pieces that do not come, or that are not of this program.
+    for (0..2) |case| {
+        r = .{};
+        r.init();
+        r.u.runs = &name;
+        r.p.file = if (case == 0) "" else bytes[1..];
+        r.p.offer = .{ .size = some.len, .file = @intCast(bytes.len), .name = bytes[0..6].* };
+        r.run(5000);
+        try expect(!r.u.reached and r.p.asked >= 5 and r.p.asked <= 10);
+    }
+    // This tally has no program.
+    r = .{};
+    r.init();
+    r.run(3000);
+    try expect(r.u.reached and r.p.asked == 0);
+}
+test "a file that is cut ends the decompressor of Zig, but only in a child" {
+    // The squares of 0 to 39 with a space between them. With Zig 0.16, 27 of the cuts are an integer overflow.
+    const good = "158dd115002108c356e90896ab28fb2f76f1ab0f1ac292158ddcaaadaf955147d7f25a7291092dc480c0d426efe8abc0730d979037da35daa7d5704d1ee6c3fed20fdcf4f372e885c146e5e77421f7f7bee4bddbe51f";
+    const n = sum_size + good.len / 2;
+    _ = try std.fmt.hexToBytes(file[sum_size..n], good);
+    for (sum_size + 1..n) |cut| {
+        taken = .{ .size = 153, .file = @intCast(cut), .name = undefined };
+        try expect(!sys.inChild(unpacks));
+    }
+    taken.file = n;
+    try expect(sys.inChild(unpacks));
+    try testing.expectEqualStrings("0 1 4 9 16", unpack(file[0..n], 153).?[0..10]);
 }
 test "what it does not take" {
     var b: [4000]u8 = undefined;
@@ -460,7 +528,7 @@ test "what it does not take" {
             else => r.p.offer = .{ .size = 0, .file = 0, .name = @splat(0) },
         }
         r.run(5000);
-        try testing.expectEqual(0, r.p.asked);
+        try expect(r.p.asked <= 1); // the one that shows the way
         try expect(r.p.haves >= 1 and r.p.haves <= 2 and !r.u.complete() and !r.u.busy() and r.u.take() == null);
     }
 }

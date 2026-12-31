@@ -6,24 +6,39 @@
 //! file or the new one. The state names a slot only when all of the slot is on the flash.
 const std = @import("std");
 
+// What the program and the starter say to each other. The starter stays on the remote for years, and the program
+// changes. So this never changes: the test "the interface that never changes" has it a second time.
+
 /// What the program writes on its output for the starter, between the lines of the log.
 pub const alive = 0;
 pub const ready = 1;
-/// tally answered, so the program can take the next version over the link.
+/// tally gave a piece of a program, so the program can take the next version over the link.
 pub const linked = 2;
-/// The names in its environment: the checksums of the version that runs, and of a version that did not work here.
+/// The names in its environment. The first one is there with each starter.
+pub const env_starter = "TALLY_STARTER";
+/// The checksums of the version that runs, and of a version that did not work here.
 pub const env_runs = "TALLY_RUNS";
 pub const env_refused = "TALLY_REFUSED";
 /// For a version that a person loaded: what tally had when it saw this version first, or `Kept.not_seen`.
 pub const env_kept = "TALLY_KEPT";
-/// The answer of `start load`, if it is not the time for a new version.
-pub const code_later = 3;
+/// All files of tally are under this folder. "" on the remote, and another one in a test.
+pub const env_root = "TALLY_ROOT";
+/// The file of the starter. The program runs it: "load SHA256 link" with the program on its input, and "keep DIGITS".
+pub const starter = "/data/tally/start";
+pub const word_load = "load";
+pub const word_link = "link";
+pub const word_keep = "keep";
+/// The answers of the starter.
+pub const code_done = 0;
+pub const code_not_taken = 1;
+pub const code_later = 3; // it is not the time for a new version
 
-pub const max_tries = 3; // starts of a version on trial that did not run for a minute
-pub const max_fails = 5; // the same for the good version, then it rests
-/// Trials of a version that ran, but did not reach tally. tally can be off, so one is not enough. After each one, the
-/// good version runs. Only when that one has a link, the next trial can come.
-pub const max_alone = 3;
+pub const max_tries = 3; // starts of a version on trial that did not become good
+pub const max_fails = 5; // starts of a version with no other one behind it, then it rests
+/// Failures of a version until it is refused for good. A person who restarts the remote, or a tally that is off, looks
+/// like a failure. So one is not enough. After each one, the good version runs. Only when that one has a link, the next
+/// trial can come.
+pub const max_refused = 3;
 
 pub const Slot = enum {
     a,
@@ -46,7 +61,7 @@ pub const Sum = [64]u8; // SHA-256 in hexadecimal digits
 pub const State = struct {
     good: ?Slot = null,
     trial: ?Slot = null,
-    /// Starts since the last minute of good work: of the trial, or restarts of the remote with the good version.
+    /// Starts of the trial, or starts of the remote with the good version, since a version was good.
     tries: u8 = 0,
     /// The trial came over the link to tally. So it must also reach tally, before it is good.
     link: bool = false,
@@ -117,15 +132,18 @@ pub const Refused = struct {
         if (text.len != 67 or text[64] != ' ') return null;
         return .{ .sum = text[0..64].*, .times = std.fmt.parseInt(u8, text[65..66], 10) catch return null };
     }
-    /// Notes the version in the slot. `times`: it is refused for good at max_alone.
-    pub fn add(disk: anytype, s: Slot, times: u8) void {
-        const sum = wanted(disk, s) orelse return;
-        const old = Refused.read(disk);
-        const before = if (old) |r| (if (std.mem.eql(u8, &r.sum, &sum)) r.times else 0) else 0;
-        if (before >= max_alone) return;
+    pub fn is(disk: anytype, s: Slot) bool {
+        const r = Refused.read(disk) orelse return false;
+        return std.mem.eql(u8, &r.sum, &(wanted(disk, s) orelse return false));
+    }
+    /// Notes the version in the slot. It is refused for good at max_refused. False: the flash did not take it.
+    pub fn add(disk: anytype, s: Slot, times: u8) bool {
+        const sum = wanted(disk, s) orelse return false;
+        const before = if (is(disk, s)) Refused.read(disk).?.times else 0;
+        if (before >= max_refused) return true;
         var b: [80]u8 = undefined;
-        const text = std.fmt.bufPrint(&b, "{s} {d}\n", .{ &sum, @min(before + times, max_alone) }) catch return;
-        _ = save(disk, "refused", text, 0o644);
+        const text = std.fmt.bufPrint(&b, "{s} {d}\n", .{ &sum, @min(before + times, max_refused) }) catch return false;
+        return save(disk, "refused", text, 0o644);
     }
 };
 
@@ -156,78 +174,77 @@ pub fn load(disk: anytype, program: []const u8, want: Sum, link: bool) Loaded {
     if (!std.mem.eql(u8, &sumOf(program), &want)) return .wrong_sum;
     var s = read(disk);
     // Over the link comes a new version only from a good one. Else there would be nothing to go back to.
-    if (link and (s.good == null or s.trial != null)) return .later;
+    if (link and (s.trial != null or !valid(disk, s.good orelse return .later))) return .later;
     if (s.good) |g| if (std.mem.eql(u8, &(wanted(disk, g) orelse @as(Sum, @splat(0))), &want) and valid(disk, g)) return .same;
     const spare = if (s.good) |g| g.other() else .a;
     if (s.trial != null) { // no state may name a slot that changes
         s = .{ .good = s.good };
         if (!saveState(disk, s)) return .not_written;
     }
-    // After a trial that did not reach tally, the version is still there.
+    // After a trial that failed, the version is still there.
     const there = std.mem.eql(u8, &(wanted(disk, spare) orelse @as(Sum, @splat(0))), &want) and valid(disk, spare);
     if (!there and (!save(disk, spare.program(), program, 0o755) or !save(disk, spare.sum(), &want, 0o644) or !valid(disk, spare))) return .not_written;
     if (!link and !(Kept{ .sum = want, .tally = Kept.not_seen.* }).write(disk)) return .not_written;
     return if (saveState(disk, .{ .good = s.good, .trial = spare, .link = link })) .trial else .not_written;
 }
 
-/// Chooses what runs, from the start of the remote until its end.
+/// Chooses what runs, from the start of the remote until its end. docs/harmony-remote.md has the table of the states.
+/// Each start of a trial counts, on the flash. Only a good version ends the count.
 pub const Keeper = struct {
     s: State,
     /// What runs.
     slot: Slot = .a,
     trial: bool = false,
-    ends: u8 = 0, // of the version on trial, since the start of the remote
-    fails: u8 = 0, // ends of the good version, with no minute of good work between them
+    fails: u8 = 0, // ends of the version by itself, since it was good or the remote started
     first: bool = true, // the good version did not start since the start of the remote
 
     /// Null: nothing starts now.
     pub fn next(k: *Keeper, disk: anytype) ?Slot {
         k.trial = false;
-        if (k.s.trial) |t| {
-            const failed = k.ends >= max_tries;
-            if (valid(disk, t) and !(failed or k.s.tries >= max_tries)) return k.tryIt(disk, t);
-            // The only version is never dropped. A person can restart the remote before the minute is over, and that
-            // looks like a version that hangs the remote. So it only rests, until the next start of the remote.
-            if (valid(disk, t) and (k.s.good == null or !valid(disk, k.s.good.?))) {
-                if (!failed and k.s.tries < max_fails) return k.tryIt(disk, t);
-                k.clear(disk);
-                return null;
-            }
-            if (valid(disk, t)) Refused.add(disk, t, max_alone);
-            k.drop(disk);
-        }
-        return k.startGood(disk);
-    }
-    /// The count goes to the flash before the start: the version can hang the remote. If the flash takes no count, a
-    /// trial could go on without an end, so there is none.
-    fn tryIt(k: *Keeper, disk: anytype, t: Slot) ?Slot {
-        k.s.tries += 1;
-        if (saveState(disk, k.s)) {
+        const t = k.s.trial orelse return k.settled(disk, k.s.good);
+        const whole = valid(disk, t);
+        if (whole and !(if (k.s.good) |g| valid(disk, g) else false)) {
             k.trial = true;
-            k.slot = t;
-            return t;
+            return k.settled(disk, t);
         }
+        const failed = k.fails >= max_tries or k.s.tries >= max_tries;
+        if (whole and !failed) {
+            // The count goes to the flash before the start: the version can hang the remote. If the flash takes no
+            // count, a trial could go on without an end, so there is none.
+            k.s.tries += 1;
+            if (saveState(disk, k.s)) {
+                k.trial = true;
+                k.slot = t;
+                return t;
+            }
+        }
+        if (whole and failed) _ = Refused.add(disk, t, if (k.fails >= max_tries) max_refused else 1);
         k.s = .{ .good = k.s.good };
-        return k.startGood(disk);
+        k.fails = 0;
+        if (!whole or failed) _ = saveState(disk, k.s);
+        return k.settled(disk, k.s.good);
     }
-    /// Ends the trial.
-    fn drop(k: *Keeper, disk: anytype) void {
-        k.s = .{ .good = k.s.good };
-        k.ends = 0;
-        _ = saveState(disk, k.s);
-    }
-    fn startGood(k: *Keeper, disk: anytype) ?Slot {
-        var g = k.s.good orelse return null;
+    /// A version with nothing behind it: the good one, or the only one.
+    fn settled(k: *Keeper, disk: anytype, slot: ?Slot) ?Slot {
+        var g = slot orelse return null;
         if (!valid(disk, g)) {
             g = g.other();
             if (!valid(disk, g)) return null;
             k.s.good = g;
             _ = saveState(disk, k.s);
         }
-        // The next start of the remote begins to count again. So a person can always try.
+        // It failed, or it hangs the remote each time.
         if (k.fails >= max_fails or (k.first and k.s.tries >= max_fails)) {
-            k.clear(disk);
-            return null;
+            // The other version can be better, if it did not fail here too. The note comes first, so there is no way
+            // back to this one, and no change without an end. A flat battery also ends the remote: this counts once.
+            const o = g.other();
+            if (!valid(disk, o) or Refused.is(disk, o) or !Refused.add(disk, g, if (k.fails >= max_fails) max_refused else 1)) {
+                // The next start of the remote begins to count again. So a person can always try.
+                k.clear(disk);
+                return null;
+            }
+            g = o;
+            k.* = .{ .s = .{ .good = g } };
         }
         if (k.first) { // only once for each start of the remote: a crash each minute must not wear out the flash
             k.s.tries += 1;
@@ -242,33 +259,31 @@ pub const Keeper = struct {
         k.s.tries = 0;
         _ = saveState(disk, k.s);
     }
-    /// It ran for a minute, but did not reach tally yet. Then restarts of the remote say nothing against it.
-    pub fn works(k: *Keeper, disk: anytype) void {
-        k.ends = 0;
-        k.clear(disk);
-    }
-    /// It ran for a long time, and did not reach tally. The good version is next.
-    pub fn alone(k: *Keeper, disk: anytype) void {
-        Refused.add(disk, k.slot, 1);
-        k.drop(disk);
-    }
-    /// It ran for a minute.
+    /// It did all that a good version must do.
     pub fn good(k: *Keeper, disk: anytype) void {
         k.fails = 0;
-        k.ends = 0;
         if (!k.trial) return k.clear(disk);
         k.trial = false;
         k.first = false;
+        if (Refused.is(disk, k.slot)) disk.remove("refused");
         k.s = .{ .good = k.slot };
         _ = saveState(disk, k.s);
     }
-    /// It ended. `hopeless`: a version on trial gets no other try.
-    pub fn ended(k: *Keeper, hopeless: bool) void {
-        if (!k.trial) k.fails +|= 1 else k.ends = if (hopeless) max_tries else k.ends +| 1;
+    /// It ended.
+    pub fn ended(k: *Keeper) void {
+        k.fails +|= 1;
+    }
+    /// The screen or the touch chip does not work with it: no other try.
+    pub fn hopeless(k: *Keeper) void {
+        k.fails = max_fails;
+    }
+    /// It ran for a long time, and did not reach tally: the trial is over, but this can be the fault of tally.
+    pub fn alone(k: *Keeper) void {
+        k.s.tries = max_tries;
+        k.fails = 0;
     }
     /// After a rest: one more try.
     pub fn once(k: *Keeper) void {
-        k.ends = max_tries - 1;
         k.fails = max_fails - 1;
     }
 };
@@ -442,7 +457,7 @@ test "a power cut while the starter writes" {
         f.after = after;
         k = .{ .s = read(&f) };
         const slot = k.next(&f);
-        if (slot != null and k.trial) k.good(&f) else k.ended(false);
+        if (slot != null and k.trial) k.good(&f) else k.ended();
         f.boot();
         const s = read(&f);
         try expect(f.holds(s.good, "one") or f.holds(s.good, "two"));
@@ -466,7 +481,7 @@ test "three ends of a trial, then the good one" {
     for (0..3) |n| {
         try std.testing.expectEqual(.b, k.next(&f).?);
         // The remote itself can restart in between.
-        if (n == 1) k = .{ .s = read(&f) } else k.ended(false);
+        if (n == 1) k = .{ .s = read(&f) } else k.ended();
     }
     try std.testing.expectEqual(.a, k.next(&f).?);
     try std.testing.expectEqual(State{ .good = .a, .tries = 1 }, read(&f));
@@ -479,7 +494,7 @@ test "a trial that is not ready has no other try" {
     two(&f);
     var k: Keeper = .{ .s = read(&f) };
     _ = k.next(&f);
-    k.ended(true);
+    k.hopeless();
     try std.testing.expectEqual(.a, k.next(&f).?);
 }
 test "the only version is not dropped" {
@@ -496,17 +511,17 @@ test "the only version is not dropped" {
         k = .{ .s = read(&f) };
         try expect(k.next(&f) == null);
     }
-    // Its own ends give a rest after three, also with restarts before them.
-    for (0..3) |hopeless| {
+    // Its own ends give a rest too, also with restarts before them.
+    for ([_]bool{ false, true }) |hopeless| {
         k = .{ .s = read(&f) };
-        for (0..if (hopeless == 2) 1 else max_tries) |_| {
+        for (0..if (hopeless) 1 else max_fails) |_| {
             try expect(k.next(&f) != null);
-            k.ended(hopeless == 2);
+            if (hopeless) k.hopeless() else k.ended();
         }
         try expect(k.next(&f) == null);
         k.once();
         try expect(k.next(&f) != null);
-        k.ended(false);
+        k.ended();
         try expect(k.next(&f) == null);
     }
     k = .{ .s = read(&f) };
@@ -524,7 +539,7 @@ test "the good version that fails again and again rests, and the next start of t
     k = .{ .s = read(&f) };
     for (0..max_fails) |_| {
         try expect(k.next(&f) != null);
-        k.ended(false);
+        k.ended();
     }
     try expect(k.next(&f) == null);
     // Now it hangs the remote each time: the watchdog restarts it.
@@ -544,12 +559,12 @@ test "a crash each two minutes writes nothing more" {
     var k: Keeper = .{ .s = read(&f) };
     _ = k.next(&f);
     k.good(&f);
-    k.ended(false);
+    k.ended();
     f.steps = 0;
     for (0..100) |_| {
         try expect(k.next(&f) != null);
         k.good(&f);
-        k.ended(false);
+        k.ended();
     }
     try std.testing.expectEqual(0, f.steps);
 }
@@ -625,37 +640,114 @@ test "a version that a person loads is kept, and one of the link is not" {
     try expect(k.write(&f));
     try std.testing.expectEqual(k, Kept.read(&f).?);
 }
-test "a version that does not work is refused, and one that waits for tally is not" {
+test "a version that cannot reach tally has three trials, and a good one after that has a clean name" {
     var f: Fake = .init();
     defer f.arena.deinit();
     var k = update(&f);
-    // tally is off, and a person restarts the remote again and again.
-    for (0..10) |_| {
-        k.works(&f);
-        k = .{ .s = read(&f) };
-        try std.testing.expectEqual(.b, k.next(&f).?);
-    }
-    try expect(Refused.read(&f) == null);
-    for (1..max_alone + 1) |n| {
-        k.alone(&f);
-        try std.testing.expectEqual(n, Refused.read(&f).?.times);
-        try std.testing.expectEqual(State{ .good = .a }, read(&f));
+    for (1..max_refused + 1) |n| {
+        k.alone();
         try std.testing.expectEqual(.a, k.next(&f).?);
+        try std.testing.expectEqual(n, Refused.read(&f).?.times);
         k.good(&f);
+        try std.testing.expectEqual(State{ .good = .a }, read(&f));
         const program = f.file("b/program").now.?.ptr;
         try std.testing.expectEqual(.trial, load(&f, "two", sumOf("two"), true));
         try expect(program == f.file("b/program").now.?.ptr); // not written again
         k = .{ .s = read(&f) };
         _ = k.next(&f);
     }
-    // Another version crashes.
-    k.alone(&f);
-    _ = load(&f, "three", sumOf("three"), true);
-    k = .{ .s = read(&f) };
-    for (0..max_tries) |_| {
-        try std.testing.expectEqual(.b, k.next(&f).?);
-        k.ended(false);
+    k.good(&f);
+    try expect(Refused.read(&f) == null);
+}
+test "a trial from the link that never becomes good ends, whatever it does" {
+    // 0: it ends by itself, also after a minute. 1: it hangs the remote each time, or a person restarts it.
+    for (0..2) |case| {
+        var f: Fake = .init();
+        defer f.arena.deinit();
+        _ = update(&f);
+        var k: Keeper = .{ .s = read(&f) };
+        f.steps = 0;
+        var starts: usize = 1; // the one of update()
+        while (k.next(&f).? == .b) : (starts += 1) {
+            if (case == 0) k.ended() else k = .{ .s = read(&f) };
+        }
+        try std.testing.expectEqual(max_tries, starts);
+        try expect(f.steps < 40);
+        try std.testing.expectEqual(Refused{ .sum = sumOf("two"), .times = 1 }, Refused.read(&f).?);
+        // With no restart in between, it is the fault of the version.
+        if (case == 1) continue;
+        k.good(&f);
+        _ = load(&f, "two", sumOf("two"), true);
+        k = .{ .s = read(&f) };
+        while (k.next(&f).? == .b) k.ended();
+        try std.testing.expectEqual(max_refused, Refused.read(&f).?.times);
     }
-    try std.testing.expectEqual(.a, k.next(&f).?);
-    try std.testing.expectEqual(Refused{ .sum = sumOf("three"), .times = max_alone }, Refused.read(&f).?);
+}
+test "the good version fails later: the other one runs, and there is no way back" {
+    for ([_]bool{ false, true }) |hangs| {
+        var f: Fake = .init();
+        defer f.arena.deinit();
+        var k = update(&f);
+        k.good(&f);
+        k = .{ .s = read(&f) };
+        var starts = [2]usize{ 0, 0 };
+        f.steps = 0;
+        for (0..100) |_| {
+            const s = k.next(&f) orelse break;
+            starts[@intFromEnum(s)] += 1;
+            if (hangs) k = .{ .s = read(&f) } else k.ended();
+        }
+        try std.testing.expectEqual([2]usize{ max_fails, max_fails }, starts);
+        try expect(k.next(&f) == null or hangs);
+        try expect(f.steps < 100);
+        try std.testing.expectEqual(Refused{ .sum = sumOf("two"), .times = if (hangs) 1 else max_refused }, Refused.read(&f).?);
+        // The next start of the remote tries the older one again, and not the other one.
+        k = .{ .s = read(&f) };
+        try std.testing.expectEqual(.a, k.next(&f).?);
+        k.good(&f);
+        // A new version of tally comes as always.
+        try std.testing.expectEqual(.trial, load(&f, "three", sumOf("three"), true));
+        k = .{ .s = read(&f) };
+        try std.testing.expectEqual(.b, k.next(&f).?);
+        k.good(&f);
+        try std.testing.expectEqual(State{ .good = .b }, read(&f));
+    }
+}
+test "no change to a version that is damaged, or if the flash does not take the note" {
+    for (0..2) |case| {
+        var f: Fake = .init();
+        defer f.arena.deinit();
+        var k = update(&f);
+        k.good(&f);
+        if (case == 0) f.file("a/program").now = "on" else f.full = true;
+        for (0..max_fails) |_| {
+            try std.testing.expectEqual(.b, k.next(&f).?);
+            k.ended();
+        }
+        try expect(k.next(&f) == null);
+        try std.testing.expectEqual(.b, k.s.good.?);
+    }
+}
+test "a version from the link does not replace the spare one while the good one is damaged" {
+    var f: Fake = .init();
+    defer f.arena.deinit();
+    var k = update(&f);
+    k.good(&f);
+    f.file("b/program").now = "tw";
+    try std.testing.expectEqual(.later, load(&f, "three", sumOf("three"), true));
+    try expect(f.holds(.a, "one"));
+    // A person can.
+    try std.testing.expectEqual(.trial, load(&f, "three", sumOf("three"), false));
+}
+test "the interface that never changes" {
+    // Do not change this test to make it pass. The starter on a remote is as old as the last install by SSH, and it
+    // must start each later program. docs/harmony-remote.md, "What never changes".
+    try std.testing.expectEqualSlices(u8, &.{ 0, 1, 2 }, &.{ alive, ready, linked });
+    try std.testing.expectEqualSlices(u8, &.{ 0, 1, 3 }, &.{ code_done, code_not_taken, code_later });
+    const names = .{ env_starter, env_runs, env_refused, env_kept, env_root, starter, word_load, word_link, word_keep, Kept.not_seen };
+    const all = "TALLY_STARTER TALLY_RUNS TALLY_REFUSED TALLY_KEPT TALLY_ROOT /data/tally/start load link keep ------------ ";
+    var b: [200]u8 = undefined;
+    var n: usize = 0;
+    inline for (names) |x| n += (try std.fmt.bufPrint(b[n..], "{s} ", .{x})).len;
+    try std.testing.expectEqualStrings(all, b[0..n]);
 }

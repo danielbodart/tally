@@ -93,15 +93,15 @@ class Box:
     def pid(self):
         return int(self.read("tmp/tally/pid") or 0)
 
-    def children(self):
+    def children(self, paths=rb"root/data/tally/[ab]/program"):
         """The programs that run from this folder."""
-        out = []
+        out, here = [], re.escape(os.path.dirname(self.root)).encode() + b"/"
         for p in filter(str.isdigit, os.listdir("/proc")):
             try:
                 line = open(f"/proc/{p}/cmdline", "rb").read().split(b"\0")
             except OSError:
                 continue
-            if any(re.fullmatch(re.escape(self.root).encode() + rb"/data/tally/[ab]/program", x) for x in line):
+            if any(re.fullmatch(here + rb"(" + paths + rb")", x) for x in line):
                 out.append(int(p))
         return out
 
@@ -115,6 +115,11 @@ class Box:
             p.wait()
             p.stdout.close()
         self.processes = []
+        for pid in self.children(rb"stubs/loader|root/data/tally/start"):  # in other groups. They must not write after the end
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         end = time.monotonic() + 3
         while self.children() and time.monotonic() < end:
             time.sleep(0.02)
@@ -425,6 +430,32 @@ def chatty(b):
     assert len(b.log()) < 600000
 
 
+def late(b):
+    """A version from tally that does not reach it, and ends after more than a minute: three starts, and never again."""
+    ready(b, GOOD)
+    bad = program("late", b"printf '\\001'\nfor n in $(seq 40); do printf '\\000'; sleep 0.1; done\nexit 2\n")
+    p = subprocess.run([b.qemu, "-cpu", "arm926", "-r", "2.6.37", b.path("data/tally/start"), "load", install.digest(bad), "link"], input=bad, env=b.env, stdout=subprocess.DEVNULL)
+    assert p.returncode == 0
+    b.wait(lambda: b.starts("one") == 2, 40)
+    assert b.starts("late") == 3 and b.read("data/tally/refused").split() == [install.digest(bad).encode(), b"3"]
+    b.wait(lambda: b.state() == ("a", "-", 0))
+
+
+def older(b):
+    """The good version fails later: the older one runs. If that one fails too, the remote rests."""
+    fails = lambda n: program(n, f"[ -e {b.path('tmp/book')} ] && exit 2\nprintf '\\001'\n".encode() + LIVE)
+    ready(b, fails("one"), two := fails("two"))
+    b.write("tmp/book", b"")
+    b.boot()
+    b.wait("only waits for SSH")
+    assert b.starts("two") == 5 and b.starts("one") == 5
+    assert b.state() == ("a", "-", 0) and b.read("data/tally/refused").split() == [install.digest(two).encode(), b"3"]
+    os.remove(b.path("tmp/book"))
+    b.boot()
+    b.wait("version one")
+    b.wait(lambda: b.state() == ("a", "-", 0))
+
+
 def early(b):
     """The first version, and a person who restarts the remote before the minute is over: it still starts."""
     b.install(GOOD)
@@ -455,12 +486,12 @@ def battery(b):
     assert not sleeps(), "deep sleep too soon"
     b.wait(lambda: sleeps() > 2)
     assert b.read("sys/power/state") == b"mem\n"
-    assert b.starts("crash") == 3, "motion is no key"
+    assert b.starts("crash") == 5, "motion is no key"
     b.write(event, b"key\n")
-    b.wait(lambda: b.starts("crash") == 4)
+    b.wait(lambda: b.starts("crash") == 6)
     b.wait(lambda: b.log().count("only waits for SSH") == 2)
     time.sleep(0.5)
-    assert b.starts("crash") == 4
+    assert b.starts("crash") == 6
 
 
 def messages(b):
@@ -471,7 +502,7 @@ def messages(b):
     assert install.over_ssh("sh -c")("echo yes; exit 3") == (3, b"yes\n")
 
 
-CASES = (battery, chatty, early, result, messages, hang, clock, real, start, bad, damaged, not_ready, crashes, refuses, restarts, full, cut)  # the longest first
+CASES = (battery, late, older, chatty, early, result, messages, hang, clock, real, start, bad, damaged, not_ready, crashes, refuses, restarts, full, cut)  # the longest first
 
 if __name__ == "__main__":
     qemu, _, name = sys.argv[1:4]

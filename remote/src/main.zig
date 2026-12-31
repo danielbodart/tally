@@ -73,7 +73,7 @@ var secure: secure_.Secure = .{ .net = .{ .context = &net, .send = radio_.Net.se
 var key_file: [:0]const u8 = "";
 var radio_file: [:0]const u8 = "";
 var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true, .tilt = true } } };
-var update: update_.Update = .{ .net = .{ .context = &secure, .send = secure_.Secure.send } };
+var update: update_.Update = .{ .net = .{ .context = &secure, .send = secure_.Secure.send }, .whole = sys.inChild };
 var info: Info = .{ .power = .{} };
 var sender: ir.Sender = .{ .fd = -1 };
 var keys: keys_.Keys = .{};
@@ -82,7 +82,7 @@ var gamepad: Gamepad = .{};
 var motor: Motor = .{ .fd = null, .bus = null };
 
 /// The starter, which writes an update. Another one is for a test.
-var loader: [:0]const u8 = "/data/tally/start";
+var loader: [:0]const u8 = "";
 var environ: [:null]const ?[*:0]const u8 = &.{};
 
 fn saveKey(bytes: []const u8) bool {
@@ -497,13 +497,13 @@ const Remote = struct {
         }, t);
         r.hello_seen = link.hello_last;
         if (quiet) if (update.seen()) |digits| {
-            _ = sys.run(&.{ loader, "keep", (digits.* ++ .{0})[0..12 :0] }, environ, "");
+            _ = sys.run(&.{ loader, slots.word_keep, (digits.* ++ .{0})[0..12 :0] }, environ, "");
         };
         if (!quiet or r.screen.on or t - r.off_at < 1_000_000 or t < r.later or !update.power or !update.complete() or keyDown(r.key_state)) return;
         const new = update.take() orelse return sys.print("update: the program is wrong, and comes again\n", .{});
         sys.print("update: {s}\n", .{new.sum[0..8]});
         // If the starter takes it, it ends this program here.
-        const code = sys.run(&.{ loader, "load", (new.sum ++ .{0})[0..64 :0], "link" }, environ, new.program);
+        const code = sys.run(&.{ loader, slots.word_load, (new.sum ++ .{0})[0..64 :0], slots.word_link }, environ, new.program);
         sys.print("update: not taken, code {d}\n", .{code});
         if (code == slots.code_later) r.later = sys.now() + 60_000_000 else update.failed = true;
     }
@@ -654,7 +654,14 @@ const Arguments = struct {
     radio: [*:0]const u8,
     key: [:0]const u8,
 
+    /// With TALLY_ROOT, a start by the starter in a test writes nothing outside this folder.
+    var key_path: [200]u8 = undefined;
+    var loader_path: [200]u8 = undefined;
+
     fn read(init: std.process.Init.Minimal) ?Arguments {
+        const root = init.environ.getPosix(slots.env_root) orelse "";
+        const key = std.fmt.bufPrintZ(&key_path, "{s}/mnt/data/tally-remote.key", .{root}) catch return null;
+        loader = std.fmt.bufPrintZ(&loader_path, "{s}" ++ slots.starter, .{root}) catch return null;
         var args = init.args.iterate();
         _ = args.skip();
         // The fields of a struct literal are read in this order.
@@ -665,12 +672,12 @@ const Arguments = struct {
             .touch = args.next() orelse "/dev/input/event2",
             .infrared = args.next() orelse "/dev/ir",
             .idle_us = number(i64, args.next(), 30_000) * 1000,
-            .power = .{ .root = args.next() orelse "" },
+            .power = .{ .root = args.next() orelse root },
             .own_port = number(u16, args.next(), 5578),
             .tally = (std.Io.net.Ip4Address.parse(args.next() orelse "192.168.2.2", 0) catch return null).bytes,
             .port = number(u16, args.next(), 5578),
             .radio = args.next() orelse "/dev/rfspi",
-            .key = args.next() orelse "/mnt/data/tally-remote.key",
+            .key = args.next() orelse key,
         };
     }
     fn number(comptime T: type, s: ?[]const u8, default: T) T {
@@ -714,7 +721,7 @@ fn missing(what: []const u8) ?Remote {
 }
 
 pub fn main(init: std.process.Init.Minimal) void {
-    const args = Arguments.read(init) orelse return sys.print("wrong address\n", .{});
+    const args = Arguments.read(init) orelse return sys.print("wrong arguments\n", .{});
     var r = open(args) orelse return;
     crash_screen = &r.screen;
     catchSignals();
@@ -737,7 +744,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     net.on = std.mem.eql(u8, sys.readFile(radio_file, &file), "on");
     net.kept = net.on;
     link.start(sys.random(), start);
-    var life: Life = .{ .on = init.environ.getPosix("TALLY_STARTER") != null };
+    var life: Life = .{ .on = init.environ.getPosix(slots.env_starter) != null };
     update.runs = init.environ.getPosix(slots.env_runs) orelse "";
     update.refused = init.environ.getPosix(slots.env_refused) orelse "";
     update.kept = init.environ.getPosix(slots.env_kept) orelse "";

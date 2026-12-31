@@ -312,9 +312,10 @@ class Remote:
         args = [str(limit), path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1]), device, self.key_file]
         env = dict(os.environ)
         if starter:  # a starter that takes no update
-            open(path("loader"), "w").write("#!/bin/sh\nexit 7\n")
-            os.chmod(path("loader"), 0o755)
-            env.update(TALLY_RUNS="0a" * 32, TALLY_LOADER=path("loader"))
+            os.makedirs(path("root/data/tally"))
+            open(path("root/data/tally/start"), "w").write("#!/bin/sh\nexit 7\n")
+            os.chmod(path("root/data/tally/start"), 0o755)
+            env.update(TALLY_RUNS="0a" * 32, TALLY_ROOT=path("root"))
         self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", pass_fds=rfspi, env=env)
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()

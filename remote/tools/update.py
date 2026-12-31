@@ -63,7 +63,7 @@ class Room:
         """The real program. The bytes at the end are its own, so they pack as it does."""
         b = self.b
         args = [b.qemu, "-cpu", "arm926", "-r", "2.6.37", os.path.abspath(REAL), "0", *(b.path(x) for x in ("fb", "keys", "touch", "ir")), str(idle), b.root,
-                str(self.ports[1]), "127.0.0.1", str(self.ports[0] if reach else 9), b.path("mnt/data/tally-remote.key")]
+                str(self.ports[1]), "127.0.0.1", str(self.ports[0] if reach else 9)]
         with open(REAL, "rb") as f:
             return b"#!/bin/sh\necho version " + name.encode() + b"\nexec " + " ".join(args).encode() + b"\n" + f.read(size)
 
@@ -180,7 +180,7 @@ def alone(r):
     r.tally(r.program("deaf", reach=False))
     r.b.wait("version deaf")
     time.sleep(8)
-    assert r.b.state() == ("a", "b", 0), "good without a link"
+    assert r.b.state() == ("a", "b", 1), "good without a link"
     r.b.wait("it does not reach tally", 50)
     r.b.wait(lambda: r.b.starts("one") == 2)
     assert r.refused()[1:] == [b"1"]
@@ -190,15 +190,15 @@ def alone(r):
 
 
 def later(r):
-    """tally goes off right after the update: the new version waits for it, also over restarts of the remote."""
+    """tally goes off right after the update: the new version waits for it, also over two restarts of the remote."""
     r.first()
     r.tally(r.program("two"))
     r.b.wait("version two")
     r.process.kill()  # before the program is up
-    for _ in range(2):
+    for n in (1, 2):
         r.b.wait(lambda: r.b.starts("two") == 1)
         time.sleep(10)
-        assert r.b.state() == ("a", "b", 0)
+        assert r.b.state() == ("a", "b", n)
         r.b.boot()
     r.tally(r.program("two"))
     r.good("two", "b")
@@ -287,7 +287,7 @@ def battery(r):
     r.said("the remote has the program")
     r.b.off()
     time.sleep(1)
-    p = subprocess.Popen(["sh", "-c", r.program("two").split(b"\n")[2]], stdout=subprocess.DEVNULL)
+    p = subprocess.Popen(["sh", "-c", r.program("two").split(b"\n")[2]], env=r.b.env, stdout=subprocess.DEVNULL)
     try:
         r.said("the remote takes no update")
     finally:

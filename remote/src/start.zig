@@ -243,7 +243,7 @@ const Child = struct {
         var b: [256]u8 = undefined;
         const path = rooted(&b, &.{ disk.dir, slot.program() });
         var env: [256:null]?[*:0]const u8 = @splat(null);
-        env[0] = "TALLY_STARTER=1";
+        env[0] = slots.env_starter ++ "=1";
         var runs: [100]u8 = undefined;
         var refused: [100]u8 = undefined;
         var kept: [100]u8 = undefined;
@@ -256,7 +256,7 @@ const Child = struct {
                 given += 1;
             };
         }
-        if (slots.Refused.read(disk)) |r| if (r.times >= slots.max_alone) {
+        if (slots.Refused.read(disk)) |r| if (r.times >= slots.max_refused) {
             env[given] = std.fmt.bufPrintZ(&refused, slots.env_refused ++ "={s}", .{&r.sum}) catch unreachable;
             given += 1;
         };
@@ -350,8 +350,7 @@ const Child = struct {
             if (keeper.trial and !c.is_ready) return .{ .why = "the screen or the touch chip does not work with it", .hopeless = true };
             if (keeper.trial and keeper.s.link and !c.is_linked) {
                 if (t - c.started > alone_time * second) return .{ .why = "it does not reach tally", .alone = true };
-                keeper.works(disk);
-                continue;
+                continue; // it is not good, so its start still counts
             }
             good = true;
             const trial = keeper.trial;
@@ -441,7 +440,7 @@ fn run() u8 {
         log.line("start of version {s}{s}", .{ @tagName(slot), if (keeper.trial) ", on trial" else "" });
         tell("runs ", @tagName(slot));
         var child = Child.start(slot) orelse {
-            keeper.ended(false);
+            keeper.ended();
             wait(&.{}, second);
             continue;
         };
@@ -451,7 +450,7 @@ fn run() u8 {
         if (end) |e| {
             if (e.code == null) child.last.kept = true;
             record(keeper, e, child.last.buf[0..child.last.len], seconds);
-            if (e.alone) keeper.alone(disk) else keeper.ended(e.hopeless);
+            if (e.alone) keeper.alone() else if (e.hopeless) keeper.hopeless() else keeper.ended();
         }
         if (!child.gone and !child.kill()) {
             log.line("the program does not end: the watchdog restarts the remote", .{});
@@ -481,7 +480,7 @@ fn stop() u8 {
         if (runner() == null) return 0;
         sys.poll(&.{}, 100);
     }
-    return say(1, "the starter does not end");
+    return say(slots.code_not_taken, "the starter does not end");
 }
 fn say(code: u8, text: []const u8) u8 {
     sys.print("{s}\n", .{text});
@@ -503,43 +502,43 @@ fn sumArg(s: []const u8) ?slots.Sum {
 }
 
 fn load(want: slots.Sum, link: bool) u8 {
-    const program = readInput() orelse return say(1, "no program, or it is too large");
+    const program = readInput() orelse return say(slots.code_not_taken, "no program, or it is too large");
     disk.makeDir("a");
     disk.makeDir("b");
     switch (slots.load(disk, program, want, link)) {
         .later => return say(slots.code_later, "there is no good version yet, so this one must wait"),
-        .wrong_sum => return say(1, "the checksum is wrong. Nothing changed"),
-        .not_written => return say(1, "the flash did not take it. The good version stays"),
-        .same => return say(0, "this is the good version already"),
+        .wrong_sum => return say(slots.code_not_taken, "the checksum is wrong. Nothing changed"),
+        .not_written => return say(slots.code_not_taken, "the flash did not take it. The good version stays"),
+        .same => return say(slots.code_done, "this is the good version already"),
         .trial => {},
     }
     startAgain();
-    return say(0, "loaded. It is on trial");
+    return say(slots.code_done, "loaded. It is on trial");
 }
 fn keep(digits: []const u8) u8 {
     var k = slots.Kept.read(disk) orelse return 1;
     if (digits.len != k.tally.len) return 1;
     k.tally = digits[0..k.tally.len].*;
-    return if (k.write(disk)) say(0, "noted what tally has") else 1;
+    return if (k.write(disk)) say(slots.code_done, "noted what tally has") else 1;
 }
 fn use(slot: slots.Slot) u8 {
-    if (!slots.valid(disk, slot)) return say(1, "this version is not there, or damaged. Nothing changed");
+    if (!slots.valid(disk, slot)) return say(slots.code_not_taken, "this version is not there, or damaged. Nothing changed");
     const s = slots.read(disk);
-    if (!slots.saveState(disk, .{ .good = slot })) return say(1, "the flash did not take it");
+    if (!slots.saveState(disk, .{ .good = slot })) return say(slots.code_not_taken, "the flash did not take it");
     // tally must not send the one that a person leaves again at once.
-    if (s.good == slot.other() or s.trial == slot.other()) slots.Refused.add(disk, slot.other(), slots.max_alone);
+    if (s.good == slot.other() or s.trial == slot.other()) _ = slots.Refused.add(disk, slot.other(), slots.max_refused);
     startAgain();
-    return say(0, "this version is the good one now");
+    return say(slots.code_done, "this version is the good one now");
 }
 fn put(path: []const u8, mode: []const u8, want: slots.Sum) u8 {
-    const data = readInput() orelse return say(1, "no input");
-    if (!std.mem.eql(u8, &slots.sumOf(data), &want)) return say(1, "the checksum is wrong. Nothing changed");
+    const data = readInput() orelse return say(slots.code_not_taken, "no input");
+    if (!std.mem.eql(u8, &slots.sumOf(data), &want)) return say(slots.code_not_taken, "the checksum is wrong. Nothing changed");
     var b: [160]u8 = undefined;
     const name = std.fmt.bufPrintZ(&b, "{s}", .{path}) catch return 1;
     const here: Disk = .{ .dir = "" };
-    const right = slots.save(here, name, data, std.fmt.parseInt(u32, mode, 8) catch return say(1, "the mode is wrong"));
-    if (!right or !std.mem.eql(u8, &(here.sum(name) orelse return 1), &want)) return say(1, "the flash did not take it");
-    return say(0, "written");
+    const right = slots.save(here, name, data, std.fmt.parseInt(u32, mode, 8) catch return say(slots.code_not_taken, "the mode is wrong"));
+    if (!right or !std.mem.eql(u8, &(here.sum(name) orelse return 1), &want)) return say(slots.code_not_taken, "the flash did not take it");
+    return say(slots.code_done, "written");
 }
 fn readNow(buf: []u8) []const u8 {
     const fd = openAt(&.{"/tmp/tally/now"}, 0, 0) orelse return "";
@@ -571,7 +570,7 @@ fn status() u8 {
 
 pub fn main(init: std.process.Init.Minimal) u8 {
     environ = init.environ.block.slice;
-    root = init.environ.getPosix("TALLY_ROOT") orelse "";
+    root = init.environ.getPosix(slots.env_root) orelse "";
     if (init.environ.getPosix("TALLY_SECOND_MS")) |ms| second = 1000 * (std.fmt.parseInt(i64, ms, 10) catch 1000);
     var it = init.args.iterate();
     _ = it.skip();
@@ -585,8 +584,8 @@ pub fn main(init: std.process.Init.Minimal) u8 {
     if (is(a[0], "run")) return run();
     if (is(a[0], "stop")) return stop();
     if (is(a[0], "status")) return status();
-    if (is(a[0], "load")) if (sumArg(a[1])) |s| return load(s, is(a[2], "link"));
-    if (is(a[0], "keep")) return keep(a[1]);
+    if (is(a[0], slots.word_load)) if (sumArg(a[1])) |s| return load(s, is(a[2], slots.word_link));
+    if (is(a[0], slots.word_keep)) return keep(a[1]);
     if (is(a[0], "use")) if (slots.Slot.of(a[1])) |s| return use(s);
     if (is(a[0], "put")) if (sumArg(a[3])) |s| return put(a[1], a[2], s);
     return say(2, "start run | stop | status | load SHA256 [link] | keep DIGITS | use a|b | put FILE MODE SHA256");
