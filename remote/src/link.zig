@@ -23,7 +23,11 @@ pub const cable_wait_us = 150_000;
 pub const radio_wait_us = 1_000_000;
 const progress_us = 40_000;
 const resend_us = 50_000;
-const more_us = 350_000; // an event waits this much longer for its answer than a wake
+/// How long an event waits for its answer. Then tally is gone, and the next keys go as infrared. This is longer than
+/// the time in which tally still takes the event: MaxAge, and for a radio RadioMaxAge and the second in which a session
+/// must start (nextFor in internal/player/secure). So a press that somebody held back never acts after an infrared one.
+pub const cable_event_us = 600_000;
+pub const radio_event_us = 3 * second;
 const first_parts = 4; // to ask for while the size of a block is not known
 
 /// A block on its way.
@@ -61,6 +65,7 @@ pub const Link = struct {
     session: u8 = 0,
     display: bool = true,
     wait_us: i64 = cable_wait_us, // for the way that the frames take now
+    event_us: i64 = cable_event_us, // if tally has a radio, the longer one, also on the cable
     woke: i64 = 0, // the start, or the last time that the display went on
     heard: ?i64 = null, // the last message since then
     hello_at: i64 = 0, // when the next one is due
@@ -107,7 +112,8 @@ pub const Link = struct {
         l.display = false;
     }
     pub fn state(l: *const Link, t: i64) State {
-        if (l.heard) |h| return if (t - h < gone_us or !l.display) .ok else .gone;
+        // While an event waits, tally can still take it. `step` ends that.
+        if (l.heard) |h| return if (t - h < gone_us or !l.display or l.waiting > 0) .ok else .gone;
         return if (t - l.woke < l.wait_us) .waiting else .gone;
     }
     /// Call it more often than usual.
@@ -124,7 +130,7 @@ pub const Link = struct {
     }
     pub fn hello(l: *Link, t: i64) void {
         l.me.first = if (l.waiting > 0) l.events[0].event.seq else l.seq;
-        l.me.millis = millis(t);
+        l.me.millis = wire.millis(t);
         l.send(.{ .hello = l.me });
         l.hello_sent = t;
         l.hello_last = t;
@@ -153,7 +159,7 @@ pub const Link = struct {
     fn sendEvent(l: *Link, n: usize, t: i64) void {
         var e = l.events[n].event;
         e.age = @intCast(std.math.clamp(@divTrunc(t - l.events[n].at, 10_000), 0, 255));
-        e.millis = millis(t);
+        e.millis = wire.millis(t);
         l.send(.{ .event = e });
     }
     /// tally has each event before `next`. Another number is from another session or late.
@@ -360,7 +366,7 @@ pub const Link = struct {
     /// Does what is due at this time.
     pub fn step(l: *Link, t: i64) void {
         if (l.waiting > 0) {
-            if (t - l.events[0].queued >= l.wait_us + more_us) {
+            if (t - l.events[0].queued >= l.event_us) {
                 // The events never come later. The Hello tells tally which one is next.
                 l.waiting = 0;
                 l.heard = null;
@@ -377,10 +383,6 @@ pub const Link = struct {
     }
 };
 
-/// So tally knows an event that was long on its way.
-fn millis(t: i64) u16 {
-    return @truncate(@as(u64, @bitCast(@divTrunc(t, 1000))));
-}
 /// The number after n: 1 to 255, then 1 again.
 fn after(n: u8) u8 {
     return n % 255 + 1;
@@ -651,14 +653,14 @@ test "many books fill the store, and the shown one stays whole" {
     }
     try testing.expect(cleaned);
 }
-test "an event that tally does not acknowledge goes after 500 ms, and tally is gone" {
+test "an event that tally does not acknowledge goes after its time, and tally is gone" {
     const r = try Rig.init(.{ .blocks = undefined, .acks = false });
     defer r.deinit();
     r.peer.book = makeBook(r.peer.blocks, 1, 1, 1);
     r.link.start(9, 0);
     r.peer.run(r.link, 200_000);
     try testing.expect(r.link.event(.{ .kind = .key_press, .code = 1 }, r.peer.now, r.peer.now));
-    r.peer.run(r.link, 490_000);
+    r.peer.run(r.link, 590_000);
     try testing.expectEqual(1, r.link.waiting);
     r.peer.muted = true;
     r.peer.run(r.link, 20_000);
@@ -675,6 +677,23 @@ test "an event that tally does not acknowledge goes after 500 ms, and tally is g
     try testing.expectEqual(1, r.peer.events.items.len);
     try testing.expectEqual(3, r.peer.events.items[0].code);
     try testing.expectEqual(3, r.peer.events.items[0].age);
+}
+test "with a radio, an event waits longer than tally can take it, and tally is not gone before" {
+    const tally_takes = 1_500_000 + second; // RadioMaxAge and nextFor in Go
+    try testing.expect(radio_event_us > tally_takes and cable_event_us > 500_000);
+    const r = try Rig.init(.{ .blocks = undefined });
+    defer r.deinit();
+    r.peer.book = makeBook(r.peer.blocks, 1, 1, 1);
+    r.link.event_us = radio_event_us;
+    r.link.start(9, 0);
+    r.peer.run(r.link, 900_000);
+    r.peer.muted = true;
+    r.peer.run(r.link, 1_900_000);
+    try testing.expect(r.link.event(.{ .kind = .key_press, .code = 1 }, r.peer.now, r.peer.now));
+    r.peer.run(r.link, tally_takes);
+    try testing.expectEqual(.ok, r.link.state(r.peer.now)); // so the next key is no infrared
+    r.peer.run(r.link, radio_event_us - tally_takes);
+    try testing.expectEqual(.gone, r.link.state(r.peer.now));
 }
 test "tally is gone after 3 s, but not while the display is off" {
     const r = try Rig.init(.{ .blocks = undefined });

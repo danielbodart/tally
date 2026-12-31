@@ -3,15 +3,18 @@
 //! Take the message that is due after each call that changes something.
 const std = @import("std");
 const sys = @import("sys.zig");
-const Pointer = @import("wire.zig").Pointer;
+const wire = @import("wire.zig");
+const Pointer = wire.Pointer;
 
 /// When the newest state goes out: at once after a change, and then three times more. The last message can get
-/// lost, and no other one follows it.
+/// lost, and no other one follows it. While the page shows, it also goes each second: after a longer loss, no button
+/// stays down. tally lets go of all if nothing comes for 3 s.
 pub const Newest = struct {
     due: bool = false, // a message must go out
     seq: u16 = 0,
     left: u8 = 0,
     sent_at: i64 = 0,
+    shows: bool = false, // the page
 
     /// The number of the message that must go out now.
     pub fn take(n: *Newest, t: i64) ?u16 {
@@ -26,9 +29,10 @@ pub const Newest = struct {
         n.left = 3;
     }
     pub fn step(n: *Newest, t: i64) void {
-        if (n.left == 0 or t - n.sent_at < 30_000) return;
+        if (n.left == 0 and !n.shows) return;
+        if (t - n.sent_at < if (n.left > 0) @as(i64, 30_000) else 1_000_000) return;
         n.due = true;
-        n.left -= 1;
+        n.left -|= 1;
     }
 };
 
@@ -62,10 +66,11 @@ pub const Pad = struct {
     /// The message that must go out now.
     pub fn take(p: *Pad, t: i64) ?Pointer {
         const seq = p.out.take(t) orelse return null;
-        return .{ .seq = seq, .buttons = p.buttons, .taps = p.taps, .holds = p.holds, .x = p.x, .y = p.y, .wheel = p.wheel, .millis = @truncate(@as(u64, @bitCast(@divTrunc(t, 1000)))) };
+        return .{ .seq = seq, .buttons = p.buttons, .taps = p.taps, .holds = p.holds, .x = p.x, .y = p.y, .wheel = p.wheel, .millis = wire.millis(t) };
     }
     /// The trackpad opens, or tally is new: the state of now is where tally starts to count.
     pub fn open(p: *Pad) void {
+        p.out.shows = true;
         p.changed();
     }
     fn changed(p: *Pad) void {
@@ -176,6 +181,7 @@ pub const Pad = struct {
     }
     /// The trackpad closes: no button stays down.
     pub fn release(p: *Pad) void {
+        p.out.shows = false;
         p.down = false;
         p.wheel_dir = 0;
         p.buttons = 0;
@@ -297,4 +303,28 @@ test "each change gives a message, and three more after it" {
     }
     try std.testing.expectEqual(3, n);
     try std.testing.expect(!p.busy());
+}
+test "the state goes each second while the page shows" {
+    var p: Pad = .{};
+    p.open();
+    p.key(352, 1, 0);
+    var n: usize = 0;
+    var t: i64 = 0;
+    while (t <= 5_100_000) : (t += 10_000) {
+        _ = p.step(t);
+        if (p.take(t)) |m| {
+            try std.testing.expectEqual(1, m.buttons);
+            n += 1;
+        }
+    }
+    try std.testing.expectEqual(4 + 5, n);
+    p.release();
+    while (t <= 10_000_000) : (t += 10_000) {
+        _ = p.step(t);
+        if (p.take(t)) |m| {
+            try std.testing.expectEqual(0, m.buttons);
+            n += 1;
+        }
+    }
+    try std.testing.expectEqual(4 + 5 + 4, n);
 }

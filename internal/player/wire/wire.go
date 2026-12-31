@@ -23,7 +23,7 @@ import (
 
 // Version is the version of the format. Another version in a Hello means
 // that the program on the player must change.
-const Version = 3
+const Version = 4
 
 const (
 	// MaxFrame is the most bytes in a frame: those of a full Part.
@@ -136,7 +136,8 @@ type Pointer struct {
 // Tilt is the state of a gamepad: a page with items that have the Motion
 // Held. It has no totals: the newest one tells all. A player sends it at
 // once for a key or a finger, and each 20 ms at most while the tilt changes.
-// The last one goes four times, as a Pointer does.
+// The last one goes four times, as a Pointer does. While the page shows, the
+// newest Pointer or Tilt also goes each second.
 type Tilt struct {
 	Seq   uint16
 	Keys  uint16 // the KeyHeld keys that are down: bit 0 is the first one in Keys
@@ -145,6 +146,7 @@ type Tilt struct {
 	// the player point up, in 1/1000 of the gravity. All 0 is not known: the
 	// player stopped.
 	Right, Up, Out int16
+	Millis         uint16 // the time on the player
 }
 
 // Root names the newest Book. tally sends it when the book changes, as an
@@ -227,7 +229,7 @@ func (m Pointer) data(b []byte) []byte {
 
 func (m Tilt) data(b []byte) []byte {
 	b = append(le.AppendUint16(le.AppendUint16(b, m.Seq), m.Keys), m.Touch)
-	for _, v := range [...]uint16{uint16(m.Right), uint16(m.Up), uint16(m.Out)} {
+	for _, v := range [...]uint16{uint16(m.Right), uint16(m.Up), uint16(m.Out), m.Millis} {
 		b = le.AppendUint16(b, v)
 	}
 	return b
@@ -269,7 +271,7 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 		return 0, Part{frame[1], frame[2], frame[3], frame[4:]}, nil
 	}
 	d := frame[2:]
-	size := map[Type]int{TypeHello: 12, TypeWant: 7, TypeEvent: 12, TypePointer: 13, TypeTilt: 11, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
+	size := map[Type]int{TypeHello: 12, TypeWant: 7, TypeEvent: 12, TypePointer: 13, TypeTilt: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
 	t := Type(frame[0])
 	if n, ok := size[t]; !ok || len(d) != n {
 		return 0, nil, ErrFrame
@@ -286,7 +288,7 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
 	case TypeTilt:
 		at := func(i int) int16 { return int16(le.Uint16(d[i:])) }
-		m = Tilt{le.Uint16(d), le.Uint16(d[2:]), d[4], at(5), at(7), at(9)}
+		m = Tilt{le.Uint16(d), le.Uint16(d[2:]), d[4], at(5), at(7), at(9), le.Uint16(d[11:])}
 	case TypeRoot:
 		m = Root{d[0], id(1), d[5]}
 	case TypeAck:

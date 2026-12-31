@@ -146,6 +146,10 @@ type player struct {
 	next      byte // the Seq of the event that tally expects
 	pointer   *wire.Pointer
 	tilt      *wire.Tilt
+	// What is down, as the outputs told it, and when the last state came.
+	buttons           byte
+	tilted            bool
+	pointedAt, tiltAt time.Time
 	// sent is the time on the player in the last frame, in ms, and early is
 	// the time here minus sent for the frame that was the least time on its
 	// way.
@@ -317,10 +321,7 @@ func (s *Session) take(session byte, m wire.Message) {
 	case wire.Pointer:
 		s.pointer(m)
 	case wire.Tilt:
-		if old := s.player.tilt; old == nil || int16(m.Seq-old.Seq) > 0 {
-			s.player.tilt = &m
-			s.queue = append(s.queue, Tilt{m})
-		}
+		s.tilt(m)
 	}
 }
 
@@ -344,6 +345,7 @@ func (s *Session) meet(session byte, h wire.Hello) bool {
 			s.retired[p.session] = now
 		}
 		s.stopTimers()
+		s.letGo(true, true)
 		*p = player{known: true, session: session, next: h.First}
 		s.badVersion = 0
 	} else if ahead(p.next, h.First) {
@@ -379,13 +381,30 @@ func (s *Session) stopTimers() {
 
 func (s *Session) onBeat() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.beat == nil {
-		return
+	if s.beat != nil {
+		s.sendRoot()
+		s.send(s.feedback)
+		s.beat = s.clk.AfterFunc(Every, s.onBeat)
+		now := s.clk.Now()
+		s.letGo(now.Sub(s.player.pointedAt) >= Silence, now.Sub(s.player.tiltAt) >= Silence)
 	}
-	s.sendRoot()
-	s.send(s.feedback)
-	s.beat = s.clk.AfterFunc(Every, s.onBeat)
+	s.mu.Unlock()
+	s.deliver()
+}
+
+// letGo releases what is down on a trackpad or a gamepad. The player sends
+// its state each second while the page shows, so a silent one is no reason
+// to keep a button down. Call it with mu held.
+func (s *Session) letGo(pointer, tilt bool) {
+	p := &s.player
+	if pointer && p.buttons != 0 {
+		p.buttons = 0
+		s.queue = append(s.queue, Pointer{})
+	}
+	if tilt && p.tilted {
+		p.tilted = false
+		s.queue = append(s.queue, Tilt{})
+	}
 }
 
 func (s *Session) onSilence() {
@@ -397,6 +416,7 @@ func (s *Session) onSilence() {
 			s.stopTimers()
 			s.player.connected, s.player.clocked = false, false
 			// A click of before the silence must not come after it.
+			s.letGo(true, true)
 			s.player.pointer, s.player.tilt = nil, nil
 			s.queue = append(s.queue, Lost{})
 		}
@@ -448,15 +468,37 @@ func (s *Session) pointer(m wire.Pointer) {
 		return
 	}
 	s.player.pointer = &m
-	if old == nil {
+	// The first one, or one that is late, is only where the totals start.
+	if late := s.late(m.Millis); old == nil || late {
 		return
 	}
+	s.player.pointedAt = s.clk.Now()
 	d := Pointer{
 		X: int(int16(m.X - old.X)), Y: int(int16(m.Y - old.Y)), Wheel: int(int16(m.Wheel - old.Wheel)),
 		Taps: int(m.Taps - old.Taps), Holds: int(m.Holds - old.Holds),
 		Buttons: m.Buttons,
 	}
-	if (d != Pointer{Buttons: old.Buttons}) {
+	if (d != Pointer{Buttons: s.player.buttons}) {
+		s.player.buttons = d.Buttons
 		s.queue = append(s.queue, d)
 	}
+}
+
+func (s *Session) tilt(m wire.Tilt) {
+	old := s.player.tilt
+	if old != nil && int16(m.Seq-old.Seq) <= 0 {
+		return
+	}
+	s.player.tilt = &m
+	if s.late(m.Millis) {
+		return
+	}
+	s.player.tiltAt = s.clk.Now()
+	s.player.tilted = m != wire.Tilt{Seq: m.Seq, Millis: m.Millis}
+	s.queue = append(s.queue, Tilt{m})
+}
+
+// late tells that a state of a trackpad or a gamepad is too old to act.
+func (s *Session) late(millis uint16) bool {
+	return s.player.late(s.clk.Now(), millis) > MaxAgeOf(s.carrier)
 }

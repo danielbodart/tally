@@ -36,6 +36,11 @@ const (
 	// silence ends a session, so that a frame that somebody holds back does
 	// nothing later. The player starts a new one after a shorter time.
 	silence = link.Silence
+	// nextFor is how long the player has to use a new session. The first
+	// frame tells link the clock of the player, so a frame that somebody
+	// holds back from the start makes the others look younger by this time.
+	// radio_event_us in remote/src/link.zig counts on it.
+	nextFor = time.Second
 	// offerFor is how long a new key waits for its player, and offerEvery
 	// the time between two new keys: a player writes each one to its flash.
 	offerFor   = 10 * time.Second
@@ -120,7 +125,11 @@ func (c *Carrier) Close() error {
 }
 
 func (c *Carrier) lives(s *session) bool {
-	return s != nil && c.clk.Now().Sub(s.heard) < silence
+	limit := silence
+	if s == c.next {
+		limit = nextFor
+	}
+	return s != nil && c.clk.Now().Sub(s.heard) < limit
 }
 
 // receive gives the frame in a sealed one, or nil.

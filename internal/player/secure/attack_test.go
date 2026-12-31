@@ -18,11 +18,13 @@ import (
 type hand struct {
 	in   chan secure.Frame
 	sent [][]byte
+	age  time.Duration
 }
 
 func (h *hand) Send(b []byte) error          { h.sent = append(h.sent, b); return nil }
 func (h *hand) Receive() <-chan secure.Frame { return h.in }
 func (h *hand) Close() error                 { return nil }
+func (h *hand) MaxAge() time.Duration        { return h.age }
 
 // attacked is tally with a session, and what somebody can do to its frames.
 type attacked struct {
@@ -34,7 +36,7 @@ type attacked struct {
 }
 
 func newAttacked(t *testing.T, store secure.Store) *attacked {
-	a := &attacked{hand: &hand{in: make(chan secure.Frame)}, clk: clock.NewFake(time.Unix(0, 0))}
+	a := &attacked{hand: &hand{in: make(chan secure.Frame), age: link.MaxAge}, clk: clock.NewFake(time.Unix(0, 0))}
 	a.c = secure.New(a.hand, store, a.clk, func(s string) { a.logs = append(a.logs, s) })
 	s := link.New(a.c, a.clk, 1, func(o link.Output) { a.outs = append(a.outs, o) })
 	done := make(chan struct{})
@@ -106,8 +108,8 @@ func TestHeldFrames(t *testing.T) {
 			a.clk.Advance(c.held)
 			a.put("", held...)
 			want := c.want
-			if !first && c.held < link.Silence {
-				want = 5 // tally cannot know it, but a session that is not used ends soon
+			if !first && c.held < time.Second {
+				want = 5 // tally cannot know it, but a new session must start in 1 s
 			}
 			if got := a.keys(); len(got) != want {
 				t.Errorf("held for %v, first %v: %v act, want %d", c.held, first, got, want)

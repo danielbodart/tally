@@ -17,6 +17,7 @@ const again_us = 2 * second; // between two pulses while the link is lost
 const answer_us = 40 * ms; // an answer that takes longer needs a question
 const ask_us = 15 * ms; // between two questions
 const ask_tries = 5; // for the pairing, one each second
+const flash_us = 60 * second; // the least time between two writes to flash that the cable asks for: it has no check
 const reopen_us = 60 * second; // after a device that is not there, or that does not answer
 const pair_tries = 30; // one each second
 const clear_tries = 3;
@@ -272,6 +273,8 @@ pub const Net = struct {
     device: [*:0]const u8 = "",
     on: bool = false, // tally has a radio for this remote, or `tally radio` runs
     kept: bool = false, // what `allow` got
+    kept_at: i64 = -flash_us,
+    cleared_at: i64 = -flash_us,
     open_at: i64 = 0,
 
     cable: sys.Udp = .{},
@@ -316,8 +319,11 @@ pub const Net = struct {
             n.cable_at = t;
             if (f.len == 1) { // tally calls, and tells if it has a radio for this remote
                 n.on = f[0] == 1;
-                if (n.kept != n.on) n.allow(n.on);
-                n.kept = n.on;
+                if (n.kept != n.on and t - n.kept_at >= flash_us) {
+                    n.allow(n.on);
+                    n.kept = n.on;
+                    n.kept_at = t;
+                }
                 return nothing;
             }
             if (f.len == 28) { // no frame of the session has the size of a whole radio frame
@@ -401,7 +407,10 @@ pub const Net = struct {
         }
         switch (op) {
             .pair => if (cable) r.pair(t),
-            .clear => if (cable) r.clear(),
+            .clear => if (cable and t - n.cleared_at >= flash_us) {
+                n.cleared_at = t;
+                r.clear();
+            },
             .burst => { // the last byte names the request, which comes more than once
                 if (f.len > 3 and f[3] != n.burst_id) {
                     n.burst_id = f[3];
@@ -658,6 +667,10 @@ test "the radio is off until tally allows it, and without a key" {
     try testing.expectEqual(true, Rig.allowed);
     sys.Udp.send(&r.cable, "\x00");
     _ = n.receive(&b);
+    try testing.expect(!n.on and Rig.allowed.?); // the next write to flash comes after a minute
+    n.kept_at -= flash_us;
+    sys.Udp.send(&r.cable, "\x00");
+    _ = n.receive(&b);
     try testing.expectEqual(false, Rig.allowed);
     n.step(0, false, false);
     try testing.expectEqual(-1, n.radio.fd);
@@ -681,4 +694,7 @@ test "only the cable can change the pairing of the radio" {
     try testing.expectEqual(0, r.net.radio.clears);
     r.net.control(&clear, true, sys.now());
     try testing.expectEqual(clear_tries, r.net.radio.clears);
+    r.net.radio.clears = 0;
+    r.net.control(&clear, true, sys.now()); // once a minute: each one is a write to the flash of the chip
+    try testing.expectEqual(0, r.net.radio.clears);
 }

@@ -210,7 +210,7 @@ func (p *Player) Tilt(m wire.Tilt) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.tilts++
-	m.Seq = p.tilts
+	m.Seq, m.Millis = p.tilts, uint16(p.clk.Now().UnixMilli())
 	p.send(m)
 }
 

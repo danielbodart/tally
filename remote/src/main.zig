@@ -449,6 +449,7 @@ const Remote = struct {
         net.step(t, r.screen.on or r.wake_due or link.busy(t), link.busy(t));
         r.fds[4].fd = net.radio.fd;
         link.wait_us = if (net.onAir(t)) link_.radio_wait_us else link_.cable_wait_us;
+        link.event_us = if (net.on) link_.radio_event_us else link_.cable_event_us;
         if (r.screen.on or r.wake_due) r.setState(link.state(t));
         if (link.shown != player.book) {
             player.show(link.shown, t);

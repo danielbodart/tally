@@ -382,6 +382,8 @@ Thus a design that works on the cable also fits the radio.
 1. **Totals, not steps.** A message gives the total movement, or the count of clicks. The receiver takes the difference from the last one.
    So a lost message costs nothing when the next one comes. After a silence of 3 s, tally starts to count again, so that no old tap clicks.
 2. **A repeat does no harm.** The sender sends the last state three more times, 30 ms apart, because no later message replaces it.
+   While the page of the trackpad or the gamepad shows, the remote also sends the state each second. So a short loss leaves no button down.
+   If tally gets no state for 3 s, it releases all the buttons and keys.
 3. **A session number.** It changes when the program starts. The receiver then starts to count again, and does nothing for the first message.
 4. **A sequence number.** The receiver ignores a message that is older than the last one.
 5. **A hello.** The other side says hello each second. The remote answers at once, and learns where to send. After 3 s with no hello, the remote shows "No connection".
@@ -406,9 +408,10 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 | tally to remote | Ack | The last event that tally has |
 | tally to remote | Feedback | A vibration, or the start or the end of the "find me" alert |
 
-tally drops an event that is older than 500 ms. The remote tells the age of the event.
-A Hello and an Event also have the clock of the remote, in ms. So tally sees by its own clock that a frame was long on its way.
-A Tilt has 13 bytes, and 23 bytes with the encryption. The remote sends it at once for a key or a finger. For a movement, 20 ms or more are between two messages.
+tally drops an event that is older than 500 ms, or 1.5 s if the surface has a radio. The remote tells the age of the event.
+A Hello, an Event, a Pointer and a Tilt also have the clock of the remote, in ms. So tally sees by its own clock that a frame was long on its way.
+A Pointer or a Tilt that is too late moves nothing and clicks nothing. A late Pointer is only the start for the next difference.
+A Tilt has 15 bytes, and 25 bytes with the encryption. The remote sends it at once for a key or a finger. For a movement, 20 ms or more are between two messages.
 A firewall drops the frames that the remote starts. So tally calls the remote each second.
 
 ### The secure link
@@ -433,7 +436,19 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - **Old frames after a theft of the key.** A person who recorded the frames and gets the key later can read them.
 - **A short delay.** A person who blocks a frame can send it later, once. This needs a radio that blocks and receives at the same time.
   tally drops an event that is older than 500 ms, or 1.5 s if the surface has a radio. It ends a session after 3 s of silence.
-  If the person holds all frames from the start of a session, tally cannot see the delay. Then the limit is 3 s.
+  If the person holds all frames from the start of a session, tally cannot see that part of the delay.
+  But a new session must start in 1 s. So with a radio, a press never acts after more than 2.5 s.
+  The remote waits 3 s for the answer to a press. Only then do its next keys go as IR. It never sends the same press both ways.
+
+#### What an attacker on the air can still do
+
+- Block the radio while the attacker is near. The hard keys then use IR.
+- Take frames out of the air, so that the pages load slowly.
+- See when a person uses the remote, and roughly how.
+- Delay a key press by a short time, once.
+- Disturb a pairing while it runs.
+
+An attacker cannot read, make or repeat a message, and cannot get the key.
 
 #### The key
 
@@ -614,6 +629,7 @@ The code is in `driver/harmonyrf` (the dongle), `internal/radio` (the carrier an
 - The remote looks for it with `10 FF 80 B2 01 01 00`, once a second (N `payload/source/remote/remote_rf.c`, `rf_pairing_worker`).
 - The dongle keeps its own address, and the address, type and name of the remote. The radio chip of the remote keeps the address of the Hub (P 7.3).
 - **A remote knows one Hub.** The chip refuses a new pairing until the program clears the old one (N `remote_rf.c`, `cc2544_clear_once`).
+- Another radio can answer first while the pairing runs. It gets no key, so it only stops the connection. Then run `tally radio --replace`. Wait a minute between two tries.
 
 #### Who can send
 
@@ -666,6 +682,8 @@ The code is in `driver/harmonyrf` (the dongle), `internal/radio` (the carrier an
 - With them, it asks the chip for its pairing. A chip without a pairing gets nothing more.
 - Linux starts the chip before our program, also when no program opens the device (N `harmony_cc2544.c:761`). **The sources do not tell how much power that takes.**
 - `tally radio` over the cable also starts the radio. This is not kept.
+- These calls have no check of the sender. So the remote writes the permission to flash at most once a minute.
+  It also clears the pairing of the chip at most once a minute. A change of the permission works at once, also before the write.
 
 #### A wake
 
@@ -673,6 +691,7 @@ The code is in `driver/harmonyrf` (the dongle), `internal/radio` (the carrier an
   Then it sends the key as IR, and never to tally.
 - If the radio is paired, and the cable gives no answer in 40 ms, the time of the radio counts.
 - tally takes an event of up to 500 ms on the cable, and 1.5 s with a radio (`MaxAge` and `RadioMaxAge` in `internal/player/link`).
+- The remote waits longer for the answer: 600 ms on the cable, and 3 s if the surface has a radio (`cable_event_us` and `radio_event_us`).
 
 #### The two bytes that are free
 

@@ -28,6 +28,7 @@ pub const Gamepad = struct {
     const still = 60; // a hand that holds the remote moves it more than this; a table does not
 
     pub fn open(p: *Gamepad, t: i64) void {
+        p.out.shows = true;
         p.read_at = null;
         p.settled_at = t + settle_us;
         p.moved_at = t;
@@ -35,6 +36,7 @@ pub const Gamepad = struct {
     }
     /// The page is not there any more: no key stays down, and the stick goes to its centre.
     pub fn release(p: *Gamepad) void {
+        p.out.shows = false;
         p.keys = 0;
         p.zone = 0;
         p.lift_at = null;
@@ -99,7 +101,7 @@ pub const Gamepad = struct {
         p.sent = p.tilt;
         var v: [3]i16 = undefined;
         for (&v, p.tilt) |*to, x| to.* = @intCast(@divTrunc(x, 16));
-        return .{ .seq = seq, .keys = p.keys, .touch = p.zone, .right = v[0], .up = v[1], .out = v[2] };
+        return .{ .seq = seq, .keys = p.keys, .touch = p.zone, .right = v[0], .up = v[1], .out = v[2], .millis = wire.millis(t) };
     }
 };
 
@@ -107,7 +109,7 @@ test "the vibration of the tap does not become the centre" {
     var p: Gamepad = .{};
     p.open(0);
     p.sensor(.{ -500, 0, 800 }, 50_000);
-    try std.testing.expectEqual(wire.Tilt{ .seq = 1 }, p.take(50_000).?); // all 0 is not known
+    try std.testing.expectEqual(wire.Tilt{ .seq = 1, .millis = 50 }, p.take(50_000).?); // all 0 is not known
     p.sensor(.{ -1000, 0, 0 }, 300_000);
     try std.testing.expectEqual(-1000, p.take(300_000).?.right);
 }
@@ -130,7 +132,7 @@ test "a key and a finger go out at once, and all goes up at the end" {
     try std.testing.expectEqual(-1000, m.right);
     p.release();
     m = p.take(2000).?;
-    try std.testing.expectEqual(wire.Tilt{ .seq = 3 }, m);
+    try std.testing.expectEqual(wire.Tilt{ .seq = 3, .millis = 2 }, m);
 }
 test "the filter is quick, and the messages have their pace" {
     var p: Gamepad = .{};

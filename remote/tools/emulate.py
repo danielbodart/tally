@@ -44,7 +44,7 @@ class Blocks(dict):
     def book(self, pages, keys=(), turn=0, open_=0, stay=False):
         """keys: (code, flags, hold in 20 ms, protocol, frames, signal)"""
         k = self.add(bytes([len(keys)]) + b"".join(struct.pack("<HBBBBI", *x) for x in keys))
-        return self.add(struct.pack("<BBBBIB", 3, turn, open_, len(pages), k, stay) + b"".join(struct.pack("<I", p) for p in pages))
+        return self.add(struct.pack("<BBBBIB", 4, turn, open_, len(pages), k, stay) + b"".join(struct.pack("<I", p) for p in pages))
 
 
 ALL = ("sky", "googletv", "bluray", "alloff", "switch", "pc", "playstation", "lights")
@@ -171,7 +171,7 @@ class Tally(threading.Thread):
         elif kind == 4:
             self.pointers.append(struct.unpack("<HBBBHHHH", d))  # seq, buttons, taps, holds, x, y, wheel, millis
         elif kind == 5:
-            self.tilts.append(struct.unpack("<HHBhhh", d))  # seq, keys, touch, right, up, out
+            self.tilts.append(struct.unpack("<HHBhhhH", d)[:6])  # seq, keys, touch, right, up, out
 
     def keys(self):
         return [(k, code) for k, code, _, _ in self.events if k <= RELEASE]
@@ -428,7 +428,7 @@ def first(t, r):
     r.wait("tally: gone" if t.muted else "tally: connected")
     r.shot("waiting")
     started(t, r)
-    assert t.hello[:4] == (3, 31, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
+    assert t.hello[:4] == (4, 31, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
     px = r.shot()
     assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
 

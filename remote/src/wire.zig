@@ -3,7 +3,7 @@
 //! Nothing from the network is trusted: a wrong frame or block gives null.
 const std = @import("std");
 
-pub const version = 3;
+pub const version = 4;
 pub const part_size = 12;
 pub const max_frame = 4 + part_size; // a full part. secure.zig adds up to the 25 bytes of the radio
 pub const window = 16; // parts that are asked for and are not here yet
@@ -31,7 +31,11 @@ pub const Want = struct { ref: u8, id: Id, first: u8, count: u8 };
 pub const Event = struct { seq: u8, age: u8 = 0, kind: Kind, code: u16 = 0, page: Id = 0, touch: u8 = 0, millis: u16 = 0 };
 pub const Pointer = struct { seq: u16 = 0, buttons: u8 = 0, taps: u8 = 0, holds: u8 = 0, x: u16 = 0, y: u16 = 0, wheel: u16 = 0, millis: u16 = 0 };
 /// `keys` has a bit for each key with the flag `held`, in the order of the table of the keys.
-pub const Tilt = struct { seq: u16 = 0, keys: u16 = 0, touch: u8 = 0, right: i16 = 0, up: i16 = 0, out: i16 = 0 };
+/// So tally knows a message that was long on its way.
+pub fn millis(t: i64) u16 {
+    return @truncate(@as(u64, @bitCast(@divTrunc(t, 1000))));
+}
+pub const Tilt = struct { seq: u16 = 0, keys: u16 = 0, touch: u8 = 0, right: i16 = 0, up: i16 = 0, out: i16 = 0, millis: u16 = 0 };
 pub const Root = struct { gen: u8, book: Id, next: u8 };
 /// `last` is the index of the last part. No bytes: tally does not know the block.
 pub const Part = struct { ref: u8, index: u8, last: u8, bytes: []const u8 };
@@ -313,7 +317,7 @@ test "the examples of Go: each message and block, both ways" {
                 .want => .{ .want = .{ .ref = 21, .id = 0x11223344, .first = 20, .count = 16 } },
                 .event => .{ .event = .{ .seq = 7, .age = 3, .kind = .tap, .code = 0x0162, .page = 0xa1b2c3d4, .touch = 12, .millis = 0x0f0e } },
                 .pointer => .{ .pointer = .{ .seq = 0x0201, .buttons = 1, .taps = 4, .holds = 5, .x = 0x0706, .y = 0x0908, .wheel = 0xffff, .millis = 0x0d0c } },
-                .tilt => .{ .tilt = .{ .seq = 0x0201, .keys = 0x0403, .touch = 5, .right = 0x0706, .up = -2, .out = 0x0b0a } },
+                .tilt => .{ .tilt = .{ .seq = 0x0201, .keys = 0x0403, .touch = 5, .right = 0x0706, .up = -2, .out = 0x0b0a, .millis = 0x0d0c } },
                 .root => .{ .root = .{ .gen = 6, .book = 0x55667788, .next = 10 } },
                 .part => .{ .part = .{ .ref = 21, .index = 2, .last = 5, .bytes = &.{ 1, 2, 3, 4 } } },
                 .ack => .{ .ack = .{ .next = 11 } },
