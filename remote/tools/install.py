@@ -9,6 +9,7 @@ import argparse, hashlib, os, re, shlex, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 INIT, BEFORE, START, RAM = "/data/init.sh", "/data/tally/init.sh.before", "/data/tally/start", "/tmp/tally-start"
+LINK_KEY = "/mnt/data/tally-remote.key"  # with the count of the starts, and with ".radio" the permission for the radio
 HOLD, NO_UI = "/mnt/data/kernel6/ui-upgrade-pending", "/mnt/data/kernel6/no-ui"
 
 
@@ -171,7 +172,7 @@ class Installer:
         self.change(f"remove {HOLD}", f"rm {HOLD} && sync")
         self.out("Done. The remote starts tally at its next restart: ./run harmony restart")
 
-    def rollback(self):
+    def rollback(self, failed=False):
         s = self.slots()
         good = next((k for k, v in s.items() if v[0] == "good"), None)
         trial = next((k for k, v in s.items() if v[0] == "on trial"), None)
@@ -179,17 +180,22 @@ class Installer:
         to = good if trial else spare
         if not to:
             raise Wrong("there is no other version that is whole")
+        if not failed and f"\nrefused: {s[to][1]}, it failed here\n" in self.text() + "\n":
+            raise Wrong(f"the other version, {s[to][1][:12]}, failed on this remote. To put it on trial again, use --failed")
         self.out(self.change(f"use version {to}, {s[to][1][:12]}", f"{START} use {to}"))
 
     def uninstall(self, starter):
         old, there = self.saved(), self.file(BEFORE)
+        old = there if old is None else old  # another computer did the install
         if old is None or there not in (None, old):
             raise Wrong(f"the backups {self.backup} and {BEFORE} are not there or not equal")
+        if b"/data/tally/start" in old:
+            raise Wrong("the backup is an init.sh of tally, and not the one from before the install")
         self.starter_to_ram(starter)
         self.change("hold the start", f": > {HOLD} && sync && [ -e {HOLD} ]")  # from here on, a restart starts nothing
         self.change("stop tally", f"{RAM} stop")
         self.put(INIT, old)
-        self.change("remove /data/tally", f"rm -rf /data/tally {RAM} && sync")
+        self.change("remove the key of the link and /data/tally", f"rm -f {LINK_KEY} {LINK_KEY}.new {LINK_KEY}.radio {LINK_KEY}.radio.new && rm -rf /data/tally {RAM} && sync")
 
     def text(self):
         return self.ask(f"{START} status").decode(errors="replace").strip()
@@ -236,6 +242,7 @@ def main():
     a.add_argument("command", choices=("install", "status", "rollback", "uninstall", "restart"))
     a.add_argument("--dry-run", action="store_true", help="write nothing")
     a.add_argument("--starter", action="store_true", help="also replace the starter")
+    a.add_argument("--failed", action="store_true", help="rollback also to a version that failed here. It is on trial")
     a.add_argument("--backup", default=os.path.join(state, "tally", "harmony"), help="the folder for the files of the remote (%(default)s)")
     a.add_argument("--ssh", default=SSH, help="how to run a command on the remote (%(default)s)")
     a.add_argument("--key", help=f"the file of the SSH key for the remote. The default is {KEY}, if it is there")
@@ -258,6 +265,8 @@ def main():
             i.uninstall(local(a.files, "tally-start"))
         elif a.command == "restart":
             i.restart(local(a.files, "tally-remote"))
+        elif a.command == "rollback":
+            i.rollback(a.failed)
         else:
             getattr(i, a.command)()
     except (Wrong, OSError) as e:

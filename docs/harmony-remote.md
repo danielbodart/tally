@@ -820,7 +820,7 @@ The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it
 | `/data/tally/start` | The starter, `remote/src/start.zig`. An update of the program does not change it |
 | `/data/tally/a`, `/data/tally/b` | Two slots. Each has a version of the program, and its checksum |
 | `/data/tally/state` | Which slot is good, which one is on trial, and the count of the tries |
-| `/data/tally/refused` | The checksum of the last version that did not work, and how many times |
+| `/data/tally/refused` | The checksum of the last version that did not work, and how many times. 4: a person left it by a rollback |
 | `/data/tally/kept` | The checksum of the last version that a person installed, and what tally had then |
 | `/data/tally/failure` | The last failure. Each start of the remote writes it 8 times at most |
 | `/data/tally/init.sh.before` | The `init.sh` from before the first install |
@@ -837,6 +837,7 @@ A new version goes in the slot that is not good. It is then on trial. One rule i
 | At rest | | | | One more try after a key press in deep sleep. The next start of the remote counts from 0 |
 
 - A version is good after 60 s, if the screen showed a picture and the touch chip answered.
+  The program asks the chip each second, and no finger is necessary. If the chip was silent before the trial too, the version does not need these two.
   A version from tally must [also reach tally](#when-the-new-version-is-good). One from the installer does not need tally.
 - A version that hangs the whole remote also ends, because the count is on the flash.
 - The file `refused` has the version that failed last. The starter never puts it on trial by itself. So if both versions fail, there is one change and then a rest.
@@ -902,8 +903,9 @@ Connect the remote with a cable that also gives power. The remote must have the 
 
 #### Go back
 
-- `./run harmony rollback` starts the other version. If a version is on trial, the good one starts.
-- `./run harmony uninstall` puts the old `init.sh` back, and removes `/data/tally`. The remote then starts nothing by itself, as before the install.
+- `./run harmony rollback` puts the other version on trial. If it fails, the last one comes back. If a version is on trial now, the good one starts.
+  If the other version failed on this remote, the command stops. To put it on trial again, add `--failed`.
+- `./run harmony uninstall` puts the old `init.sh` back, and removes `/data/tally` and the key of the link. If this computer has no backup, it uses the one on the remote. The remote then starts nothing by itself, as before the install.
 
 After a rollback, tally does not send the version that you left. It sends the next one.
 

@@ -191,7 +191,8 @@ def start(b):
     b.wait(lambda: b.state() == ("b", "-", 0))
     b.installer().rollback()
     b.wait(lambda: b.starts("one") == 2)
-    assert b.state()[:2] == ("a", "-")
+    assert b.state()[:2] == ("b", "a")
+    b.wait(lambda: b.state() == ("a", "-", 0))
     assert b.pid() and b.ssh("/data/tally/start stop")[0] == 0
     b.wait(lambda: b"watchdog -T 60" in b.read("tmp/calls"))
     assert not b.children()
@@ -244,6 +245,49 @@ def not_ready(b):
     b.install(NOT_READY)
     b.wait(lambda: b.starts("one") == 2)
     assert b.starts("not ready") == 1 and "touch chip" in b.read("data/tally/failure").decode()
+
+
+def silent(b):
+    """The touch chip is silent, also with the good version: a new version is not refused for that."""
+    ready(b, GOOD)
+    os.remove(b.path("dev/i2c-1"))
+    b.install(NOT_READY)
+    b.wait("version b is good")
+    assert not b.read("data/tally/refused")
+
+
+def back(b):
+    """A rollback to a version that failed needs a word more, and is a trial. An install of the good version ends a trial."""
+    ready(b, GOOD)
+    b.install(CRASH)
+    b.wait(lambda: b.starts("one") == 2)
+    b.raises(lambda: b.installer().rollback(), "failed on this remote")
+    assert b.starts("crash") == 3
+    b.installer().rollback(True)
+    b.wait(lambda: b.starts("one") == 3)
+    assert b.starts("crash") == 6
+    b.wait(lambda: b.state() == ("a", "-", 0))
+    b.install(BETTER)
+    b.wait("version two")
+    b.install(GOOD)
+    b.wait(lambda: b.starts("one") == 4)
+    assert b.state()[:2] == ("a", "-") and "the good version already" in "".join(b.said)
+    b.installer().rollback()  # nothing is wrong with this one
+    b.wait(lambda: b.state() == ("b", "-", 0))
+
+
+def elsewhere(b):
+    """An uninstall from another computer uses the copy on the remote, and leaves nothing of tally."""
+    ready(b, GOOD)
+    for end in ("", ".new", ".radio"):
+        b.write("mnt/data/tally-remote.key" + end, b"x")
+    os.remove(os.path.join(b.backup, "init.sh"))
+    b.write("data/tally/init.sh.before", INIT)
+    b.raises(lambda: b.installer().uninstall(START), "an init.sh of tally")
+    b.write("data/tally/init.sh.before", OLD_INIT)
+    b.installer().uninstall(START)
+    assert b.read("data/init.sh") == OLD_INIT and not os.path.exists(b.path("data/tally"))
+    assert not [n for n in os.listdir(b.path("mnt/data")) if "tally" in n]
 
 
 def restarts(b):
@@ -503,7 +547,7 @@ def messages(b):
     assert install.over_ssh("sh -c")("echo yes; exit 3") == (3, b"yes\n")
 
 
-CASES = (battery, late, older, chatty, early, result, messages, hang, clock, real, start, bad, damaged, not_ready, crashes, refuses, restarts, full, cut)  # the longest first
+CASES = (battery, back, silent, elsewhere, late, older, chatty, early, result, messages, hang, clock, real, start, bad, damaged, not_ready, crashes, refuses, restarts, full, cut)  # the longest first
 
 if __name__ == "__main__":
     qemu, _, name = sys.argv[1:4]

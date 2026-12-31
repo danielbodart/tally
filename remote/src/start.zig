@@ -17,6 +17,7 @@ const Motor = @import("motor.zig").Motor;
 const power_ = @import("power.zig");
 const Power = power_.Power;
 const screen = @import("screen.zig");
+const Pad = @import("pad.zig").Pad;
 comptime {
     _ = @import("kuser.zig");
 }
@@ -183,6 +184,19 @@ fn wait(fds: []sys.PollFd, us: i64) void {
     sys.poll(fds, @intCast(@max(@divTrunc(us, 1000), 1)));
 }
 
+/// Whether the touch chip answered a question before the trial. The program asks the same one. It needs no finger.
+var chip = false;
+fn askChip() void {
+    chip = false;
+    const power: Power = .{ .root = root };
+    const bus = power.open("/dev/i2c-1", 2) orelse return;
+    defer sys.close(bus);
+    chip = for (0..5) |_| {
+        if (Pad.report(bus) != null) break true;
+        sys.poll(&.{}, 20);
+    } else false;
+}
+
 /// No light, no picture and no vibration stays from a program that ended.
 fn dark() void {
     for (screen.light_paths) |path| {
@@ -347,7 +361,8 @@ const Child = struct {
             watchdog.feed();
             if (good or t - c.started < run_time * second) continue;
             // The touch chip can fail later: that is no reason to stop a version that was good.
-            if (keeper.trial and !c.is_ready) return .{ .why = "the screen or the touch chip does not work with it", .hopeless = true };
+            // A silent touch chip is no fault of the version, if it was silent before.
+            if (keeper.trial and !c.is_ready and chip) return .{ .why = "the screen or the touch chip does not work with it", .hopeless = true };
             if (keeper.trial and keeper.s.link and !c.is_linked) {
                 if (t - c.started > alone_time * second) return .{ .why = "it does not reach tally", .alone = true };
                 continue; // it is not good, so its start still counts
@@ -432,6 +447,8 @@ fn run() u8 {
             keeper = .{ .s = slots.read(disk) };
         }
         watchdog.feed();
+        // Not between two starts of one trial: this version can have stopped the chip.
+        if (!keeper.trial) askChip();
         const slot = keeper.next(disk) orelse {
             rest();
             keeper.once();
@@ -506,11 +523,15 @@ fn load(want: slots.Sum, link: bool) u8 {
     const program = readInput() orelse return say(slots.code_not_taken, "no program, or it is too large");
     disk.makeDir("a");
     disk.makeDir("b");
+    const on_trial = slots.read(disk).trial != null;
     switch (slots.load(disk, program, want, link)) {
         .later => return say(slots.code_later, "there is no good version yet, so this one must wait"),
         .wrong_sum => return say(slots.code_not_taken, "the checksum is wrong. Nothing changed"),
         .not_written => return say(slots.code_not_taken, "the flash did not take it. The good version stays"),
-        .same => return say(slots.code_done, "this is the good version already"),
+        .same => {
+            if (on_trial and !link) startAgain();
+            return say(slots.code_done, "this is the good version already");
+        },
         .trial => {},
     }
     startAgain();
@@ -523,13 +544,13 @@ fn keep(digits: []const u8) u8 {
     return if (k.write(disk)) say(slots.code_done, "noted what tally has") else 1;
 }
 fn use(slot: slots.Slot) u8 {
-    if (!slots.valid(disk, slot)) return say(slots.code_not_taken, "this version is not there, or damaged. Nothing changed");
-    const s = slots.read(disk);
-    if (!slots.saveState(disk, .{ .good = slot })) return say(slots.code_not_taken, "the flash did not take it");
-    // tally must not send the one that a person leaves again at once.
-    if (s.good == slot.other() or s.trial == slot.other()) _ = slots.Refused.add(disk, slot.other(), slots.max_refused);
-    startAgain();
-    return say(slots.code_done, "this version is the good one now");
+    const used = slots.use(disk, slot);
+    switch (used) {
+        .not_there => return say(slots.code_not_taken, "this version is not there, or damaged. Nothing changed"),
+        .not_written => return say(slots.code_not_taken, "the flash did not take it"),
+        .good, .trial => startAgain(),
+    }
+    return say(slots.code_done, if (used == .trial) "this version is on trial. If it fails, the last one comes back" else "this version is the good one now");
 }
 fn put(path: []const u8, mode: []const u8, want: slots.Sum) u8 {
     const data = readInput() orelse return say(slots.code_not_taken, "no input");
@@ -563,6 +584,10 @@ fn status() u8 {
         sys.print("{s}: {s}, {s}\n", .{ @tagName(slot), if (slots.valid(disk, slot)) word else "damaged", sum });
     }
     sys.print("starts without a minute of good work: {d}\n", .{s.tries});
+    if (slots.Refused.read(disk)) |r| {
+        sys.print("refused: {s}, ", .{&r.sum});
+        if (r.times == slots.left) sys.print("a person left it\n", .{}) else sys.print("it failed here\n", .{});
+    }
     var text: [400]u8 = undefined;
     sys.print("last failure: ", .{});
     sys.write(1, disk.read("failure", &text) orelse "none\n");

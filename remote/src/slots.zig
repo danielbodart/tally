@@ -39,6 +39,8 @@ pub const max_fails = 5; // starts of a version with no other one behind it, the
 /// like a failure. So one is not enough. After each one, the good version runs. Only when that one has a link, the next
 /// trial can come.
 pub const max_refused = 3;
+/// In place of the failures: a person chose the other version. tally must not send this one again at once.
+pub const left = max_refused + 1;
 
 pub const Slot = enum {
     a,
@@ -132,17 +134,23 @@ pub const Refused = struct {
         if (text.len != 67 or text[64] != ' ') return null;
         return .{ .sum = text[0..64].*, .times = std.fmt.parseInt(u8, text[65..66], 10) catch return null };
     }
-    pub fn is(disk: anytype, s: Slot) bool {
-        const r = Refused.read(disk) orelse return false;
-        return std.mem.eql(u8, &r.sum, &(wanted(disk, s) orelse return false));
+    /// The version in the slot failed here. One that a person left did not.
+    pub fn failed(disk: anytype, s: Slot) bool {
+        const r = Refused.of(disk, s) orelse return false;
+        return r.times <= max_refused;
+    }
+    fn of(disk: anytype, s: Slot) ?Refused {
+        const r = Refused.read(disk) orelse return null;
+        return if (std.mem.eql(u8, &r.sum, &(wanted(disk, s) orelse return null))) r else null;
     }
     /// Notes the version in the slot. It is refused for good at max_refused. False: the flash did not take it.
     pub fn add(disk: anytype, s: Slot, times: u8) bool {
         const sum = wanted(disk, s) orelse return false;
-        const before = if (is(disk, s)) Refused.read(disk).?.times else 0;
-        if (before >= max_refused) return true;
+        const before = if (Refused.of(disk, s)) |r| r.times else 0;
+        const all: u8 = if (times == left) left else @min((if (before == left) 0 else before) + times, max_refused);
+        if (all == before) return true;
         var b: [80]u8 = undefined;
-        const text = std.fmt.bufPrint(&b, "{s} {d}\n", .{ &sum, @min(before + times, max_refused) }) catch return false;
+        const text = std.fmt.bufPrint(&b, "{s} {d}\n", .{ &sum, all }) catch return false;
         return save(disk, "refused", text, 0o644);
     }
 };
@@ -175,7 +183,12 @@ pub fn load(disk: anytype, program: []const u8, want: Sum, link: bool) Loaded {
     var s = read(disk);
     // Over the link comes a new version only from a good one. Else there would be nothing to go back to.
     if (link and (s.trial != null or !valid(disk, s.good orelse return .later))) return .later;
-    if (s.good) |g| if (std.mem.eql(u8, &(wanted(disk, g) orelse @as(Sum, @splat(0))), &want) and valid(disk, g)) return .same;
+    if (s.good) |g| if (std.mem.eql(u8, &(wanted(disk, g) orelse @as(Sum, @splat(0))), &want) and valid(disk, g)) {
+        if (link) return .same;
+        // A person wants this one, and not the one on trial.
+        if (s.trial != null and !saveState(disk, .{ .good = g })) return .not_written;
+        return if ((Kept{ .sum = want, .tally = Kept.not_seen.* }).write(disk)) .same else .not_written;
+    };
     const spare = if (s.good) |g| g.other() else .a;
     if (s.trial != null) { // no state may name a slot that changes
         s = .{ .good = s.good };
@@ -186,6 +199,18 @@ pub fn load(disk: anytype, program: []const u8, want: Sum, link: bool) Loaded {
     if (!there and (!save(disk, spare.program(), program, 0o755) or !save(disk, spare.sum(), &want, 0o644) or !valid(disk, spare))) return .not_written;
     if (!link and !(Kept{ .sum = want, .tally = Kept.not_seen.* }).write(disk)) return .not_written;
     return if (saveState(disk, .{ .good = s.good, .trial = spare, .link = link })) .trial else .not_written;
+}
+
+pub const Used = enum { good, trial, not_there, not_written };
+/// A person chooses a version. It goes on trial if there is a good one to go back to.
+pub fn use(disk: anytype, slot: Slot) Used {
+    if (!valid(disk, slot)) return .not_there;
+    const s = read(disk);
+    const o = slot.other();
+    const back = s.good == o and valid(disk, o);
+    if (!saveState(disk, if (back) .{ .good = o, .trial = slot } else .{ .good = slot })) return .not_written;
+    if (s.good == o or s.trial == o) _ = Refused.add(disk, o, left);
+    return if (back) .trial else .good;
 }
 
 /// Chooses what runs, from the start of the remote until its end. docs/harmony-remote.md has the table of the states.
@@ -240,7 +265,7 @@ pub const Keeper = struct {
             // remote: this counts once.
             const o = g.other();
             const change: State = .{ .good = g, .trial = o };
-            if (!valid(disk, o) or Refused.is(disk, o) or !Refused.add(disk, g, if (k.fails >= max_fails) max_refused else 1) or !saveState(disk, change)) {
+            if (!valid(disk, o) or Refused.failed(disk, o) or !Refused.add(disk, g, if (k.fails >= max_fails) max_refused else 1) or !saveState(disk, change)) {
                 // The next start of the remote begins to count again. So a person can always try.
                 k.clear(disk);
                 return null;
@@ -267,7 +292,7 @@ pub const Keeper = struct {
         if (!k.trial) return k.clear(disk);
         k.trial = false;
         k.first = false;
-        if (Refused.is(disk, k.slot)) disk.remove("refused");
+        if (Refused.of(disk, k.slot) != null) disk.remove("refused");
         k.s = .{ .good = k.slot };
         _ = saveState(disk, k.s);
     }
@@ -757,6 +782,61 @@ test "a version from the link does not replace the spare one while the good one 
     try expect(f.holds(.a, "one"));
     // A person can.
     try std.testing.expectEqual(.trial, load(&f, "three", sumOf("three"), false));
+}
+test "a person goes back to the other version: it is on trial" {
+    for ([_]bool{ false, true }) |works| {
+        var f: Fake = .init();
+        defer f.arena.deinit();
+        var k = update(&f);
+        k.good(&f);
+        try std.testing.expectEqual(.trial, use(&f, .a));
+        try std.testing.expectEqual(State{ .good = .b, .trial = .a }, read(&f));
+        // tally does not send the one that the person left, and that one did not fail.
+        try std.testing.expectEqual(Refused{ .sum = sumOf("two"), .times = left }, Refused.read(&f).?);
+        try expect(!Refused.failed(&f, .b));
+        k = .{ .s = read(&f) };
+        if (works) {
+            _ = k.next(&f);
+            k.good(&f);
+            try std.testing.expectEqual(State{ .good = .a }, read(&f));
+            // It fails later: the one that the person left is better than nothing.
+            for (0..max_fails) |_| {
+                try std.testing.expectEqual(.a, k.next(&f).?);
+                k.ended();
+            }
+            try std.testing.expectEqual(.b, k.next(&f).?);
+            continue;
+        }
+        // The failed one of before: after three starts, the working one is back.
+        for (0..max_tries) |_| {
+            try std.testing.expectEqual(.a, k.next(&f).?);
+            k.ended();
+        }
+        try std.testing.expectEqual(.b, k.next(&f).?);
+        try expect(!k.trial and Refused.failed(&f, .a) and !Refused.failed(&f, .b));
+    }
+}
+test "a person chooses the good version, or one with nothing behind it" {
+    var f: Fake = .init();
+    defer f.arena.deinit();
+    _ = update(&f);
+    try std.testing.expectEqual(.good, use(&f, .a)); // the trial is over
+    try std.testing.expectEqual(State{ .good = .a }, read(&f));
+    try std.testing.expectEqual(left, Refused.read(&f).?.times);
+    f.file("a/program").now = "on";
+    try std.testing.expectEqual(.not_there, use(&f, .a));
+    try std.testing.expectEqual(.good, use(&f, .b));
+    try std.testing.expectEqual(State{ .good = .b }, read(&f));
+}
+test "an install of the good version ends the trial" {
+    var f: Fake = .init();
+    defer f.arena.deinit();
+    _ = update(&f);
+    try std.testing.expectEqual(.later, load(&f, "one", sumOf("one"), true));
+    try std.testing.expectEqual(State{ .good = .a, .trial = .b, .tries = 1, .link = true }, read(&f));
+    try std.testing.expectEqual(.same, load(&f, "one", sumOf("one"), false));
+    try std.testing.expectEqual(State{ .good = .a }, read(&f));
+    try std.testing.expectEqual(sumOf("one"), Kept.read(&f).?.sum); // so tally does not send the other one again
 }
 test "the interface that never changes" {
     // Do not change this test to make it pass. The starter on a remote is as old as the last install by SSH, and it
