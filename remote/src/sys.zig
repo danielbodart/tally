@@ -140,3 +140,37 @@ pub const Udp = struct {
         return if (right) buf[0..rc] else buf[0..0];
     }
 };
+
+/// Runs a program with this input, and waits for its end. Gives its exit code, or 127 if it did not run or end well.
+pub fn run(argv: [*:null]const ?[*:0]const u8, env: [*:null]const ?[*:0]const u8, input: []const u8) u32 {
+    const child = linux.fork();
+    if (failed(child)) return 127;
+    if (child == 0) {
+        // The next version needs the network port and the screen of this one at once.
+        for (3..64) |fd| close(@intCast(fd));
+        var pipe: [2]i32 = undefined;
+        if (failed(linux.pipe2(&pipe, .{}))) linux.exit_group(127);
+        const writer = linux.fork(); // a pipe takes only 64 KB at a time
+        if (failed(writer)) linux.exit_group(127);
+        if (writer == 0) {
+            close(pipe[0]);
+            var at: usize = 0;
+            while (at < input.len) {
+                const rc = linux.write(pipe[1], input[at..].ptr, input.len - at);
+                if (failed(rc) or rc == 0) break;
+                at += rc;
+            }
+            linux.exit_group(0);
+        }
+        close(pipe[1]);
+        _ = linux.dup2(pipe[0], 0);
+        _ = linux.execve(argv[0].?, argv, env);
+        linux.exit_group(127);
+    }
+    var status: u32 = 0;
+    while (true) {
+        const rc = linux.waitpid(@intCast(child), &status, 0);
+        if (rc == child) return if (status & 0x7f == 0) status >> 8 & 0xff else 127;
+        if (@as(usize, 0) -% rc != @intFromEnum(linux.E.INTR)) return 127;
+    }
+}

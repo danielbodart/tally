@@ -63,6 +63,7 @@ When the simulator stops, the hard keys of the remote send their real IR signals
 | `--speed N` | `1` | Divide each delay by N. `4` is four times faster. |
 | `--deep DURATION` | `330s` | The time from light standby to deep standby of the Sky puck, before `--speed`. The real puck took 331 s in one test. |
 | `--no-deck` | off | Do not look for a Stream Deck. |
+| `--program FILE` | off | The program for a Harmony remote. A remote that runs another one gets it. See [Updates over the link](harmony-remote.md#updates-over-the-link). |
 | `--mouse` | off | The trackpad, the keyboard and the gamepad of a remote work on this computer. Your user needs write access to `/dev/uinput`. |
 
 The configuration mode keeps its overrides in `$XDG_STATE_HOME/tally-sim/tally/theme.json`.

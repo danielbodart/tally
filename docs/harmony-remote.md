@@ -28,7 +28,8 @@ These parts run on one remote, a Harmony Ultimate One:
 - The "find me" alert, in the simulation. See [Find the remote](#find-the-remote).
 
 The remote can start the program by itself, with a fallback to the last good version. See [The start from flash](#the-start-from-flash).
-This start works in the simulation, and the starter ran on the real remote from RAM. It is not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
+tally gives the remote a new version of the program. See [Updates over the link](#updates-over-the-link). This works in the simulation only.
+The start works in the simulation, and the starter ran on the real remote from RAM. It is not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
 
 ### What is only planned
 
@@ -249,6 +250,7 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 | `items` | Items that the page of each source in `sources` gets, after its own. |
 | `sources.<id>` | A source of the strip: `navigation`, `hard` and `items`. `{}` is a page with only the items of the surface. |
 | `progress` | `open` (the default): the page Progress opens by itself. `page`: it is only there. |
+| `update` | `true` (the default): tally gives the remote the program of its release. `false`: it does not. See [Updates over the link](#updates-over-the-link). |
 
 - A hard key has `press`, `hold`, `repeat` and `signal`. `press` is an action, or `{"key": "All-off"}` for the press of that key, or its long press if it has no press.
 - `signal` is the IR signal that the remote sends when tally does not answer. It names a device and a code of the `ir` section: `{"device": "sky", "code": "home"}`.
@@ -432,7 +434,8 @@ Somebody near the radio can receive each frame, and can send frames. That person
 
 - **Jamming.** The remote then shows "No connection", and a hard key sends its IR signal.
 - **The remote itself.** A person who opens it, or who has SSH, can read its key.
-- **The cable.** It gives a new key to the remote, and the key is not encrypted there. SSH over the same cable gives more.
+- **The cable.** It gives a new key to the remote, and the key is not encrypted there.
+- **A stolen key.** It gives full control of the remote. See [Who can send a program](#who-can-send-a-program).
 - **The time and the length of each frame.** They tell when a person uses the remote, and if it is a press or a pointer. They also show the rhythm of typing.
 - **Old frames after a theft of the key.** A person who recorded the frames and gets the key later can read them.
 - **A short delay.** A person who blocks a frame can send it later, once. This needs a radio that blocks and receives at the same time.
@@ -491,7 +494,8 @@ The cipher is Ascon-AEAD128 (NIST SP 800-232). It is the fastest one on this pro
 1. The remote sends Open. tally checks its tag.
 2. tally sends Accept. The remote checks its tag.
 3. Each side makes the two keys of the session, one for each direction. They are HMAC-SHA256 of the shared key and both fresh values.
-   The fresh value of the remote has the version of the messages. So two versions never share a session.
+   The fresh value of the remote has the version of its messages. So both sides use the same version, or tally knows the difference.
+   With another version, only the messages of [an update](#updates-over-the-link) go.
 4. The remote sends a Hello with the new key. tally uses the new session only from then on.
 
 | When | Added frames |
@@ -815,6 +819,7 @@ The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it
 | `/data/tally/start` | The starter, `remote/src/start.zig`. An update of the program does not change it |
 | `/data/tally/a`, `/data/tally/b` | Two slots. Each has a version of the program, and its checksum |
 | `/data/tally/state` | Which slot is good, which one is on trial, and the count of the tries |
+| `/data/tally/refused` | The checksum of the last version that did not work, and how many times |
 | `/data/tally/failure` | The last failure. Each start of the remote writes it 8 times at most |
 | `/data/tally/init.sh.before` | The `init.sh` from before the first install |
 | `/tmp/tally/log`, `log.1` | The log, in RAM, 256 KB each. A restart removes it |
@@ -822,7 +827,7 @@ The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it
 #### The rules
 
 - A new version goes in the slot that is not good. It is then on trial.
-- It becomes good after 60 s, if the screen showed a picture and the touch chip answered. It does not need tally for that.
+- It becomes good after 60 s, if the screen showed a picture and the touch chip answered. A version that came from the installer does not need tally for that.
 - After three ends in less than 60 s, the good version starts. After 60 s with no picture or no answer of the touch chip, there is no other try.
 - The count of the tries goes to flash before each start. So a version that hangs the whole remote also has three tries.
 - After five short runs of the good version, the starter rests: the display is off, and SSH works. The next start of the remote tries again.
@@ -830,6 +835,7 @@ The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it
 - The starter checks the checksum of a version before each start. If the good version is damaged, the other one starts.
 - The starter writes to flash only when the remote or a trial starts, and when a version becomes good or fails.
 - It does not use the date.
+- A version from tally has more rules. See [Updates over the link](#updates-over-the-link).
 
 #### A power cut
 
@@ -887,6 +893,8 @@ Connect the remote with a cable that also gives power. The remote must have the 
 - `./run harmony rollback` starts the other version. If a version is on trial, the good one starts.
 - `./run harmony uninstall` puts the old `init.sh` back, and removes `/data/tally`. The remote then starts nothing by itself, as before the install.
 
+After a rollback, tally does not send the version that you left. It sends the next one.
+
 #### When the remote does not come back
 
 1. Wait two minutes. A version that fails has three tries.
@@ -894,6 +902,89 @@ Connect the remote with a cable that also gives power. The remote must have the 
 3. If SSH does not answer, make sure that the cable carries data and power.
 4. Hold Off for about 8 s. The remote restarts, and SSH works before the program starts.
 5. To stop all starts of tally, run this on the remote in that time: `touch /mnt/data/kernel6/ui-upgrade-pending; sync; reboot`.
+
+### Updates over the link
+
+tally has the program for the remote inside its own binary. If the remote runs another one, tally gives it this one, over the encrypted link.
+So a new release of tally needs no SSH. An older tally also brings its older program back.
+
+The first install with updates needs SSH: `./run harmony install --starter`.
+
+#### Where the program comes from
+
+| Choice | For | Against |
+|---|---|---|
+| In the binary of tally (chosen) | tally and the program are always of the same release, also with Nix and with a copy of only the binary. No path can be wrong. | The binary is about 270 KB larger, of 12 MB. The program must be built first. |
+| A path in the config, to the file of the release | The binary does not change. | A person must update two files together. Nix needs a second download. |
+
+- `./run release` builds the program with Zig first. Then it builds tally with the tag `harmony`, which takes the file in ([`harmony.go`](../harmony.go)).
+- `go build` and `./run build` need no Zig. Such a tally has no program, and sends none.
+- The Nix package is the binary of the release. So it has the program too.
+- CI compares the program of the release with the one that it tested.
+- The simulator sends a program only with `tally sim --program FILE`.
+- The name of a version is the start of its SHA-256. It is on the info screen, in the log of tally, and in `./run harmony status`.
+  So a release that does not change the program gives no update.
+
+If you install your own build with `./run harmony install`, tally replaces it. Set `"update": false` in the surface while you develop.
+
+#### What happens
+
+1. The remote tells which version runs. tally tells which version it has.
+2. If they differ, the remote asks for the file, four pieces at a time. It asks only while nobody uses it and no page loads.
+   So a key press waits for four pieces at most. That is 16 ms on the radio.
+3. The file stays in RAM. After a cut of the link, or a deep sleep, the load goes on where it was. After a restart of the remote, it starts again.
+4. When the display is off for a second and nothing runs, the program gives the file to the starter, and the starter checks the SHA-256.
+   The starter writes the file to the slot that is not good, and starts it on trial. The display then goes on for 30 s.
+
+- The remote needs USB power, or a battery above 30%, for the load and for the start.
+- On battery, the remote does not stay awake for a load. The load goes on at the next use.
+- A program that a person started by hand takes no update, because nothing can start the old one again. An old starter takes none either.
+- The version on the way shows on the info screen: "Update 40%", and "Update waits" when it waits for the display or for power.
+- tally writes one line in the log for each change.
+
+#### When the new version is good
+
+The [rules of the starter](#the-rules) stay. There is one more: the version must get one answer of tally to a message for an update.
+Its last version had such an answer, because the update came that way. The answer also shows that the next update can come.
+
+- tally can be off at that time. So this rule never ends a version that works, until it is awake for 5 minutes without an answer.
+- Then the good version starts again. If that one has a link, the new version comes on trial again. It is still on the flash, so the starter does not write it again.
+- After three such trials, the remote refuses the version. If tally is off, there is no second trial, so the count stays.
+- The remote also refuses a version that failed the other rules. It tells tally, and takes only a version with another checksum.
+- To try a refused version again, install it with SSH, or delete `/data/tally/refused`.
+
+#### The messages never change
+
+A new tally must understand an old program, and an old tally a new program. So these parts are frozen:
+
+- The four messages of `internal/player/wire/frozen`: Have, Offer, Need and Chunk. Their examples are in its `testdata`. Go and Zig read them, and no tool writes them again.
+- The form of the file: the SHA-256 of the program, then the program as raw DEFLATE.
+- The handshake and the sealed frame of [the secure link](#the-secure-link).
+
+If the versions of the other messages differ, tally opens a session in which only the frozen messages go. Keys, touches and pages do not work until the update ends.
+A program from before these messages takes no update. Install a new one with SSH.
+
+#### Who can send a program
+
+- The remote takes a program only through the encrypted link. There is no other way, and no message without encryption.
+- A person with the key and a radio near the remote can send any program. It runs as root, and stays after a restart.
+  That person can then read all that the remote sends, and can type and move the pointer through tally.
+- The cable gives a key to each computer that has the address of tally. So a person who has the remote in the hand and a cable can do the same.
+- The key is as secret as the SSH key of the remote. If somebody read it, delete it on both sides, connect the cable, and install the program again with SSH.
+
+#### What it costs
+
+- **Flash.** Each update writes one slot one time: the program (270 KB) and its checksum. The state file gets three small writes.
+  A load that does not end writes nothing. If the flash does not take the file, there is no other try until the program starts again.
+- **Size.** The decompressor makes the program 25 KB larger. It halves the load: 124 KB, or 10,300 pieces.
+
+| Carrier | Time of a load | Source |
+|---|---|---|
+| Cable, simulated in `qemu-arm` | Less than 2 s | Measured |
+| Cable, on the remote | 3 to 5 s | Calculated: 2600 questions, and 1.0 ms for each one and its first answer |
+| Radio | 50 to 80 s | Calculated: 12,900 frames at 263 a second, and 5 to 10 ms delay for each question |
+
+These are times in which nobody uses the remote. A use stops the load until 0.3 s after the last key or touch.
 
 ## Build, test and run
 

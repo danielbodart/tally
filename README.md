@@ -83,7 +83,7 @@ Your user must have read access to the deck. On NixOS, the `uaccess` udev tag gi
 
 ### Without Nix
 
-Each green build of trunk is a [release](https://github.com/danielbodart/tally/releases/latest). A release has a binary for x64 and arm64, and a systemd user unit. It also has `tally-remote-harmony`, the program for a [Harmony remote](docs/harmony-remote.md), and `tally-start-harmony`, which starts it. Use the program and the binary of the same release. The binary is static: it needs no libraries.
+Each green build of trunk is a [release](https://github.com/danielbodart/tally/releases/latest). A release has a binary for x64 and arm64, and a systemd user unit. It also has `tally-remote-harmony`, the program for a [Harmony remote](docs/harmony-remote.md), and `tally-start-harmony`, which starts it. Use the program and the binary of the same release. The binary also has the program inside, for the [updates](docs/harmony-remote.md#updates-over-the-link) of the remote. The binary is static: it needs no libraries.
 
 ```sh
 base=https://github.com/danielbodart/tally/releases/latest/download

@@ -125,7 +125,7 @@ func (c *Carrier) tell(h frozen.Have) {
 	case h.Runs == ours.offer.Program:
 		s = fmt.Sprintf("the remote runs the program of this tally, %s", ours)
 	case h.State == frozen.ByHand:
-		s = "a person started the program on the remote, so it takes no update"
+		s = "the remote takes no update: a person started its program, or its starter is an old one"
 	case h.Refused == ours.offer.Program:
 		s = fmt.Sprintf("the program %s did not work on the remote, which stays with %s", ours, name(h.Runs))
 	case h.State == frozen.Ready:

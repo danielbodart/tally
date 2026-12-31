@@ -1,6 +1,6 @@
 //! The two versions of the program on the flash of the remote, and the rules that choose one. No input and output
 //! here: `disk` is start.zig's Disk, or a fake one that loses its power (the tests).
-//! In /data/tally: a/program and a/sha256, the same in b, and the state.
+//! In /data/tally: a/program and a/sha256, the same in b, the state, and "refused": a version that did not work here.
 //! A file changes in this order: write FILE.new, fsync, rename, fsync of the directory. So a power cut leaves the old
 //! file or the new one. The state names a slot only when all of the slot is on the flash.
 const std = @import("std");
@@ -8,9 +8,19 @@ const std = @import("std");
 /// What the program writes on its output for the starter, between the lines of the log.
 pub const alive = 0;
 pub const ready = 1;
+/// tally answered, so the program can take the next version over the link.
+pub const linked = 2;
+/// The names in its environment: the checksums of the version that runs, and of a version that did not work here.
+pub const env_runs = "TALLY_RUNS";
+pub const env_refused = "TALLY_REFUSED";
+/// The answer of `start load`, if it is not the time for a new version.
+pub const code_later = 3;
 
 pub const max_tries = 3; // starts of a version on trial that did not run for a minute
 pub const max_fails = 5; // the same for the good version, then it rests
+/// Trials of a version that ran, but did not reach tally. tally can be off, so one is not enough. After each one, the
+/// good version runs. Only when that one has a link, the next trial can come.
+pub const max_alone = 3;
 
 pub const Slot = enum {
     a,
@@ -35,12 +45,14 @@ pub const State = struct {
     trial: ?Slot = null,
     /// Starts since the last minute of good work: of the trial, or restarts of the remote with the good version.
     tries: u8 = 0,
+    /// The trial came over the link to tally. So it must also reach tally, before it is good.
+    link: bool = false,
 
     fn name(s: ?Slot) []const u8 {
         return if (s) |x| @tagName(x) else "-";
     }
     pub fn format(s: State, buf: *[64]u8) []const u8 {
-        const text = std.fmt.bufPrint(buf, "good {s} trial {s} tries {d} ", .{ name(s.good), name(s.trial), s.tries }) catch unreachable;
+        const text = std.fmt.bufPrint(buf, "good {s} trial {s} tries {d} {s}", .{ name(s.good), name(s.trial), s.tries, if (s.link) "link " else "" }) catch unreachable;
         const crc = std.fmt.bufPrint(buf[text.len..], "{x:0>8}\n", .{std.hash.Crc32.hash(text)}) catch unreachable;
         return buf[0 .. text.len + crc.len];
     }
@@ -49,7 +61,7 @@ pub const State = struct {
         var words = std.mem.tokenizeScalar(u8, text, ' ');
         var w: [6][]const u8 = undefined;
         for (&w) |*x| x.* = words.next() orelse return null;
-        const s: State = .{ .good = Slot.of(w[1]), .trial = Slot.of(w[3]), .tries = std.fmt.parseInt(u8, w[5], 10) catch return null };
+        const s: State = .{ .good = Slot.of(w[1]), .trial = Slot.of(w[3]), .tries = std.fmt.parseInt(u8, w[5], 10) catch return null, .link = std.mem.eql(u8, words.next() orelse "", "link") };
         var buf: [64]u8 = undefined;
         return if (std.mem.eql(u8, s.format(&buf), text)) s else null;
     }
@@ -91,20 +103,46 @@ pub fn read(disk: anytype) State {
     return .{};
 }
 
-pub const Loaded = enum { trial, same, wrong_sum, not_written };
-/// Puts a new version in the slot that is not good, and on trial.
-pub fn load(disk: anytype, program: []const u8, want: Sum) Loaded {
+/// A version that did not work here, and how many times.
+pub const Refused = struct {
+    sum: Sum,
+    times: u8,
+
+    pub fn read(disk: anytype) ?Refused {
+        var b: [80]u8 = undefined;
+        const text = disk.read("refused", &b) orelse return null;
+        if (text.len != 67 or text[64] != ' ') return null;
+        return .{ .sum = text[0..64].*, .times = std.fmt.parseInt(u8, text[65..66], 10) catch return null };
+    }
+    /// Notes the version in the slot. `times`: it is refused for good at max_alone.
+    pub fn add(disk: anytype, s: Slot, times: u8) void {
+        const sum = wanted(disk, s) orelse return;
+        const old = Refused.read(disk);
+        const before = if (old) |r| (if (std.mem.eql(u8, &r.sum, &sum)) r.times else 0) else 0;
+        if (before >= max_alone) return;
+        var b: [80]u8 = undefined;
+        const text = std.fmt.bufPrint(&b, "{s} {d}\n", .{ &sum, @min(before + times, max_alone) }) catch return;
+        _ = save(disk, "refused", text, 0o644);
+    }
+};
+
+pub const Loaded = enum { trial, same, wrong_sum, not_written, later };
+/// Puts a new version in the slot that is not good, and on trial. `link`: it came over the link to tally.
+pub fn load(disk: anytype, program: []const u8, want: Sum, link: bool) Loaded {
     if (!std.mem.eql(u8, &sumOf(program), &want)) return .wrong_sum;
     var s = read(disk);
+    // Over the link comes a new version only from a good one. Else there would be nothing to go back to.
+    if (link and (s.good == null or s.trial != null)) return .later;
     if (s.good) |g| if (std.mem.eql(u8, &(wanted(disk, g) orelse @as(Sum, @splat(0))), &want) and valid(disk, g)) return .same;
     const spare = if (s.good) |g| g.other() else .a;
     if (s.trial != null) { // no state may name a slot that changes
-        s.trial = null;
-        s.tries = 0;
+        s = .{ .good = s.good };
         if (!saveState(disk, s)) return .not_written;
     }
-    if (!save(disk, spare.program(), program, 0o755) or !save(disk, spare.sum(), &want, 0o644) or !valid(disk, spare)) return .not_written;
-    return if (saveState(disk, .{ .good = s.good, .trial = spare })) .trial else .not_written;
+    // After a trial that did not reach tally, the version is still there.
+    const there = std.mem.eql(u8, &(wanted(disk, spare) orelse @as(Sum, @splat(0))), &want) and valid(disk, spare);
+    if (!there and (!save(disk, spare.program(), program, 0o755) or !save(disk, spare.sum(), &want, 0o644) or !valid(disk, spare))) return .not_written;
+    return if (saveState(disk, .{ .good = s.good, .trial = spare, .link = link })) .trial else .not_written;
 }
 
 /// Chooses what runs, from the start of the remote until its end.
@@ -130,9 +168,8 @@ pub const Keeper = struct {
                 k.clear(disk);
                 return null;
             }
-            k.s.trial = null;
-            k.s.tries = 0;
-            _ = saveState(disk, k.s);
+            if (valid(disk, t)) Refused.add(disk, t, max_alone);
+            k.drop(disk);
         }
         return k.startGood(disk);
     }
@@ -145,9 +182,14 @@ pub const Keeper = struct {
             k.slot = t;
             return t;
         }
-        k.s.trial = null;
-        k.s.tries = 0;
+        k.s = .{ .good = k.s.good };
         return k.startGood(disk);
+    }
+    /// Ends the trial.
+    fn drop(k: *Keeper, disk: anytype) void {
+        k.s = .{ .good = k.s.good };
+        k.ends = 0;
+        _ = saveState(disk, k.s);
     }
     fn startGood(k: *Keeper, disk: anytype) ?Slot {
         var g = k.s.good orelse return null;
@@ -174,6 +216,16 @@ pub const Keeper = struct {
         if (k.s.tries == 0) return;
         k.s.tries = 0;
         _ = saveState(disk, k.s);
+    }
+    /// It ran for a minute, but did not reach tally yet. Then restarts of the remote say nothing against it.
+    pub fn works(k: *Keeper, disk: anytype) void {
+        k.ends = 0;
+        k.clear(disk);
+    }
+    /// It ran for a long time, and did not reach tally. The good version is next.
+    pub fn alone(k: *Keeper, disk: anytype) void {
+        Refused.add(disk, k.slot, 1);
+        k.drop(disk);
     }
     /// It ran for a minute.
     pub fn good(k: *Keeper, disk: anytype) void {
@@ -290,7 +342,7 @@ const expect = std.testing.expect;
 
 test "the state comes back, and a damaged one does not" {
     var b: [64]u8 = undefined;
-    for ([_]State{ .{}, .{ .good = .a }, .{ .good = .b, .trial = .a, .tries = 255 } }) |s| {
+    for ([_]State{ .{}, .{ .good = .a }, .{ .good = .b, .trial = .a, .tries = 255 }, .{ .good = .a, .trial = .b, .link = true } }) |s| {
         const text = s.format(&b);
         try std.testing.expectEqual(s, State.parse(text).?);
         for (0..text.len) |n| {
@@ -312,13 +364,13 @@ test "a power cut at each step of a new version" {
         while (true) : (cut += 1) {
             var f: Fake = .init();
             defer f.arena.deinit();
-            if (before >= 1) try std.testing.expectEqual(.trial, load(&f, "one", sumOf("one")));
+            if (before >= 1) try std.testing.expectEqual(.trial, load(&f, "one", sumOf("one"), false));
             if (before >= 1) {
                 var k: Keeper = .{ .s = read(&f) };
                 _ = k.next(&f);
                 k.good(&f);
             }
-            if (before >= 2) try std.testing.expectEqual(.trial, load(&f, "two", sumOf("two")));
+            if (before >= 2) try std.testing.expectEqual(.trial, load(&f, "two", sumOf("two"), false));
             if (before == 3) {
                 var k: Keeper = .{ .s = read(&f) };
                 _ = k.next(&f);
@@ -327,7 +379,7 @@ test "a power cut at each step of a new version" {
             f.steps = 0;
             f.cut = cut;
             f.after = after;
-            const loaded = load(&f, "new", sumOf("new"));
+            const loaded = load(&f, "new", sumOf("new"), false);
             const done = f.steps <= cut;
             f.boot();
             const s = read(&f);
@@ -340,7 +392,7 @@ test "a power cut at each step of a new version" {
             if (before > 0) try expect(slot != null);
             if (slot) |x| try expect(valid(&f, x));
             // The same again, with no cut, always works.
-            const again = load(&f, "new", sumOf("new"));
+            const again = load(&f, "new", sumOf("new"), false);
             try expect(again == .trial or again == .same);
             if (done) {
                 try std.testing.expectEqual(.trial, loaded);
@@ -355,11 +407,11 @@ test "a power cut while the starter writes" {
     for ([_]Fake.After{ .lost, .half, .kept }) |after| for (0..40) |cut| {
         var f: Fake = .init();
         defer f.arena.deinit();
-        _ = load(&f, "one", sumOf("one"));
+        _ = load(&f, "one", sumOf("one"), false);
         var k: Keeper = .{ .s = read(&f) };
         _ = k.next(&f);
         k.good(&f);
-        _ = load(&f, "two", sumOf("two"));
+        _ = load(&f, "two", sumOf("two"), false);
         f.steps = 0;
         f.cut = cut;
         f.after = after;
@@ -375,11 +427,11 @@ test "a power cut while the starter writes" {
 }
 
 fn two(f: *Fake) void {
-    _ = load(f, "one", sumOf("one"));
+    _ = load(f, "one", sumOf("one"), false);
     var k: Keeper = .{ .s = read(f) };
     _ = k.next(f);
     k.good(f);
-    _ = load(f, "two", sumOf("two"));
+    _ = load(f, "two", sumOf("two"), false);
 }
 test "three ends of a trial, then the good one" {
     var f: Fake = .init();
@@ -408,7 +460,7 @@ test "a trial that is not ready has no other try" {
 test "the only version is not dropped" {
     var f: Fake = .init();
     defer f.arena.deinit();
-    _ = load(&f, "one", sumOf("one"));
+    _ = load(&f, "one", sumOf("one"), false);
     var k: Keeper = undefined;
     // A person restarts the remote again and again, or the version hangs it: a rest ends that, for one start.
     for (0..3) |_| {
@@ -440,7 +492,7 @@ test "the only version is not dropped" {
 test "the good version that fails again and again rests, and the next start of the remote tries again" {
     var f: Fake = .init();
     defer f.arena.deinit();
-    _ = load(&f, "one", sumOf("one"));
+    _ = load(&f, "one", sumOf("one"), false);
     var k: Keeper = .{ .s = read(&f) };
     _ = k.next(&f);
     k.good(&f);
@@ -463,7 +515,7 @@ test "the good version that fails again and again rests, and the next start of t
 test "a crash each two minutes writes nothing more" {
     var f: Fake = .init();
     defer f.arena.deinit();
-    _ = load(&f, "one", sumOf("one"));
+    _ = load(&f, "one", sumOf("one"), false);
     var k: Keeper = .{ .s = read(&f) };
     _ = k.next(&f);
     k.good(&f);
@@ -498,9 +550,9 @@ test "a full flash: no new version, no trial, but the good one runs" {
     defer f.arena.deinit();
     two(&f);
     f.full = true;
-    try std.testing.expectEqual(.not_written, load(&f, "three", sumOf("three")));
+    try std.testing.expectEqual(.not_written, load(&f, "three", sumOf("three"), false));
     f.full = false;
-    _ = load(&f, "two", sumOf("two"));
+    _ = load(&f, "two", sumOf("two"), false);
     f.full = true;
     var k: Keeper = .{ .s = read(&f) };
     try std.testing.expectEqual(.a, k.next(&f).?);
@@ -512,6 +564,63 @@ test "a wrong checksum changes nothing" {
     defer f.arena.deinit();
     two(&f);
     f.steps = 0;
-    try std.testing.expectEqual(.wrong_sum, load(&f, "thre", sumOf("three")));
+    try std.testing.expectEqual(.wrong_sum, load(&f, "thre", sumOf("three"), false));
     try std.testing.expectEqual(0, f.steps);
+}
+/// "one" is good, and "two" is on trial, from the link.
+fn update(f: *Fake) Keeper {
+    _ = load(f, "one", sumOf("one"), false);
+    var k: Keeper = .{ .s = read(f) };
+    _ = k.next(f);
+    k.good(f);
+    std.testing.expectEqual(.trial, load(f, "two", sumOf("two"), true)) catch unreachable;
+    k = .{ .s = read(f) };
+    std.testing.expectEqual(.b, k.next(f).?) catch unreachable;
+    return k;
+}
+test "a version from the link comes only from a good one" {
+    var f: Fake = .init();
+    defer f.arena.deinit();
+    try std.testing.expectEqual(.later, load(&f, "two", sumOf("two"), true));
+    var k = update(&f);
+    f.steps = 0;
+    try std.testing.expectEqual(.later, load(&f, "three", sumOf("three"), true));
+    try std.testing.expectEqual(0, f.steps);
+    k.good(&f);
+    try std.testing.expectEqual(State{ .good = .b }, read(&f));
+    try std.testing.expectEqual(.trial, load(&f, "three", sumOf("three"), true));
+}
+test "a version that does not work is refused, and one that waits for tally is not" {
+    var f: Fake = .init();
+    defer f.arena.deinit();
+    var k = update(&f);
+    // tally is off, and a person restarts the remote again and again.
+    for (0..10) |_| {
+        k.works(&f);
+        k = .{ .s = read(&f) };
+        try std.testing.expectEqual(.b, k.next(&f).?);
+    }
+    try expect(Refused.read(&f) == null);
+    for (1..max_alone + 1) |n| {
+        k.alone(&f);
+        try std.testing.expectEqual(n, Refused.read(&f).?.times);
+        try std.testing.expectEqual(State{ .good = .a }, read(&f));
+        try std.testing.expectEqual(.a, k.next(&f).?);
+        k.good(&f);
+        const program = f.file("b/program").now.?.ptr;
+        try std.testing.expectEqual(.trial, load(&f, "two", sumOf("two"), true));
+        try expect(program == f.file("b/program").now.?.ptr); // not written again
+        k = .{ .s = read(&f) };
+        _ = k.next(&f);
+    }
+    // Another version crashes.
+    k.alone(&f);
+    _ = load(&f, "three", sumOf("three"), true);
+    k = .{ .s = read(&f) };
+    for (0..max_tries) |_| {
+        try std.testing.expectEqual(.b, k.next(&f).?);
+        k.ended(false);
+    }
+    try std.testing.expectEqual(.a, k.next(&f).?);
+    try std.testing.expectEqual(Refused{ .sum = sumOf("three"), .times = max_alone }, Refused.read(&f).?);
 }

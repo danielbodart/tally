@@ -82,6 +82,11 @@ pub fn textMiddle(out: Screen, font: Font, x: i32, y: i32, s: []const u8, color:
 /// The words for a tally that does not answer, also on the info screen.
 pub const no_connection = "No connection";
 
+/// The words of an update, on the info screen.
+pub const no_updates = "Takes no updates";
+pub const update_waits = "Update waits";
+pub const update_runs = "Update {d}%";
+
 /// The bar at the bottom while tally does not answer. The last book stays above it.
 pub fn gone(out: Screen) void {
     const top = H - 26;

@@ -1,6 +1,6 @@
 //! The player of tally on the Harmony remote. It shows the newest book that tally sends, and tells tally what a
 //! person does. It knows no device and no page. If tally does not answer, a hard key sends its infrared code.
-//! It writes nothing to flash. start.zig starts it, and gets a sign of life each second.
+//! It writes nothing to flash. start.zig starts it, gets a sign of life each second, and writes an update.
 //! The display goes off after 30 seconds without use. A key wakes it and also works; a touch only wakes it.
 //! On battery, deep sleep follows 2 seconds later. A key or motion ends it.
 //! Arguments, all optional: milliseconds to run (0: no limit; less: crash after that time, for a test), screen, keys, touch, infrared, milliseconds
@@ -18,6 +18,7 @@ const radio_ = @import("radio.zig");
 const keys_ = @import("keys.zig");
 const player_ = @import("player.zig");
 const slots = @import("slots.zig");
+const update_ = @import("update.zig");
 const info_ = @import("info.zig");
 const Info = info_.Info;
 const Motor = @import("motor.zig").Motor;
@@ -72,12 +73,17 @@ var secure: secure_.Secure = .{ .net = .{ .context = &net, .send = radio_.Net.se
 var key_file: [:0]const u8 = "";
 var radio_file: [:0]const u8 = "";
 var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true, .tilt = true } } };
+var update: update_.Update = .{ .net = .{ .context = &secure, .send = secure_.Secure.send } };
 var info: Info = .{ .power = .{} };
 var sender: ir.Sender = .{ .fd = -1 };
 var keys: keys_.Keys = .{};
 var pad: Pad = .{};
 var gamepad: Gamepad = .{};
 var motor: Motor = .{ .fd = null, .bus = null };
+
+/// The starter, which writes an update. Another one is for a test.
+var loader: [:0]const u8 = "/data/tally/start";
+var environ: [:null]const ?[*:0]const u8 = &.{};
 
 fn saveKey(bytes: []const u8) bool {
     return sys.replaceFile(key_file, bytes);
@@ -105,12 +111,15 @@ fn absMax(fd: i32, axis: usize, default: i32) i32 {
 const Life = struct {
     on: bool, // the starter reads the output
     ready: bool = false,
+    linked: bool = false,
     at: i64 = 0,
 
     fn step(l: *Life, drawn: bool, t: i64) void {
         if (!l.on or t - l.at < 1_000_000) return;
         l.at = t;
         sys.write(1, &.{slots.alive});
+        if (update.reached and !l.linked) sys.write(1, &.{slots.linked});
+        l.linked = update.reached;
         if (l.ready or !drawn or Pad.report(motor.bus) == null) return;
         l.ready = true;
         sys.write(1, &.{slots.ready});
@@ -125,6 +134,8 @@ const Remote = struct {
     peer: ?u8 = null,
     dirty: bool = true,
     info_on: bool = false,
+    hello_seen: i64 = 0, // the last one that the update knows
+    later: i64 = 0, // when the starter can take an update, after it said no
 
     raw: [2]i32 = .{ 0, 0 },
     contact: bool = false,
@@ -401,7 +412,7 @@ const Remote = struct {
             @memset(out, 0xffff); // the picture that gives the most light
             player.dirty = false;
         } else if (r.info_on) {
-            info.draw(out, r.state, link.round_trip, r.screen.rate());
+            info.draw(out, r.state, link.round_trip, r.screen.rate(), update.runs, update.progress());
         } else if (player.count() == 0) {
             look.nothing(out, r.state == .gone, secure.full);
             player.dirty = false;
@@ -438,8 +449,11 @@ const Remote = struct {
             const in = net.receive(&b) orelse break;
             switch (secure.receive(in.bytes, in.cable, sys.now())) {
                 .nothing => {},
-                .opened => link.hello(sys.now()),
-                .frame => |f| if (f[0] == radio_.test_type) net.tested(f[1..], sys.now()) else link.receive(f, sys.now()),
+                .opened => {
+                    update.opened();
+                    link.hello(sys.now());
+                },
+                .frame => |f| if (f[0] == radio_.test_type) net.tested(f[1..], sys.now()) else if (!update.receive(f, sys.now())) link.receive(f, sys.now()),
             }
         }
         secure.step(t);
@@ -456,6 +470,27 @@ const Remote = struct {
         }
         if (link.buzz) |b| r.buzz(b, t);
         link.buzz = null;
+    }
+    /// Loads a new program while nobody uses the remote, and starts it while the display is off.
+    fn stepUpdate(r: *Remote, t: i64) void {
+        const quiet = !r.contact and r.find == null and !r.wake_due and t - r.input_at > 300_000 and !player.busy() and
+            !link.loading and link.waiting == 0 and !sender.active() and !keys.busy() and !pad.busy();
+        const charge = info.charge() orelse 0;
+        update.step(.{
+            .hello = link.hello_last != r.hello_seen,
+            .display = r.screen.on,
+            .linked = r.state == .ok,
+            .quiet = quiet,
+            .power = !r.on_battery or charge > 30,
+        }, t);
+        r.hello_seen = link.hello_last;
+        if (!quiet or r.screen.on or t - r.off_at < 1_000_000 or t < r.later or !update.power or !update.complete() or keyDown(r.key_state)) return;
+        const new = update.take() orelse return sys.print("update: the program is wrong, and comes again\n", .{});
+        sys.print("update: {s}\n", .{new.sum[0..8]});
+        // If the starter takes it, it ends this program here.
+        const code = sys.run(&.{ loader, "load", (new.sum ++ .{0})[0..64 :0], "link" }, environ, new.program);
+        sys.print("update: not taken, code {d}\n", .{code});
+        if (code == slots.code_later) r.later = sys.now() + 60_000_000 else update.failed = true;
     }
     /// The parts that change with the time.
     fn stepUse(r: *Remote, t: i64) void {
@@ -520,7 +555,7 @@ const Remote = struct {
             // 12 ms for one frame: the panel shows about 85 frames each second.
             return @intCast(12 - std.math.clamp(@divTrunc(sys.now() - t, 1000), 0, 12));
         }
-        if (sender.active() or pad.busy() or r.owner == .gamepad or gamepad.out.left > 0 or keys.busy() or link.busy(t) or secure.busy() or net.busy(t) or motor.more > 0 or r.wake_due) return 10;
+        if (sender.active() or pad.busy() or r.owner == .gamepad or gamepad.out.left > 0 or keys.busy() or link.busy(t) or secure.busy() or net.busy(t) or update.busy() or motor.more > 0 or r.wake_due) return 10;
         if (r.screen.on and player.blinks()) return 20;
         return if (r.info_on or r.find != null) 50 else 100;
     }
@@ -688,6 +723,10 @@ pub fn main(init: std.process.Init.Minimal) void {
     net.kept = net.on;
     link.start(sys.random(), start);
     var life: Life = .{ .on = init.environ.getPosix("TALLY_STARTER") != null };
+    update.runs = init.environ.getPosix(slots.env_runs) orelse "";
+    update.refused = init.environ.getPosix(slots.env_refused) orelse "";
+    environ = init.environ.block.slice;
+    loader = init.environ.getPosix("TALLY_LOADER") orelse loader;
 
     while (!r.ended()) {
         const t = sys.now();
@@ -696,6 +735,7 @@ pub fn main(init: std.process.Init.Minimal) void {
         if (args.run_ms < 0 and t - start > -args.run_ms * 1000) @panic("a test");
         r.stepLink(t);
         r.stepUse(t);
+        r.stepUpdate(t);
         // A press runs. The limit is 10 minutes: a fault in tally must not drain the battery.
         if (r.screen.on and player.stays() and r.state == .ok and t - r.input_at < 20 * args.idle_us) r.used = t;
         // A hand holds the gamepad: a minute with no movement and no key comes first.

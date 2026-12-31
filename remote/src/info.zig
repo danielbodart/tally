@@ -98,7 +98,8 @@ pub const Info = struct {
         i.minutes = (std.fmt.parseInt(u32, up[0 .. std.mem.indexOfScalar(u8, up, '.') orelse 0], 10) catch 0) / 60;
     }
     /// `rate`: pictures per second in the last scroll, 0 when not known. `round_trip`: from a Hello to its answer.
-    pub fn draw(i: *const Info, p: *[240 * 320]u16, state: State, round_trip: ?i64, rate: u32) void {
+    /// `runs`: the checksum of the program, or "". `new`: the percent of an update that is here, 100 if it waits, or null.
+    pub fn draw(i: *const Info, p: *[240 * 320]u16, state: State, round_trip: ?i64, rate: u32, runs: []const u8, new: ?u32) void {
         pixels.copy(p, &still);
         var b: [40]u8 = undefined;
         const line = struct {
@@ -139,6 +140,12 @@ pub const Info = struct {
         line(p, 0, 192, if (hours < 48) std.fmt.bufPrint(&b, "{d} h {d} min", .{ hours, i.minutes % 60 }) catch "" else std.fmt.bufPrint(&b, "{d} d {d} h", .{ hours / 24, hours % 24 }) catch "");
         line(p, 120, 192, if (rate > 0) std.fmt.bufPrint(&b, "{d} per second", .{rate}) catch "" else "Not measured");
         line(p, 0, 244, if (i.radio) |r| std.fmt.bufPrint(&b, "{d}.{d:0>2}", .{ r[0], r[1] }) catch "" else "Not known");
+        look.textEnd(p, .soft, 232, 313, if (runs.len < 8)
+            look.no_updates
+        else if (new) |pct|
+            (if (pct < 100) std.fmt.bufPrint(&b, look.update_runs, .{pct}) catch "" else look.update_waits)
+        else
+            std.fmt.bufPrint(&b, "Version {s}", .{runs[0..8]}) catch "", if (new != null) look.white else look.dim);
         // A spirit level: the dot is in the middle when the remote lies flat.
         const dx, const dy = bubble(i.xyz, 14);
         look.draw(p, .bubble, 175 + dx, 265 + dy, null);

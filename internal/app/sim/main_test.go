@@ -13,7 +13,7 @@ func TestParseArgs(t *testing.T) {
 	if err != nil || o.config != "a.json" || o.speed != 4 || o.deep != 90*time.Second {
 		t.Errorf("parse: %+v, %v", o, err)
 	}
-	if o, err := parseArgs([]string{"--no-deck", "--mouse", "--config", "a.json"}); err != nil || !o.noDeck || !o.mouse {
+	if o, err := parseArgs([]string{"--no-deck", "--mouse", "--config", "a.json", "--program", "p"}); err != nil || !o.noDeck || !o.mouse || o.program != "p" {
 		t.Errorf("--no-deck --mouse: %+v, %v", o, err)
 	}
 	for _, c := range []struct {

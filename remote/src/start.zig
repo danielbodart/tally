@@ -1,7 +1,7 @@
 //! Starts the program of the remote, and keeps the remote alive. /data/init.sh runs it after the drivers and SSH.
 //! It is a file of its own: an update of the program does not touch it. slots.zig has the rules for the versions.
 //!   start run                 runs the program until it gets SIGTERM
-//!   start load SHA256         a new version from the input, which goes on trial at once
+//!   start load SHA256 [link]  a new version from the input, which goes on trial at once. link: it came from tally
 //!   start use a|b             makes this version the good one, and starts it
 //!   start put FILE MODE SHA256  replaces a file with the input
 //!   start stop                ends `start run`
@@ -29,6 +29,7 @@ pub const panic = std.debug.FullPanic(crash);
 pub const std_options: std.Options = .{ .enable_segfault_handler = false };
 
 const run_time = 60; // seconds until a version is good, and until a version on trial must be ready
+const alone_time = 300; // seconds until a version from the link must have reached tally
 const silence = 20; // seconds without a sign of life
 const feed_time = 5; // the watchdog restarts the remote after 60 s
 const log_max = 256 * 1024;
@@ -223,7 +224,7 @@ const LastLine = struct {
     }
 };
 
-const End = struct { why: []const u8, code: ?u32 = null, hopeless: bool = false };
+const End = struct { why: []const u8, code: ?u32 = null, hopeless: bool = false, alone: bool = false };
 
 const Child = struct {
     pid: i32,
@@ -232,6 +233,7 @@ const Child = struct {
     started: i64,
     life: i64,
     is_ready: bool = false,
+    is_linked: bool = false,
     gone: bool = false,
 
     fn start(slot: slots.Slot) ?Child {
@@ -239,8 +241,19 @@ const Child = struct {
         const path = rooted(&b, &.{ disk.dir, slot.program() });
         var env: [256:null]?[*:0]const u8 = @splat(null);
         env[0] = "TALLY_STARTER=1";
-        const n = @min(environ.len, env.len - 1);
-        @memcpy(env[1..][0..n], environ[0..n]);
+        var runs: [100]u8 = undefined;
+        var refused: [100]u8 = undefined;
+        var given: usize = 1;
+        if (slots.wanted(disk, slot)) |sum| {
+            env[given] = std.fmt.bufPrintZ(&runs, slots.env_runs ++ "={s}", .{&sum}) catch unreachable;
+            given += 1;
+        }
+        if (slots.Refused.read(disk)) |r| if (r.times >= slots.max_alone) {
+            env[given] = std.fmt.bufPrintZ(&refused, slots.env_refused ++ "={s}", .{&r.sum}) catch unreachable;
+            given += 1;
+        };
+        const n = @min(environ.len, env.len - given);
+        @memcpy(env[given..][0..n], environ[0..n]);
         const argv = [_:null]?[*:0]const u8{path.ptr};
         var pipe: [2]i32 = undefined;
         if (sys.failed(linux.pipe2(&pipe, .{ .CLOEXEC = true }))) return null;
@@ -276,6 +289,7 @@ const Child = struct {
             for (b[0..got]) |x| switch (x) {
                 slots.alive => c.life = sys.now(),
                 slots.ready => c.is_ready = true,
+                slots.linked => c.is_linked = true,
                 else => {
                     b[text] = x;
                     text += 1;
@@ -326,6 +340,11 @@ const Child = struct {
             if (good or t - c.started < run_time * second) continue;
             // The touch chip can fail later: that is no reason to stop a version that was good.
             if (keeper.trial and !c.is_ready) return .{ .why = "the screen or the touch chip does not work with it", .hopeless = true };
+            if (keeper.trial and keeper.s.link and !c.is_linked) {
+                if (t - c.started > alone_time * second) return .{ .why = "it does not reach tally", .alone = true };
+                keeper.works(disk);
+                continue;
+            }
             good = true;
             const trial = keeper.trial;
             keeper.good(disk);
@@ -425,7 +444,7 @@ fn run() u8 {
         if (end) |e| {
             if (e.code == null) child.last.kept = true;
             record(keeper, e, child.last.buf[0..child.last.len], seconds);
-            keeper.ended(e.hopeless);
+            if (e.alone) keeper.alone(disk) else keeper.ended(e.hopeless);
         }
         if (!child.gone and !child.kill()) {
             log.line("the program does not end: the watchdog restarts the remote", .{});
@@ -476,11 +495,12 @@ fn sumArg(s: []const u8) ?slots.Sum {
     return if (s.len == 64) s[0..64].* else null;
 }
 
-fn load(want: slots.Sum) u8 {
+fn load(want: slots.Sum, link: bool) u8 {
     const program = readInput() orelse return say(1, "no program, or it is too large");
     disk.makeDir("a");
     disk.makeDir("b");
-    switch (slots.load(disk, program, want)) {
+    switch (slots.load(disk, program, want, link)) {
+        .later => return say(slots.code_later, "there is no good version yet, so this one must wait"),
         .wrong_sum => return say(1, "the checksum is wrong. Nothing changed"),
         .not_written => return say(1, "the flash did not take it. The good version stays"),
         .same => return say(0, "this is the good version already"),
@@ -491,7 +511,10 @@ fn load(want: slots.Sum) u8 {
 }
 fn use(slot: slots.Slot) u8 {
     if (!slots.valid(disk, slot)) return say(1, "this version is not there, or damaged. Nothing changed");
+    const s = slots.read(disk);
     if (!slots.saveState(disk, .{ .good = slot })) return say(1, "the flash did not take it");
+    // tally must not send the one that a person leaves again at once.
+    if (s.good == slot.other() or s.trial == slot.other()) slots.Refused.add(disk, slot.other(), slots.max_alone);
     startAgain();
     return say(0, "this version is the good one now");
 }
@@ -549,8 +572,8 @@ pub fn main(init: std.process.Init.Minimal) u8 {
     if (is(a[0], "run")) return run();
     if (is(a[0], "stop")) return stop();
     if (is(a[0], "status")) return status();
-    if (is(a[0], "load")) if (sumArg(a[1])) |s| return load(s);
+    if (is(a[0], "load")) if (sumArg(a[1])) |s| return load(s, is(a[2], "link"));
     if (is(a[0], "use")) if (slots.Slot.of(a[1])) |s| return use(s);
     if (is(a[0], "put")) if (sumArg(a[3])) |s| return put(a[1], a[2], s);
-    return say(2, "start run | stop | status | load SHA256 | use a|b | put FILE MODE SHA256");
+    return say(2, "start run | stop | status | load SHA256 [link] | use a|b | put FILE MODE SHA256");
 }
