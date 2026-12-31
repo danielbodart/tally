@@ -5,11 +5,11 @@ import (
 	"context"
 	"os"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/danielbodart/tally/clock"
@@ -254,13 +254,21 @@ func (r *avRoom) logged(want string) bool {
 	return slices.ContainsFunc(r.logs, func(l string) bool { return strings.Contains(l, want) })
 }
 
-// until lets the time go by, 1 ms after the other, until ok.
+// bubble runs a test in which the clock of the room waits for everybody.
+// Without it, a slow computer lets the clock run ahead of the remote, and
+// a page comes and goes before the remote has it.
+func bubble(f func(t *testing.T)) func(*testing.T) {
+	return func(t *testing.T) { synctest.Test(t, f) }
+}
+
+// until lets the time go by, 1 ms after the other, until ok. The test runs
+// in a bubble.
 func (r *avRoom) until(what string, ok func() bool) {
 	r.t.Helper()
-	for end := time.Now().Add(60 * time.Second); !ok(); runtime.Gosched() {
+	for end := r.clk.Now().Add(5 * time.Minute); !ok(); {
 		r.clk.Advance(time.Millisecond)
-		r.eng.Settle()
-		if time.Now().After(end) {
+		synctest.Wait()
+		if r.clk.Now().After(end) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.t.Fatalf("never: %s; log:\n%s", what, strings.Join(r.logs, "\n"))
@@ -283,7 +291,9 @@ func (r *avRoom) push(i int) {
 // A touch on the remote switches the simulated room to the PC, and the
 // remote shows that it is live. Then the trackpad moves the pointer, and a
 // press of Power turns the room off.
-func TestARemoteInTheRoom(t *testing.T) {
+func TestARemoteInTheRoom(t *testing.T) { bubble(aRemoteInTheRoom)(t) }
+
+func aRemoteInTheRoom(t *testing.T) {
 	r := newAVRoom(t, "BD")
 	picture := func() []byte {
 		t.Helper()
@@ -350,7 +360,7 @@ func TestNoSourceIsLiveOnTheWay(t *testing.T) {
 		"from the deck":   func(r *avRoom) { r.push(blurayKey) },
 		"from the remote": func(r *avRoom) { r.remote.Touch(wire.Tap, blurayItem+1) },
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(name, bubble(func(t *testing.T) {
 			r := newAVRoom(t, "AUX2")
 			r.until("the sources", r.pages(1))
 			r.until("the PC is ready", func() bool { return r.sofa.sub(pcItem) == view.ReadyWord && r.deck.sub(pcKey) == view.ReadyWord })
@@ -372,13 +382,15 @@ func TestNoSourceIsLiveOnTheWay(t *testing.T) {
 			if !between || flash {
 				t.Errorf("on with the input of the PC: %v; the PC showed LIVE: %v", between, flash)
 			}
-		})
+		}))
 	}
 }
 
 // A key of the deck finds the remote: it buzzes until a person has it, or
 // the key is pressed again. A remote that sleeps cannot.
-func TestTheDeckFindsTheRemote(t *testing.T) {
+func TestTheDeckFindsTheRemote(t *testing.T) { bubble(theDeckFindsTheRemote)(t) }
+
+func theDeckFindsTheRemote(t *testing.T) {
 	r := newAVRoomWith(t, "BD", `{"id": "Lights", "icon": "bulb", "press": {"task": "Find the remote", "do": [{"action": "surface.find", "args": ["sofa"]}]}, "states": {"failed": {"sub": "FAILED"}}}`)
 	const key = 7
 	buzzed := func(want ...wire.Buzz) func() bool {
@@ -417,7 +429,9 @@ func TestTheDeckFindsTheRemote(t *testing.T) {
 // The press of a source on the remote opens the page "Progress", and its end
 // shows the sources again. A person that swipes away in the meantime stays
 // on that page.
-func TestTheRemoteShowsTheWork(t *testing.T) {
+func TestTheRemoteShowsTheWork(t *testing.T) { bubble(theRemoteShowsTheWork)(t) }
+
+func theRemoteShowsTheWork(t *testing.T) {
 	r := newAVRoom(t, "AUX2")
 	at := func() string {
 		pages, open := r.remote.Shown()
@@ -470,7 +484,7 @@ func TestTheDeckShowsTheWork(t *testing.T) {
 			r.until("the end of the steps", func() bool { return r.deck.left().Kind != view.PanelStrip })
 		}, nil},
 	} {
-		t.Run(c.name, func(t *testing.T) {
+		t.Run(c.name, bubble(func(t *testing.T) {
 			r := newAVRoom(t, "AUX2")
 			r.until("the sources", r.pages(1))
 			r.until("the state of the room", func() bool { return r.deck.sub(pcKey) == view.ReadyWord })
@@ -486,6 +500,6 @@ func TestTheDeckShowsTheWork(t *testing.T) {
 			from := r.clk.Now()
 			r.until("the end", func() bool { return r.deck.left().Kind != view.PanelStrip })
 			t.Log(c.name, "shows for", r.clk.Now().Sub(from))
-		})
+		}))
 	}
 }
