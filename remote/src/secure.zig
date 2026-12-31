@@ -316,6 +316,25 @@ test "the vectors of Ascon-AEAD128" {
     try testing.expectEqual(33, count);
 }
 
+test "the same as std.crypto, for random messages" {
+    var random = std.Random.DefaultPrng.init(1);
+    for (0..2000) |i| {
+        var key: Key = undefined;
+        var nonce: [16]u8 = undefined;
+        var plain: [64]u8 = undefined;
+        for ([_][]u8{ &key, &nonce, &plain }) |b| random.random().bytes(b);
+        const size = i % (plain.len + 1);
+        var want: [64]u8 = undefined;
+        var want_tag: [16]u8 = undefined;
+        std.crypto.aead.ascon.AsconAead128.encrypt(want[0..size], &want_tag, plain[0..size], "", nonce, key);
+        var text = plain;
+        try testing.expectEqual(want_tag, ascon(&key, &nonce, text[0..size], false));
+        try testing.expectEqualSlices(u8, want[0..size], text[0..size]);
+        try testing.expectEqual(want_tag, ascon(&key, &nonce, text[0..size], true));
+        try testing.expectEqualSlices(u8, plain[0..size], text[0..size]);
+    }
+}
+
 /// A net that keeps the frames, and a flash.
 const Bench = struct {
     var sent: [64][max_frame]u8 = undefined;

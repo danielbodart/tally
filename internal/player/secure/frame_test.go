@@ -44,6 +44,11 @@ func TestAscon(t *testing.T) {
 	if len(lines) != 33 {
 		t.Errorf("%d vectors", len(lines))
 	}
+	random := fields(t, "testdata/ascon-random.txt")
+	if len(random) != 65 {
+		t.Errorf("%d random vectors", len(random))
+	}
+	lines = append(lines, random...)
 	for _, l := range lines {
 		key, nonce, plain, sealed := [16]byte(unhex(t, l[0])), [16]byte(unhex(t, l[1])), unhex(t, l[2]), unhex(t, l[3])
 		out := make([]byte, len(plain))
