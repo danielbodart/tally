@@ -947,8 +947,8 @@ If you install your own build with `./run harmony install`, tally replaces it. S
 The [rules of the starter](#the-rules) stay. There is one more: the version must get one answer of tally to a message for an update.
 Its last version had such an answer, because the update came that way. The answer also shows that the next update can come.
 
-- tally can be off at that time. So this rule never ends a version that works, until it is awake for 5 minutes without an answer.
-- Then the good version starts again. If that one has a link, the new version comes on trial again. It is still on the flash, so the starter does not write it again.
+- tally can be off at that time. The version then runs, and stays on trial. Restarts of the remote do not count against it.
+- After 5 minutes awake with no answer, the good version starts again. If that one has a link, the new version comes on trial again. It is still on the flash, so the starter does not write it again.
 - After three such trials, the remote refuses the version. If tally is off, there is no second trial, so the count stays.
 - The remote also refuses a version that failed the other rules. It tells tally, and takes only a version with another checksum.
 - To try a refused version again, install it with SSH, or delete `/data/tally/refused`.
