@@ -827,16 +827,27 @@ The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it
 
 #### The rules
 
-- A new version goes in the slot that is not good. It is then on trial.
-- It becomes good after 60 s, if the screen showed a picture and the touch chip answered. A version that came from the installer does not need tally for that.
-- After three ends in less than 60 s, the good version starts. After 60 s with no picture or no answer of the touch chip, there is no other try.
-- The count of the tries goes to flash before each start. So a version that hangs the whole remote also has three tries.
-- After five short runs of the good version, the starter rests: the display is off, and SSH works. The next start of the remote tries again.
-- With no other version, a version on trial is never dropped. After three ends, or five restarts of the remote before the minute is over, the starter rests.
+A new version goes in the slot that is not good. It is then on trial. One rule is for all versions: **each start counts, until the version is good.**
+
+| State | A start counts | It becomes good | It fails | Then |
+|---|---|---|---|---|
+| On trial, with a good version behind it | On the flash, before each start | See below | After 3 starts. At once, if the screen or the touch chip does not work, or if tally does not answer for 5 minutes | The good version starts |
+| Good, or the only version | On the flash, one time for each start of the remote. In RAM, each end | After 60 s | After 5 | The other version starts, if it is whole and did not fail before. If not, the starter rests |
+| At rest | | | | One more try after a key press in deep sleep. The next start of the remote counts from 0 |
+
+- A version is good after 60 s, if the screen showed a picture and the touch chip answered.
+  A version from tally must [also reach tally](#when-the-new-version-is-good). One from the installer does not need tally.
+- A version that hangs the whole remote also ends, because the count is on the flash.
+- The file `refused` has the version that failed. The starter never changes back to it by itself. So there is one change at most, and then a rest.
+- A version that ended by itself each time is refused for good. If the remote restarted, a flat battery or a person can be the cause. Then this is one failure, and three are for good.
 - The starter checks the checksum of a version before each start. If the good version is damaged, the other one starts.
 - The starter writes to flash only when the remote or a trial starts, and when a version becomes good or fails.
 - It does not use the date.
-- A version from tally has more rules. See [Updates over the link](#updates-over-the-link).
+
+A page of tally can make each version fail, because the program shows what tally sends. Then the older version fails too, and the starter rests.
+Repair tally or its config first, and restart the remote. SSH works at rest.
+The program has no start without the pages of tally: that is one more state, for a fault that tally can repair.
+After this fault, the remote refuses the newer version. To use it again, install it with SSH.
 
 #### A power cut
 
@@ -898,7 +909,7 @@ After a rollback, tally does not send the version that you left. It sends the ne
 
 #### When the remote does not come back
 
-1. Wait two minutes. A version that fails has three tries.
+1. Wait two minutes. A version that fails has some tries, and then the other version starts.
 2. Try SSH: `ssh root@192.168.2.1`. If it answers, read `./run harmony status` and `/tmp/tally/log`. Then roll back or install another version.
 3. If SSH does not answer, make sure that the cable carries data and power.
 4. Hold Off for about 8 s. The remote restarts, and SSH works before the program starts.
@@ -954,22 +965,38 @@ So a released tally does not replace the build of a developer. The next release 
 
 #### When the new version is good
 
-The [rules of the starter](#the-rules) stay. There is one more: the version must get one answer of tally to a message for an update.
-Its last version had such an answer, because the update came that way. The answer also shows that the next update can come.
+The [rules of the starter](#the-rules) stay. There is one more: the version must get one piece of a program from tally.
+It asks for the first piece also when it needs no update. So this shows that the messages, the key and the questions for a piece work.
+It does not show that the version can unpack a file and start the starter. Only the simulated cases test that.
+If a release breaks that part, install the next one with SSH.
 
-- tally can be off at that time. The version then runs, and stays on trial. Restarts of the remote do not count against it.
-- After 5 minutes awake with no answer, the good version starts again. If that one has a link, the new version comes on trial again. It is still on the flash, so the starter does not write it again.
-- After three such trials, the remote refuses the version. If tally is off, there is no second trial, so the count stays.
+- tally can be off at that time. The version then runs, and stays on trial. After three starts of the remote, the good version is back.
+- After 5 minutes awake with no piece, the good version starts again. If that one has a link, the new version comes on trial again. It is still on the flash, so the starter does not write it again.
+- After three such failures, the remote refuses the version. If tally is off, there is no second trial, so the count stays.
 - The remote also refuses a version that failed the other rules. It tells tally, and takes only a version with another checksum.
 - To try a refused version again, install it with SSH, or delete `/data/tally/refused`.
 
-#### The messages never change
+#### What never changes
 
-A new tally must understand an old program, and an old tally a new program. So these parts are frozen:
+A new tally must understand an old program, and an old tally a new program. An old starter must start each new program. So these parts are frozen:
 
 - The four messages of `internal/player/wire/frozen`: Have, Offer, Need and Chunk. Their examples are in its `testdata`. Go and Zig read them, and no tool writes them again.
 - The form of the file: the SHA-256 of the program, then the program as raw DEFLATE.
 - The handshake and the sealed frame of [the secure link](#the-secure-link).
+- What the program and the starter say to each other, in the table below. A test in `remote/src/slots.zig` fails if somebody changes it.
+
+| From | What |
+|---|---|
+| Starter | The program starts with no arguments, and with `TALLY_STARTER=1` |
+| Starter | `TALLY_RUNS`: the SHA-256 of this version. `TALLY_REFUSED`: that of the version that is refused for good |
+| Starter | `TALLY_KEPT`, for a version that a person installed: 12 digits of what tally had then, or 12 dashes |
+| Program | Bytes in its output: 0 each second, 1 when the screen and the touch chip work, 2 when a piece came from tally |
+| Program | `/data/tally/start load SHA256 link`, with the new program as the input. If the starter takes it, it ends this program |
+| Program | `/data/tally/start keep DIGITS` |
+| Starter | The exit code: 0 done, 1 not taken, 3 not now |
+| Both | `TALLY_ROOT`: a folder for all files, for a test. The program then also keeps its key there |
+
+A new name can come. An old one stays, with its meaning.
 
 If the versions of the other messages differ, tally opens a session in which only the frozen messages go. Keys, touches and pages do not work until the update ends.
 A program from before these messages takes no update. Install a new one with SSH.
@@ -1016,6 +1043,42 @@ To run it from RAM, for a test on a remote where the start from flash is not ins
 ssh root@192.168.2.1 'cat > /tmp/tally-remote && chmod 755 /tmp/tally-remote' < remote/zig-out/bin/tally-remote
 ssh root@192.168.2.1 '(setsid /tmp/tally-remote </dev/null >/tmp/remote.log 2>&1 &)'
 ```
+
+To test the starter and an update from RAM too, give them a folder in `/tmp` as the root. Then nothing goes to the flash:
+
+1. Stop each program of tally on the remote, and each program on this computer that uses UDP port 5578.
+2. Build two versions, and set some names:
+
+   ```sh
+   (cd remote && mise exec -- zig build)
+   B=remote/zig-out/bin; W=$(mktemp -d); H=root@192.168.2.1; T='TALLY_ROOT=/tmp/r /tmp/r/data/tally/start'
+   cp $B/tally-remote $W/one; (cat $W/one; echo two) > $W/two
+   ```
+
+3. Make the folder on the remote. All devices are links, but the watchdog is a plain file:
+
+   ```sh
+   ssh $H 'rm -rf /tmp/r; mkdir -p /tmp/r/dev /tmp/r/tmp /tmp/r/data/tally /tmp/r/mnt/data; ln -s /sys /proc /tmp/r/
+     for f in /dev/*; do [ $f = /dev/watchdog ] || ln -s $f /tmp/r/dev/; done; : > /tmp/r/dev/watchdog'
+   ssh $H 'cat > /tmp/r/data/tally/start && chmod 755 /tmp/r/data/tally/start' < $B/tally-start
+   ```
+
+4. Start version one, as if it came from tally:
+
+   ```sh
+   ssh $H "$T load $(sha256sum < $W/one | cut -c1-64); rm /tmp/r/data/tally/kept" < $W/one
+   ssh $H "($T run </dev/null >/dev/null 2>&1 &)"
+   sleep 70; ssh $H "$T status"
+   ```
+
+5. Offer version two, with a key of its own for this test:
+
+   ```sh
+   XDG_STATE_HOME=$W/state go run . sim --no-deck --config examples/avdeck/layout.json --program $W/two
+   ```
+
+6. Leave the remote alone until its display goes off. In another terminal, look at `ssh $H 'cat /tmp/r/tmp/tally/log'`.
+7. End: `ssh $H "$T stop; rm -rf /tmp/r"`.
 
 To test the pages with no play-room device, run the simulator:
 
