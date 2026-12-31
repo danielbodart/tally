@@ -35,7 +35,7 @@ This start works in the simulation, and the starter ran on the real remote from 
 - A test of `tally sim` with the real remote. Until now, only a simulated remote used it.
 - The remote on the real play room. The daemon starts it only with `--surfaces`.
 - A computer for the trackpad, the keyboard and the gamepad. Only `tally sim --mouse` has them, on its own computer.
-- The radio. No message went over the air yet.
+- The radio. The code exists, and works with a simulated radio. No message went over the air yet. See [The radio](#the-radio).
 - The first install of the start from flash on the real remote.
 
 ## Terms
@@ -243,6 +243,7 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 |---|---|
 | `kind` | `harmony`: a remote with a touchscreen and hard keys. |
 | `listen`, `remote` | The UDP addresses of tally and of the remote on the cable. The defaults are `192.168.2.2:5578` and `192.168.2.1:5578`. tally gives a key to a remote at this address, so use only the address of the cable. |
+| `radio` | `"auto"`: the first dongle in a USB port. Or the device node of a dongle, such as `/dev/hidraw3`. The default is no radio. The cable is always the first choice. |
 | `home` | The ids of the keys of the first page, in order. The default is the first page of the deck. |
 | `hard` | An object from a hard key to its functions, for all sources. |
 | `items` | Items that the page of each source in `sources` gets, after its own. |
@@ -431,7 +432,7 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - **The time and the length of each frame.** They tell when a person uses the remote, and if it is a press or a pointer. They also show the rhythm of typing.
 - **Old frames after a theft of the key.** A person who recorded the frames and gets the key later can read them.
 - **A short delay.** A person who blocks a frame can send it later, once. This needs a radio that blocks and receives at the same time.
-  tally drops an event that comes more than 500 ms late, and ends a session after 3 s of silence.
+  tally drops an event that is older than 500 ms, or 1.5 s if the surface has a radio. It ends a session after 3 s of silence.
   If the person holds all frames from the start of a session, tally cannot see the delay. Then the limit is 3 s.
 
 #### The key
@@ -443,9 +444,11 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - tally takes a frame of the cable only from the network adapter that has the `listen` address. Only Linux can check this.
 - If `listen` is `0.0.0.0`, tally takes frames from each adapter. Do not use it for a real remote.
 - **A radio never gives a key.** A remote with no key, or with another key, has no link over a radio.
+  Each frame keeps its way (`secure.Frame.Cable`). A Pair goes back only on the cable that brought the Open.
+  If the cable goes in the middle, the radio does not end the pairing. Connect the cable again.
 - There is no message without encryption. A program that does not encrypt gets no answer, and tally writes one line in the log.
 - tally keeps the key in `$XDG_STATE_HOME/tally/remote-<surface>.key`. Only the user can read it.
-- The remote keeps the key in `/mnt/data/tally-remote.key`. The last argument of the program gives another path.
+- The remote keeps the key in `/mnt/data/tally-remote.key`. The last argument of the program gives another path. The argument before it is the device of the radio.
 - If the remote cannot write this file, it has no link. The screen shows "Cannot save the key".
 - If somebody restores an old copy of this file, its count of the starts is too low. The cable then gives a new key. A radio cannot.
 - To give a new key, delete the file on the remote, connect the cable, and start the program again.
@@ -578,10 +581,144 @@ The idea of shapes that stay on the device comes from the glyph sets of X Render
 | Radio, large bursts to an Elite | 72 to 91 KB a second | Harmony-NG, `rf_ota.c` |
 | Radio, a lost key press comes again | After 45 ms | Harmony-NG |
 
-- No source gives the speed from the remote to the Hub. The delay of one small message on the radio is not measured. 5 to 10 ms is an estimate.
-- In the normal mode of the radio, the remote gets a frame only with the answer to a frame that it sends.
-  So tally cannot send at any time: the remote must ask often while its display is on.
-- A frame from the dongle has the sub-ID `0x13`. A frame from a Hub has `0x12`. The remote must accept both.
+- No source gives the speed from the remote to the Hub, or the delay of one small message.
+
+## The radio
+
+The code is in `driver/harmonyrf` (the dongle), `internal/radio` (the carrier and `tally radio`) and `remote/src/radio.zig`.
+
+### What the sources say
+
+**All facts of this part come from the sources, not from a measurement.** Dan's dongle was not here yet.
+
+| Short name | Source |
+|---|---|
+| D | The firmware of the dongle of Harmony-NG, commit `6691f8a` |
+| N | harmony-ng, commit `eb834443c` |
+| P | `docs/HARMONY_RF_PROTOCOL.md` in N, with its section |
+
+#### The computer and the dongle
+
+- The dongle is a USB HID device, `cafe:4012`, not a serial port. The program reads and writes `/dev/hidrawN` (D `src/usb_descriptors.c:20-100`).
+  The serial port is a console for text commands. A second serial port takes the large frames of a newer radio.
+- The first byte of a report is its id. The sizes are 7 bytes (`10`), 20 (`11`), 30 (`12`) and 32 (`20`). USB takes one report each millisecond.
+- `10 FF 80 00 00 01 00` starts the dongle, and `10 FF 81 F1 01` asks for the version of the radio. The answer is always 39 (D `src/rf_proto.c:456-469`).
+  Only the console command `v` gives the version of the firmware (D `src/main.c:401`).
+- `10 FF 83 B5 <row>` reads the table of the remotes (D `src/rf_proto.c:378-423`).
+- `12 <place> <28 bytes>` puts a frame in the queue of a remote. The queue has room for 31 frames. A full queue gives an error (D `src/rf_proto.c:425-443`).
+- `20 <place> 42 00 <count>` tells that the remote fetched frames (D `src/rf_proto.c:67-79`). **No command empties the queue.** So tally keeps at most 8 frames in it.
+
+#### Pairing
+
+- The computer opens the dongle for some seconds with `10 FF 80 B2 01 00 <seconds>`. The dongle uses the first free place of 6 (D `src/rf_proto.c:99-127`, `206-240`).
+- The remote looks for it with `10 FF 80 B2 01 01 00`, once a second (N `payload/source/remote/remote_rf.c`, `rf_pairing_worker`).
+- The dongle keeps its own address, and the address, type and name of the remote. The radio chip of the remote keeps the address of the Hub (P 7.3).
+- **A remote knows one Hub.** The chip refuses a new pairing until the program clears the old one (N `remote_rf.c`, `cc2544_clear_once`).
+
+#### Who can send
+
+- The remote can send at any time. **The dongle can only send in the answer to a frame of the remote**: one frame for each frame (D `src/esb_prx.c:414-460`).
+  tally cannot be fast enough for the same answer. So the answer to a frame comes with the next one.
+- In the normal mode (`20 20`), the remote gets a frame only when its program sends one (P 4.2).
+- In the transfer mode (`20 30`), the radio of the remote asks by itself, about each 4 ms on an Ultimate (P 4.2). P 7.6 still lists this mode as not checked in detail.
+- The radio sends a lost frame again after 1.2 ms (P 7.4). The dongle drops the copies (D `src/esb_prx.c:644-655`). **The sources do not tell how often it tries.**
+- After 1.5 s of silence, the dongle looks for the remote on 24 channels, 40 ms on each (D `src/esb_prx.c:58-62`, `659-674`).
+  **The sources do not tell how long the two need to find each other.**
+
+#### Our frames
+
+- A frame has 28 bytes: a header, a type, flags and 25 bytes (P 3.1, 3.2). It always has this size, so it does not tell the length of a message.
+- The types of Logitech and Harmony-NG are `0x0a` to `0x4e` (P 5.1). Only while the pairing is open does the dongle read the types.
+- Our header is `0x50` with 4 bits of our own: the frame has its length in the last byte, or is of `tally radio`. Logitech has a counter in these bits.
+  The sources do not tell if the chip of the remote reads them. `internal/radio/frame.go` is the one place to change this.
+- The radio does not encrypt these frames (P 7.5).
+
+#### The device of the remote
+
+- `/dev/rfspi` takes and gives one whole frame. A write waits up to 1 s, and gives 0 when it worked (N `build/kernel6*/drivers/harmony_cc2544.c`).
+- The device has no `poll`. So two small processes sit between it and the program.
+- Only one program can use it.
+- The frame of the remote is `20 <mode and place> 12 <place>` and the 28 bytes. A frame from the dongle is `20 <place> 13 48` and the 28 bytes (D `src/rf_proto.c:425-443`).
+- After a silence, the program sends the pulse `12 01 00 00 00 00 00 00 00 00`, and waits 5 ms (P 3.4).
+- In deep sleep, the chip has no power. It keeps the pairing, but not the mode. tally cannot wake the remote.
+
+### What the code does
+
+- The display is on: the transfer mode, so that tally can send at any time. The display is off: the normal mode, and no frame.
+- An answer takes longer than 40 ms: the remote asks each 15 ms with an empty frame. So the link also works if the transfer mode does not.
+- tally drops a frame that waits longer than 500 ms for the remote. When somebody pulls the dongle out, tally tries again each 2 s.
+- Each frame is encrypted. One key and one session are for the cable and the radio together.
+
+#### The cable and the radio
+
+- **The cable is the first choice.** A side uses only the cable while it is sure that the cable works.
+- The remote is sure while a frame came over the cable in the last 2.5 s, no question waits longer than 40 ms, and the last answer came there.
+- tally is sure while the newest frame of the remote came over the cable, in the last 2.5 s.
+- Without that, a frame goes both ways. The receiver takes it once, because each frame has its own counter.
+- So the session stays when somebody pulls the cable out or puts it in. A key press comes once.
+
+#### When the radio is on
+
+- **The radio of the remote is off until tally allows it.** tally calls the remote over the cable each second. The call is `1` if the surface has `radio`, and `0` if not.
+- The remote keeps this in the file of the key with `.radio` at the end. So a start with no cable can use the radio.
+- To stop the radio, remove `radio` from the config, and connect the cable once.
+- The remote opens `/dev/rfspi` only with this permission and with a key. Without them, it sends nothing to the chip.
+- With them, it asks the chip for its pairing. A chip without a pairing gets nothing more.
+- Linux starts the chip before our program, also when no program opens the device (N `harmony_cc2544.c:761`). **The sources do not tell how much power that takes.**
+- `tally radio` over the cable also starts the radio. This is not kept.
+
+#### A wake
+
+- The remote keeps the key of a wake for tally: 150 ms on the cable, and 1 s on the radio (`cable_wait_us` and `radio_wait_us` in `remote/src/link.zig`).
+  Then it sends the key as IR, and never to tally.
+- If the radio is paired, and the cable gives no answer in 40 ms, the time of the radio counts.
+- tally takes an event of up to 500 ms on the cable, and 1.5 s with a radio (`MaxAge` and `RadioMaxAge` in `internal/player/link`).
+
+#### The two bytes that are free
+
+A frame of the radio has room for 27 bytes, and ours have at most 25. A part of 14 bytes in place of 12 needs 14% fewer frames for a page.
+It also needs another version of the messages, and new examples for Go, Zig and Python. **First measure if the radio takes our header.** So this is not done.
+
+### Simulated speeds
+
+**These numbers come from a model of the radio, not from a radio** (`driver/harmonyrf/harmonyrftest`).
+The model uses 4 ms for a frame and its answer, and up to 0.96 s to find each other. The loss is for each packet. The model does not send a lost frame again, except in the last column.
+
+| What | Cable | No loss | 5% loss | 20% loss | 20% loss, 3 more tries |
+|---|---|---|---|---|---|
+| A key press to tally, in the middle | under 1 ms | 3 ms | 3 ms | 3 ms | 3 ms |
+| The same, 95% of the presses | 1 ms | 5 ms | 5 to 15 ms | 62 ms | 6 ms |
+| The first page of the AV deck, empty cache | 0.01 s | 1.7 s | 2.2 s | 4.1 s | 1.8 s |
+| Pointer messages each second, of 79 touch reports | 76 | 76 | 72 | 62 | 76 |
+| Key of a wake to tally, after 2 s of silence | - | 0.02 to 0.95 s | 0.01 to 0.94 s | 0.48 to 0.91 s | 0.01 to 0.92 s |
+| Wakes that took more than 1 s, so the key went as IR | - | 2 of 20 | 1 of 20 | 1 of 6 | 1 of 20 |
+
+- All frames are encrypted. Without encryption, the first page needed 1.2 s with no loss. The parts are smaller now.
+- With a full cache, the page is there at once after a wake. Only the connection must come back.
+- The two radios need up to 0.96 s in the model, and the handshake comes after it. So a few wakes still need more than 1 s.
+  If the real radio is as slow, use 1.2 s for `radio_wait_us`. If it is faster, use less: then the IR signal comes sooner when tally is off.
+- A lift of the remote wakes it before the press. Then the radios have more time.
+
+### The first hour with the dongle
+
+1. Install the firmware of Harmony-NG on the dongle. Its README has the steps.
+2. Give your user access to the dongle. Put this rule in `/etc/udev/rules.d/70-harmony-rf.rules`, and connect the dongle again:
+
+   ```
+   SUBSYSTEM=="hidraw", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4012", TAG+="uaccess"
+   SUBSYSTEM=="tty", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4012", TAG+="uaccess"
+   ```
+
+3. Start the program of this tally on the remote, with the cable in.
+4. Stop tally. Only one program can use the dongle.
+5. Run `tally radio --check`. It changes no pairing.
+6. Press a key on the remote. Then run `tally radio --surface sofa`, with the name of your surface.
+   It pairs the radio if necessary, gives the key over the cable if necessary, and measures with encrypted frames.
+7. If the remote belongs to a Harmony Hub, the command stops. `--replace` makes the remote forget that Hub.
+8. Pull the cable out of the remote, and run `tally radio --surface sofa` again.
+9. Compare the result with [Simulated speeds](#simulated-speeds).
+10. Add `"radio": "auto"` to the surface, start tally, and connect the cable once. Then the remote can use its radio.
+11. Pull the cable out, and press some keys. Then wait for the display to go off, and press a key again.
 
 ## The engine with two screens
 
@@ -749,7 +886,8 @@ mise install
 - The binaries are `tally-remote` and its starter `tally-start`, in `remote/zig-out/bin`. They are static and need no libc. They run on Linux 2.6.37 and 6.18.
 - `go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt` makes the shapes of the remote's own screens and the faces of its tests again.
 - The simulated cases run that binary in `qemu-arm`, with files in place of the devices. They need `qemu-arm` or Nix.
-- They do not simulate the screen driver, the touch chip, the radio or the battery. Test these on the remote.
+- They do not simulate the screen driver, the touch chip or the battery. Test these on the remote.
+- The cases `radio`, `switch`, `cut` and `pair` use a model of the radio (`internal/radio/airsim`). So they need Go.
 
 To run it from RAM, for a test on a remote where the start from flash is not installed:
 
@@ -773,6 +911,11 @@ The program for the remote also runs in `qemu-arm` with the simulator:
 2. Start the simulator: `go run . sim --config sofa.json --no-deck --speed 10`.
 3. Run `python3 remote/tools/emulate.py QEMU OUT_DIR sim --peer 127.0.0.1:5579`. It walks through the pages, and saves the screens as PNG files.
 
+For a simulated radio in place of the cable, do the steps once over the cable, because a radio gives no key. Then:
+
+1. Add `"radio": "/tmp/dongle"` to the surface, and start the simulator again.
+2. Add `--dongle /tmp/dongle --key ~/.local/state/tally-sim/tally/remote-sofa.key` to the last command.
+
 ## Order of work
 
 1. Move the program into this repository, with its build and CI. Done.
@@ -782,4 +925,4 @@ The program for the remote also runs in `qemu-arm` with the simulator:
 5. Add the tasks and the hints. Done: the page Progress.
 6. Measure the battery for a night. Then install the start from flash. The code of the start exists.
 7. Encrypt the messages, and pair the remote over the cable. Done. Test it on the remote.
-8. Add the radio when the dongle is here. Measure its delay before the design of the trackpad is final.
+8. Add the radio. The code exists. When the dongle is here, measure its delay before the design of the trackpad is final.

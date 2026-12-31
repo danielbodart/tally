@@ -1,8 +1,9 @@
 """Runs zig-out/bin/tally-remote in qemu-arm, with files in place of the devices and a small tally in place of the real one.
   emulate.py QEMU OUT_DIR CASE                        one case of CASES. It saves the screens as OUT_DIR/CASE*.png
   emulate.py QEMU OUT_DIR sim --peer HOST:PORT        the same program with `tally sim` as tally (docs/harmony-remote.md)
+  emulate.py ... sim --peer HOST:PORT --dongle PATH --key FILE   over a simulated radio, with the file of tally that has the key
 Each case waits for what the program does, and not for a fixed time where that is possible."""
-import argparse, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
+import argparse, atexit, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
 import secure
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -197,8 +198,56 @@ def codes(data):
     return out
 
 
+def built(package):
+    """Builds a Go program of tally. test.py builds them once, before the cases, in the directory TALLY_BUILT."""
+    kept = os.environ.get("TALLY_BUILT")
+    exe = os.path.join(kept or tempfile.gettempdir(), (os.path.basename(package) or "tally") + ("" if kept else f"-{os.getpid()}"))
+    if not os.path.exists(exe):
+        subprocess.run(["go", "build", "-o", exe, "./" + package], cwd=os.path.join(HERE, "..", ".."), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
+        if not kept:
+            atexit.register(os.remove, exe)
+    return exe
+
+
+class Cable(threading.Thread):
+    """The cable between the remote and a tally of Go. Somebody can pull it out."""
+
+    def __init__(self, remote, own, tally):
+        super().__init__(daemon=True)
+        self.plugged, self.cut = True, False
+        self.to_remote, self.to_tally = (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(2))
+        self.to_remote.bind(("127.0.0.1", 0))
+        self.to_tally.bind(("127.0.0.1", own))
+        self.peer = self.to_remote.getsockname()
+        for s, to in ((self.to_remote, ("127.0.0.1", tally)), (self.to_tally, ("127.0.0.1", remote))):
+            threading.Thread(target=self.carry, args=(s, to), daemon=True).start()
+
+    def carry(self, s, to):
+        back = self.to_tally if s is self.to_remote else self.to_remote
+        while True:
+            try:
+                b = s.recv(100)
+            except ConnectionError:
+                continue
+            except OSError:
+                return
+            if self.plugged:
+                try:
+                    back.sendto(b, to)
+                except OSError:
+                    pass
+                if self.cut and b[0] == secure.PAIR:  # out in the middle of the pairing
+                    self.plugged = self.cut = False
+
+
+def free():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 class Remote:
-    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None, key_file="remote.key"):
+    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None, key_file="remote.key", air=None):
         self.folder, self.out, self.name, self.news, self.log, self.at = folder, out, name, news, "", 0
         path = lambda n: os.path.join(folder, n)
         open(path("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
@@ -220,12 +269,38 @@ class Remote:
         for n in ("keys", "touch", "root/dev/input/event1"):
             os.mkfifo(path(n))
             self.pipes.append(os.open(path(n), os.O_RDWR))
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:  # a free port
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
+        port = free()
+        self.air, self.port, rfspi = None, port, []
+        if air is not None:  # the radio: internal/radio/airsim has the dongle and the air
+            air = dict(air)
+            device, self.dongle = path("rfspi"), air.pop("dongle", None)
+            if not air.pop("off", None):
+                open(self.key_file + ".radio", "w").write("on")
+            to = ["--dongle", self.dongle or path("dongle")] if self.dongle or "tool" in air else ["--bridge", f"{peer[0]}:{peer[1]}"]
+            if air.pop("tool", None):  # `tally radio` has the dongle and the other end of the cable
+                self.dongle, self.tool = path("dongle"), port + 1
+                peer = ("127.0.0.1", self.tool)
+            elif air.pop("cable", None):  # the link of tally in Go, over the radio and a cable
+                own, tally = free(), free()
+                self.cable = Cable(port, own, tally)
+                self.cable.cut = air.pop("cut", False)
+                peer, self.tally_key = self.cable.peer, path("tally.key")
+                to = ["--tally", f"127.0.0.1:{tally},127.0.0.1:{own}", "--key", self.tally_key]
+            else:
+                peer = ("127.0.0.1", 9)  # nothing answers there: no cable
+            self.air = subprocess.Popen([built("internal/radio/airsim"), "--remote", device, *to, *(f"--{k}={v}" for k, v in air.items())], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            assert self.air.stdout.readline() == "ready\n"
+            self.said = ""  # by tally in Go
+            self.hearer = threading.Thread(target=self.hear, daemon=True)
+            self.hearer.start()
+            self.rfspi = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+            self.rfspi.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1)  # the least: the device takes few frames
+            self.rfspi.connect(device)
+            rfspi = [self.rfspi.fileno()]
         exe = os.path.join(HERE, "..", "zig-out", "bin", "tally-remote")
-        args = [str(limit), path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1]), self.key_file]
-        self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        device = str(rfspi[0]) if rfspi else path("rfspi")
+        args = [str(limit), path("fb"), path("keys"), path("touch"), path("ir"), str(idle), path("root"), str(port), peer[0], str(peer[1]), device, self.key_file]
+        self.process = subprocess.Popen([qemu, "-cpu", "arm926", "-r", "2.6.37", exe, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", pass_fds=rfspi)
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
@@ -233,6 +308,12 @@ class Remote:
         for line in self.process.stdout:
             with self.news:
                 self.log += line
+                self.news.notify_all()
+
+    def hear(self):
+        for line in self.air.stdout:
+            with self.news:
+                self.said += line
                 self.news.notify_all()
 
     def wait(self, what, seconds=8):
@@ -326,6 +407,13 @@ class Remote:
             self.process.kill()
             code = "the program did not end"
         self.reader.join(5)
+        if self.air:
+            self.rfspi.close()
+            self.air.stdin.close()
+            self.air.wait(5)
+            self.hearer.join(5)
+            self.log += "air: " + self.said
+            assert "KEY ON THE AIR" not in self.said, "a key went over the radio"
         assert code == self.code and (code or "crash" not in self.log), f"exit {code}"
 
 
@@ -867,13 +955,85 @@ def signal(t, r):
     assert r.dark(), "a light stays on"
 
 
+def radio(t, r):
+    """The first book, a press, a change with no press, and a wake, over a radio that loses frames."""
+    r.wait(lambda: t.hello)
+    t.show(t.pages())
+    r.wait(t.shown, 40)
+    r.shot()
+    r.key(PLAY)
+    r.wait(lambda: t.keys() == [(PRESS, PLAY)])
+    t.show(t.pages(live="pc"))
+    r.wait(t.shown)
+    r.shot("change")
+    for n in range(3):
+        r.wait("display off", 20)
+        time.sleep(2)  # the radios lose each other
+        r.key(PLAY)  # it waits for tally, and does not go as infrared
+        r.wait("display on")
+        r.wait(lambda: len(t.keys()) == n + 2)
+    assert set(t.keys()) == {(PRESS, PLAY)} and not r.infrared()
+
+
+def switch(_, r):
+    """The cable goes out and in, and each press comes once and in order. The radio takes over with the same key."""
+    events = lambda: [int(n) for n in re.findall(r"event (\d+)", r.said)]
+    r.wait(lambda: "link.Connected" in r.said)
+    r.wait("book 1: ")
+    r.wait("radio: on")  # tally calls the remote, and tells that it has a radio
+    assert "paired with the remote over the cable" in r.said and r.file("remote.key.radio") == b"on"
+    count = 0
+    for n in range(10):
+        r.cable.plugged = n % 2 == 1
+        for pause in (0.05, 0.3, 0.1, 0.7, 1.2 * (n % 3)):
+            time.sleep(pause)
+            r.key(PLAY)
+            count += 1
+        r.wait(lambda: len(events()) >= count, 3)
+        time.sleep(1.5 * (n % 3))  # sometimes the radios lose each other
+    time.sleep(0.5)
+    assert events() == list(range(1, count + 1)) and "Dropped" not in r.said and not r.infrared(), (events(), count)
+    assert "link.Lost" not in r.said, "the session ended"
+
+
+def cut(_, r):
+    """The cable goes in the middle of the pairing: the radio does not end it. The cable does, later."""
+    r.wait("paired over the cable")
+    r.wait("radio: on")
+    time.sleep(3)
+    assert "link.Connected" not in r.said and not os.path.exists(r.tally_key) and "another key" in r.said, r.said
+    r.cable.plugged = True
+    r.wait(lambda: "link.Connected" in r.said)
+    r.wait("book 1: ")
+    r.cable.plugged = False
+    r.key(PLAY)
+    r.wait(lambda: "event 1 " in r.said)
+
+
+def pair(_, r):
+    """`tally radio`: it takes the remote from a Hub only when it may, then pairs and measures."""
+    home = {**os.environ, "XDG_STATE_HOME": r.folder}
+    tool = lambda *a: subprocess.run([built(""), "radio", "--surface", "sofa", "--port", r.dongle, "--listen", f"127.0.0.1:{r.tool}", "--remote", f"127.0.0.1:{r.port}", *a], capture_output=True, text=True, timeout=100, env=home)
+    r.wait("start:")
+    for a in ((), ("--check",)):
+        p = tool(*a)
+        assert "PAIRED WITH ANOTHER HUB, 01020304" in p.stdout and ("--replace" in p.stderr) == (a == ()), p
+    p = tool("--replace")
+    r.log += p.stdout + p.stderr
+    assert p.returncode == 0 and "pairing: done, place 1" in p.stdout and "result: good" in p.stdout and "paired with the remote" in p.stdout, p
+    p = tool("--check")
+    assert p.returncode == 0 and "paired with this dongle" in p.stdout, p
+
+
 # The display must not go off before the first book is there, also on a slow computer.
 SHORT_IDLE = {"idle": 2000}
 ON_BATTERY = {**SHORT_IDLE, "battery": True}
-CASES = {first: {}, paired: {}, known: {"key": b"TRK1" + KEY + struct.pack("<I", 7)}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
+KNOWN = b"TRK1" + KEY + struct.pack("<I", 7)
+CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
          alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: {"idle": 1000}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
-         rest: {}, crash: {"limit": -2000}, signal: {}}
+         rest: {}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
+         switch: {"air": {"cable": True, "off": True, "loss": 0.02}}, cut: {"air": {"cable": True, "cut": True}}, pair: {"air": {"tool": True, "off": True, "hub": 1, "loss": 0.02}}, crash: {"limit": -2000}, signal: {}}
 
 
 def run(qemu, out, case, options, peer=None):
@@ -899,9 +1059,14 @@ if __name__ == "__main__":
     a.add_argument("out")
     a.add_argument("case", choices=[c.__name__ for c in (*CASES, sim)])
     a.add_argument("--peer", help="HOST:PORT of another tally")
+    a.add_argument("--dongle", help="PATH: with --peer, a simulated radio in place of the cable. PATH is the \"radio\" of the surface")
+    a.add_argument("--key", help="FILE: the key of tally, because a radio gives none")
     a = a.parse_args()
     peer = a.peer and (a.peer.rsplit(":", 1)[0], int(a.peer.rsplit(":", 1)[1]))
     case = globals()[a.case]
-    wrong, log = run(a.qemu, a.out, case, CASES.get(case, {}), peer)
+    options = {"air": {"dongle": a.dongle}} if a.dongle else {}
+    if a.key:
+        options["key"] = b"TRK1" + bytes.fromhex(open(a.key).read()) + bytes(4)
+    wrong, log = run(a.qemu, a.out, case, CASES.get(case, options), peer)
     print(log)
     sys.exit(wrong and "wrong: " + wrong)

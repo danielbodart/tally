@@ -14,6 +14,7 @@ const look = @import("look.zig");
 const store_ = @import("store.zig");
 const link_ = @import("link.zig");
 const secure_ = @import("secure.zig");
+const radio_ = @import("radio.zig");
 const keys_ = @import("keys.zig");
 const player_ = @import("player.zig");
 const slots = @import("slots.zig");
@@ -66,9 +67,10 @@ const H = wire.max_h;
 var store: store_.Store = .{};
 var faces: store_.Faces = .{};
 var player: player_.Player = .{ .store = &store, .faces = &faces };
-var udp: sys.Udp = .{};
-var secure: secure_.Secure = .{ .net = .{ .context = &udp, .send = sys.Udp.send }, .save = saveKey, .clock = sys.now };
+var net: radio_.Net = .{ .secure = &secure, .allow = allowRadio };
+var secure: secure_.Secure = .{ .net = .{ .context = &net, .send = radio_.Net.send }, .save = saveKey, .clock = sys.now };
 var key_file: [:0]const u8 = "";
+var radio_file: [:0]const u8 = "";
 var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true, .tilt = true } } };
 var info: Info = .{ .power = .{} };
 var sender: ir.Sender = .{ .fd = -1 };
@@ -79,6 +81,10 @@ var motor: Motor = .{ .fd = null, .bus = null };
 
 fn saveKey(bytes: []const u8) bool {
     return sys.replaceFile(key_file, bytes);
+}
+/// Keeps if tally has a radio for this remote: after a restart with no cable, nothing else can tell it.
+fn allowRadio(on: bool) void {
+    _ = sys.replaceFile(radio_file, if (on) "on" else "off");
 }
 /// Raw touch range to pixels, as the touch controller reports 0-782 and 0-1009.
 fn scale(v: i32, max: i32, px: i32) i32 {
@@ -136,7 +142,7 @@ const Remote = struct {
     new_session: bool = false, // after a deep sleep
     find: ?struct { until: i64, next: i64, light: bool = false } = null, // "find me"
 
-    fds: [4]sys.PollFd, // keys, touch, motion, network
+    fds: [5]sys.PollFd, // keys, touch, motion, network
     key_state: i32, // a second connection to the keys, for their state
     // The touch driver of Linux 6.18 can miss a signal of the sensor. Then the lift never comes, or the
     // sensor stays silent. "inhibited" on and off lets go of the touch and reads the sensor again.
@@ -420,8 +426,7 @@ const Remote = struct {
         r.new_session = true;
         secure.session = null; // the clock stood still, and tally keeps no session that long
         // What came before the sleep is no sign that tally is there now.
-        var b: [64]u8 = undefined;
-        while (udp.receive(&b) != null) {}
+        net.slept();
         if (slept.wake != .alarm) r.wakeUp(t);
         return slept.wake;
     }
@@ -431,15 +436,19 @@ const Remote = struct {
         const full = secure.full;
         for (0..64) |_| {
             var b: [64]u8 = undefined;
-            switch (secure.receive(udp.receive(&b) orelse break, true, sys.now())) { // UDP is the cable
+            const in = net.receive(&b) orelse break;
+            switch (secure.receive(in.bytes, in.cable, sys.now())) {
                 .nothing => {},
                 .opened => link.hello(sys.now()),
-                .frame => |f| link.receive(f, sys.now()),
+                .frame => |f| if (f[0] == radio_.test_type) net.tested(f[1..], sys.now()) else link.receive(f, sys.now()),
             }
         }
         secure.step(t);
         link.step(t);
         if (secure.full != full) r.dirty = true;
+        net.step(t, r.screen.on or r.wake_due or link.busy(t), link.busy(t));
+        r.fds[4].fd = net.radio.fd;
+        link.wait_us = if (net.onAir(t)) link_.radio_wait_us else link_.cable_wait_us;
         if (r.screen.on or r.wake_due) r.setState(link.state(t));
         if (link.shown != player.book) {
             player.show(link.shown, t);
@@ -511,7 +520,7 @@ const Remote = struct {
             // 12 ms for one frame: the panel shows about 85 frames each second.
             return @intCast(12 - std.math.clamp(@divTrunc(sys.now() - t, 1000), 0, 12));
         }
-        if (sender.active() or pad.busy() or r.owner == .gamepad or gamepad.out.left > 0 or keys.busy() or link.busy(t) or secure.busy() or motor.more > 0 or r.wake_due) return 10;
+        if (sender.active() or pad.busy() or r.owner == .gamepad or gamepad.out.left > 0 or keys.busy() or link.busy(t) or secure.busy() or net.busy(t) or motor.more > 0 or r.wake_due) return 10;
         if (r.screen.on and player.blinks()) return 20;
         return if (r.info_on or r.find != null) 50 else 100;
     }
@@ -592,6 +601,7 @@ const Arguments = struct {
     own_port: u16,
     tally: [4]u8,
     port: u16,
+    radio: [*:0]const u8,
     key: [:0]const u8,
 
     fn read(init: std.process.Init.Minimal) ?Arguments {
@@ -609,6 +619,7 @@ const Arguments = struct {
             .own_port = number(u16, args.next(), 5578),
             .tally = (std.Io.net.Ip4Address.parse(args.next() orelse "192.168.2.2", 0) catch return null).bytes,
             .port = number(u16, args.next(), 5578),
+            .radio = args.next() orelse "/dev/rfspi",
             .key = args.next() orelse "/mnt/data/tally-remote.key",
         };
     }
@@ -623,7 +634,8 @@ fn open(a: Arguments) ?Remote {
     const key_fd = sys.open(a.keys, 0) orelse return missing("the keys");
     const touch_fd = sys.open(a.touch, 0) orelse return missing("the touch panel");
     sender.fd = sys.open(a.infrared, 1) orelse return missing("the infrared transmitter");
-    udp = .open(a.own_port, a.tally, a.port);
+    net.cable = .open(a.own_port, a.tally, a.port);
+    net.device = a.radio;
     info.power = a.power;
     motor = .{ .fd = a.power.open("/dev/drv2605", 1), .bus = a.power.open("/dev/i2c-1", 2) };
     motor.check("at the start");
@@ -635,7 +647,7 @@ fn open(a: Arguments) ?Remote {
         .used = t,
         .input_at = t,
         .off_at = t,
-        .fds = .{ .{ .fd = key_fd }, .{ .fd = touch_fd }, .{ .fd = a.power.openMotion() }, .{ .fd = udp.fd } },
+        .fds = .{ .{ .fd = key_fd }, .{ .fd = touch_fd }, .{ .fd = a.power.openMotion() }, .{ .fd = net.cable.fd }, .{ .fd = net.radio.fd } },
         .key_state = sys.open(a.keys, 0o4000) orelse key_fd,
         .inhibit = a.power.open("/sys/class/input/event2/device/inhibited", 1),
         .touched = t,
@@ -670,6 +682,10 @@ pub fn main(init: std.process.Init.Minimal) void {
     var random: [7]u8 = undefined;
     for (&random) |*b| b.* = sys.random();
     secure.start(sys.readFile(key_file, &file), random);
+    var name: [256]u8 = undefined;
+    radio_file = std.fmt.bufPrintZ(&name, "{s}.radio", .{key_file}) catch return;
+    net.on = std.mem.eql(u8, sys.readFile(radio_file, &file), "on");
+    net.kept = net.on;
     link.start(sys.random(), start);
     var life: Life = .{ .on = init.environ.getPosix("TALLY_STARTER") != null };
 
@@ -684,6 +700,7 @@ pub fn main(init: std.process.Init.Minimal) void {
         if (r.screen.on and player.stays() and r.state == .ok and t - r.input_at < 20 * args.idle_us) r.used = t;
         // A hand holds the gamepad: a minute with no movement and no key comes first.
         if (r.owner == .gamepad and t - gamepad.moved_at < 2 * args.idle_us) r.used = t;
+        if (net.test_until > t) r.used = t; // `tally radio` needs the messages of a remote that is on
         if (r.screen.on and t - r.used > args.idle_us and !sender.active() and !player.busy()) r.displayOff(t);
         r.stepPower(t);
         // Without a book, the first moment decides between two pictures.

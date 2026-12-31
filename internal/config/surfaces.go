@@ -20,6 +20,9 @@ type Surface struct {
 	// Listen is the UDP address of tally for the surface, and Remote the
 	// address of the surface.
 	Listen, Remote string
+	// Radio is the dongle that joins the surface while its cable is out:
+	// RadioAuto, or its device node. "" is no radio.
+	Radio string
 	// Home are the keys of the first page, by their slots.
 	Home []string
 	// Hard are the hard keys when the live source has no entry in Sources.
@@ -32,6 +35,9 @@ type Surface struct {
 
 // Harmony is the kind of a Harmony remote on its USB cable.
 const Harmony = "harmony"
+
+// RadioAuto is the first dongle in a USB port.
+const RadioAuto = "auto"
 
 // The addresses of tally and of the remote on that cable.
 const (
@@ -111,10 +117,15 @@ func (c *checker) surfaces(v any, path string, cfg *Config) []Surface {
 }
 
 func (c *checker) surface(name string, v any, path string, cfg *Config) Surface {
-	o := jsonx.Obj(v, path, "kind", "listen", "remote", "home", "hard", "items", "sources", "progress", "note")
+	o := jsonx.Obj(v, path, "kind", "listen", "remote", "radio", "home", "hard", "items", "sources", "progress", "note")
 	jsonx.Str(orEmpty(o.Get("note")), path+".note")
 	s := Surface{Name: name, Kind: jsonx.Str(orEmpty(o.Get("kind")), path+".kind"),
 		Listen: address(o.Get("listen"), path+".listen", DefaultListen), Remote: address(o.Get("remote"), path+".remote", DefaultRemote)}
+	if r := o.Get("radio"); jsonx.Defined(r) {
+		if s.Radio = jsonx.Str(r, path+".radio"); s.Radio != RadioAuto && !strings.HasPrefix(s.Radio, "/") {
+			jsonx.Fail(path+".radio", `must be "auto" or the device node of the dongle, such as "/dev/hidraw3"`)
+		}
+	}
 	caps, ok := surfaceCaps[s.Kind]
 	if !ok {
 		jsonx.Fail(path+".kind", `must be "`+Harmony+`"`)

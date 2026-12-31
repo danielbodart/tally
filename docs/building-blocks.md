@@ -280,6 +280,7 @@ The core, the module host, the modules, the engine, the config, the CLI and the 
 | `github.com/danielbodart/tally/driver/ir` | The IR codes: RC6, NEC, SIRC, raw and Pronto. Pure: no I/O. |
 | `github.com/danielbodart/tally/driver/lirc` | The LIRC API of an IR transceiver (Linux). |
 | `github.com/danielbodart/tally/driver/uinput` | A virtual mouse, keyboard and gamepad (Linux). |
+| `github.com/danielbodart/tally/driver/harmonyrf` | The RF dongle of Harmony-NG, for a Harmony remote (Linux). |
 | `github.com/danielbodart/tally/look/view` | The views: plain data from the engine to the renderer. |
 | `github.com/danielbodart/tally/look/theme` | The design tokens, the icons and the presets. |
 | `github.com/danielbodart/tally/look/svgicon` | An icon from the text of an SVG file in one colour. |

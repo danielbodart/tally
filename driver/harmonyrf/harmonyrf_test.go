@@ -63,16 +63,19 @@ func TestADownlinkNeedsAnUplink(t *testing.T) {
 			}
 		}
 		time.Sleep(3 * time.Second)
+		synctest.Wait()
 		if len(got) != 0 {
 			t.Fatalf("the remote was silent, and got %v", got)
 		}
 		_ = e.Write(up(5))
 		time.Sleep(2 * time.Second)
+		synctest.Wait()
 		if f := <-d.Frames(); f.Slot != 1 || f.Data[1] != 5 || len(got) != 1 || got[0] != 0 {
 			t.Fatalf("frame %+v, and the remote got %v", f, got)
 		}
 		_ = e.Write([]byte{0x20, 0x30, 0, 0, 0, 0, 0}) // the transfer mode
 		time.Sleep(time.Second)
+		synctest.Wait()
 		if len(got) != 3 {
 			t.Fatalf("the remote got %v", got)
 		}
@@ -102,6 +105,7 @@ func TestAnOldFrameIsDropped(t *testing.T) {
 		}
 		_ = e.Write([]byte{0x20, 0x30, 0, 0, 0, 0, 0})
 		time.Sleep(2 * time.Second)
+		synctest.Wait()
 		// The dongle cannot forget the ones that it has.
 		if len(got) != window || got[window-1] != window-1 || d.Stats().Stale != queued+1 {
 			t.Fatalf("%v, %+v", got, d.Stats())
@@ -123,6 +127,7 @@ func TestALostReportOfTheDongle(t *testing.T) {
 			_ = d.Send(1, down(n))
 			time.Sleep(20 * time.Millisecond)
 		}
+		synctest.Wait()
 		if len(got) == 0 {
 			t.Fatal("nothing comes")
 		}

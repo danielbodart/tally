@@ -33,6 +33,7 @@ var ErrNoPlayer = errors.New("udp: no player yet")
 // Carrier is a secure.Below over UDP.
 type Carrier struct {
 	conn   *net.UDPConn
+	hail   byte       // what a call says: 1 if tally also has a radio
 	player netip.Addr // takes frames only from here; any address if not valid
 	frames chan secure.Frame
 	closed chan struct{}
@@ -42,8 +43,9 @@ type Carrier struct {
 }
 
 // Listen opens the UDP address of tally. It calls the address of the
-// player and takes no other sender, if that is not "".
-func Listen(addr, player string) (*Carrier, error) {
+// player and takes no other sender, if that is not "". With radio, the call
+// tells the player that it can use its radio.
+func Listen(addr, player string, radio bool) (*Carrier, error) {
 	a, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {
 		return nil, err
@@ -59,6 +61,9 @@ func Listen(addr, player string) (*Carrier, error) {
 		return nil, err
 	}
 	c := &Carrier{conn: conn, frames: make(chan secure.Frame, queued), closed: make(chan struct{})}
+	if radio {
+		c.hail = 1
+	}
 	if err := arrivals(conn); err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -94,12 +99,12 @@ func (c *Carrier) Receive() <-chan secure.Frame { return c.frames }
 // Close closes the address. Receive then ends.
 func (c *Carrier) Close() error { return c.conn.Close() }
 
-// call sends a byte that is no frame. The player drops it.
+// call sends a byte that is no frame.
 func (c *Carrier) call(player *net.UDPAddr) {
 	t := time.NewTicker(callEvery)
 	defer t.Stop()
 	for {
-		_, _ = c.conn.WriteToUDP([]byte{0}, player) // the cable can be out
+		_, _ = c.conn.WriteToUDP([]byte{c.hail}, player) // the cable can be out
 		select {
 		case <-t.C:
 		case <-c.closed:

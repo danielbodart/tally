@@ -19,6 +19,7 @@ import (
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/player/secure"
+	"github.com/danielbodart/tally/internal/radio"
 	"github.com/danielbodart/tally/internal/surface"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
@@ -36,6 +37,8 @@ const Usage = `usage:
                                             show the test pattern on every key
   tally theme [--config FILE] [--reset]     print the saved overrides of the
                                             configuration mode, or remove them
+  tally radio --surface <name> [--replace]  check the radio dongle of a remote, pair
+                                            it if necessary, and measure
   tally --version`
 
 // System is the wiring of one system: the modules and the decks. A
@@ -84,7 +87,10 @@ type env struct {
 	// stateFile is the overrides file of the configuration mode.
 	stateFile func() string
 	// listen opens the carrier of a remote at an address of tally.
-	listen func(addr, remote string) (secure.Below, error)
+	// With radio, tally tells the remote that it can use its radio.
+	listen func(addr, remote string, radio bool) (secure.Below, error)
+	// radio makes the carrier of a remote over a dongle.
+	radio func(dongle string, clk clock.Clock, log func(string)) secure.Below
 }
 
 func newEnv(version string, stdout, stderr io.Writer) *env {
@@ -101,6 +107,7 @@ func newEnv(version string, stdout, stderr io.Writer) *env {
 		artDir:    artDir,
 		stateFile: stateFile,
 		listen:    listenUDP,
+		radio:     radio.Dongle,
 	}
 }
 
@@ -164,6 +171,8 @@ func (e *env) dispatch(args []string) error {
 		return e.calibrate(args)
 	case "theme":
 		return e.theme(args)
+	case "radio":
+		return radio.Command(args[1:], func(s string) secure.Store { return e.keyFile(s) }, e.print)
 	case "run", "check", "render":
 	default:
 		if ran, err := e.moduleCommand(command, args[1:]); ran {

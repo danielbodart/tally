@@ -107,6 +107,7 @@ tally render --config FILE --out DIR --config-mode
 tally calibrate [--config FILE] [--inset N] [--offset-x N] [--offset-y N]
                                              # show the test pattern on every key
 tally theme [--config FILE]                  # print the values that the configuration mode saved
+tally radio --surface NAME [--replace]       # check the radio dongle of a remote, pair it and measure
 tally theme --reset                          # remove the values that the configuration mode saved
 tally sim --config FILE [--speed N]          # run the deck with a simulated play room
 tally --version

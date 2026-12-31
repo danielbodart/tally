@@ -16,6 +16,7 @@ import (
 	"github.com/danielbodart/tally/internal/player/secure"
 	"github.com/danielbodart/tally/internal/player/udp"
 	"github.com/danielbodart/tally/internal/player/wire"
+	"github.com/danielbodart/tally/internal/radio"
 	"github.com/danielbodart/tally/look/render"
 	"github.com/danielbodart/tally/look/render/raster"
 	"github.com/danielbodart/tally/look/theme"
@@ -27,8 +28,8 @@ import (
 const listenEvery = 2 * time.Second
 
 // listenUDP opens the carrier of a remote.
-func listenUDP(addr, remote string) (secure.Below, error) {
-	c, err := udp.Listen(addr, remote)
+func listenUDP(addr, remote string, radio bool) (secure.Below, error) {
+	c, err := udp.Listen(addr, remote, radio)
 	if err != nil {
 		return nil, err // not c: a nil *Carrier is not a nil Carrier
 	}
@@ -118,7 +119,7 @@ func (m *remote) Find(on bool) {
 func (m *remote) run(ctx context.Context) {
 	told := false
 	for ctx.Err() == nil {
-		c, err := m.env.listen(m.cfg.Listen, m.cfg.Remote)
+		c, err := m.open()
 		if err != nil {
 			if !told {
 				m.log("cannot listen on " + m.cfg.Listen + " yet: " + err.Error() + "; waiting for the cable")
@@ -128,7 +129,11 @@ func (m *remote) run(ctx context.Context) {
 			continue
 		}
 		told = false
-		m.log("waits for the remote on " + m.cfg.Listen)
+		if m.cfg.Radio == "" {
+			m.log("waits for the remote on " + m.cfg.Listen)
+		} else {
+			m.log("waits for the remote on " + m.cfg.Listen + " and the radio")
+		}
 		m.mu.Lock()
 		p := player.New(m.r, m.v, secure.New(c, m.env.keyFile(m.cfg.Name), m.env.clock, m.log), m.env.clock, m.input, m.log)
 		m.player = p
@@ -136,6 +141,15 @@ func (m *remote) run(ctx context.Context) {
 		m.mu.Unlock()
 		p.Run(ctx)
 	}
+}
+
+// open opens the carrier. With a radio, the cable can come later.
+func (m *remote) open() (secure.Below, error) {
+	cable := func() (secure.Below, error) { return m.env.listen(m.cfg.Listen, m.cfg.Remote, m.cfg.Radio != "") }
+	if m.cfg.Radio == "" {
+		return cable()
+	}
+	return radio.NewBoth(cable, m.env.radio(m.cfg.Radio, m.env.clock, m.log), m.env.clock), nil
 }
 
 // input gives the engine an event of the player.

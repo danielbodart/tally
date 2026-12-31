@@ -16,6 +16,9 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4 * len(os.sched_getaffinity(0))) as many, ThreadPoolExecutor(4) as few:
         out = sys.argv[2] if len(sys.argv) > 2 else tmp
         os.makedirs(out, exist_ok=True)
+        os.environ["TALLY_BUILT"] = tmp
+        for package in ("", "internal/radio/airsim"):
+            emulate.built(package)  # it needs the processor, and some cases are in a hurry
         results = [pool.submit(run, tool, c.__name__, qemu, out) for tool, pool in ((emulate, many), (starter, few)) for c in tool.CASES]
         results = [r.result() for r in results]
     for case, bad, text in results:

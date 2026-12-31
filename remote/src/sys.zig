@@ -55,7 +55,7 @@ pub fn freeMb(path: [*:0]const u8) ?u32 {
     return @truncate(s[3] * block >> 20);
 }
 pub fn poll(fds: []PollFd, ms: i32) void {
-    _ = linux.syscall3(.poll, @intFromPtr(fds.ptr), fds.len, @bitCast(ms));
+    _ = linux.syscall3(.poll, @intFromPtr(fds.ptr), fds.len, @bitCast(@as(isize, ms)));
 }
 pub const I2c = extern struct { addr: u16, flags: u16 = 0, len: u16, buf: [*]u8 }; // struct i2c_msg, flag 1 reads
 pub fn i2c(bus: i32, msgs: []I2c) bool {

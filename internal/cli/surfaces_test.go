@@ -35,7 +35,7 @@ func writeConfig(t *testing.T, text string) string {
 // The daemon starts a surface only when it is told to.
 func TestSurfacesNeedTheFlag(t *testing.T) {
 	f := newFixture(t)
-	f.env.listen = func(string, string) (secure.Below, error) {
+	f.env.listen = func(string, string, bool) (secure.Below, error) {
 		t.Error("the daemon listens for a remote")
 		return nil, errors.New("no")
 	}
@@ -55,7 +55,7 @@ func TestARemoteOfTheDaemon(t *testing.T) {
 	clk := f.env.clock.(*clock.Fake)
 	net := playertest.NewNet(clk, 1, playertest.Faults{Delay: time.Millisecond})
 	tries := 0
-	f.env.listen = func(string, string) (secure.Below, error) {
+	f.env.listen = func(string, string, bool) (secure.Below, error) {
 		if tries++; tries < 3 {
 			return nil, errors.New("no cable")
 		}

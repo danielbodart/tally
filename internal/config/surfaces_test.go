@@ -63,12 +63,15 @@ func TestSurfaceDefaults(t *testing.T) {
 }
 
 func TestSurfaceHardKeys(t *testing.T) {
-	c := mustParseSurface(t, `{"kind": "harmony", "home": ["Off"], "listen": "127.0.0.1:0",
+	c := mustParseSurface(t, `{"kind": "harmony", "home": ["Off"], "listen": "127.0.0.1:0", "radio": "auto",
 		"hard": {"power": {"press": {"key": "Off"}}, "up": {"press": ["surface"]}, "info": {"press": ["info"]},
 			"volumeUp": {"press": ["louder"], "repeat": true, "signal": {"device": "tv", "code": "louder"}}},
 		"sources": {"tv": {"navigation": true, "hard": {"info": {"press": ["tv-info"], "hold": ["tv-more"]}, "back": {"press": ["leave"]},
 			"left": {"signal": {"device": "sky", "code": "left"}}}}}}`)
 	s := c.Surfaces[0]
+	if s.Radio != RadioAuto {
+		t.Errorf("radio %q", s.Radio)
+	}
 	if k := hardKey(t, s.Hard, "power"); k.Code != 116 || k.Key != "Off" || k.Press != nil {
 		t.Errorf("power %+v", k)
 	}
@@ -153,6 +156,7 @@ func TestSurfaceErrors(t *testing.T) {
 		"listen":         {`{"kind": "harmony", "listen": ":5578"}`, "must be an address and a port"},
 		"remote":         {`{"kind": "harmony", "remote": "sofa"}`, `config.surfaces.sofa.remote: must be an address and a port, such as "192.168.2.1:5578"`},
 		"progress":       {`{"kind": "harmony", "progress": "no"}`, `config.surfaces.sofa.progress: must be "open" or "page"`},
+		"radio":          {`{"kind": "harmony", "radio": "yes"}`, `config.surfaces.sofa.radio: must be "auto" or the device node of the dongle, such as "/dev/hidraw3"`},
 		"two surfaces":   {`{"kind": "harmony"}, "bed": {"kind": "harmony"}`, `config.surfaces.bed.listen: the surface "sofa" has the same address`},
 		"no port":        {`{"kind": "harmony", "listen": "192.168.2.2"}`, "must be an address and a port"},
 		"home":           {`{"kind": "harmony", "home": ["TV", "Radio"]}`, `config.surfaces.sofa.home[1]: no key has the id "Radio"`},

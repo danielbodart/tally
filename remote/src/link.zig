@@ -17,10 +17,13 @@ pub const State = enum { waiting, ok, gone };
 
 const second = 1_000_000;
 const gone_us = 3 * second;
-const wait_us = 150_000;
+/// How long a key of a wake waits for tally. Then it goes as its infrared signal, and never to tally. Over the radio,
+/// the two must find each other first. internal/player/link has the limits of tally: MaxAge and RadioMaxAge.
+pub const cable_wait_us = 150_000;
+pub const radio_wait_us = 1_000_000;
 const progress_us = 40_000;
 const resend_us = 50_000;
-const event_us = 500_000;
+const more_us = 350_000; // an event waits this much longer for its answer than a wake
 const first_parts = 4; // to ask for while the size of a block is not known
 
 /// A block on its way.
@@ -57,6 +60,7 @@ pub const Link = struct {
     me: wire.Hello,
     session: u8 = 0,
     display: bool = true,
+    wait_us: i64 = cable_wait_us, // for the way that the frames take now
     woke: i64 = 0, // the start, or the last time that the display went on
     heard: ?i64 = null, // the last message since then
     hello_at: i64 = 0, // when the next one is due
@@ -104,7 +108,7 @@ pub const Link = struct {
     }
     pub fn state(l: *const Link, t: i64) State {
         if (l.heard) |h| return if (t - h < gone_us or !l.display) .ok else .gone;
-        return if (t - l.woke < wait_us) .waiting else .gone;
+        return if (t - l.woke < l.wait_us) .waiting else .gone;
     }
     /// Call it more often than usual.
     pub fn busy(l: *const Link, t: i64) bool {
@@ -356,7 +360,7 @@ pub const Link = struct {
     /// Does what is due at this time.
     pub fn step(l: *Link, t: i64) void {
         if (l.waiting > 0) {
-            if (t - l.events[0].queued >= event_us) {
+            if (t - l.events[0].queued >= l.wait_us + more_us) {
                 // The events never come later. The Hello tells tally which one is next.
                 l.waiting = 0;
                 l.heard = null;

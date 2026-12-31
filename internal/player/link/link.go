@@ -22,8 +22,12 @@ const (
 	Every = time.Second
 	// Silence is how long a connected player says nothing before it is lost.
 	Silence = 3 * time.Second
-	// MaxAge is the greatest age of an event that still acts.
+	// MaxAge is the greatest age of an event that still acts, on the cable.
 	MaxAge = 500 * time.Millisecond
+	// RadioMaxAge is that age on a radio. After a wake, the two radios need
+	// up to a second to find each other, and the remote keeps the key for
+	// that time (radio_wait_us in remote/src/link.zig).
+	RadioMaxAge = 1500 * time.Millisecond
 	// feedbackTimes is how many times a Feedback goes, feedbackEvery apart.
 	feedbackTimes = 4
 	feedbackEvery = 30 * time.Millisecond
@@ -42,6 +46,17 @@ type Carrier interface {
 	// Receive gives the frames of the player. It closes at the end.
 	Receive() <-chan []byte
 	Close() error
+}
+
+// Slow is a Carrier that has another limit than MaxAge.
+type Slow interface{ MaxAge() time.Duration }
+
+// MaxAgeOf gives the greatest age of an event of a carrier.
+func MaxAgeOf(c any) time.Duration {
+	if s, ok := c.(Slow); ok {
+		return s.MaxAge()
+	}
+	return MaxAge
 }
 
 // Output is what the session tells: a Connected, Battery, Lost,
@@ -418,7 +433,7 @@ func (s *Session) answer(w wire.Want) {
 func (s *Session) event(e wire.Event) {
 	if e.Seq != 0 && e.Seq == s.player.next {
 		s.player.next = after(e.Seq)
-		if time.Duration(e.Age)*ageUnit+s.player.late(s.clk.Now(), e.Millis) > MaxAge {
+		if time.Duration(e.Age)*ageUnit+s.player.late(s.clk.Now(), e.Millis) > MaxAgeOf(s.carrier) {
 			s.queue = append(s.queue, Dropped{e})
 		} else {
 			s.queue = append(s.queue, Event{e})

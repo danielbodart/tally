@@ -110,6 +110,9 @@ func (c *Carrier) Send(frame []byte) error {
 // Receive gives the frames of the player.
 func (c *Carrier) Receive() <-chan []byte { return c.frames }
 
+// MaxAge gives the greatest age of an event, which the carrier below knows.
+func (c *Carrier) MaxAge() time.Duration { return link.MaxAgeOf(c.under) }
+
 // Close ends the carrier, and the one below.
 func (c *Carrier) Close() error {
 	c.stop()

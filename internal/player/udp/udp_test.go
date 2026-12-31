@@ -10,7 +10,7 @@ import (
 )
 
 func TestOnePlayer(t *testing.T) {
-	c, err := Listen("127.0.0.1:0", "")
+	c, err := Listen("127.0.0.1:0", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = player.Close() }()
-	c, err := Listen("127.0.0.1:0", player.LocalAddr().String())
+	c, err := Listen("127.0.0.1:0", player.LocalAddr().String(), true)
 	if err != nil {
 		t.Fatal(err)
 	}

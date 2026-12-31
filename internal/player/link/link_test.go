@@ -199,17 +199,39 @@ func TestEventsOnceAndInOrder(t *testing.T) {
 	}
 }
 
+// slow is a radio.
+type slow struct{ link.Carrier }
+
+func (slow) MaxAge() time.Duration { return link.RadioMaxAge }
+
 func TestLateEventIsDropped(t *testing.T) {
-	r := newRig(t, 1, playertest.Faults{Loss: 1})
-	r.player.Key(wire.KeyPress, 5)
-	r.clk.Advance(600 * time.Millisecond)
-	r.net.SetFaults(playertest.Faults{})
-	r.until("no event waits", func() bool { return r.player.Waiting() == 0 })
-	r.player.Key(wire.KeyPress, 6)
-	r.until("no event waits", func() bool { return r.player.Waiting() == 0 })
-	d, e := outputs[link.Dropped](r), outputs[link.Event](r)
-	if len(d) != 1 || d[0].Code != 5 || len(e) != 1 || e[0].Code != 6 {
-		t.Errorf("dropped %v, events %v", d, e)
+	for _, c := range []struct {
+		radio   bool
+		late    time.Duration
+		dropped int
+	}{{false, 400 * time.Millisecond, 0}, {false, 600 * time.Millisecond, 1}, {true, 1400 * time.Millisecond, 0}, {true, 1600 * time.Millisecond, 1}} {
+		r := &rig{t: t, clk: clock.NewFake(time.Unix(0, 0)), stop: [2]func(){func() {}, func() {}}}
+		r.net = playertest.NewNet(r.clk, 1, playertest.Faults{})
+		var carrier link.Carrier = r.net.Tally()
+		if c.radio {
+			carrier = slow{carrier}
+		}
+		r.tally = link.New(carrier, r.clk, 1, func(o link.Output) { r.outs = append(r.outs, o) })
+		r.stop[0] = run(r.tally.Run)
+		r.startPlayer(1)
+		r.until("connected", func() bool { return len(outputs[link.Connected](r)) > 0 })
+		r.net.SetFaults(playertest.Faults{Loss: 1})
+		r.player.Key(wire.KeyPress, 5)
+		r.clk.Advance(c.late)
+		r.net.SetFaults(playertest.Faults{})
+		r.until("no event waits", func() bool { return r.player.Waiting() == 0 })
+		r.player.Key(wire.KeyPress, 6)
+		r.until("no event waits", func() bool { return r.player.Waiting() == 0 })
+		if d, e := outputs[link.Dropped](r), outputs[link.Event](r); len(d) != c.dropped || len(d)+len(e) != 2 || e[len(e)-1].Code != 6 {
+			t.Errorf("%+v: dropped %v, events %v", c, d, e)
+		}
+		r.stop[0]()
+		r.stop[1]()
 	}
 }
 
