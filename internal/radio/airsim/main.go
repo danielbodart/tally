@@ -158,7 +158,7 @@ func (e ear) listen(b []byte) {
 		return // no frame of the remote
 	}
 	key, _ := e.store.Load()
-	if _, pair := secure.Paired(b[3:20]); pair || key != nil && bytes.Contains(b, key[:8]) {
+	if secure.IsPair(b[3:21]) || key != nil && bytes.Contains(b, key[:8]) {
 		fmt.Println("KEY ON THE AIR")
 	}
 }

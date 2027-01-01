@@ -1,9 +1,10 @@
 package secure
 
 import (
+	"bytes"
 	"crypto/rand"
-	"encoding/binary"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -62,16 +63,24 @@ type Carrier struct {
 	frames <-chan []byte
 	stop   func()
 
-	mu     sync.Mutex
-	key    *Key   // nil if no player is paired
-	newest uint64 // the number of the newest Open
-	offer  *offer // the last new key
-	// next is the session of the newest Open. It takes the place of live
-	// with the first frame that the player seals in it, because an Open can
-	// be an old one that somebody repeats.
+	mu    sync.Mutex
+	key   *Key   // nil if no player is paired
+	offer *offer // the last new key
+	air   whole  // the pieces of an Open over a radio
+	cable whole  // and over the cable, from the player at peer
+	peer  string
+	// next is the session of the last Open. It takes the place of live with
+	// the first frame that the player seals in it, because an Open can be an
+	// old one that somebody repeats.
 	live, next *session
-	accept     []byte // the answer that made next
-	told       map[string]bool
+	asked      []byte   // the Open that made next
+	answer     [][]byte // and its Accept
+	// used has the start of each Open whose session came into use, the
+	// oldest first. Such an Open starts nothing again: somebody who repeats
+	// it could push the session of a new one away.
+	used []mark
+	end  clock.Timer
+	told map[string]bool
 }
 
 type session struct {
@@ -83,6 +92,12 @@ type session struct {
 	other bool
 }
 
+// mark is enough of an Open to know it again: most of its public key.
+type mark [16]byte
+
+// maxUsed is about a month of use.
+const maxUsed = 1000
+
 // offer is a key that went to a player on the cable. It takes the place of
 // the key when the player uses it.
 type offer struct {
@@ -93,7 +108,7 @@ type offer struct {
 
 // New makes the carrier. The key never goes to log.
 func New(under Below, store Store, clk clock.Clock, log func(string)) *Carrier {
-	c := &Carrier{under: under, store: store, clk: clk, log: log, told: map[string]bool{}}
+	c := &Carrier{under: under, store: store, clk: clk, log: log, air: whole{cut: openCut}, cable: whole{cut: openCut}, told: map[string]bool{}}
 	key, err := store.Load()
 	if err != nil {
 		log("cannot read the key of the remote: " + err.Error())
@@ -125,6 +140,9 @@ func (c *Carrier) MaxAge() time.Duration { return link.MaxAgeOf(c.under) }
 // Close ends the carrier, and the one below.
 func (c *Carrier) Close() error {
 	c.stop()
+	c.mu.Lock()
+	c.forget(true)
+	c.mu.Unlock()
 	return c.under.Close()
 }
 
@@ -134,6 +152,36 @@ func (c *Carrier) lives(s *session) bool {
 		limit = nextFor
 	}
 	return s != nil && c.clk.Now().Sub(s.heard) < limit
+}
+
+// replace puts another session in the place of one, and erases its keys.
+func replace(s **session, by *session) {
+	if *s != nil {
+		**s = session{}
+	}
+	*s = by
+}
+
+// forget erases the keys of each session at its end, so that a person who
+// gets the memory later cannot read a recording. It calls itself again while
+// a session lives.
+func (c *Carrier) forget(all bool) {
+	for _, s := range []**session{&c.live, &c.next} {
+		if all || !c.lives(*s) {
+			replace(s, nil)
+		}
+	}
+	if c.end != nil {
+		c.end.Stop()
+		c.end = nil
+	}
+	if c.live != nil || c.next != nil {
+		c.end = c.clk.AfterFunc(silence, func() {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.forget(false)
+		})
+	}
 }
 
 // receive gives the frame in a sealed one, or nil.
@@ -147,7 +195,11 @@ func (c *Carrier) receive(f Frame) []byte {
 		if b, ok := s.receive.Open(f.Bytes); ok {
 			s.heard = c.clk.Now()
 			if s == c.next {
-				c.live, c.next = s, nil
+				replace(&c.live, s)
+				c.next = nil
+				if c.used = append(c.used, mark(c.asked)); len(c.used) > maxUsed {
+					c.used = c.used[1:]
+				}
 			}
 			if s.other && !frozen.Is(b) {
 				return nil
@@ -155,10 +207,16 @@ func (c *Carrier) receive(f Frame) []byte {
 			return b
 		}
 	}
-	switch theirs, _, open := read(kindOpen, openSize, f.Bytes); {
-	case open:
-		c.open(f, theirs)
-	case len(f.Bytes) == 12 && wire.Type(f.Bytes[0]) == wire.TypeHello:
+	if f.Cable != "" && f.Cable != c.peer {
+		c.peer, c.cable = f.Cable, whole{cut: openCut}
+	}
+	pieces := &c.air
+	if f.Cable != "" {
+		pieces = &c.cable
+	}
+	if m := pieces.add(f.Bytes); m != nil {
+		c.open(f, m)
+	} else if len(f.Bytes) == 12 && wire.Type(f.Bytes[0]) == wire.TypeHello {
 		c.tell("the program on the remote does not encrypt: install the program of this tally")
 	}
 	return nil
@@ -172,70 +230,72 @@ func (c *Carrier) tell(s string) {
 	}
 }
 
-func (c *Carrier) open(f Frame, theirs [16]byte) {
-	ours := c.key != nil && opens(*c.key, f.Bytes)
-	n := binary.LittleEndian.Uint64(theirs[:])
-	const starts = 32 // the high bits of n
-	switch old := ours && n>>starts < c.newest>>starts; {
-	case !ours && f.Cable == "":
-		c.tell("a remote has another key: connect it with the cable once")
-	case ours && !old:
-		c.answer(f, theirs, n)
+// open takes a whole Open.
+func (c *Carrier) open(f Frame, m []byte) {
+	switch {
+	case c.key != nil && c.accept(f, *c.key, m):
 	case f.Cable == "":
-		c.tell("an old handshake came. If the remote has no connection, connect it with the cable once")
+		c.tell("a remote has another key: connect it with the cable once")
 	default:
-		c.pair(f, theirs, n)
+		c.pair(f, m)
 	}
 }
 
 // pair gives a player on the cable a new key, or takes the one that it got.
-func (c *Carrier) pair(f Frame, theirs [16]byte, n uint64) {
+func (c *Carrier) pair(f Frame, m []byte) {
 	now := c.clk.Now()
 	if c.offer == nil || now.Sub(c.offer.at) >= offerEvery {
-		c.offer = &offer{Key(random()), f.Cable, now}
+		c.offer = &offer{peer: f.Cable, at: now}
+		_, _ = rand.Read(c.offer.key[:]) // it never fails
 	}
 	o := c.offer
 	if o.peer != f.Cable || now.Sub(o.at) >= offerFor {
 		return
 	}
-	if !opens(o.key, f.Bytes) {
-		_ = f.Reply(pair(o.key))
+	if _, _, _, _, ok := accept(o.key, m, nil); !ok {
+		reply(f, pairCut.frames(o.key[:]))
 		return
 	}
-	// Only now is the key in use. Until then it can go out again: see "Why
-	// no nonce comes twice" in docs/harmony-remote.md.
 	if c.store.Save(o.key) != nil {
 		c.tell("cannot write the file with the key of the remote: look at the state directory")
 		return
 	}
-	c.key, c.newest, c.next, o.peer = &o.key, 0, nil, ""
+	replace(&c.next, nil)
+	c.key, o.peer = &o.key, ""
 	c.log("paired with the remote over the cable: it has a new key")
-	c.answer(f, theirs, n)
+	c.accept(f, *c.key, m)
 }
 
-// answer accepts an Open of the key. An older one is late, or somebody
-// repeats it. The same one again gets the same answer for some time.
-func (c *Carrier) answer(f Frame, theirs [16]byte, n uint64) {
-	if n < c.newest {
-		return
+// accept answers an Open of this key, and is false for another one. The same
+// Open again gets the same answer for some time, because a frame can get
+// lost.
+func (c *Carrier) accept(f Frame, key Key, m []byte) bool {
+	if c.lives(c.next) && bytes.Equal(m, c.asked) {
+		reply(f, c.answer)
+		return true
 	}
-	other := theirs[8] != wire.Version
+	version, answer, down, up, ok := accept(key, m, nil)
+	if !ok {
+		return false
+	}
+	if slices.Contains(c.used, mark(m)) {
+		return true
+	}
+	other := version != wire.Version
 	if other {
 		c.tell("the program on the remote uses another version of the messages: it can only get an update")
 	}
-	if n > c.newest || !c.lives(c.next) {
-		ours := random()
-		up, down := sessionKeys(*c.key, theirs, ours)
-		c.newest = n
-		c.next = &session{Sender{key: down}, Receiver{key: up}, c.clk.Now(), other}
-		c.accept = accept(*c.key, theirs, ours)
-	}
-	_ = f.Reply(c.accept)
+	replace(&c.next, &session{down, up, c.clk.Now(), other})
+	c.asked, c.answer = m, answer
+	c.forget(false)
+	reply(f, answer)
+	return true
 }
 
-func random() (b [16]byte) {
-	_, _ = rand.Read(b[:]) // it never fails
-	return b
+func reply(f Frame, frames [][]byte) {
+	for _, b := range frames {
+		_ = f.Reply(b)
+	}
 }
 
 // Pipe gives what f makes of each value of in, unless f gives false. A zero

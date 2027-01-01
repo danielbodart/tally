@@ -94,6 +94,10 @@ pub fn random() u8 {
     _ = read(fd, &b);
     return b[0];
 }
+/// Random bytes for a key. False while the kernel does not have enough of them, soon after its start.
+pub fn secret(buf: []u8) bool {
+    return linux.getrandom(buf.ptr, buf.len, 1) == buf.len; // do not wait
+}
 /// Microseconds since the start of the system.
 pub fn now() i64 {
     var ts: [2]i32 = .{ 0, 0 };

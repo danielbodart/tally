@@ -38,7 +38,7 @@ check() {
   GOOS=windows GOARCH=amd64 go vet $(GOOS=windows go list -e ./...)
   GOOS=darwin GOARCH=arm64 go build ./...
   # Only the modules that the README allows may link.
-  modules=$(go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v -x -e github.com/danielbodart/tally -e github.com/godbus/dbus/v5 -e github.com/jfreymuth/pulse || true)
+  modules=$(go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v -x -e github.com/danielbodart/tally -e github.com/godbus/dbus/v5 -e github.com/jfreymuth/pulse -e github.com/flynn/noise -e golang.org/x/crypto -e golang.org/x/sys || true)
   [ -z "$modules" ] || die "modules that the README does not allow: $modules"
   scripts/release-json-test.sh
 }
@@ -117,6 +117,7 @@ remote() (
   else
     die "the simulated cases need qemu-arm"
   fi
+  python3 tools/secure.py
   python3 tools/test.py "$qemu" "$@"
 )
 

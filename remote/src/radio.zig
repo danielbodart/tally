@@ -578,8 +578,8 @@ const Rig = struct {
     fn init(r: *Rig, key: bool, port: u16) void {
         allowed = null;
         const home: [4]u8 = .{ 127, 0, 0, 1 };
-        r.* = .{ .chip = .open(), .secure = .{ .net = .{ .context = &r.net, .send = Net.send }, .save = save, .clock = sys.now }, .net = undefined, .cable = .open(port + 1, home, port) };
-        if (key) r.secure.paired = .{ .key = @splat(3), .starts = 1 };
+        r.* = .{ .chip = .open(), .secure = .{ .net = .{ .context = &r.net, .send = Net.send }, .save = save, .clock = sys.now, .random = sys.secret }, .net = undefined, .cable = .open(port + 1, home, port) };
+        if (key) r.secure.paired = @splat(3);
         r.chip.hub(9, 0);
         r.net = .{ .secure = &r.secure, .allow = allow, .on = true, .cable = .open(port, home, port + 1), .radio = r.chip.radio };
     }
@@ -643,13 +643,17 @@ test "a key comes only over the cable, also while the radio is there" {
     var r: Rig = undefined;
     r.init(false, 25580);
     defer r.deinit();
-    const key = [1]u8{0x23} ++ [1]u8{5} ** 16;
+    const noise = @import("noise.zig");
     var b: [64]u8 = undefined;
     for ([_]bool{ false, true }) |cable| {
         Secure.send(&r.secure, "\x01hello"); // the start of a handshake
-        if (cable) sys.Udp.send(&r.cable, &key) else sys.write(r.chip.fd, &([4]u8{ 0x20, 1, 0x13, 0x48 } ++ pack(&key, false).?));
-        const in = n: while (true) if (r.net.receive(&b)) |f| if (f.bytes.len > 0) break :n f;
-        _ = r.secure.receive(in.bytes, in.cable, sys.now());
+        for (0..noise.pair_cut.pieces) |i| {
+            var c: [18]u8 = undefined;
+            const key = noise.pair_cut.frame(&@splat(5), i, &c);
+            if (cable) sys.Udp.send(&r.cable, key) else sys.write(r.chip.fd, &([4]u8{ 0x20, 1, 0x13, 0x48 } ++ pack(key, false).?));
+            const in = n: while (true) if (r.net.receive(&b)) |f| if (f.bytes.len > 0) break :n f;
+            _ = r.secure.receive(in.bytes, in.cable, sys.now());
+        }
         try testing.expectEqual(cable, r.secure.paired != null);
     }
 }

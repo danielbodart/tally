@@ -69,7 +69,7 @@ var store: store_.Store = .{};
 var faces: store_.Faces = .{};
 var player: player_.Player = .{ .store = &store, .faces = &faces };
 var net: radio_.Net = .{ .secure = &secure, .allow = allowRadio };
-var secure: secure_.Secure = .{ .net = .{ .context = &net, .send = radio_.Net.send }, .save = saveKey, .clock = sys.now };
+var secure: secure_.Secure = .{ .net = .{ .context = &net, .send = radio_.Net.send }, .save = saveKey, .clock = sys.now, .random = sys.secret };
 var key_file: [:0]const u8 = "";
 var radio_file: [:0]const u8 = "";
 var link: link_.Link = .{ .store = &store, .net = .{ .context = &secure, .send = secure_.Secure.send }, .me = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true, .tilt = true } } };
@@ -425,6 +425,7 @@ const Remote = struct {
     fn deepSleep(r: *Remote) power_.Wake {
         motor.check("before deep sleep");
         const start = sys.now();
+        secure.end(); // the clock stands still, and tally keeps no session that long
         const slept = r.power.sleep();
         motor.check("after deep sleep");
         const t = sys.now();
@@ -433,7 +434,6 @@ const Remote = struct {
         r.away_us += start - r.off_at + slept.seconds * 1_000_000;
         r.off_at = t; // after an alarm: 2 seconds, then deep sleep again
         r.new_session = true;
-        secure.session = null; // the clock stood still, and tally keeps no session that long
         // What came before the sleep is no sign that tally is there now.
         net.slept();
         if (slept.wake != .alarm) r.wakeUp(t);
@@ -456,6 +456,7 @@ const Remote = struct {
             }
         }
         secure.step(t);
+        if (t - r.used > 1_000_000 and !player.busy()) secure.prepare();
         link.step(t);
         if (secure.full != full) r.dirty = true;
         const waiting = link.busy(t) or update.waits(t);
@@ -736,9 +737,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     const start = r.last;
     key_file = args.key;
     var file: [64]u8 = undefined;
-    var random: [7]u8 = undefined;
-    for (&random) |*b| b.* = sys.random();
-    secure.start(sys.readFile(key_file, &file), random);
+    secure.start(sys.readFile(key_file, &file));
     var name: [256]u8 = undefined;
     radio_file = std.fmt.bufPrintZ(&name, "{s}.radio", .{key_file}) catch return;
     net.on = std.mem.eql(u8, sys.readFile(radio_file, &file), "on");

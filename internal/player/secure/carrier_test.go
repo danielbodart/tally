@@ -135,10 +135,10 @@ func TestHandshake(t *testing.T) {
 	kinds := func() string {
 		s := ""
 		for _, f := range r.up {
-			s += map[byte]string{0x21: "O"}[f[0]]
+			s += map[byte]string{0x28: "O"}[f[0]]
 		}
 		for _, f := range r.down {
-			s += map[byte]string{0x22: "a", 0x23: "p"}[f[0]]
+			s += map[byte]string{0x2b: "a", 0x2d: "p"}[f[0]]
 		}
 		r.up, r.down = nil, nil
 		return s
@@ -230,10 +230,9 @@ func TestStoreFails(t *testing.T) {
 	}
 }
 
-// Somebody repeats each frame of the past, to both sides, and the player
-// has no random number. No key comes twice: the Hello is always the same
-// and always the first frame of a session, so the same key and nonce would
-// give the same sealed frame.
+// Somebody repeats each frame of the past, to both sides. No key comes
+// twice: the Hello is always the same and always the first frame of a
+// session, so the same key and nonce would give the same sealed frame.
 func TestReplayedHandshakes(t *testing.T) {
 	r := newRig(t, good)
 	r.mustTalk("pair")
@@ -309,7 +308,7 @@ func TestFile(t *testing.T) {
 	if s, err := os.Stat(string(f)); err != nil || s.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v, %v", s.Mode(), err)
 	}
-	for _, bad := range []string{"", "00", strings.Repeat("zz", 16)} {
+	for _, bad := range []string{"", "00", strings.Repeat("ab", 16), strings.Repeat("zz", 32)} {
 		if err := os.WriteFile(string(f), []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}

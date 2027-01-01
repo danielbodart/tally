@@ -1,7 +1,6 @@
 package playertest
 
 import (
-	"encoding/binary"
 	"sync"
 	"time"
 
@@ -11,25 +10,25 @@ import (
 	"github.com/danielbodart/tally/internal/player/wire"
 )
 
-// patience is how long the player waits for an answer before it starts a
-// handshake.
-const patience = 40 * time.Millisecond
+// patience is how long the player waits for an answer in a session before it
+// starts a handshake, and again the time until the Open goes once more.
+const (
+	patience  = 200 * time.Millisecond
+	openAgain = 80 * time.Millisecond
+)
 
 // silence is how long a session lives without a frame. tally keeps it longer.
 const silence = 2500 * time.Millisecond
 
-// Flash is what a player keeps over a restart: its key, and how many times
-// it started with it.
+// Flash is what a player keeps over a restart: its key.
 type Flash struct {
-	Key    *secure.Key
-	Starts uint32
+	Key *secure.Key
 	// Version is the wire.Version of the program, or 0 for the one of here.
 	Version byte
 }
 
 // Secure is the side of the player of package secure, as remote/src/secure.zig
-// is on the remote. It has no random number: the count of the starts and of
-// the handshakes must be enough.
+// is on the remote.
 type Secure struct {
 	under  link.Carrier
 	clk    clock.Clock
@@ -39,7 +38,9 @@ type Secure struct {
 	stop   func()
 
 	mu      sync.Mutex
-	opens   uint32 // the handshakes since the start
+	opening *secure.Opening // the handshake on its way, or nil
+	opened  time.Time       // when its Open went
+	pairing *secure.Pairing
 	send    *secure.Sender
 	receive *secure.Receiver
 	hello   []byte    // the last one, until an answer
@@ -52,8 +53,7 @@ type Secure struct {
 
 // NewSecure makes the carrier of a player that starts.
 func NewSecure(under link.Carrier, clk clock.Clock, flash *Flash, pairs bool) *Secure {
-	flash.Starts++
-	s := &Secure{under: under, clk: clk, flash: flash, pairs: pairs}
+	s := &Secure{under: under, clk: clk, flash: flash, pairs: pairs, pairing: secure.NewPairing()}
 	s.frames, s.stop = secure.Pipe(under.Receive(), func(b []byte) ([]byte, bool) {
 		f := s.take(b)
 		return f, f != nil
@@ -88,20 +88,23 @@ func (s *Secure) Send(frame []byte) error {
 	return s.under.Send(s.send.Seal(frame))
 }
 
-func (s *Secure) fresh() (b [16]byte) {
-	binary.LittleEndian.PutUint64(b[:], uint64(s.flash.Starts)<<32|uint64(s.opens))
-	if b[8] = wire.Version; s.flash.Version != 0 {
-		b[8] = s.flash.Version
-	}
-	return b
-}
-
+// open sends the Open, a new one only after the last one had its answer.
 func (s *Secure) open() {
-	var key secure.Key // no key: tally does not know this one
-	if s.flash.Key != nil {
-		key = *s.flash.Key
+	if s.opening == nil {
+		var key secure.Key // no key: tally does not know this one
+		if s.flash.Key != nil {
+			key = *s.flash.Key
+		}
+		version := byte(wire.Version)
+		if s.flash.Version != 0 {
+			version = s.flash.Version
+		}
+		s.opening = secure.OpenAs(key, version)
 	}
-	_ = s.under.Send(secure.Open(key, s.fresh()))
+	s.opened = s.clk.Now()
+	for _, f := range s.opening.Frames {
+		_ = s.under.Send(f)
+	}
 }
 
 // look starts a handshake again and again while tally does not answer.
@@ -109,10 +112,11 @@ func (s *Secure) look() {
 	if s.closed {
 		return
 	}
-	if !s.asked.IsZero() && s.clk.Now().Sub(s.asked) >= patience {
+	now := s.clk.Now()
+	if !s.asked.IsZero() && (s.send == nil || now.Sub(s.asked) >= patience) && now.Sub(s.opened) >= openAgain {
 		s.open()
 	}
-	s.timer = s.clk.AfterFunc(patience, func() {
+	s.timer = s.clk.AfterFunc(openAgain/2, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.look()
@@ -131,18 +135,16 @@ func (s *Secure) take(b []byte) []byte {
 	if s.asked.IsZero() {
 		return nil // no handshake is on its way
 	}
-	if key, ok := secure.Paired(b); ok && s.pairs && (s.flash.Key == nil || *s.flash.Key != key) {
-		s.flash.Key, s.flash.Starts = &key, 1
-		s.opens = 0
+	if key, ok := s.pairing.Paired(b); ok && s.pairs && (s.flash.Key == nil || *s.flash.Key != key) {
+		s.flash.Key, s.opening = &key, nil
 		s.open()
 		return nil
 	}
-	if s.flash.Key == nil {
+	if s.opening == nil {
 		return nil
 	}
-	if send, receive, ok := secure.Accepted(*s.flash.Key, s.fresh(), b); ok {
-		s.send, s.receive = send, receive
-		s.opens++
+	if send, receive, ok := s.opening.Accepted(b); ok {
+		s.send, s.receive, s.opening = send, receive, nil
 		s.heard = s.clk.Now()
 		s.asked, s.last = s.heard, s.heard
 		if s.hello != nil {

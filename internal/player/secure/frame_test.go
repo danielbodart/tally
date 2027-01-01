@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestAscon(t *testing.T) {
 	}
 }
 
-func filled(from byte) (b [16]byte) {
+func filled(from byte) (b [32]byte) {
 	for i := range b {
 		b[i] = from + byte(i)
 	}
@@ -71,36 +72,52 @@ func filled(from byte) (b [16]byte) {
 
 // The values of testdata/frames.txt.
 var (
-	exampleKey   = Key(filled(0x10))
-	playerFresh  = func() [16]byte { b := filled(0x30); b[8] = wire.Version; return b }()
-	tallyFresh   = filled(0x50)
-	exampleHello = wire.Encode(0x5a, wire.Hello{Version: wire.Version, Caps: 15, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9, Millis: 0x0b0a})
-	examplePart  = wire.Encode(0x5a, wire.Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte("0123456789ab")})
-	exampleAck   = wire.Encode(0x5a, wire.Ack{Next: 11})
-	counters     = []uint64{0, 1, round - 1, round, 1<<32 + 5}
+	exampleKey    = Key(filled(0x10))
+	playerPrivate = filled(0x30) // the X25519 keys that are random in a real handshake
+	tallyPrivate  = filled(0x50)
+	exampleHello  = wire.Encode(0x5a, wire.Hello{Version: wire.Version, Caps: 15, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9, Millis: 0x0b0a})
+	examplePart   = wire.Encode(0x5a, wire.Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte("0123456789ab")})
+	exampleAck    = wire.Encode(0x5a, wire.Ack{Next: 11})
+	counters      = []uint64{0, 1, round - 1, round, 1<<32 + 5}
 )
+
+func exampleHandshake() (o *Opening, answer [][]byte, down Sender, up Receiver) {
+	o = open(exampleKey, wire.Version, bytes.NewReader(playerPrivate[:]))
+	w := whole{cut: openCut}
+	for _, f := range o.Frames {
+		if m := w.add(f); m != nil {
+			_, answer, down, up, _ = accept(exampleKey, m, bytes.NewReader(tallyPrivate[:]))
+		}
+	}
+	return o, answer, down, up
+}
 
 func examples() string {
 	var b strings.Builder
-	b.WriteString("# A session, for Go and Zig: the key, the fresh values of the player and of tally, the frames of the handshake,\n" +
+	b.WriteString("# A session, for Go and Zig: the key, the X25519 private keys of the player and of tally, the frames of the handshake,\n" +
 		"# and sealed frames: up is to tally, with the counter, the frame and the sealed one.\n" +
 		"# Write again: go test ./internal/player/secure -update\n")
 	line := func(name string, v []byte) { fmt.Fprintf(&b, "%s %x\n", name, v) }
 	line("key", exampleKey[:])
-	line("player", playerFresh[:])
-	line("tally", tallyFresh[:])
-	line("pair", pair(exampleKey))
-	line("open", Open(exampleKey, playerFresh))
-	line("accept", accept(exampleKey, playerFresh, tallyFresh))
-	up, down := sessionKeys(exampleKey, playerFresh, tallyFresh)
+	line("player", playerPrivate[:])
+	line("tally", tallyPrivate[:])
+	o, answer, down, up := exampleHandshake()
+	for _, m := range []struct {
+		name   string
+		frames [][]byte
+	}{{"pair", pairCut.frames(exampleKey[:])}, {"open", o.Frames}, {"accept", answer}} {
+		for _, f := range m.frames {
+			line(m.name, f)
+		}
+	}
 	for _, n := range counters {
-		seal := func(name string, key Key, f []byte) {
+		seal := func(name string, key sealKey, f []byte) {
 			s := Sender{key: key, next: n}
 			fmt.Fprintf(&b, "%s %d %x %x\n", name, n, f, s.Seal(f))
 		}
-		seal("up", up, exampleHello)
-		seal("down", down, examplePart)
-		seal("down", down, exampleAck)
+		seal("up", up.key, exampleHello)
+		seal("down", down.key, examplePart)
+		seal("down", down.key, exampleAck)
 	}
 	return b.String()
 }
@@ -124,16 +141,23 @@ func TestExamples(t *testing.T) {
 
 // ends gives a session with its two ends.
 func ends() (toPlayer *Sender, player *Receiver, toTally *Sender, tally *Receiver) {
-	up, down := sessionKeys(exampleKey, playerFresh, tallyFresh)
-	return &Sender{key: down}, &Receiver{key: down}, &Sender{key: up}, &Receiver{key: up}
+	o, answer, down, up := exampleHandshake()
+	for _, f := range answer {
+		if s, r, ok := o.Accepted(f); ok {
+			return &down, r, s, &up
+		}
+	}
+	panic("no session")
 }
 
 func TestSizes(t *testing.T) {
 	s, _, _, _ := ends()
-	for _, f := range [][]byte{examplePart, wire.Encode(1, wire.Pointer{}), wire.Encode(1, wire.Hello{}), Open(exampleKey, playerFresh), accept(exampleKey, playerFresh, tallyFresh)} {
-		if f[0] >= 0x80 || f[0] < kindOpen {
-			f = s.Seal(f)
-		}
+	o, answer, _, _ := exampleHandshake()
+	frames := append(append(pairCut.frames(exampleKey[:]), o.Frames...), answer...)
+	for _, f := range [][]byte{examplePart, wire.Encode(1, wire.Pointer{}), wire.Encode(1, wire.Hello{})} {
+		frames = append(frames, s.Seal(f))
+	}
+	for _, f := range frames {
 		if len(f) > link.MaxFrame {
 			t.Errorf("%d bytes: %x", len(f), f)
 		}
@@ -227,8 +251,10 @@ func TestCounterGoesRound(t *testing.T) {
 func FuzzOpen(f *testing.F) {
 	s, _, _, _ := ends()
 	f.Add(s.Seal(examplePart))
-	f.Add(Open(exampleKey, playerFresh))
-	f.Add(pair(exampleKey))
+	o, answer, _, _ := exampleHandshake()
+	for _, b := range append(append(pairCut.frames(exampleKey[:]), o.Frames...), answer...) {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		_, player, _, tally := ends()
 		before := *player
@@ -236,8 +262,21 @@ func FuzzOpen(f *testing.F) {
 			t.Error("a wrong frame changes the receiver")
 		}
 		tally.Open(b)
-		opens(exampleKey, b)
-		Accepted(exampleKey, playerFresh, b)
-		Paired(b)
+		o, answer, _, _ := exampleHandshake()
+		for _, c := range []cut{openCut, acceptCut, pairCut} {
+			(&whole{cut: c}).add(b)
+		}
+		if _, _, ok := o.Accepted(b); ok {
+			t.Error("one frame is a whole answer")
+		}
+		accept(exampleKey, b, nil)
+		opened := false // a wrong frame can spoil one answer, but it does not end the handshake
+		for _, f := range append(slices.Clone(answer), answer...) {
+			_, _, ok := o.Accepted(f)
+			opened = opened || ok
+		}
+		if !opened {
+			t.Error("the right answer opens nothing")
+		}
 	})
 }

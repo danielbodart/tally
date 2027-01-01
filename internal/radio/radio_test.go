@@ -163,9 +163,11 @@ func (w *way) Send(b []byte) error {
 func (w *way) Receive() <-chan secure.Frame { return w.in }
 func (w *way) Close() error                 { return nil }
 
-// come is a frame of the remote.
-func (w *way) come(b []byte) {
-	w.in <- secure.Frame{Bytes: b, Cable: w.cable, Reply: w.Send}
+// come is some frames of the remote.
+func (w *way) come(frames ...[]byte) {
+	for _, b := range frames {
+		w.in <- secure.Frame{Bytes: b, Cable: w.cable, Reply: w.Send}
+	}
 	synctest.Wait()
 }
 
@@ -220,40 +222,42 @@ func TestTheRadioNeverGivesAKey(t *testing.T) {
 			for range c.Receive() {
 			}
 		}()
-		fresh := [16]byte{0: 1, 8: wire.Version}
-		stranger := secure.Open(secure.Key{}, fresh)
-		air.come(stranger)
+		stranger := secure.Open(secure.Key{}).Frames
+		air.come(stranger...)
 		cable.cut = true
-		cable.come(stranger) // the Pair gets lost
-		air.come(stranger)
+		cable.come(stranger...) // the Pair gets lost
+		air.come(stranger...)
 		cable.cut = false
-		cable.come(stranger)
-		if len(cable.out) != 1 {
+		cable.come(stranger...)
+		if len(cable.out) != 2 {
 			t.Fatalf("%d frames over the cable, want the Pair", len(cable.out))
 		}
-		key, ok := secure.Paired(cable.out[0])
+		pairing := secure.NewPairing()
+		pairing.Paired(cable.out[0])
+		key, ok := pairing.Paired(cable.out[1])
 		if !ok {
-			t.Fatalf("% x is no Pair", cable.out[0])
+			t.Fatalf("% x is no Pair", cable.out)
 		}
 		// The remote has the key, but the cable goes before it used it.
-		air.come(secure.Open(key, fresh))
-		air.come(stranger)
+		air.come(secure.Open(key).Frames...)
+		air.come(stranger...)
 		if len(air.out) != 0 || store.Key != nil {
 			t.Fatalf("the radio got % x, and tally keeps %v", air.out, store.Key)
 		}
-		cable.come(secure.Open(key, fresh))
+		cable.come(secure.Open(key).Frames...)
 		if store.Key == nil || *store.Key != key {
 			t.Fatal("the cable did not end the pairing")
 		}
 		// Now the radio has a link, and still no key.
-		fresh[0] = 2
-		air.come(secure.Open(key, fresh))
-		air.come(stranger)
-		if len(air.out) != 1 {
+		o := secure.Open(key)
+		air.come(o.Frames...)
+		air.come(stranger...)
+		if len(air.out) != 2 {
 			t.Fatalf("%d frames over the radio, want the Accept", len(air.out))
 		}
-		if _, _, ok := secure.Accepted(key, fresh, air.out[0]); !ok {
-			t.Errorf("% x is no Accept", air.out[0])
+		o.Accepted(air.out[0])
+		if _, _, ok := o.Accepted(air.out[1]); !ok {
+			t.Errorf("% x is no Accept", air.out)
 		}
 	})
 }

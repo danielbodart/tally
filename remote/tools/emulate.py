@@ -7,7 +7,7 @@ import argparse, atexit, hashlib, os, re, socket, struct, subprocess, sys, tempf
 import secure
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KEY = bytes(range(16))  # of the remote and tally
+KEY = bytes(range(32))  # of the remote and tally
 UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
 PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD, FOUND = 1, 2, 3, 4, 5, 6, 7
 BLINK, LAP, HOLDABLE, PAD, HELD = 1, 2, 4, 8, 16
@@ -250,7 +250,7 @@ class Cable(threading.Thread):
                     back.sendto(b, to)
                 except OSError:
                     pass
-                if self.cut and b[0] == secure.PAIR:  # out in the middle of the pairing
+                if self.cut and b[0] == secure.PAIR + 1:  # out in the middle of the pairing
                     self.plugged = self.cut = False
 
 
@@ -457,21 +457,21 @@ def paired(t, r):
     """The first contact gives the key. It stays in a file that only root can read, and never comes in the log."""
     started(t, r)
     assert secure.PAIR in t.secure.kinds
-    assert r.file("remote.key") == b"TRK1" + KEY + struct.pack("<I", 1) and os.stat(r.key_file).st_mode & 0o777 == 0o600
+    assert r.file("remote.key") == b"TRK2" + KEY and os.stat(r.key_file).st_mode & 0o777 == 0o600
     assert not os.path.exists(r.key_file + ".new") and KEY.hex() not in r.log
 
 
 def known(t, r):
-    """A start with a key: tally gives none, and the file has a new count."""
+    """A start with a key: tally gives none, and the file does not change."""
     started(t, r)
     assert secure.PAIR not in t.secure.kinds
-    assert r.file("remote.key") == b"TRK1" + KEY + struct.pack("<I", 8)
+    assert r.file("remote.key") == KNOWN
 
 
 def stranger(t, r):
     """A key of another tally: the cable gives a new one."""
     started(t, r)
-    assert r.file("remote.key") == b"TRK1" + KEY + struct.pack("<I", 1)
+    assert r.file("remote.key") == KNOWN
     r.key(PLAY)
     r.wait(lambda: t.keys() == [(PRESS, PLAY)])
 
@@ -1088,8 +1088,8 @@ def pair(_, r):
 # The display must not go off before the first book is there, also on a slow computer.
 SHORT_IDLE = {"idle": 2000}
 ON_BATTERY = {**SHORT_IDLE, "battery": True}
-KNOWN = b"TRK1" + KEY + struct.pack("<I", 7)
-CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK1" + bytes(16) + struct.pack("<I", 7)},
+KNOWN = b"TRK2" + KEY
+CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK2" + bytes(32)},
          alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: {"idle": 1000}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
          rest: {}, update: {"idle": 5000, "starter": True}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},

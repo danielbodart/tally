@@ -1,40 +1,45 @@
 //! Seals the frames between the remote and tally: nobody else can read, change or repeat them. It sits between
 //! the link and the network, and the link knows nothing of it. internal/player/secure in Go is the other side,
 //! and has the layout of the frames. Both read its testdata. docs/harmony-remote.md, "The secure link", has the
-//! threats and the reasons. No I/O: `net` takes the frames, `save` keeps the key.
+//! threats and the reasons. noise.zig makes the keys. No I/O: `net` takes the frames, `save` keeps the key.
 const std = @import("std");
 const builtin = @import("builtin");
 const wire = @import("wire.zig");
 const Net = @import("link.zig").Net;
-const Hmac = std.crypto.auth.hmac.sha2.HmacSha256;
+const noise = @import("noise.zig");
 
 pub const max_frame = 25; // of the radio
-pub const Key = [16]u8;
+/// The key that the remote shares with tally.
+pub const Key = [32]u8;
+const SealKey = [16]u8;
 
 const part_type = @intFromEnum(wire.Message.part);
 const pointer_type = @intFromEnum(wire.Message.pointer);
 const tilt_type = @intFromEnum(wire.Message.tilt);
 const form_message = 0x80;
 const form_part = 0xc0;
-const kind_open = 0x21;
-const kind_accept = 0x22;
-const kind_pair = 0x23;
-const label_keys = 0x24;
 const head = 2;
 const tag_size = 8;
 const round = 1 << 14; // of the counter in a frame
 const window = 64;
 
-/// Without an answer for this time, the remote starts a handshake: tally can have started again.
-const patience_us = 40_000;
+/// Without an answer for this time, the remote starts a handshake: tally can have started again. The link repeats
+/// a message earlier than this.
+const patience_us = 200_000;
 const max_tries = 2; // until tally answers in a session
+/// The Open goes again after this time without an answer. It is the same one.
+const again_us = 80_000;
+/// A session that is so old gets new keys.
+const renew_us = 3600 * 1_000_000;
+/// So many wrong answers to one Open: each one takes an X25519, and anybody can send one.
+const max_wrong = 2;
 /// A session without a frame for this time is at its end. tally keeps it for 3 s, and then takes nothing of it:
 /// somebody can hold a frame back.
 const silence_us = 2_500_000;
 
 /// Ascon-AEAD128 of NIST SP 800-232 with no associated data, in place. std.crypto has it too, but it checks only
 /// a whole tag of 16 bytes.
-fn ascon(key: *const Key, nonce: *const [16]u8, text: []u8, comptime decrypt: bool) [16]u8 {
+fn ascon(key: *const SealKey, nonce: *const [16]u8, text: []u8, comptime decrypt: bool) [16]u8 {
     const k = words(key);
     const n = words(nonce);
     var s: std.crypto.core.Ascon(.little) = .initFromWords(.{ 0x00001000808c0001, k[0], k[1], n[0], n[1] });
@@ -90,7 +95,7 @@ fn nonceOf(form: u8, counter: u64) [16]u8 {
 }
 
 const Sender = struct {
-    key: Key,
+    key: SealKey,
     next: u64 = 0, // the counter: no two frames of a key have the same one
 
     fn seal(s: *Sender, frame: []const u8, buf: *[max_frame]u8) []const u8 {
@@ -108,7 +113,7 @@ const Sender = struct {
 };
 
 const Receiver = struct {
-    key: Key,
+    key: SealKey,
     top: u64 = 0, // the counter after the newest frame
     seen: u64 = 0, // bit i is the frame i+1 before it
 
@@ -139,74 +144,46 @@ fn nearest(top: u64, low: u64) u64 {
     return n;
 }
 
-fn mac(key: *const Key, label: u8, fresh: []const [16]u8) [32]u8 {
-    var h = Hmac.init(key);
-    h.update(&.{label});
-    for (fresh) |*f| h.update(f);
-    var out: [32]u8 = undefined;
-    h.final(&out);
-    return out;
+/// The bytes of the file with the key.
+const magic = "TRK2";
+pub const file_size = magic.len + 32;
+fn parse(b: []const u8) ?Key {
+    return if (b.len == file_size and std.mem.eql(u8, b[0..4], magic)) b[4..36].* else null;
 }
-
-/// The key and what else stays over a restart, as the bytes of its file.
-pub const Paired = struct {
-    key: Key,
-    /// How many times the program started with this key. It makes each handshake new, without a random number.
-    starts: u32,
-
-    const magic = "TRK1";
-    pub const size = magic.len + 16 + 4;
-    pub fn bytes(p: Paired) [size]u8 {
-        var b: [size]u8 = undefined;
-        b[0..4].* = magic.*;
-        b[4..20].* = p.key;
-        std.mem.writeInt(u32, b[20..24], p.starts, .little);
-        return b;
-    }
-    pub fn parse(b: []const u8) ?Paired {
-        if (b.len != size or !std.mem.eql(u8, b[0..4], magic)) return null;
-        return .{ .key = b[4..20].*, .starts = std.mem.readInt(u32, b[20..24], .little) };
-    }
-};
 
 /// `opened`: a new session. The link says Hello then, because its last one did not arrive.
 pub const In = union(enum) { nothing, opened, frame: []const u8 };
 
 pub const Secure = struct {
     net: Net,
-    /// Keeps the bytes of a Paired over a loss of power. False if it cannot.
+    /// Keeps the bytes of the file over a loss of power. False if it cannot.
     save: *const fn ([]const u8) bool,
     clock: *const fn () i64, // microseconds
-    paired: ?Paired = null,
-    opens: u32 = 0, // the handshakes since the start
-    random: [7]u8 = @splat(0), // not necessary: see "Why no nonce comes twice" in the document
+    /// Random bytes for a key. False if there are none yet: then there is no handshake.
+    random: *const fn ([]u8) bool,
+    paired: ?Key = null,
 
-    session: ?struct { send: Sender, receive: Receiver } = null,
+    session: ?struct { send: Sender, receive: Receiver, start: i64 } = null,
     sent_at: i64 = 0,
     heard_at: i64 = 0, // the last frame of the session, or its start
     asked: ?i64 = null, // the first frame with no answer yet
-    opened_at: ?i64 = null,
+    /// The next handshake. `prepare` can make it before it is necessary.
+    opening: ?noise.Opening = null,
+    opened_at: ?i64 = null, // when its Open went
+    wrong: u8 = 0,
     tries: u8 = 0,
+    accepts: noise.Whole(noise.accept_cut) = .{},
+    pairs: noise.Whole(noise.pair_cut) = .{},
     full: bool = false, // `save` failed, so there is no link: the screen tells it
+    no_random: bool = false,
     buf: [max_frame]u8 = undefined,
 
-    /// `file` is what `save` got the last time. The remote uses the key only when the new count of the starts is
-    /// safe. Without that, it has no link.
-    pub fn start(s: *Secure, file: []const u8, random: [7]u8) void {
-        s.random = random;
-        var p = Paired.parse(file) orelse return say("no key yet");
-        p.starts = std.math.add(u32, p.starts, 1) catch return;
-        if (s.keep(p)) s.paired = p;
+    /// `file` is what `save` got the last time.
+    pub fn start(s: *Secure, file: []const u8) void {
+        s.paired = parse(file) orelse return say("no key yet");
     }
     fn say(comptime what: []const u8) void {
         if (!builtin.is_test) @import("sys.zig").print("secure: " ++ what ++ "\n", .{});
-    }
-
-    fn keep(s: *Secure, p: Paired) bool {
-        const kept = s.save(&p.bytes());
-        if (!kept and !s.full) say("cannot write the file with the key, so there is no link");
-        s.full = !kept;
-        return kept;
     }
 
     /// The Net of the link.
@@ -216,39 +193,66 @@ pub const Secure = struct {
         if (frame[0] != pointer_type and frame[0] != tilt_type) { // tally answers all but these
             if (s.asked == null) s.asked = t;
         }
-        if (t - @min(s.sent_at, s.heard_at) >= silence_us) s.session = null;
+        s.endOld(t);
         s.sent_at = t;
         if (s.session) |*x| {
             var b: [max_frame]u8 = undefined;
             s.net.send(s.net.context, x.send.seal(frame, &b));
-        } else if (s.opened_at == null or t - s.opened_at.? >= patience_us) s.open();
+        } else if (s.opened_at == null or t - s.opened_at.? >= again_us) s.open();
     }
     /// A step is due soon.
     pub fn busy(s: *const Secure) bool {
         return s.session != null and s.asked != null and s.tries < max_tries;
     }
     pub fn step(s: *Secure, t: i64) void {
-        if (!s.busy() or t - @max(s.asked.?, s.opened_at orelse s.asked.?) < patience_us) return;
-        s.tries += 1;
-        s.open();
+        s.endOld(t);
+        const x = s.session orelse return;
+        const silent = s.busy() and t - @max(s.asked.?, s.opened_at orelse s.asked.?) >= patience_us;
+        if (silent) s.tries += 1;
+        const old = t - x.start >= renew_us and s.opening != null and (s.opened_at == null or t - s.opened_at.? >= 1_000_000);
+        if (silent or old) s.open();
+    }
+    fn endOld(s: *Secure, t: i64) void {
+        if (t - @min(s.sent_at, s.heard_at) >= silence_us) s.end();
+    }
+    /// Ends the session and erases its keys, so that a person who gets the memory later cannot read a recording.
+    pub fn end(s: *Secure) void {
+        const x = if (s.session) |*x| x else return;
+        s.session = null; // first, because this can write to the bytes too
+        noise.erase(x);
     }
 
-    /// It never comes twice for one key: `starts` is new for each start, and `opens` goes up when a session begins.
-    fn fresh(s: *const Secure, p: Paired) [16]u8 {
-        var b: [16]u8 = undefined;
-        std.mem.writeInt(u32, b[0..4], s.opens, .little);
-        std.mem.writeInt(u32, b[4..8], p.starts, .little);
-        b[8] = wire.version;
-        b[9..].* = s.random;
-        return b;
+    /// Makes the next handshake, which takes about 25 ms. Call it when nobody uses the remote.
+    pub fn prepare(s: *Secure) void {
+        if (s.opening != null) return;
+        // tally does not know the key of zeros, and gives one if this is the cable.
+        const key = s.paired orelse @as(Key, @splat(0));
+        var private: [32]u8 = undefined;
+        defer noise.erase(&private);
+        if (!s.random(&private)) {
+            if (!s.no_random) say("no random numbers yet, so there is no link");
+            s.no_random = true;
+            return;
+        }
+        s.no_random = false;
+        s.opening = .init(&key, &private);
+        s.opened_at = null;
+    }
+    fn forget(s: *Secure) void {
+        s.opened_at = null;
+        const o = if (s.opening) |*o| o else return;
+        s.opening = null;
+        noise.erase(o);
     }
     fn open(s: *Secure) void {
+        s.prepare();
         s.opened_at = s.clock();
-        // tally does not know the key of zeros, and gives one if this is the cable.
-        const p = s.paired orelse Paired{ .key = @splat(0), .starts = 0 };
-        const f = s.fresh(p);
-        const tag = mac(&p.key, kind_open, &.{f});
-        s.net.send(s.net.context, &(.{kind_open} ++ f ++ tag[0..tag_size].*));
+        s.wrong = 0;
+        const o = if (s.opening) |*o| o else return;
+        for (0..noise.open_cut.pieces) |i| {
+            var b: [19]u8 = undefined;
+            s.net.send(s.net.context, noise.open_cut.frame(&o.message, i, &b));
+        }
     }
 
     /// A frame that came. `cable` tells the way: tally gives a key only over the cable, and never over a radio.
@@ -260,28 +264,34 @@ pub const Secure = struct {
             s.heard_at = t;
             return .{ .frame = frame };
         };
-        if (s.asked == null or b.len == 0) return .nothing; // no handshake is on its way
-        if (b[0] == kind_pair and b.len == 17 and cable) s.pair(b[1..17].*);
-        if (b[0] == kind_accept and b.len == max_frame) return s.accept(b[1..17].*, b[17..25], t);
+        if (s.opened_at == null) return .nothing; // no handshake is on its way
+        if (cable) if (s.pairs.add(b)) |key| s.pair(key);
+        if (s.accepts.add(b)) |m| return s.accept(&m, t);
         return .nothing;
     }
     fn pair(s: *Secure, key: Key) void {
-        if (s.paired) |p| if (same(&p.key, &key)) return;
-        const p: Paired = .{ .key = key, .starts = 1 };
-        if (!s.keep(p)) return;
-        s.paired = p;
-        s.opens = 0;
+        if (s.paired) |p| if (same(&p, &key)) return;
+        if (!s.save(&(magic.* ++ key))) {
+            if (!s.full) say("cannot write the file with the key, so there is no link");
+            s.full = true;
+            return;
+        }
+        s.full = false;
+        s.paired = key;
+        s.forget();
         say("paired over the cable");
         s.open();
     }
-    fn accept(s: *Secure, theirs: [16]u8, tag: *const [tag_size]u8, t: i64) In {
-        const p = s.paired orelse return .nothing;
-        const both = [2][16]u8{ s.fresh(p), theirs };
-        if (!same(tag, mac(&p.key, kind_accept, &both)[0..tag_size])) return .nothing;
-        // The count is in use now. At its end, only a start gives new sessions.
-        s.opens = std.math.add(u32, s.opens, 1) catch return .nothing;
-        const keys = mac(&p.key, label_keys, &both);
-        s.session = .{ .send = .{ .key = keys[0..16].* }, .receive = .{ .key = keys[16..32].* } };
+    fn accept(s: *Secure, m: *const [noise.accept_cut.size]u8, t: i64) In {
+        if (s.paired == null or s.opening == null or s.wrong >= max_wrong) return .nothing;
+        var keys = s.opening.?.finish(m) orelse {
+            s.wrong += 1;
+            return .nothing;
+        };
+        defer noise.erase(&keys);
+        s.end();
+        s.forget();
+        s.session = .{ .send = .{ .key = keys.to_tally[0..16].* }, .receive = .{ .key = keys.to_player[0..16].* }, .start = t };
         s.asked = t;
         s.sent_at = t;
         s.heard_at = t;
@@ -319,7 +329,7 @@ test "the vectors of Ascon-AEAD128" {
 test "the same as std.crypto, for random messages" {
     var random = std.Random.DefaultPrng.init(1);
     for (0..2000) |i| {
-        var key: Key = undefined;
+        var key: SealKey = undefined;
         var nonce: [16]u8 = undefined;
         var plain: [64]u8 = undefined;
         for ([_][]u8{ &key, &nonce, &plain }) |b| random.random().bytes(b);
@@ -340,7 +350,7 @@ const Bench = struct {
     var sent: [64][max_frame]u8 = undefined;
     var lens: [64]usize = undefined;
     var count: usize = 0;
-    var flash: [Paired.size]u8 = undefined;
+    var flash: [file_size]u8 = undefined;
     var kept: usize = 0; // bytes in the flash
     var writes: usize = 0;
     var full: bool = false;
@@ -368,6 +378,7 @@ const Bench = struct {
         writes = 0;
         full = false;
         time = 0;
+        dice = .init(1);
     }
     /// The next frame that the remote sent.
     fn take(at: *usize) ?[]const u8 {
@@ -375,11 +386,20 @@ const Bench = struct {
         at.* += 1;
         return sent[at.* - 1][0..lens[at.* - 1]];
     }
-    /// The program starts, with a random number that is always the same.
+    var dice: ?std.Random.DefaultPrng = null; // null: there are no random numbers
+    fn random(b: []u8) bool {
+        if (dice) |*d| d.random().bytes(b);
+        return dice != null;
+    }
+    /// The program starts.
     fn start() Secure {
-        var s: Secure = .{ .net = .{ .context = @ptrCast(&count), .send = Bench.send }, .save = save, .clock = clock };
-        s.start(flash[0..kept], @splat(7));
+        var s: Secure = .{ .net = .{ .context = @ptrCast(&count), .send = Bench.send }, .save = save, .clock = clock, .random = random };
+        s.start(flash[0..kept]);
         return s;
+    }
+    fn pairWith(key: Key) void {
+        _ = save(&(magic.* ++ key));
+        writes = 0;
     }
 };
 
@@ -387,29 +407,41 @@ const Bench = struct {
 const Tally = struct {
     key: Key,
     number: u8 = 0,
+    opens: noise.Whole(noise.open_cut) = .{},
     session: ?struct { send: Sender, receive: Receiver } = null,
 
-    fn accept(y: *Tally, frame: []const u8) ?[max_frame]u8 {
-        if (frame.len != max_frame or frame[0] != kind_open) return null;
-        const theirs = frame[1..17].*;
-        if (!same(frame[17..], mac(&y.key, kind_open, &.{theirs})[0..tag_size])) return null;
+    const Answer = union(enum) { none, stranger, accept: [noise.accept_cut.size]u8 };
+    fn take(y: *Tally, frame: []const u8) Answer {
+        const m = y.opens.add(frame) orelse return .none;
         y.number += 1;
-        const both = [2][16]u8{ theirs, @splat(y.number) };
-        const keys = mac(&y.key, label_keys, &both);
-        y.session = .{ .send = .{ .key = keys[16..32].* }, .receive = .{ .key = keys[0..16].* } };
-        return .{kind_accept} ++ both[1] ++ mac(&y.key, kind_accept, &both)[0..tag_size].*;
+        var out: [noise.accept_cut.size]u8 = undefined;
+        const a = noise.Accepted.init(&y.key, &@splat(y.number), &m, &out) orelse return .stranger;
+        y.session = .{ .send = .{ .key = a.keys.to_player[0..16].* }, .receive = .{ .key = a.keys.to_tally[0..16].* } };
+        return .{ .accept = out };
     }
 };
+/// Gives the frames of an Accept to the remote.
+fn give(s: *Secure, m: *const [noise.accept_cut.size]u8, t: i64) In {
+    var b: [max_frame]u8 = undefined;
+    const first = s.receive(noise.accept_cut.frame(m, 0, &b), false, t);
+    testing.expectEqual(.nothing, first) catch unreachable;
+    return s.receive(noise.accept_cut.frame(m, 1, &b), false, t);
+}
+fn givePair(s: *Secure, key: *const Key, cable: bool, t: i64) void {
+    for (0..2) |i| {
+        var b: [18]u8 = undefined;
+        testing.expectEqual(.nothing, s.receive(noise.pair_cut.frame(key, i, &b), cable, t)) catch unreachable;
+    }
+}
 
 test "the examples of Go: the handshake and the sealed frames" {
     var lines = std.mem.tokenizeScalar(u8, @embedFile("frames.txt"), '\n');
     Bench.reset();
     var at: usize = 0;
     var s = Bench.start();
-    var up: Key = undefined;
-    var down: Key = undefined;
     var seen: usize = 0;
-    var fresh: [2][16]u8 = undefined;
+    var player: Key = undefined;
+    var opened = false;
     while (lines.next()) |line| if (line[0] != '#') {
         seen += 1;
         var it = std.mem.tokenizeScalar(u8, line, ' ');
@@ -425,7 +457,7 @@ test "the examples of Go: the handshake and the sealed frames" {
             const frame = hex(&b, it.next().?);
             var c: [64]u8 = undefined;
             const sealed = hex(&c, it.next().?);
-            const key = if (is(name, "up")) up else down;
+            const key = if (is(name, "up")) s.session.?.send.key else s.session.?.receive.key;
             var from: Sender = .{ .key = key, .next = n };
             var out: [max_frame]u8 = undefined;
             try testing.expectEqualSlices(u8, sealed, from.seal(frame, &out));
@@ -435,27 +467,26 @@ test "the examples of Go: the handshake and the sealed frames" {
             continue;
         }
         const v = hex(&b, it.next().?);
-        if (is(name, "player")) fresh[0] = v[0..16].*;
-        if (is(name, "tally")) fresh[1] = v[0..16].*;
-        if (is(name, "pair")) {
+        if (is(name, "player")) {
+            player = v[0..32].*;
             Secure.send(&s, &.{ 0x01, 1 });
-            _ = Bench.take(&at);
+        }
+        if (is(name, "pair")) {
             try testing.expectEqual(.nothing, s.receive(v, true, 0));
-            // The Open of the example has these values.
-            s.paired.?.starts = std.mem.readInt(u32, fresh[0][4..8], .little);
-            s.opens = std.mem.readInt(u32, fresh[0][0..4], .little);
-            s.random = fresh[0][9..].*;
-            _ = Bench.take(&at);
-            s.open();
+            at = Bench.count;
         }
-        if (is(name, "open")) try testing.expectEqualSlices(u8, v, Bench.take(&at).?);
-        if (is(name, "accept")) {
-            try testing.expectEqual(.opened, s.receive(v, true, 0));
-            up = s.session.?.send.key;
-            down = s.session.?.receive.key;
+        if (is(name, "open")) {
+            if (Bench.take(&at) == null or v[0] == noise.open_cut.kind) { // the Open with the key of the example
+                s.opening = .init(&s.paired.?, &player);
+                at = Bench.count;
+                s.open();
+            } else at -= 1;
+            try testing.expectEqualSlices(u8, v, Bench.take(&at).?);
         }
+        if (is(name, "accept")) opened = s.receive(v, false, 0) == .opened;
     };
-    try testing.expectEqual(21, seen);
+    try testing.expect(opened);
+    try testing.expectEqual(25, seen);
 }
 
 const hello = [_]u8{ 0x01, 1, 2, 3 };
@@ -474,35 +505,32 @@ fn talk(s: *Secure, y: *Tally, at: *usize, cable: bool, t: i64) bool {
                 return true;
             }
         }
-        if (y.accept(f)) |a| {
-            if (s.receive(&a, cable, t) == .opened) Secure.send(s, &hello);
-        } else if (f[0] == kind_open) {
-            var p: [17]u8 = .{kind_pair} ++ y.key;
-            _ = s.receive(&p, cable, t);
+        switch (y.take(f)) {
+            .none => {},
+            .accept => |a| if (give(s, &a, t) == .opened) Secure.send(s, &hello),
+            .stranger => givePair(s, &y.key, cable, t),
         }
     }
     return false;
 }
 
-test "pairs over the cable, and each start writes the flash once" {
+test "pairs over the cable, and only that writes the flash" {
     Bench.reset();
     var at: usize = 0;
     var y: Tally = .{ .key = @splat(5) };
     var s = Bench.start();
     try testing.expect(talk(&s, &y, &at, true, 0));
     // Open, Open with the key, Hello
-    try testing.expectEqual(3, Bench.count);
-    try testing.expectEqual(1, Bench.writes);
+    try testing.expectEqual(3 + 3 + 1, Bench.count);
     s = Bench.start();
-    try testing.expectEqual(2, s.paired.?.starts);
     try testing.expect(talk(&s, &y, &at, true, 0));
-    try testing.expectEqual(5, Bench.count);
+    try testing.expectEqual(7 + 4, Bench.count);
     // The session goes on, but not after a silence.
     try testing.expect(talk(&s, &y, &at, true, 1_000_000));
-    try testing.expectEqual(6, Bench.count);
+    try testing.expectEqual(11 + 1, Bench.count);
     try testing.expect(talk(&s, &y, &at, true, 3_600_000_000));
-    try testing.expectEqual(8, Bench.count);
-    try testing.expectEqual(2, Bench.writes);
+    try testing.expectEqual(12 + 4, Bench.count);
+    try testing.expectEqual(1, Bench.writes);
 }
 test "a radio gives no key, and a wrong key has no session" {
     Bench.reset();
@@ -510,39 +538,40 @@ test "a radio gives no key, and a wrong key has no session" {
     var y: Tally = .{ .key = @splat(5) };
     var s = Bench.start();
     try testing.expect(!talk(&s, &y, &at, false, 0));
-    try testing.expectEqual(.nothing, s.receive(&(.{kind_pair} ++ y.key), false, 0));
+    givePair(&s, &y.key, false, 0);
     try testing.expectEqual(null, s.paired);
-    _ = Bench.save(&(Paired{ .key = @splat(6), .starts = 1 }).bytes());
+    Bench.pairWith(@splat(6));
     s = Bench.start();
     try testing.expect(!talk(&s, &y, &at, false, 0));
     try testing.expectEqual(null, s.session);
 }
-test "without its count in the flash, the key is not used" {
+test "without random numbers, or a place for the key, there is no link" {
     Bench.reset();
     var at: usize = 0;
     var y: Tally = .{ .key = @splat(5) };
-    _ = Bench.save(&(Paired{ .key = y.key, .starts = 1 }).bytes());
     Bench.full = true;
     var s = Bench.start();
-    try testing.expectEqual(null, s.paired);
     try testing.expect(!talk(&s, &y, &at, true, 0));
-    try testing.expectEqual(null, s.session);
+    try testing.expect(s.full and s.paired == null and s.session == null);
     Bench.full = false;
+    try testing.expect(talk(&s, &y, &at, true, again_us));
+    try testing.expect(!s.full);
+    Bench.dice = null;
     s = Bench.start();
-    try testing.expect(talk(&s, &y, &at, true, 0));
-    // The last count: no session after it.
-    _ = Bench.save(&(Paired{ .key = y.key, .starts = std.math.maxInt(u32) }).bytes());
-    s = Bench.start();
-    try testing.expectEqual(null, s.paired);
+    at = Bench.count;
+    try testing.expect(!talk(&s, &y, &at, true, 0));
+    try testing.expectEqual(at, Bench.count); // nothing went
+    Bench.dice = .init(2);
+    try testing.expect(talk(&s, &y, &at, true, again_us));
 }
-test "tally starts again: a handshake after 40 ms, and the last session lives until then" {
+test "tally starts again: a handshake after 200 ms, and the last session lives until then" {
     Bench.reset();
     var at: usize = 0;
     var y: Tally = .{ .key = @splat(5) };
-    _ = Bench.save(&(Paired{ .key = y.key, .starts = 1 }).bytes());
+    Bench.pairWith(y.key);
     var s = Bench.start();
     try testing.expect(talk(&s, &y, &at, true, 0));
-    const old = y;
+    var old = y;
     y.session = null;
     const t = 1_000_000;
     try testing.expect(!talk(&s, &y, &at, true, t));
@@ -551,31 +580,85 @@ test "tally starts again: a handshake after 40 ms, and the last session lives un
     try testing.expectEqual(null, Bench.take(&at));
     Bench.time = t + patience_us;
     s.step(Bench.time);
-    const open = Bench.take(&at).?;
-    var a = y.accept(open).?;
-    // A frame of the last session comes: there is no need of the new one. The next Open is the same.
+    var open: [3][19]u8 = undefined;
+    var a: [noise.accept_cut.size]u8 = undefined;
+    for (&open) |*o| {
+        const f = Bench.take(&at).?;
+        @memcpy(o[0..f.len], f);
+        switch (y.take(f)) {
+            .accept => |x| a = x,
+            else => {},
+        }
+    }
+    // A frame of the last session still comes.
     var b: [max_frame]u8 = undefined;
-    var from = old.session.?.send;
-    try testing.expect(s.receive(from.seal(&.{ 0x83, 9, 1 }, &b), false, t + 50_000) == .frame);
-    try testing.expectEqual(.nothing, s.receive(&a, false, t + 50_000));
-    // Only so many tries for one frame.
-    Bench.time = t + 60_000;
+    try testing.expect(s.receive(old.session.?.send.seal(&.{ 0x83, 9, 1 }, &b), false, Bench.time) == .frame);
+    // Only so many tries for one frame, and each one is the same.
     Secure.send(&s, &hello);
+    at = Bench.count;
     for (0..100) |_| {
         Bench.time += 10_000;
         s.step(Bench.time);
     }
-    at += 1; // the Hello
-    for (0..max_tries) |_| try testing.expectEqualSlices(u8, open, Bench.take(&at).?);
+    for (0..max_tries) |_| for (&open) |*o| {
+        const f = Bench.take(&at).?;
+        try testing.expectEqualSlices(u8, o[0..f.len], f);
+    };
     try testing.expectEqual(null, Bench.take(&at));
-    // An Accept with one wrong bit, the right one, and the right one again.
-    for (0..a.len * 8) |bit| {
-        a[bit / 8] ^= @as(u8, 1) << @intCast(bit % 8);
-        try testing.expectEqual(.nothing, s.receive(&a, false, t));
-        a[bit / 8] ^= @as(u8, 1) << @intCast(bit % 8);
+    // Wrong answers cost only so much time, and the next Open takes the right one.
+    var bad = a;
+    bad[40] ^= 1;
+    for (0..max_wrong) |_| try testing.expectEqual(.nothing, give(&s, &bad, Bench.time));
+    try testing.expectEqual(.nothing, give(&s, &a, Bench.time));
+    s.open();
+    try testing.expectEqual(.opened, give(&s, &a, Bench.time));
+    try testing.expectEqual(.nothing, give(&s, &a, Bench.time));
+}
+test "a long session gets new keys, and nothing stays of an old one" {
+    Bench.reset();
+    var at: usize = 0;
+    var y: Tally = .{ .key = @splat(5) };
+    Bench.pairWith(y.key);
+    var s = Bench.start();
+    try testing.expect(talk(&s, &y, &at, true, 0));
+    const first = s.session.?.send.key;
+    var t: i64 = 0;
+    while (t < renew_us - 1_000_000) {
+        t += 1_000_000;
+        try testing.expect(talk(&s, &y, &at, true, t));
+        Bench.count = 0;
+        at = 0;
     }
-    try testing.expectEqual(.opened, s.receive(&a, false, t));
-    try testing.expectEqual(.nothing, s.receive(&a, false, t));
+    try testing.expectEqual(first, s.session.?.send.key);
+    for (0..2) |_| { // it does not start before somebody has the time for `prepare`
+        t += 1_000_000;
+        try testing.expect(talk(&s, &y, &at, true, t));
+    }
+    try testing.expectEqual(first, s.session.?.send.key);
+    s.prepare();
+    const private = &s.opening.?.private;
+    t += 1_000_000;
+    try testing.expect(talk(&s, &y, &at, true, t));
+    try testing.expect(!std.mem.eql(u8, &first, &s.session.?.send.key));
+    try testing.expectEqual(null, s.opening);
+    try testing.expectEqual([1]u8{0} ** 32, private.*);
+    const key = &s.session.?.send.key;
+    s.step(t + silence_us);
+    try testing.expectEqual(null, s.session);
+    try testing.expectEqual([1]u8{0} ** 16, key.*);
+}
+test "a message that is not sealed does nothing, and an update is one" {
+    Bench.reset();
+    var at: usize = 0;
+    var y: Tally = .{ .key = @splat(5) };
+    Bench.pairWith(y.key);
+    var s = Bench.start();
+    for (0..2) |i| {
+        for ([_]u8{ 0x81, 0x82, 0x83, 0x84, 0xc1, 0xc2 }) |kind| for (1..max_frame + 1) |size| for ([_]bool{ false, true }) |cable| {
+            try testing.expectEqual(.nothing, s.receive((&([1]u8{kind} ** max_frame))[0..size], cable, 0));
+        };
+        if (i == 0) try testing.expect(talk(&s, &y, &at, true, 0));
+    }
 }
 test "frames that are changed, repeated, late or cut" {
     var from: Sender = .{ .key = @splat(3) };
@@ -605,15 +688,18 @@ test "a tally that accepts and never answers gets few handshakes" {
     Bench.reset();
     var at: usize = 0;
     var y: Tally = .{ .key = @splat(5) };
-    _ = Bench.save(&(Paired{ .key = y.key, .starts = 1 }).bytes());
+    Bench.pairWith(y.key);
     var s = Bench.start();
     var opens: usize = 0;
     while (Bench.time < 60_000_000) : (Bench.time += 10_000) {
         s.step(Bench.time);
         if (@mod(Bench.time, 1_000_000) == 0) Secure.send(&s, &hello); // as the link
-        while (Bench.take(&at)) |f| if (f[0] == kind_open) {
-            opens += 1;
-            if (s.receive(&y.accept(f).?, false, Bench.time) == .opened) Secure.send(&s, &hello);
+        while (Bench.take(&at)) |f| switch (y.take(f)) {
+            .accept => |a| {
+                opens += 1;
+                if (give(&s, &a, Bench.time) == .opened) Secure.send(&s, &hello);
+            },
+            else => {},
         };
         Bench.count = 0;
         at = 0;
@@ -625,7 +711,7 @@ test "wrong bytes never panic, and open nothing" {
     Bench.reset();
     var at: usize = 0;
     var y: Tally = .{ .key = @splat(5) };
-    _ = Bench.save(&(Paired{ .key = y.key, .starts = 1 }).bytes());
+    Bench.pairWith(y.key);
     var s = Bench.start();
     try testing.expect(talk(&s, &y, &at, true, 0));
     var random = std.Random.DefaultPrng.init(1);
@@ -633,10 +719,10 @@ test "wrong bytes never panic, and open nothing" {
     for (0..200_000) |n| {
         var b: [40]u8 = undefined;
         r.bytes(&b);
-        if (r.boolean()) b[0] = ([_]u8{ kind_open, kind_accept, kind_pair, form_message, form_part })[r.uintLessThan(usize, 5)];
-        s.asked = 0;
-        const t: i64 = @intCast(n * 1000);
-        try testing.expectEqual(.nothing, s.receive(b[0..r.uintAtMost(usize, b.len)], false, t));
-        _ = Paired.parse(b[0..r.uintAtMost(usize, b.len)]);
+        if (r.boolean()) b[0] = ([_]u8{ 0x28, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, form_message, form_part })[r.uintLessThan(usize, 8)];
+        if (n % 20_000 == 0) s.open();
+        const size = if (r.boolean()) max_frame else r.uintAtMost(usize, b.len);
+        try testing.expectEqual(.nothing, s.receive(b[0..size], false, 1000));
+        _ = parse(b[0..r.uintAtMost(usize, b.len)]);
     }
 }

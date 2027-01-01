@@ -16,7 +16,7 @@ func onRadio(t *testing.T) (*attacked, func(wire.Message) []byte) {
 	key := secure.Key{9}
 	a := newAttacked(t, &playertest.Memory{Key: &key})
 	a.age = link.RadioMaxAge
-	return a, a.session(t, key, fresh(1, 0))
+	return a, a.session(t, key)
 }
 
 func (a *attacked) ms() uint16 { return uint16(a.clk.Now().UnixMilli()) }

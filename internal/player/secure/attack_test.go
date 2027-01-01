@@ -1,9 +1,7 @@
 package secure_test
 
 import (
-	"encoding/binary"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -55,24 +53,31 @@ func (a *attacked) put(cable string, frames ...[]byte) [][]byte {
 	return a.sent
 }
 
-// open gives the start value of a player.
-func fresh(starts, opens uint32) (b [16]byte) {
-	binary.LittleEndian.PutUint64(b[:], uint64(starts)<<32|uint64(opens))
-	b[8] = wire.Version
-	return b
+func (a *attacked) session(t *testing.T, key secure.Key) func(wire.Message) []byte {
+	return a.sessionAs(t, key, wire.Version)
 }
 
-func (a *attacked) session(t *testing.T, key secure.Key, f [16]byte) func(wire.Message) []byte {
+func (a *attacked) sessionAs(t *testing.T, key secure.Key, version byte) func(wire.Message) []byte {
 	t.Helper()
-	sent := a.put("", secure.Open(key, f))
-	if len(sent) != 1 {
-		t.Fatalf("answers % x, log %q", sent, a.logs)
+	o := secure.OpenAs(key, version)
+	for _, b := range a.put("", o.Frames...) {
+		if up, _, ok := o.Accepted(b); ok {
+			return func(m wire.Message) []byte { return up.Seal(wire.Encode(7, m)) }
+		}
 	}
-	up, _, ok := secure.Accepted(key, f, sent[0])
-	if !ok {
-		t.Fatal("no session")
+	t.Fatalf("no session, log %q", a.logs)
+	return nil
+}
+
+// paired gives the key in the frames.
+func paired(frames [][]byte) (key secure.Key, ok bool) {
+	p := secure.NewPairing()
+	for _, b := range frames {
+		if k, whole := p.Paired(b); whole {
+			key, ok = k, true
+		}
 	}
-	return func(m wire.Message) []byte { return up.Seal(wire.Encode(7, m)) }
+	return key, ok
 }
 
 func (a *attacked) keys() (codes []uint16) {
@@ -94,7 +99,7 @@ func TestHeldFrames(t *testing.T) {
 	}{{100 * time.Millisecond, 5}, {600 * time.Millisecond, 0}, {2900 * time.Millisecond, 0}, {3 * time.Hour, 0}} {
 		for _, first := range []bool{true, false} { // the first Hello of the session arrives, or it is held too
 			a := newAttacked(t, &playertest.Memory{Key: &key})
-			seal := a.session(t, key, fresh(1, 0))
+			seal := a.session(t, key)
 			hello := func(first byte) []byte {
 				return seal(wire.Hello{Version: wire.Version, First: first, Millis: uint16(a.clk.Now().UnixMilli())})
 			}
@@ -125,7 +130,7 @@ func TestClocksDrift(t *testing.T) {
 	key := secure.Key{9}
 	for _, ppm := range []int64{-300, 300} {
 		a := newAttacked(t, &playertest.Memory{Key: &key})
-		seal := a.session(t, key, fresh(1, 0))
+		seal := a.session(t, key)
 		millis := func() uint16 { ms := a.clk.Now().UnixMilli(); return uint16(ms + ms*ppm/1e6) }
 		count := 0
 		for i := range 4 * 3600 {
@@ -148,19 +153,20 @@ func TestClocksDrift(t *testing.T) {
 // ten seconds, and nobody else gets the same one.
 func TestNewKeys(t *testing.T) {
 	a := newAttacked(t, &playertest.Memory{})
-	wrong := secure.Open(secure.Key{}, fresh(0, 0))
+	wrong := secure.Open(secure.Key{}).Frames
 	keys := map[string]time.Duration{}
 	for at := time.Duration(0); at < 3*time.Minute; at += 200 * time.Millisecond {
-		if sent := a.put("the spy", wrong); len(sent) > 0 {
+		if sent := a.put("the spy", wrong...); len(sent) > 0 {
 			if at%time.Minute >= 10*time.Second {
 				t.Fatalf("a key after %v", at)
 			}
-			keys[string(sent[0])] = at
+			key, _ := paired(sent)
+			keys[string(key[:])] = at
 		}
-		if sent := a.put("the remote", wrong); len(sent) > 0 {
+		if sent := a.put("the remote", wrong...); len(sent) > 0 {
 			t.Fatalf("two players get a key at %v", at)
 		}
-		if sent := a.put("", wrong); len(sent) > 0 {
+		if sent := a.put("", wrong...); len(sent) > 0 {
 			t.Fatal("a radio gets a key")
 		}
 		a.clk.Advance(200 * time.Millisecond)
@@ -170,12 +176,12 @@ func TestNewKeys(t *testing.T) {
 	}
 	// The key of one player does not work for another one, nor too late.
 	a.clk.Advance(time.Minute)
-	key, ok := secure.Paired(a.put("the remote", wrong)[0])
-	right := secure.Open(key, fresh(1, 0))
-	if sent := a.put("the spy", right); !ok || len(sent) > 0 {
+	key, ok := paired(a.put("the remote", wrong...))
+	right := secure.Open(key).Frames
+	if sent := a.put("the spy", right...); !ok || len(sent) > 0 {
 		t.Error("another player uses the key")
 	}
-	if sent := a.put("the remote", right); len(sent) != 1 {
+	if sent := a.put("the remote", right...); len(sent) != 2 {
 		t.Error("the player cannot use its key")
 	}
 }
@@ -184,10 +190,10 @@ func TestNewKeys(t *testing.T) {
 func TestLogIsBounded(t *testing.T) {
 	a := newAttacked(t, &playertest.Memory{Fail: fmt.Errorf("no space")})
 	a.logs = nil
-	for i := range uint32(500) {
-		key, ok := secure.Paired(append(a.put("x", secure.Open(secure.Key{}, fresh(0, 0))), nil)[0])
+	for range 500 {
+		key, ok := paired(a.put("x", secure.Open(secure.Key{}).Frames...))
 		if ok {
-			a.put("x", secure.Open(key, fresh(1, i)))
+			a.put("x", secure.Open(key).Frames...)
 		}
 		a.clk.Advance(time.Second)
 	}
@@ -196,24 +202,32 @@ func TestLogIsBounded(t *testing.T) {
 	}
 }
 
-// The remote has an old copy of its file: its count of the starts goes
-// back. The cable gives a new key, and a radio only tells it.
-func TestCountGoesBack(t *testing.T) {
+// Somebody repeats the Open of an old session, also in the middle of a new
+// handshake.
+func TestOldOpenAgain(t *testing.T) {
 	key := secure.Key{9}
-	store := &playertest.Memory{Key: &key}
-	a := newAttacked(t, store)
-	a.session(t, key, fresh(9, 0))
-	for i := range uint32(20) {
-		if sent := a.put("", secure.Open(key, fresh(3, i))); len(sent) > 0 {
-			t.Fatal("an answer to an old count")
+	a := newAttacked(t, &playertest.Memory{Key: &key})
+	var old [][]byte
+	for i := range byte(20) {
+		o := secure.Open(key)
+		var seal func(wire.Message) []byte
+		for _, b := range a.put("", o.Frames...) {
+			if up, _, ok := o.Accepted(b); ok {
+				seal = func(m wire.Message) []byte { return up.Seal(wire.Encode(7, m)) }
+			}
 		}
+		if seal == nil {
+			t.Fatal("no session")
+		}
+		if sent := a.put("", old...); len(sent) != 0 {
+			t.Errorf("tally answers an old Open: % x", sent)
+		}
+		a.put("", seal(wire.Hello{Version: wire.Version, First: i + 1}), seal(wire.Event{Seq: i + 1, Kind: wire.KeyPress, Code: uint16(i)}))
+		old = append(old, o.Frames...)
+		a.clk.Advance(time.Millisecond)
 	}
-	if len(a.logs) != 1 {
-		t.Errorf("log %q", a.logs)
-	}
-	sent := a.put("x", secure.Open(key, fresh(3, 20)))
-	if got, ok := secure.Paired(slices.Concat(sent...)); !ok || got == key {
-		t.Errorf("no new key: % x", sent)
+	if got := a.keys(); len(got) != 20 || len(a.logs) != 0 {
+		t.Errorf("%v act, log %q", got, a.logs)
 	}
 }
 
@@ -221,9 +235,7 @@ func TestCountGoesBack(t *testing.T) {
 func TestOtherVersion(t *testing.T) {
 	key := secure.Key{9}
 	a := newAttacked(t, &playertest.Memory{Key: &key})
-	f := fresh(1, 0)
-	f[8]++
-	send := a.session(t, key, f)
+	send := a.sessionAs(t, key, wire.Version+1)
 	for range 3 {
 		if sent := a.put("", send(wire.Hello{Version: wire.Version}), send(wire.Event{Seq: 1, Kind: wire.KeyPress, Code: 1})); len(sent) > 0 || len(a.outs) > 0 {
 			t.Errorf("answers % x, outputs %+v", sent, a.outs)
@@ -239,7 +251,7 @@ func TestOtherVersion(t *testing.T) {
 		t.Errorf("log %q", a.logs)
 	}
 	// The program of this version comes, in a new session.
-	send = a.session(t, key, fresh(2, 0))
+	send = a.session(t, key)
 	a.put("", send(wire.Hello{Version: wire.Version}))
 	if len(a.outs) != 1 {
 		t.Errorf("outputs %+v", a.outs)
@@ -251,7 +263,7 @@ func TestOtherVersion(t *testing.T) {
 func TestDrip(t *testing.T) {
 	key := secure.Key{9}
 	a := newAttacked(t, &playertest.Memory{Key: &key})
-	seal := a.session(t, key, fresh(1, 0))
+	seal := a.session(t, key)
 	for i := range 60 {
 		millis := uint16(i * 1000)
 		a.put("", seal(wire.Hello{Version: wire.Version, First: byte(i + 1), Millis: millis}),
