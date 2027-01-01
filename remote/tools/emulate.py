@@ -624,7 +624,7 @@ def keyboard(t, r):
 
 def pad(t, r):
     b = t.blocks
-    page = b.page(9, "title-trackpad", [("pad", 0, 0, 32, PAD, None)])  # with strips of 32 px
+    page = b.page(9, "title-trackpad", [("pad", 0, 0, 28, PAD, None)], 320, 0)  # with edges of 28 px that scroll
     t.show(b.book([page], [(EXIT, SHORT, 0, 0, 0, 0)]))
     r.wait(t.shown)
     r.wait(lambda: t.pointers)
@@ -642,7 +642,7 @@ def pad(t, r):
     r.key(DOWN)
     r.wait(lambda: t.pointers[-1][6] == -1)
     at = t.pointers[-1][4:6]
-    for x, y, dx, dy, want in (700, 200, 0, 20, (1, 0)), (200, 700, 20, 0, (1, -2)):  # the page follows the finger
+    for x, y, dx, dy, want in (700, 200, 0, 20, (1, 0)), (200, 960, 20, 0, (1, -2)):  # the page follows the finger
         r.raw(x, y, (3, 24, 50))
         for n in range(1, 7):
             time.sleep(0.013)

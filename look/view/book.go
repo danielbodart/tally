@@ -30,8 +30,8 @@ type Page struct {
 	// Top is the place in px to scroll to, while the person did not scroll the
 	// page.
 	Top int
-	// Pad makes the page a trackpad: a pad, with a short help under it. It
-	// has no Items.
+	// Pad makes the page a trackpad: a pad on the whole screen, with a short
+	// help in it. It has no Items, and no Title.
 	Pad bool
 	// Gamepad makes the page a gamepad. The surface tells where the finger is,
 	// and how a person holds it: sideways, with its top to the left. The page

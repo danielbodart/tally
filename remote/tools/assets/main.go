@@ -222,7 +222,7 @@ func testFaces(r render.Renderer, ras *raster.Rasterizer) []byte {
 	for _, s := range []string{"Sources", "Sky", "Trackpad", "Keyboard"} {
 		add("title-"+strings.ToLower(s), player.TitleSVG(dim, s), view.BookWidth, view.TitleHeight)
 	}
-	add("pad", player.PadSVG(), view.BookWidth, view.BookWidth)
+	add("pad", player.PadSVG(), view.BookWidth, view.BookHeight)
 	for c := 'A'; c <= 'Z'; c++ {
 		s := string(c)
 		add("key-"+s, svg(rect(0, 0, 56, 56, 8, panel)+text(20, 38, 30, 600, word, s)), 56, 56)

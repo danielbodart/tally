@@ -359,8 +359,8 @@ With no `theme.strip.progress`, it shows only a press that failed, as the strip 
 ### The trackpad and the swipe
 
 The trackpad uses a slide in each direction to move the pointer. So a swipe in its middle cannot leave it.
-The prototype has two ways out: a swipe that starts on the lowest 44 pixels, on the title of the page, and the Exit key.
-Dan did not confirm this yet.
+The pad has the whole screen. Exit and Back close it.
+A thin line shows the right and the lower edge, which scroll. Each edge is 28 px wide for a finger.
 
 The gestures of the trackpad:
 

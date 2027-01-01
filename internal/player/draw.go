@@ -139,8 +139,8 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 	if v.Title != "" {
 		p.Title = d.face(where+", title", d.title(v.Title), blocks)
 	}
-	if v.Gamepad || v.Sideways {
-		p.Bar = 0
+	if v.Pad || v.Gamepad || v.Sideways {
+		p.Bar, p.Title = 0, 0
 	}
 	put := func(i wire.Item, h int) {
 		if i.Face != 0 {
@@ -149,8 +149,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 		}
 	}
 	if v.Pad {
-		put(wire.Item{Face: d.face(where+", pad", trackpad(), blocks), Motion: wire.Pad, Ring: padEdge}, padSize)
-		put(wire.Item{Face: d.face(where+", hints", d.hints(padHints, view.BookWidth, hintsH), blocks), Y: padSize}, hintsH)
+		put(wire.Item{Face: d.face(where+", pad", d.trackpad(), blocks), Motion: wire.Pad, Ring: padEdge}, view.BookHeight)
 		return p
 	}
 	for n, i := range v.Items {
@@ -182,7 +181,7 @@ func (d *drawer) item(where string, v view.Item, on view.Page, blocks link.Block
 	var still drawing // nothing else of it moves
 	switch {
 	case v.Stick == view.ThumbStick:
-		still = svg(v.W, v.H, pad(0, 0, v.W)+dotted(float64(v.W)/2, float64(v.H)/2, float64(v.Reach)))
+		still = svg(v.W, v.H, pad(0, 0, v.W, v.W, v.W)+dotted(float64(v.W)/2, float64(v.H)/2, float64(v.Reach)))
 	case v.Stick != 0:
 		still = svg(v.W, v.H, bar(0, 0, v.W, v.H))
 	case len(v.Hints) > 0:

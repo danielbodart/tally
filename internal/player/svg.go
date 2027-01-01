@@ -26,11 +26,11 @@ const (
 	buttonText = 0.66
 	weight     = 600
 
-	padSize, hintsH = view.BookWidth, view.BookHeight - view.TitleHeight - view.BookWidth
-	padRadius       = 14.0
-	padColor        = theme.Ground
-	dotColor        = "#33363C"
-	knobColor       = "#4A4D54"
+	hintsH    = 54
+	padRadius = 14.0
+	padColor  = theme.Ground
+	dotColor  = "#33363C"
+	knobColor = "#4A4D54"
 )
 
 func n(v float64) string { return jsfmt.N(v) }
@@ -160,17 +160,20 @@ func (d *drawer) quiet() string {
 	return idle.Sub
 }
 
-// pad draws a square pad with a grid of points.
-func pad(x, y, size int) string {
+// pad draws a pad with a grid of points, which ends above low.
+func pad(x, y, w, h, low int) string {
 	const step = 24
-	s, px, py := float64(size), float64(x), float64(y)
-	body := rect(px+inset, py+inset, s-2*inset, s-2*inset, padRadius, fill(padColor))
-	first := math.Mod(s/2, step)
-	if first < step/2 {
-		first += step
+	px, py, pw, ph := float64(x), float64(y), float64(w), float64(h)
+	body := rect(px+inset, py+inset, pw-2*inset, ph-2*inset, padRadius, fill(padColor))
+	first := func(size float64) float64 {
+		f := math.Mod(size/2, step)
+		if f < step/2 {
+			f += step
+		}
+		return f
 	}
-	for y := first; y <= s-step/2; y += step {
-		for x := first; x <= s-step/2; x += step {
+	for y := first(ph); y <= min(ph-step/2, float64(low)); y += step {
+		for x := first(pw); x <= pw-step/2; x += step {
 			body += rect(px+x-1, py+y-1, 2, 2, 1, fill(dotColor))
 		}
 	}
@@ -194,25 +197,27 @@ func dotted(x, y, r float64) string {
 	return body
 }
 
-// The strips that scroll are at the right and at the bottom of a trackpad.
-// They take a finger a little before their picture begins.
-const padStrip, padEdge = 24, 32
+// The right and the lower edge of a trackpad scroll. padEdge is how wide they
+// are for a finger. The picture has only a thin line there.
+const padEdge, padLine = 28, 3
 
-func trackpad() drawing {
-	const size = padSize - padStrip - 4
-	mark := func(points string) string {
-		return `<path d="` + points + `" stroke="` + knobColor + `" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
-	}
-	const at, far = padSize - padStrip, size - 16
-	c := n(float64(at) + padStrip/2)
-	e := n(float64(far))
-	return svg(padSize, padSize, pad(0, 0, size)+bar(at, 0, padStrip, size)+bar(0, at, size, padStrip)+
-		mark("M"+n(float64(at)+7)+" 21L"+c+" 16L"+n(float64(at)+17)+" 21")+mark("M"+n(float64(at)+7)+" "+n(far-5)+"L"+c+" "+e+"L"+n(float64(at)+17)+" "+n(far-5))+
-		mark("M21 "+n(float64(at)+7)+"L16 "+c+"L21 "+n(float64(at)+17))+mark("M"+n(far-5)+" "+n(float64(at)+7)+"L"+e+" "+c+"L"+n(far-5)+" "+n(float64(at)+17)))
+// trackpad draws a pad on the whole screen, with a short help in it.
+func (d *drawer) trackpad() drawing {
+	const at = view.BookHeight - padEdge - hintsH
+	help := d.hints(padHints, view.BookWidth, hintsH).svg
+	i, j := strings.Index(help, ">")+1, strings.LastIndex(help, "</svg>")
+	return svg(view.BookWidth, view.BookHeight, padBody(at)+`<g transform="matrix(1 0 0 1 0 `+n(at)+`)">`+help[i:j]+`</g>`)
 }
 
-// PadSVG gives the picture of a trackpad.
-func PadSVG() string { return trackpad().svg }
+// padBody is a trackpad with no help. The points end above low.
+func padBody(low int) string {
+	const w, h, from = view.BookWidth, view.BookHeight, 28
+	return pad(0, 0, w, h, low) + rect(w-padLine-4, from, padLine, h-2*from, padLine/2.0, fill(knobColor)) +
+		rect(from, h-padLine-4, w-2*from, padLine, padLine/2.0, fill(knobColor))
+}
+
+// PadSVG gives the picture of a trackpad with no help.
+func PadSVG() string { return svg(view.BookWidth, view.BookHeight, padBody(view.BookHeight)).svg }
 
 var padHints = []view.Hint{{Key: "Tap", Does: "left"}, {Key: "Hold", Does: "right"}, {Key: "Edges", Does: "scroll"}}
 

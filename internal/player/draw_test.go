@@ -238,7 +238,7 @@ func TestPages(t *testing.T) {
 		t.Errorf("name %d of the page id", name)
 	}
 	p, _ = r.one(view.Page{Name: 2, Title: "Trackpad", Pad: true})
-	if len(p.Items) != 2 || p.Items[0].Motion != wire.Pad || p.Items[0].Ring != padEdge || p.Items[1].Y != 240 || p.Height != 294 {
+	if len(p.Items) != 1 || p.Items[0].Motion != wire.Pad || p.Items[0].Ring != padEdge || p.Height != view.BookHeight || p.Bar != 0 || p.Title != 0 {
 		t.Errorf("trackpad %+v", p)
 	}
 	p, _ = r.one(view.Page{Name: 2, Title: "Gamepad", Gamepad: true, Items: []view.Item{{X: 20, Y: 10, W: 100, H: 100, Stick: view.ThumbStick, Reach: 31}, {X: 120, Y: 10, W: 20, H: 100, Stick: view.TiltY, Reach: 39},
