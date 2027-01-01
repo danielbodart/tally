@@ -834,7 +834,7 @@ After stage 2, the screen can stay on the Harmony logo. That is not a fault.
 | Problem | What to do |
 |---|---|
 | The program ends or hangs | The starter starts it again. If you started it from RAM, restart the remote |
-| Linux runs, but the screen does not react | Hold Off for about 8 s |
+| Linux runs, but the screen does not react | Hold Off for about 8 s. If the remote stays off, press Off again. See [Off](#off) |
 | The new kernel does not answer after the install | The next restart starts the stock kernel. No action |
 | A cut write of the kernel | The bootloader starts the second kernel. Run the install again |
 | You want the stock system | `tools/rollback_remote_kernel6.py --backup DIR`, or `--kernel2` |
@@ -944,12 +944,19 @@ Connect the remote with a cable that also gives power. The remote must have the 
 
 After a rollback, tally does not send the version that you left. It sends the next one.
 
+#### Off
+
+Without the cable, hold Off for about 8 s. The remote goes off. Press Off to start it again. The start takes about 12 s, with a dark screen.
+Dan tested this one time. The program starts from flash, and the key of the link stays.
+The kernel driver asks for a restart there (`harmony_msp430.c`, `msp430_power_hold`), not for an off. We do not know why the remote stays off.
+With the cable in, this is not tested.
+
 #### When the remote does not come back
 
 1. Wait five minutes. A version that fails has some tries, and then the other version starts.
 2. Try SSH: `ssh root@192.168.2.1`. If it answers, read `./run harmony status` and `/tmp/tally/log`. Then roll back or install another version.
 3. If SSH does not answer, make sure that the cable carries data and power.
-4. Hold Off for about 8 s. The remote restarts, and SSH works before the program starts.
+4. Hold Off for about 8 s. If the remote stays off, press Off again. SSH works before the program starts.
 5. To stop all starts of tally, run this on the remote in that time: `touch /mnt/data/kernel6/ui-upgrade-pending; sync; reboot`.
 
 ### Updates over the link
