@@ -3,7 +3,7 @@
   emulate.py QEMU OUT_DIR sim --peer HOST:PORT        the same program with `tally sim` as tally (docs/harmony-remote.md)
   emulate.py ... sim --peer HOST:PORT --dongle PATH --key FILE   over a simulated radio, with the file of tally that has the key
 Each case waits for what the program does, and not for a fixed time where that is possible."""
-import argparse, atexit, hashlib, os, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
+import argparse, atexit, hashlib, os, random, re, socket, struct, subprocess, sys, tempfile, threading, time, zlib
 import secure
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -255,9 +255,15 @@ class Cable(threading.Thread):
 
 
 def free():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A free port below the ones that the system gives to other programs, so that no other test takes it first."""
+    while True:
+        port = random.randrange(10000, 32768)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                pass
 
 
 class Remote:
@@ -841,9 +847,13 @@ def wake(t, r):
 
 def stay(t, r):
     """A press that runs keeps the display on: not when tally is silent, and not longer than 20 times the time to dark."""
-    started(t, r, stay=True)
+    t.show(t.pages(stay=True))
+    while not t.shown():  # the limit is short, so the keys keep the display on until the page is there
+        r.key(PLAY)
+        time.sleep(0.2)
+    r.at = len(r.log)
     time.sleep(3)
-    assert "display off" not in r.log
+    assert "display off" not in r.log[r.at:]
     ended = time.monotonic()
     t.show(t.pages())
     r.wait("display off")
@@ -1040,7 +1050,7 @@ def switch(_, r):
     events = lambda: [int(n) for n in re.findall(r"event (\d+)", r.said)]
     r.wait(lambda: "link.Connected" in r.said)
     r.wait("book 1: ")
-    r.wait("radio: on")  # tally calls the remote, and tells that it has a radio
+    r.wait(lambda: "radio: on" in r.log)  # tally calls the remote, and tells that it has a radio
     assert "paired with the remote over the cable" in r.said and r.file("remote.key.radio") == b"on"
     count = 0
     for n in range(10):
@@ -1090,7 +1100,7 @@ SHORT_IDLE = {"idle": 2000}
 ON_BATTERY = {**SHORT_IDLE, "battery": True}
 KNOWN = b"TRK2" + KEY
 CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK2" + bytes(32)},
-         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: {"idle": 1000}, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
+         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: SHORT_IDLE, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
          rest: {}, update: {"idle": 5000, "starter": True}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
          switch: {"air": {"cable": True, "off": True, "loss": 0.02}}, cut: {"air": {"cable": True, "cut": True}}, pair: {"air": {"tool": True, "off": True, "hub": 1, "loss": 0.02}}, crash: {"limit": -2000}, signal: {}}

@@ -1,7 +1,7 @@
 """Tests zig-out/bin/tally-start in qemu-arm and tools/install.py, with a folder in place of the remote:
   starter.py QEMU OUT_DIR CASE
 The programs that it starts are small shell scripts, and one time the real one. A second of the starter takes SECOND ms here."""
-import inspect, os, re, signal, socket, subprocess, sys, tempfile, threading, time
+import inspect, os, re, signal, subprocess, sys, tempfile, threading, time
 import emulate, install
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -438,11 +438,8 @@ def real(b):
     for n in ("keys", "touch"):
         os.mkfifo(b.path(n))
     pipes = [os.open(b.path(n), os.O_RDWR) for n in ("keys", "touch")]
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
     exe = os.path.abspath(os.path.join(HERE, "..", "zig-out", "bin", "tally-remote"))
-    args = [b.qemu, "-cpu", "arm926", "-r", "2.6.37", exe, "0", b.path("fb"), b.path("keys"), b.path("touch"), b.path("ir"), "30000", b.root, str(port), "127.0.0.1", "9"]
+    args = [b.qemu, "-cpu", "arm926", "-r", "2.6.37", exe, "0", b.path("fb"), b.path("keys"), b.path("touch"), b.path("ir"), "30000", b.root, str(emulate.free()), "127.0.0.1", "9"]
     b.env["TALLY_SECOND_MS"] = "150"  # its signs of life come each real second
     b.install(b"#!/bin/sh\nexec " + " ".join(args).encode() + b"\n")
     b.boot()

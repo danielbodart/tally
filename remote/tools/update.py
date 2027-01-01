@@ -29,12 +29,6 @@ def build(folder):
         subprocess.run(["go", "build", *more, "-o", os.path.join(folder, name), "."], cwd=root, check=True)
 
 
-def port():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 class Room:
     """A remote and its tally."""
 
@@ -50,11 +44,11 @@ class Room:
         for n in ("keys", "touch"):
             os.mkfifo(b.path(n))
             self.pipes.append(os.open(b.path(n), os.O_RDWR))
-        self.ports = port(), port()  # of tally, and of the remote
+        self.ports = emulate.free(), emulate.free()  # of tally, and of the remote
         self.peer, more, address = self.ports[0], {}, self.ports[1]
         self.air = None
         if loss is not None:
-            address = port()
+            address = emulate.free()
             self.cable = emulate.Cable(self.ports[1], address, self.ports[0])
             self.peer, more = self.cable.peer[1], {"radio": os.path.join(folder, "dongle")}
             device = os.path.join(folder, "rfspi")
