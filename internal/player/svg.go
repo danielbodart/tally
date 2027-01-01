@@ -22,13 +22,14 @@ const (
 	// capPad is the least space from the text to the sides of a small key.
 	capPad = 4.0
 	// buttonText is the size of the text of a round button to its height.
-	buttonText = 0.56
+	buttonText = 0.66
 	weight     = 600
 
 	padSize, hintsH = view.BookWidth, view.BookHeight - view.TitleHeight - view.BookWidth
 	padRadius       = 14.0
 	padColor        = theme.Ground
 	dotColor        = "#33363C"
+	knobColor       = "#4A4D54"
 )
 
 func n(v float64) string { return jsfmt.N(v) }
@@ -114,32 +115,32 @@ func (d *drawer) cap(v view.Item) drawing {
 
 // button draws a round button of a gamepad. lit is for the one that is down.
 func (d *drawer) button(v view.Item, lit bool) drawing {
-	w, h := float64(v.W), float64(v.H)
-	bg, ink := v.Color, theme.Ground
+	idle, _ := d.r.Layout.Colors.Tone("idle")
+	bg, ink := idle.BG, v.Color
 	if lit {
-		idle, _ := d.r.Layout.Colors.Tone("idle")
-		bg, ink = idle.Label, v.Color
+		bg, ink = v.Color, theme.Ground
 	}
+	w, h := float64(v.H), float64(v.W)
 	size := math.Round(h * buttonText)
-	return svg(v.W, v.H, circle(w/2, h/2, min(w, h)/2-1, bg)+d.centred(v.Cap, w/2, h/2+size*0.35, size, 700, ink))
+	return svg(v.H, v.W, circle(w/2, h/2, min(w, h)/2-1, bg)+d.centred(v.Cap, w/2, h/2+size*0.35, size, 700, ink))
+}
+
+// turned turns a drawing for a person who holds the player with its top to
+// the left.
+func turned(d drawing) drawing {
+	i, j := strings.Index(d.svg, ">")+1, strings.LastIndex(d.svg, "</svg>")
+	return svg(d.h, d.w, `<g transform="matrix(0 1 -1 0 `+n(float64(d.h))+` 0)">`+d.svg[i:j]+`</g>`)
 }
 
 func circle(x, y, r float64, color string) string {
 	return rect(x-r, y-r, 2*r, 2*r, r, fill(color))
 }
 
-// field draws the round field of a stick, with a cross in its middle.
-func (d *drawer) field(v view.Item) drawing {
-	m := float64(v.W) / 2
-	return svg(v.W, v.H, circle(m, m, m-1, dotColor)+circle(m, m, m-2.5, padColor)+
-		rect(8, m-0.5, 2*m-16, 1, 0, fill(dotColor))+rect(m-0.5, 8, 1, 2*m-16, 0, fill(dotColor)))
-}
-
-// knob draws what moves in the field of a stick.
+// knob draws what moves on the pad of a stick.
 func (d *drawer) knob(size int) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
 	r := float64(size) / 2
-	return svg(size, size, circle(r, r, r-1, idle.Label))
+	return svg(size, size, circle(r, r, r-1, idle.BG)+circle(r, r, r*0.72, knobColor))
 }
 
 // title draws the words at the bottom of the screen.
@@ -158,18 +159,25 @@ func (d *drawer) quiet() string {
 	return idle.Sub
 }
 
-func (d *drawer) pad() drawing { return drawing{svg: PadSVG(), w: padSize, h: padSize} }
-
-// PadSVG gives the picture of a trackpad.
-func PadSVG() string {
-	body := rect(inset, inset, padSize-2*inset, padSize-2*inset, padRadius, fill(padColor))
-	for y := 24.0; y < padSize; y += 24 {
-		for x := 24.0; x < padSize; x += 24 {
+// pad draws a square pad with a grid of points.
+func pad(size int) drawing {
+	const step = 24
+	s := float64(size)
+	body := rect(inset, inset, s-2*inset, s-2*inset, padRadius, fill(padColor))
+	first := math.Mod(s/2, step)
+	if first < step/2 {
+		first += step
+	}
+	for y := first; y <= s-step/2; y += step {
+		for x := first; x <= s-step/2; x += step {
 			body += rect(x-1, y-1, 2, 2, 1, fill(dotColor))
 		}
 	}
-	return svg(padSize, padSize, body).svg
+	return svg(size, size, body)
 }
+
+// PadSVG gives the picture of a trackpad.
+func PadSVG() string { return pad(padSize).svg }
 
 var padHints = []view.Hint{{Key: "Tap", Does: "left"}, {Key: "Hold", Does: "right"}, {Key: "2 fingers", Does: "scroll"}}
 

@@ -149,7 +149,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 		}
 	}
 	if v.Pad {
-		put(wire.Item{Face: d.face(where+", pad", d.pad(), blocks), Motion: wire.Pad}, padSize)
+		put(wire.Item{Face: d.face(where+", pad", pad(padSize), blocks), Motion: wire.Pad}, padSize)
 		put(wire.Item{Face: d.face(where+", hints", d.hints(padHints, view.BookWidth, hintsH), blocks), Y: padSize}, hintsH)
 		return p
 	}
@@ -180,12 +180,12 @@ func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Block
 	var still drawing // nothing else of it moves
 	switch {
 	case v.Stick != 0:
-		still = d.field(v)
+		still = pad(v.W)
 	case len(v.Hints) > 0:
-		still = d.hints(v.Hints, v.W, v.H)
+		still = turned(d.hints(v.Hints, v.H, v.W))
 	case v.Color != "":
-		still = d.button(v, false)
-		out.Alt = d.face(where, d.button(v, true), blocks)
+		still = turned(d.button(v, false))
+		out.Alt = d.face(where, turned(d.button(v, true)), blocks)
 	case v.Cap != "":
 		still = d.cap(v)
 	}

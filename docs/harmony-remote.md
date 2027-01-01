@@ -25,7 +25,7 @@ These parts run on one remote, a Harmony Ultimate One:
 - A lift also switches the display on, on battery and on USB. In the first 2 s after the display goes off, it does not.
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
-- A joystick: the tilt of the remote is the stick, and the arrows are the hat. See [The joystick](#the-joystick).
+- A gamepad: a stick on the screen, the tilt as the other stick, and the keys as the buttons. See [The gamepad](#the-gamepad).
 - Vibration for a tap and a hold, and for a press that failed.
 - The "find me" alert, in the simulation. See [Find the remote](#find-the-remote).
 
@@ -232,7 +232,7 @@ This table gives the surface `sofa` of `examples/avdeck/layout.json`. See [The c
 | Blu-ray | Transport: Prev, Next | Rewind and Forward, short press | |
 | Blu-ray | Menus: Home, Top menu, Pop-up | Home | Page of the source |
 | All but idle | Sound: Sound mode | | Page of the source |
-| PC | | | Trackpad, Keyboard and Joystick |
+| PC | | | Trackpad, Keyboard and Gamepad |
 | Idle | Nothing live: text and status | | Status page (proposal) |
 
 - Sky has one colour key, so all four colour keys send it.
@@ -276,24 +276,24 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all buttons.
 - The volume keys work while an app is open. Power also works, but not in the gamepad.
 
-### The joystick
+### The gamepad
 
-Hold the remote upright in one hand, as in normal use, at any angle that is comfortable. Press Menu to make that angle the centre.
-The computer sees a gamepad, so each game that knows a gamepad works. The app is `hid.gamepad`.
+Hold the remote sideways in two hands, with its top to the left. The screen is then under the left thumb. The arrows and the colour keys are at the right.
+The computer sees an Xbox style gamepad. The app is `hid.gamepad`.
 
 | Part of the remote | Gamepad |
 |---|---|
-| Lean it to the left or right | Left stick, left and right |
-| Move the top away from you, or to you | Left stick, up and down |
-| Large round field on the screen | Right stick, analogue |
-| Round buttons on the screen | X, Y, A and B, with the places and the colours of an Xbox gamepad |
-| Arrows | Hat |
-| OK | A, the main button |
-| Rewind, Forward | Left and right trigger |
-| Record, Stop | Left and right shoulder button |
-| Pause, Play | Select, Start |
+| Large pad on the screen | Left stick, analogue |
+| Tilt | Right stick: turn the remote like a steering wheel, or move its upper edge away from you or to you |
+| Yellow, Blue, Red, Green | Y, X, B, A: the same colours as on an Xbox gamepad |
+| OK | A |
+| Arrows, as you see them | Hat: Up is left, Down is right, Left is down, Right is up |
+| Menu | Menu (Start) |
+| Info | View (Select) |
 | Guide | The button with the logo |
-| Menu | The position of now is the centre of the stick |
+| Forward, Stop: the upper edge, at the left | Left trigger, left bumper |
+| Channel -, Channel +: the upper edge, at the right | Right trigger, right bumper |
+| A tap on the small pad | The position of now is the centre of the tilt |
 | Volume, Mute | As before |
 | Back, Exit | Close the gamepad |
 | Power | Nothing |
@@ -301,11 +301,10 @@ The computer sees a gamepad, so each game that knows a gamepad works. The app is
 - Power does nothing, because one short press switches the room off. Press Exit and then Power.
 - The position at the start is the centre.
 - The dead zone is 3 degrees, and the stick is at its end at 35 degrees. These numbers, the curve and the signs of the directions are at the top of `internal/modules/hid/gamepad.go`.
-- Two arrows work together if two fingers press them. One thumb between two arrows presses only one of them, so use the round field for a diagonal.
-- The small field at the top shows the left stick, as the computer has it. tally sends it back after each Tilt.
-- A finger that comes down on the round field stays on the stick until it lifts, also past the edge.
+- Two arrows work together if two fingers press them. One thumb between two arrows presses only one of them.
+- The small pad shows the right stick, as the computer has it. tally sends it back after each Tilt. A letter lights while its key is down.
+- A finger that comes down on the large pad stays on the stick until it lifts, also past the edge.
 - The remote has no gyroscope. It feels how far it leans, but not a turn round a vertical line.
-- The screen reports only one finger, so the round field and the round buttons do not work together. OK is A, and it works with the round field.
 - The remote reads the sensor 100 times each second in the gamepad. Its filter adds about 15 ms.
 - The remote does not vibrate in the gamepad, because the sensor feels it.
 - The display stays on while the remote moves or a key changes, and for 60 s after that. Then the usual 30 s start.

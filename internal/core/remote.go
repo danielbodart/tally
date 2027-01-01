@@ -14,22 +14,29 @@ func (c Caps) Has(needs Caps) bool {
 
 // The Linux codes of some keys of a remote.
 const (
-	KeyUp      uint16 = 103
-	KeyLeft    uint16 = 105
-	KeyRight   uint16 = 106
-	KeyDown    uint16 = 108
-	KeyMenu    uint16 = 139
-	KeyExit    uint16 = 174
-	KeyPlay    uint16 = 207
-	KeyOK      uint16 = 352
-	KeyGuide   uint16 = 395
-	KeyPower   uint16 = 116
-	KeyPause   uint16 = 119
-	KeyStop    uint16 = 128
-	KeyForward uint16 = 159
-	KeyRecord  uint16 = 167
-	KeyRewind  uint16 = 168
-	KeyBack    uint16 = 412
+	KeyUp          uint16 = 103
+	KeyLeft        uint16 = 105
+	KeyRight       uint16 = 106
+	KeyDown        uint16 = 108
+	KeyMenu        uint16 = 139
+	KeyExit        uint16 = 174
+	KeyPlay        uint16 = 207
+	KeyOK          uint16 = 352
+	KeyGuide       uint16 = 395
+	KeyPower       uint16 = 116
+	KeyPause       uint16 = 119
+	KeyStop        uint16 = 128
+	KeyForward     uint16 = 159
+	KeyRecord      uint16 = 167
+	KeyRewind      uint16 = 168
+	KeyBack        uint16 = 412
+	KeyInfo        uint16 = 358
+	KeyRed         uint16 = 398
+	KeyGreen       uint16 = 399
+	KeyYellow      uint16 = 400
+	KeyBlue        uint16 = 401
+	KeyChannelUp   uint16 = 402
+	KeyChannelDown uint16 = 403
 )
 
 // HardKey is a key of a remote: its name in the config, and its Linux code.

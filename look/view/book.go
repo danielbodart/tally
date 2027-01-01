@@ -34,8 +34,9 @@ type Page struct {
 	// has no Items.
 	Pad bool
 	// Gamepad makes the page a gamepad. The surface tells where the finger is,
-	// and how a person holds it. The page has the whole screen, with no Title.
-	// Its Items have a Cap, a Stick or Hints.
+	// and how a person holds it: sideways, with its top to the left. The page
+	// has the whole screen, with no Title. Its Items have a Cap, a Stick or
+	// Hints, and their words are turned for the person.
 	Gamepad bool
 }
 
@@ -52,9 +53,10 @@ type Item struct {
 	// it darker, for a key that is not a letter.
 	Cap string
 	Dim bool
-	// Color, when it is not "", makes a Cap a round button of this colour.
+	// Color, when it is not "", makes a Cap a round button with a letter of this
+	// colour. It is filled with the colour while it is lit.
 	Color string
-	// Stick, when it is not 0, is a round field with a knob, in place of Face.
+	// Stick, when it is not 0, is a pad with a knob, in place of Face.
 	Stick Stick
 	// Hints, when there are some, are a short help, in place of Face.
 	Hints []Hint

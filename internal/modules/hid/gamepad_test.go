@@ -11,7 +11,7 @@ import (
 	"github.com/danielbodart/tally/look/view"
 )
 
-const released = "buttons 0x0, stick 0 0, thumb 0 0, arrows 0 0"
+const released = "buttons 0x0, stick 0 0, right 0 0, arrows 0 0"
 
 // padRig is a gamepad app, and what it did last.
 type padRig struct {
@@ -48,12 +48,12 @@ func (r *padRig) keys(codes ...uint16) (bits uint16) {
 	return bits
 }
 
-// held gives the gravity on a surface. lean turns it to the right, and
-// forward turns its top away, in degrees: 0 is upright, and 90 is flat with
-// the screen up.
+// held gives the gravity on a surface with its top to the left. lean puts
+// the right hand down, and forward turns the upper edge away, in degrees:
+// 0 is upright, and 90 is flat with the screen up.
 func held(lean, forward float64) module.Tilt {
 	l, f := lean*math.Pi/180, forward*math.Pi/180
-	return module.Tilt{Right: int(math.Round(-1000 * math.Sin(l))), Up: int(math.Round(1000 * math.Cos(l) * math.Cos(f))),
+	return module.Tilt{Up: int(math.Round(1000 * math.Sin(l))), Right: int(math.Round(1000 * math.Cos(l) * math.Cos(f))),
 		Out: int(math.Round(1000 * math.Cos(l) * math.Sin(f)))}
 }
 
@@ -82,36 +82,36 @@ func TestTheStick(t *testing.T) {
 	} {
 		s := r.tilt(held(c.lean, c.forward))
 		sign := func(v int) int { return min(max(v, -1), 1) }
-		if sign(s.X) != c.x || sign(s.Y) != c.y {
-			t.Errorf("%s: %d %d", c.name, s.X, s.Y)
+		if sign(s.RX) != c.x || sign(s.RY) != c.y {
+			t.Errorf("%s: %d %d", c.name, s.RX, s.RY)
 		}
 	}
-	if s := r.tilt(held(5+fullTilt+1, 40-fullTilt-1)); s.X != padReach || s.Y != padReach {
-		t.Errorf("full tilt: %d %d", s.X, s.Y)
+	if s := r.tilt(held(5+fullTilt+1, 40-fullTilt-1)); s.RX != padReach || s.RY != padReach {
+		t.Errorf("full tilt: %d %d", s.RX, s.RY)
 	}
 	// On its side, forward and back mean nothing: the last value stays.
-	was := r.tilt(held(60, 60)).Y
+	was := r.tilt(held(60, 60)).RY
 	for _, forward := range []float64{0, 90, 180} {
-		if s := r.tilt(held(85, forward)); s.Y != was || s.X != padReach {
-			t.Errorf("on its side: %d %d, want y %d", s.X, s.Y, was)
+		if s := r.tilt(held(85, forward)); s.RY != was || s.RX != padReach {
+			t.Errorf("on its side: %d %d, want y %d", s.RX, s.RY, was)
 		}
 	}
 	// A lost sensor, or a page that is left, gives the centre.
 	if s := r.tilt(module.Tilt{}); s != (PadState{}) {
 		t.Errorf("no tilt any more: %+v", s)
 	}
-	// The key sets the centre once for each press.
+	// A tap on the pad of the tilt sets the centre, once for each tap.
 	m := held(30, 80)
-	m.Keys = r.keys(padCentre)
+	m.Finger, m.X, m.Y = true, view.BookWidth-levelTop-levelSize/2, view.BookHeight-helpSize/2
 	if s := r.tilt(m); s != (PadState{}) {
 		t.Errorf("a new centre: %+v", s)
 	}
 	n := held(60, 80)
-	n.Keys = m.Keys
-	if s := r.tilt(n); s.X <= 0 {
-		t.Errorf("the key is still down: %+v", s)
+	n.Finger, n.X, n.Y = true, m.X, m.Y
+	if s := r.tilt(n); s.RX <= 0 {
+		t.Errorf("the finger is still down: %+v", s)
 	}
-	m.Keys = 0
+	m.Finger = false
 	if s := r.tilt(m); s != (PadState{}) {
 		t.Errorf("the centre did not stay: %+v", s)
 	}
@@ -125,8 +125,8 @@ func TestTheStickAtEachCentre(t *testing.T) {
 		r.tilt(held(centre[0], centre[1]))
 		for _, c := range []struct{ lean, forward float64 }{{20, 0}, {-20, 0}, {0, 20}, {0, -20}, {15, 15}} {
 			s := r.tilt(held(centre[0]+c.lean, centre[1]+c.forward))
-			if x, y := stick(c.lean), -stick(c.forward); math.Abs(float64(s.X-x)) > 100 || math.Abs(float64(s.Y-y)) > 100 {
-				t.Errorf("centre %v, %+v: %d %d, want %d %d", centre, c, s.X, s.Y, x, y)
+			if x, y := stick(c.lean), -stick(c.forward); math.Abs(float64(s.RX-x)) > 100 || math.Abs(float64(s.RY-y)) > 100 {
+				t.Errorf("centre %v, %+v: %d %d, want %d %d", centre, c, s.RX, s.RY, x, y)
 			}
 		}
 	}
@@ -143,13 +143,14 @@ func TestTheButtons(t *testing.T) {
 	}{
 		{"nothing", nil, 0, 0, PadState{}},
 		{"OK", []uint16{core.KeyOK}, 0, 0, PadState{Buttons: button(padA)}},
-		{"OK and Forward", []uint16{core.KeyOK, core.KeyForward}, 0, 0, PadState{Buttons: button(padA) | button(padRightTrigger)}},
-		{"an arrow", []uint16{core.KeyUp}, 0, 0, PadState{HatY: -1}},
-		{"two arrows", []uint16{core.KeyLeft, core.KeyDown}, 0, 0, PadState{HatX: -1, HatY: 1}},
+		{"OK and Forward", []uint16{core.KeyOK, core.KeyForward}, 0, 0, PadState{Buttons: button(padA) | button(padLeftTrigger)}},
+		{"Green and OK", []uint16{core.KeyGreen, core.KeyOK}, 0, 0, PadState{Buttons: button(padA)}},
+		{"two colours", []uint16{core.KeyYellow, core.KeyRed}, 0, 0, PadState{Buttons: button(padY) | button(padB)}},
+		{"Menu", []uint16{core.KeyMenu}, 0, 0, PadState{Buttons: button(padStart)}},
+		{"the top is to the left", []uint16{core.KeyUp}, 0, 0, PadState{HatX: -1}},
+		{"two arrows", []uint16{core.KeyLeft, core.KeyDown}, 0, 0, PadState{HatX: 1, HatY: 1}},
 		{"against each other", []uint16{core.KeyLeft, core.KeyRight}, 0, 0, PadState{}},
-		{"a round button and OK", []uint16{core.KeyOK}, 185, 265, PadState{Buttons: button(padA) | button(padB)}},
-		{"OK and its round button", []uint16{core.KeyOK}, 120, 319, PadState{Buttons: button(padA)}},
-		{"beside all", nil, 2, 2, PadState{}},
+		{"the help", nil, 2, 300, PadState{}},
 	} {
 		if s := r.tilt(module.Tilt{Keys: r.keys(c.codes...), Finger: c.x != 0, X: c.x, Y: c.y}); s != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, s, c.want)
@@ -184,38 +185,45 @@ func TestTheButtons(t *testing.T) {
 	}
 }
 
-// The stick under the thumb goes in each direction, and the finger stays on
-// what it came down on.
+// The stick under the thumb goes in each direction, as the person sees it,
+// and the knob is under the finger.
 func TestTheThumb(t *testing.T) {
 	r := newPad()
-	at := func(x, y int) PadState { return r.tilt(module.Tilt{Finger: true, X: x, Y: y}) }
+	const mid = stickSize / 2
+	at := func(x, y int) PadState { // as the person sees it, from the middle
+		return r.tilt(module.Tilt{Finger: true, X: mid - y, Y: mid + x})
+	}
 	sticks := func() module.Sticks { return r.Session.(module.Gamepad).Sticks() }
-	if s := at(thumbX+2, thumbY-2); s != (PadState{}) {
+	if s := at(3, -3); s != (PadState{}) {
 		t.Errorf("in the middle: %+v", s)
 	}
-	half := at(thumbX+25, thumbY)
-	if half.RX < padReach*4/10 || half.RX > padReach*6/10 || half.RY != 0 {
-		t.Errorf("half way to the right: %+v", half)
+	if s := at(43, 0); s.X < padReach*4/10 || s.X > padReach*6/10 || s.Y != 0 {
+		t.Errorf("half way to the right: %+v", s)
 	}
-	if s := at(thumbX-40, thumbY-40); s.RX != s.RY || s.RX > -padReach*6/10 || s.Buttons != 0 {
+	if s := at(-50, -50); s.X != s.Y || s.X > -padReach*6/10 {
 		t.Errorf("up and left: %+v", s)
 	}
-	// Far past the edge, over the buttons: the stick is at its end.
-	if s := at(thumbX, view.BookHeight-1); s != (PadState{RY: padReach}) {
+	// Far past the edge, over the help: the stick is at its end.
+	if s := at(199, 0); s != (PadState{X: padReach}) {
 		t.Errorf("past the edge: %+v", s)
 	}
-	if s := sticks(); s.ThumbY != 1 || s.Lit != 0 {
-		t.Errorf("it shows %+v", s)
+	if s := sticks(); s.ThumbX != 0 || s.ThumbY != 1 {
+		t.Errorf("right is not down on the screen: %+v", s)
+	}
+	at(0, -119)
+	if s := sticks(); s.ThumbX != 1 || s.ThumbY != 0 {
+		t.Errorf("up is not right on the screen: %+v", s)
 	}
 	if s := r.tilt(module.Tilt{}); s != (PadState{}) || sticks() != (module.Sticks{}) {
 		t.Errorf("no finger: %+v, %+v", s, sticks())
 	}
-	for i, c := range padCaps { // one thumb goes from button to button
-		if s := at(c.x+5, c.y-5); s != (PadState{Buttons: 1 << slices.Index(padButtons, c.button)}) || sticks().Lit != byte(i+1) {
-			t.Errorf("%s: %+v, %+v", c.cap, s, sticks())
-		}
+	at(150, 0) // it came down beside the stick
+	if s := at(0, 60); s != (PadState{}) {
+		t.Errorf("from the help to the stick: %+v", s)
 	}
-	if s := at(thumbX, thumbY); s.RX != 0 || s.RY != 0 || s.Buttons == 0 {
-		t.Errorf("from the buttons to the stick: %+v", s)
+	for i, c := range padCaps {
+		if r.tilt(module.Tilt{Keys: r.keys(c.code)}); sticks().Lit != byte(i+1) {
+			t.Errorf("%s: %+v", c.cap, sticks())
+		}
 	}
 }
