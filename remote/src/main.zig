@@ -605,7 +605,7 @@ const Remote = struct {
             if (r.find != null) {
                 // The sensor feels the vibration too, and a moment longer.
                 if (t > motor.free_at + 100_000) _ = r.found(t);
-            } else if (!r.screen.on and r.on_battery and t - r.off_at > 2_000_000) r.wakeUp(t);
+            } else if (!r.screen.on and t - r.off_at > 2_000_000) r.wakeUp(t); // not when a person puts it down
         }
     }
     fn keyEvent(r: *Remote, e: sys.Event, t: i64) void {

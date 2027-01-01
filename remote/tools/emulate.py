@@ -875,6 +875,19 @@ def stay(t, r):
     assert 19 < time.monotonic() - pressed < 25, "the limit"
 
 
+def lift(t, r):
+    """A lift wakes the display on USB too, but not in the first 2 seconds, when a person puts the remote down."""
+    started(t, r)
+    for _ in range(2):
+        r.wait("display off")
+        r.send(2, (3, 40, 1), (3, 40, 0))
+        time.sleep(2.5)
+        assert "display on" not in r.log[r.at:], "it did not wait"
+        r.send(2, (3, 40, 1), (3, 40, 0))
+        r.wait("display on")
+    assert r.sleeps() == 0 and not t.events, t.events
+
+
 def sleep(t, r):
     started(t, r)
     r.wait("deep sleep: end", 20)
@@ -1101,7 +1114,7 @@ ON_BATTERY = {**SHORT_IDLE, "battery": True}
 KNOWN = b"TRK2" + KEY
 CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK2" + bytes(32)},
          alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: SHORT_IDLE, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
-         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
+         info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, lift: SHORT_IDLE, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
          rest: {}, update: {"idle": 5000, "starter": True}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
          switch: {"air": {"cable": True, "off": True, "loss": 0.02}}, cut: {"air": {"cable": True, "cut": True}}, pair: {"air": {"tool": True, "off": True, "hub": 1, "loss": 0.02}}, crash: {"limit": -2000}, signal: {}}
 

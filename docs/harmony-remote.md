@@ -22,6 +22,7 @@ These parts run on one remote, a Harmony Ultimate One:
 - While a press that began on the remote runs, the display stays on. The 30 s start again at the end of the press.
   This stops when tally is silent for 3 s, and 10 minutes after the last key or touch. A press on the deck has no effect on it.
 - Deep sleep on battery. A key or a lift of the remote ends it.
+- A lift also switches the display on, on battery and on USB. In the first 2 s after the display goes off, it does not.
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
 - A gamepad with the tilt as its stick. See [The gamepad](#the-gamepad). On the real remote, it had a test with simulated touches only.
