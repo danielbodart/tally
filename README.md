@@ -1688,7 +1688,7 @@ To remove a module, delete its package and its line in each wiring file.
 
 The packages outside `internal/` are public: the drivers (`driver/...`), the look (`look/...`), `clock`, `retry`, `jsfmt` and `desktopentry`. You can import one of them alone. For example, import `github.com/danielbodart/tally/driver/streamdeck` to control a deck with your own code. The core, the modules and the app stay in `internal/` until their contracts are stable.
 
-Only two Go modules outside the standard library link: `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. `github.com/godbus/dbus/v5` stays at v5.1.0, because v5.2 needs `golang.org/x/sys`. If another Go module links, `./run check` fails. The renderer uses only the standard library.
+These Go modules outside the standard library link: `github.com/godbus/dbus/v5`, `github.com/jfreymuth/pulse`, and `github.com/flynn/noise` with `golang.org/x/crypto` and `golang.org/x/sys`. If another Go module links, `./run check` fails. The renderer uses only the standard library.
 
 ## Licence
 

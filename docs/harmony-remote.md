@@ -38,7 +38,6 @@ Both work on the real remote, from RAM. They are not installed on the remote yet
 - A computer for the trackpad, the keyboard and the gamepad. Only `tally sim --mouse` has them, on its own computer.
 - The radio. The code exists, and works with a simulated radio. No message went over the air yet. See [The radio](#the-radio).
 - The first install of the start from flash on the real remote.
-- A standard key exchange that protects old recordings. See [A possible improvement: Noise](#a-possible-improvement-noise).
 
 ## Terms
 
@@ -433,6 +432,8 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - Read a message, for example a key of the keyboard page.
 - Make a message, for example a key press or a page.
 - Send an old message again. This is also true after a restart of tally or of the remote.
+- Read a recording later, with a stolen key. Each session has its own keys, and both sides erase them at its end.
+  This matters because of the keyboard: a person can type a password with it.
 
 #### What it does not protect
 
@@ -441,8 +442,8 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - **The cable.** It gives a new key to the remote, and the key is not encrypted there.
 - **A stolen key.** It gives full control of the remote. See [Who can send a program](#who-can-send-a-program).
 - **The time and the length of each frame.** They tell when a person uses the remote, and if it is a press or a pointer. They also show the rhythm of typing.
-- **Old frames after a theft of the key.** A person who recorded the frames and gets the key later can read them.
-  This matters because of the keyboard: a person can type a password with it. See [A possible improvement: Noise](#a-possible-improvement-noise).
+- **A theft during a session.** Its keys are then still in the memory of the remote. In Go, a copy can stay in the memory of a library for longer.
+- **A quantum computer in the future.** With a recording and the stolen key, it could break X25519.
 - **A short delay.** A person who blocks a frame can send it later, once. This needs a radio that blocks and receives at the same time.
   tally drops an event that is older than 500 ms, or 1.5 s if the surface has a radio. It ends a session after 3 s of silence.
   If the person holds all frames from the start of a session, tally cannot see that part of the delay.
@@ -461,7 +462,7 @@ An attacker cannot read, make or repeat a message, and cannot get the key.
 
 #### The key
 
-- Each remote shares one random key of 128 bits with tally. tally makes it.
+- Each remote shares one random key of 256 bits with tally. tally makes it.
 - tally gives the key over the cable, at the first contact. There is no step for a person, and no PIN.
 - A remote with a key of another tally also gets a new key over the cable. Both logs tell this.
 - tally gives a new key at most once a minute, because each one is a write to flash. The key is for one address, and only for 10 s.
@@ -474,7 +475,6 @@ An attacker cannot read, make or repeat a message, and cannot get the key.
 - tally keeps the key in `$XDG_STATE_HOME/tally/remote-<surface>.key`. Only the user can read it.
 - The remote keeps the key in `/mnt/data/tally-remote.key`. The last argument of the program gives another path. The argument before it is the device of the radio.
 - If the remote cannot write this file, it has no link. The screen shows "Cannot save the key".
-- If somebody restores an old copy of this file, its count of the starts is too low. The cable then gives a new key. A radio cannot.
 - To give a new key, delete the file on the remote, connect the cable, and start the program again.
 
 #### The frames
@@ -485,9 +485,9 @@ The cipher is Ascon-AEAD128 (NIST SP 800-232). It is the fastest one on this pro
 |---|---|---|---|
 | Message | `10` and 6 bits of the counter | 8 bits of the counter, then the encrypted message: 3 to 15 bytes | 8 bytes |
 | Part | `11` and 6 bits of the counter | 8 bits of the counter, then the encrypted part: 4 to 15 bytes | 8 bytes |
-| Open, from the remote | `0x21` | The fresh value of the remote, 16 bytes | 8 bytes |
-| Accept, from tally | `0x22` | The fresh value of tally, 16 bytes | 8 bytes |
-| Pair, from tally, on the cable only | `0x23` | The key, 16 bytes | None |
+| Open, from the remote, 3 frames | `0x28` to `0x2a` | The first byte of the message, then 17, 17 and 15 bytes of it | In the message |
+| Accept, from tally, 2 frames | `0x2b` and `0x2c` | 24 bytes of the message | In the message |
+| Pair, from tally, 2 frames, on the cable only | `0x2d` and `0x2e` | The first byte of the key, then 16 bytes of it | None |
 
 - The type of a part does not go, because its form tells it.
 - Only 14 bits of the counter go. The receiver knows the other bits from the last frame.
@@ -496,38 +496,59 @@ The cipher is Ascon-AEAD128 (NIST SP 800-232). It is the fastest one on this pro
 
 #### The handshake
 
-1. The remote sends Open. tally checks its tag.
-2. tally sends Accept. The remote checks its tag.
-3. Each side makes the two keys of the session, one for each direction. They are HMAC-SHA256 of the shared key and both fresh values.
-   The fresh value of the remote has the version of its messages. So both sides use the same version, or tally knows the difference.
+It is `Noise_NNpsk0_25519_ChaChaPoly_SHA256` of the [Noise Protocol Framework](https://noiseprotocol.org/noise.html), with no change. ESPHome uses the same one.
+So tally has no key exchange of its own design, and the code of other people can test ours.
+
+| Part | Code |
+|---|---|
+| The handshake in Go | The library `github.com/flynn/noise` |
+| The handshake in Zig | `remote/src/noise.zig`, on top of `std.crypto` |
+| The same for the simulated cases | `remote/tools/secure.py`, for tests only |
+| The cut into frames | `internal/player/secure/noise.go` |
+
+All three read the public vectors of this handshake, `testdata/noise.txt`. Go and Zig also compare a whole session, `testdata/frames.txt`.
+
+1. The remote makes a new X25519 key pair, and sends Open. The Noise message has 49 bytes: the public key, and the encrypted version of the messages.
    With another version, only the messages of [an update](#updates-over-the-link) go.
+2. tally checks the shared key. Then it makes its own key pair and sends Accept, 48 bytes.
+3. Each side calculates two keys of 32 bytes, one for each direction. Ascon uses the first 16 bytes.
 4. The remote sends a Hello with the new key. tally uses the new session only from then on.
 
 | When | Added frames |
 |---|---|
-| The first contact on the cable | 4: Open, Pair, Open, Accept |
-| The program on the remote starts | 2: Open, Accept |
-| Deep sleep and wake, or 3 s with no frame | 2: Open, Accept |
-| tally starts again | 2, and the first Hello or key press that gets no answer |
+| The first contact on the cable | 10: Open, Pair, Open, Accept |
+| The program on the remote starts | 5: Open, Accept |
+| The display wakes, or 3 s with no frame | 5: Open, Accept |
+| tally starts again | 5, and the first messages that get no answer |
+| A session of one hour | 5, in the background |
 
-The remote starts a handshake when a message has no answer for 40 ms. The last session stays in use until the new one is complete.
-So a lost frame of the handshake costs only time.
-If tally still does not answer, the remote sends two of them. Then it waits until the session ends, and sends one with each message.
+- The remote starts a handshake when a message has no answer for 200 ms. The last session stays in use until the new one is complete.
+- The same Open goes again after 80 ms with no answer. tally gives the same Accept for it. So a lost frame costs only time.
+- If tally does not answer in a session, the remote sends two of them. Then it waits until the session ends, and sends more with its messages.
+- Each side ends a session that has no frame for some time: the remote after 2.5 s, tally after 3 s. Then it erases the keys.
+- tally does not answer an Open whose session was in use. So nobody can push a session away with an old one.
+- The remote tries at most two wrong Accepts for each Open that it sends, because each one costs 25 ms.
 
-Each side ends a session that has no frame for some time: the remote after 2.5 s, tally after 3 s.
+#### The time and the random numbers
+
+| On the remote | Time | |
+|---|---|---|
+| Make a key pair and the Open | 25 ms | Measured |
+| Check the Accept and make the keys | 25 ms | Measured |
+| The 5 frames over the radio | 20 ms | Calculated from 4 ms for each frame |
+
+- The remote makes the next key pair after 1 s without use. So a wake waits only for the second line.
+- The remote has no hardware for random numbers, and keeps no seed. The kernel collects them from the times of its interrupts.
+- `getrandom` gives none until the kernel has enough of them. Then the remote has no link, and tries again. This can occur soon after a restart, and is not measured.
+- After deep sleep, the kernel mixes new values in. A sample of 24 MB had no pattern.
 
 #### Why no nonce comes twice
 
 A nonce must never come twice with the same key. The counter starts at 0 in each session, so the keys of each session must be new.
 
-- **What tally sends:** the fresh value of tally is a random number of 128 bits. So the keys are new, whatever the remote does.
-- **What the remote sends:** the fresh value of the remote has the count of its starts and the count of its sessions since the start.
-  The remote writes the new count of the starts to flash before it uses the key. It counts a session before it uses the keys of the session.
-  So the value never comes twice for one shared key. An old Accept does not fit it, and the remote drops that Accept.
-- This needs no random number, and no clock. The remote also adds 56 random bits, for the case that somebody restores an old copy of its flash.
-- Each new contact gets a new shared key. tally sends the same key again only while no session had it, because a Pair can get lost.
-- Deep sleep keeps the RAM, and with it the count of the sessions.
-- The flash gets one write for each start of the program, and one for each new key.
+- Both sides put a new random X25519 key in each session. One of them is enough to make the keys new.
+- tally makes a new key pair for each Open that it has no open session for. The remote uses its key pair for one session only.
+- So neither side must count its starts, and a start writes nothing to flash. Only a pairing writes the flash.
 
 #### Why these tags
 
@@ -549,32 +570,10 @@ Measured with `tally sim` and the program in `qemu-arm`, for the first page of t
 - The time of this program on the remote is not measured yet. At 12 µs for a frame, the first page needs about 7 ms.
 - The remote keeps shapes, so only the first page of a start needs this many frames.
 
-#### A possible improvement: Noise
+#### Considered and not chosen
 
-This is not built. Decide it when the dongle is here and the times over the air are measured.
-
-**The aim:** a stolen key does not open old recordings, and tally has no key exchange of its own design.
-A thief with the key can still act as the remote. This change does not prevent that.
-
-**The design:** the exchange becomes `Noise_NNpsk0_25519_ChaChaPoly_SHA256`, with no change to the standard. ESPHome uses the same one.
-It uses the shared key and a new X25519 key pair on each side. The frames after it stay as they are: Ascon, tags of 8 bytes, 25 bytes at most.
-
-| | Now | With Noise |
-|---|---|---|
-| Frames of an exchange | 2 | 6 (calculated: two messages of 48 bytes) |
-| Time over the radio | About 8 ms | About 50 ms (calculated from 4 ms for each frame) |
-| Work of the remote | Very small | One X25519 of 20 to 26 ms (measured), and one more that it can do before |
-
-- An exchange stays necessary at each wake, because a session ends after 3 s of silence. A long session gets a new one each hour.
-- The remote must not start an exchange after only 40 ms with no answer. It first sends the message again in the same session.
-- Noise needs a shared key of 32 bytes. Ours has 16, so each remote must pair over the cable again.
-- **The handshake is frozen** (see [What never changes](#what-never-changes)). So tally must keep the old one until each remote has the new program.
-- In Go, `flynn/noise` and `golang.org/x/crypto` are candidates. Nobody checked them yet. In Zig, the exchange is our own code on top of `std.crypto`.
-- Test the Zig code against the Go library and against published vectors.
-
-**Considered and not chosen:**
-
-- X25519 mixed into our own exchange. We would join the standard parts by ourselves, and that is where faults are likely.
+- Our own exchange from HMAC-SHA256, which the first versions had. A stolen key opened old recordings.
+- X25519 mixed into that exchange. We would join the standard parts by ourselves, and that is where faults are likely.
 - Noise with Ascon as its cipher. We found nobody who published it, so no other code can test ours.
 - EDHOC (RFC 9528). It needs more message formats, and its exchange has 101 bytes or more.
 

@@ -13,7 +13,7 @@ These are Dan's decisions. They override the design documents.
 2. `driver/streamdeck` and `driver/atem` use the standard library only.
    A public package has no package state that can change, no `init` work, no reflection, a small API and its own tests.
 3. Commands have no timeout.
-4. Allowed third-party modules: `github.com/godbus/dbus/v5` and `github.com/jfreymuth/pulse`. Nothing else. See "Third-party modules".
+4. Allowed third-party modules: `github.com/godbus/dbus/v5`, `github.com/jfreymuth/pulse` and `github.com/flynn/noise`, with its `golang.org/x/crypto` and `golang.org/x/sys`. Nothing else. See "Third-party modules".
 5. Providers are behind interfaces, with one wiring file per system (`internal/app`). Every package must build for `GOOS=windows`.
 6. Prefer the cleaner design to compatibility. Dan is the only user, so a config change can break the schema.
    Move Dan's config in nix-config in the same step, and give a clear error for each removed field.
@@ -156,8 +156,8 @@ A module is mounted only when the config uses it: when a status, an action, a wa
 
 ## Third-party modules
 
-`go.mod` requires `github.com/godbus/dbus/v5` v5.1.0 and `github.com/jfreymuth/pulse` v0.1.3.
-`go mod graph` shows no other module. Pin godbus at v5.1.0: v5.2.x requires `golang.org/x/sys`.
+`go.mod` requires `github.com/godbus/dbus/v5` v5.1.0, `github.com/jfreymuth/pulse` v0.1.3 and `github.com/flynn/noise` v1.1.0.
+Noise needs `golang.org/x/crypto`, and that needs `golang.org/x/sys`. The secure link of the Harmony remote uses it, so that tally has no key exchange of its own design.
 
 Commands to check again:
 
