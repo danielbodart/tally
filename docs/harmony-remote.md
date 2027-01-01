@@ -849,6 +849,10 @@ After stage 2, the screen can stay on the Harmony logo. That is not a fault.
 The start script of Harmony-NG, `rcS`, loads the drivers and starts SSH. Then it runs `/data/init.sh`. Our `init.sh` runs the starter.
 **SSH thus starts first, and does not need any file of tally.**
 
+The remote first shows the logo of Logitech, from the bootloader. Do not replace that one: it needs a write to the boot area.
+`rcS` then shows the logo of Harmony-NG for at least 4 s. The word `none` in `/mnt/data/kernel6/boot-logo` switches it off.
+So the program starts 9 s after Linux, not 12 s (measured). Until then, the text cursor of Linux can show. The program switches it off.
+
 | File on the remote | What it is |
 |---|---|
 | `/data/init.sh` | Runs the starter. If the starter ends, BusyBox feeds the watchdog, so SSH stays |
@@ -946,7 +950,7 @@ After a rollback, tally does not send the version that you left. It sends the ne
 
 #### Off
 
-Without the cable, hold Off for about 8 s. The remote goes off. Press Off to start it again. The start takes about 12 s, with a dark screen.
+Without the cable, hold Off for about 8 s. The remote goes off. Press Off to start it again. The start takes about 10 s.
 Dan tested this one time. The program starts from flash, and the key of the link stays.
 The kernel driver asks for a restart there (`harmony_msp430.c`, `msp430_power_hold`), not for an off. We do not know why the remote stays off.
 With the cable in, this is not tested.

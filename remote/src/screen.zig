@@ -45,6 +45,11 @@ pub const Screen = struct {
     gaps: u32 = 0,
 
     pub fn open(path: [*:0]const u8, power: Power) ?Screen {
+        // The text console of Linux draws its cursor on the same screen, until the console is in graphics mode.
+        if (power.open("/dev/tty0", 2)) |console| {
+            if (!sys.control(console, 0x4b3a, 1)) sys.print("the text console stays on the screen\n", .{}); // KDSETMODE
+            sys.close(console);
+        }
         const fb = sys.open(path, 2) orelse return null;
         const map = sys.mapShared(fb, W * H * 2 * pages) orelse return null;
         var fix: [32]u32 = @splat(0); // struct fb_fix_screeninfo starts with a 16-byte name
