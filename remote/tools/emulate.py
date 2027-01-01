@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KEY = bytes(range(32))  # of the remote and tally
 UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
 PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD, FOUND = 1, 2, 3, 4, 5, 6, 7
-BLINK, LAP, HOLDABLE, PAD, HELD, IN_VIEW, THUMB = 1, 2, 4, 8, 16, 32, 128
+BLINK, LAP, HOLDABLE, PAD, HELD, IN_VIEW, THUMB = 1, 2, 4, 8, 16, 32, 256
 SHORT, LONG, REPEATS, KEY_HELD = 1, 2, 4, 8
 
 
@@ -37,14 +37,14 @@ class Blocks(dict):
 
     def page(self, name, title, items, height=None, bar=26):
         """items: (face, x, y, touch, motion, second face)"""
-        b = b"".join(struct.pack("<IIIHHBBB", self.faces[f], self.faces[alt] if alt else 0, 0, x, y, touch, motion, touch) for f, x, y, touch, motion, alt in items)
+        b = b"".join(struct.pack("<IIIHHBHB", self.faces[f], self.faces[alt] if alt else 0, 0, x, y, touch, motion, touch) for f, x, y, touch, motion, alt in items)
         height = height or max(y for _, _, y, *_ in items) + 118
         return self.add(struct.pack("<BBBBBBBBHHI", name, 50, 10, 30, 20, 50, bar, len(items), height, 0, self.faces[title]) + b)
 
     def book(self, pages, keys=(), turn=0, open_=0, stay=False, app=False):
         """keys: (code, flags, hold in 20 ms, protocol, frames, signal)"""
         k = self.add(bytes([len(keys)]) + b"".join(struct.pack("<HBBBBI", *x) for x in keys))
-        return self.add(struct.pack("<BBBBIB", 5, turn, open_, len(pages), k, stay + 2 * app) + b"".join(struct.pack("<I", p) for p in pages))
+        return self.add(struct.pack("<BBBBIB", 6, turn, open_, len(pages), k, stay + 2 * app) + b"".join(struct.pack("<I", p) for p in pages))
 
 
 ALL = ("sky", "googletv", "bluray", "alloff", "switch", "pc", "playstation", "lights")
@@ -179,7 +179,7 @@ class Tally(threading.Thread):
                 self.events.append(e[2:])
             self.send(0x83, bytes([self.next]))
         elif kind == 4:
-            self.pointers.append(struct.unpack("<HBBBHHHH", d))  # seq, buttons, taps, holds, x, y, wheel, millis
+            self.pointers.append(struct.unpack("<HBBBHHbbH", d))  # seq, buttons, taps, holds, x, y, wheel, pan, millis
         elif kind == 5:
             seq, held, one, _, g, _ = struct.unpack("<BHHHIH", d)
             right, up, out = [((g >> 10 * i & 1023 ^ 512) - 512) * 4 for i in range(3)]
@@ -456,7 +456,7 @@ def first(t, r):
     r.wait("tally: gone" if t.muted else "tally: connected")
     r.shot("waiting")
     started(t, r)
-    assert t.hello[:4] == (5, 31, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
+    assert t.hello[:4] == (6, 31, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
     px = r.shot()
     assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
 
@@ -620,7 +620,7 @@ def keyboard(t, r):
 
 def pad(t, r):
     b = t.blocks
-    page = b.page(9, "title-trackpad", [("pad", 0, 0, 0, PAD, None)])
+    page = b.page(9, "title-trackpad", [("pad", 0, 0, 32, PAD, None)])  # with strips of 32 px
     t.show(b.book([page], [(EXIT, SHORT, 0, 0, 0, 0)]))
     r.wait(t.shown)
     r.wait(lambda: t.pointers)
@@ -636,7 +636,16 @@ def pad(t, r):
     r.tap(120, 120)
     r.wait(lambda: moved(2) == 1)
     r.key(DOWN)
-    r.wait(lambda: moved(6) == -1)
+    r.wait(lambda: t.pointers[-1][6] == -1)
+    at = t.pointers[-1][4:6]
+    for x, y, dx, dy, want in (700, 200, 0, 20, (1, 0)), (200, 700, 20, 0, (1, -2)):  # the page follows the finger
+        r.raw(x, y, (3, 24, 50))
+        for n in range(1, 7):
+            time.sleep(0.013)
+            r.raw(x + dx * n, y + dy * n)
+        r.lift()
+        r.wait(lambda: t.pointers[-1][6:8] == want)
+    assert t.pointers[-1][4:6] == at, "the pointer moved"
     r.key(OK)
     r.key(MENU)
     r.wait(lambda: [b for b, p in zip([p[1] for p in t.pointers][1:], t.pointers) if b != p[1]] == [1, 0, 2, 0])

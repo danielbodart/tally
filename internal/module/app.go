@@ -32,12 +32,14 @@ type Session interface {
 // sticks after each Tilt, and shows them.
 type Gamepad interface {
 	Sticks() Sticks
+	// Buzz tells how many short pulses a finger gets for what it just did.
+	Buzz() int
 }
 
 // Sticks is what a gamepad page shows. Right and down are from 0 to 1, and
 // left and up from 0 to -1.
 type Sticks struct {
-	X, Y           float64 // the view.TiltStick
+	X, Y           float64 // the view.TiltX and the view.TiltY
 	ThumbX, ThumbY float64 // the view.ThumbStick
 	Lit            byte    // the ID of the item that is down, or 0
 }
@@ -68,7 +70,8 @@ const (
 
 // Pointer is what changed on a trackpad.
 type Pointer struct {
-	X, Y, Wheel int
+	X, Y        int
+	Wheel, Pan  int // steps of a wheel: up, and to the right
 	Taps, Holds int
 	Buttons     byte // the hard buttons that are down: bit 0 left, bit 1 right
 }

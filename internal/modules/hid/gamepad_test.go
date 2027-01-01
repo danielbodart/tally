@@ -82,17 +82,17 @@ func TestTheStick(t *testing.T) {
 	} {
 		s := r.tilt(held(c.lean, c.forward))
 		sign := func(v int) int { return min(max(v, -1), 1) }
-		if sign(s.RX) != c.x || sign(s.RY) != c.y {
+		if sign(s.RX) != leanSign*c.x || sign(s.RY) != -forwardSign*c.y {
 			t.Errorf("%s: %d %d", c.name, s.RX, s.RY)
 		}
 	}
-	if s := r.tilt(held(5+fullTilt+1, 40-fullTilt-1)); s.RX != padReach || s.RY != padReach {
+	if s := r.tilt(held(5+fullTilt+1, 40-fullTilt-1)); s.RX != leanSign*padReach || s.RY != -forwardSign*padReach {
 		t.Errorf("full tilt: %d %d", s.RX, s.RY)
 	}
 	// On its side, forward and back mean nothing: the last value stays.
 	was := r.tilt(held(60, 60)).RY
 	for _, forward := range []float64{0, 90, 180} {
-		if s := r.tilt(held(85, forward)); s.RY != was || s.RX != padReach {
+		if s := r.tilt(held(85, forward)); s.RY != was || s.RX != leanSign*padReach {
 			t.Errorf("on its side: %d %d, want y %d", s.RX, s.RY, was)
 		}
 	}
@@ -100,15 +100,15 @@ func TestTheStick(t *testing.T) {
 	if s := r.tilt(module.Tilt{}); s != (PadState{}) {
 		t.Errorf("no tilt any more: %+v", s)
 	}
-	// A tap on the pad of the tilt sets the centre, once for each tap.
+	// A tap on the help sets the centre, once for each tap.
 	m := held(30, 80)
-	m.Fingers[1] = module.Finger{Down: true, X: view.BookWidth - levelSize/2, Y: stickSize + levelSize/2}
+	m.Fingers[1] = module.Finger{Down: true, X: 10, Y: hintsAt + 10}
 	if s := r.tilt(m); s != (PadState{}) {
 		t.Errorf("a new centre: %+v", s)
 	}
 	n := held(60, 80)
 	n.Fingers[1] = module.Finger{Down: true, X: m.Fingers[1].X, Y: m.Fingers[1].Y}
-	if s := r.tilt(n); s.RX <= 0 {
+	if s := r.tilt(n); s.RX*leanSign <= 0 {
 		t.Errorf("the finger is still down: %+v", s)
 	}
 	m.Fingers[1] = module.Finger{}
@@ -125,7 +125,7 @@ func TestTheStickAtEachCentre(t *testing.T) {
 		r.tilt(held(centre[0], centre[1]))
 		for _, c := range []struct{ lean, forward float64 }{{20, 0}, {-20, 0}, {0, 20}, {0, -20}, {15, 15}} {
 			s := r.tilt(held(centre[0]+c.lean, centre[1]+c.forward))
-			if x, y := stick(c.lean), -stick(c.forward); math.Abs(float64(s.RX-x)) > 100 || math.Abs(float64(s.RY-y)) > 100 {
+			if x, y := leanSign*stick(c.lean), forwardSign*stick(c.forward); math.Abs(float64(s.RX-x)) > 100 || math.Abs(float64(s.RY-y)) > 100 {
 				t.Errorf("centre %v, %+v: %d %d, want %d %d", centre, c, s.RX, s.RY, x, y)
 			}
 		}
@@ -194,7 +194,7 @@ func TestTheThumb(t *testing.T) {
 	r := newPad()
 	const mid = stickSize / 2
 	at := func(x, y int) PadState { // as the person sees it, from the middle
-		return r.tilt(module.Tilt{Fingers: one(true, mid-y, mid+x)})
+		return r.tilt(module.Tilt{Fingers: one(true, view.BookWidth-mid-y, mid+x)})
 	}
 	sticks := func() module.Sticks { return r.Session.(module.Gamepad).Sticks() }
 	if s := at(3, -3); s != (PadState{}) {
@@ -206,20 +206,43 @@ func TestTheThumb(t *testing.T) {
 	if s := at(-50, -50); s.X != s.Y || s.X > -padReach*6/10 {
 		t.Errorf("up and left: %+v", s)
 	}
-	// Far past the edge, over the help: the stick is at its end.
-	if s := at(199, 0); s != (PadState{X: padReach}) {
-		t.Errorf("past the edge: %+v", s)
+	buzz := func(want int, where string) {
+		t.Helper()
+		g := r.Session.(module.Gamepad)
+		if n := g.Buzz(); n != want || g.Buzz() != 0 {
+			t.Errorf("%s: %d pulses, not %d", where, n, want)
+		}
 	}
+	buzz(0, "in the circle")
+	// Past the circle the stick is at its end, up to the edge of the square.
+	if s := at(90, 0); s != (PadState{X: padReach}) {
+		t.Errorf("past the circle: %+v", s)
+	}
+	buzz(1, "past the circle")
 	if s := sticks(); s.ThumbX != 0 || s.ThumbY != 1 {
 		t.Errorf("right is not down on the screen: %+v", s)
 	}
-	at(0, -119)
+	at(78, 0)
+	at(82, 0)
+	buzz(0, "a finger that rests on the circle")
+	at(104, 0)
+	buzz(2, "near the edge")
+	if s := at(130, 0); s != (PadState{}) {
+		t.Errorf("out of the square: %+v", s)
+	}
+	buzz(0, "out of the square")
+	if s := at(0, -107); s != (PadState{Y: -padReach}) {
+		t.Errorf("back at the upper edge: %+v", s)
+	}
 	if s := sticks(); s.ThumbX != 1 || s.ThumbY != 0 {
 		t.Errorf("up is not right on the screen: %+v", s)
 	}
 	if s := r.tilt(module.Tilt{}); s != (PadState{}) || sticks() != (module.Sticks{}) {
 		t.Errorf("no finger: %+v, %+v", s, sticks())
 	}
+	at(0, 104)
+	buzz(2, "a new finger at the edge")
+	r.tilt(module.Tilt{})
 	at(150, 0) // it came down beside the stick
 	if s := at(0, 60); s != (PadState{}) {
 		t.Errorf("from the help to the stick: %+v", s)
@@ -239,7 +262,7 @@ func one(down bool, x, y int) [2]module.Finger {
 // order, and a lift of one does nothing to the other.
 func TestTwoFingers(t *testing.T) {
 	r := newPad()
-	right := module.Finger{Down: true, X: stickSize / 2, Y: stickSize - 1}
+	right := module.Finger{Down: true, X: view.BookWidth - stickSize/2, Y: stickSize - 5}
 	a, none := module.Finger{Down: true, X: view.BookWidth - 1 - capHigh*5/2, Y: view.BookHeight - 5}, module.Finger{}
 	for _, c := range []struct {
 		one, two module.Finger

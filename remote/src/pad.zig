@@ -5,6 +5,7 @@ const std = @import("std");
 const sys = @import("sys.zig");
 const wire = @import("wire.zig");
 const Pointer = wire.Pointer;
+const Edge = @import("player.zig").Edge;
 
 /// When the newest state goes out: at once after a change, and then three times more. The last message can get
 /// lost, and no other one follows it. While the page shows, it also goes each second: after a longer loss, no button
@@ -45,7 +46,9 @@ pub const Pad = struct {
     lost_at: i64 = -1_000_000,
     x: u16 = 0,
     y: u16 = 0,
-    wheel: u16 = 0,
+    wheel: u8 = 0,
+    pan: u8 = 0,
+    edge: Edge = .none, // the strip where the finger came down: it scrolls
     down: bool = false,
     moved: bool = false,
     far: u32 = 0, // how far the finger went before it counted as a slide
@@ -66,7 +69,7 @@ pub const Pad = struct {
     /// The message that must go out now.
     pub fn take(p: *Pad, t: i64) ?Pointer {
         const seq = p.out.take(t) orelse return null;
-        return .{ .seq = seq, .buttons = p.buttons, .taps = p.taps, .holds = p.holds, .x = p.x, .y = p.y, .wheel = p.wheel, .millis = wire.millis(t) };
+        return .{ .seq = seq, .buttons = p.buttons, .taps = p.taps, .holds = p.holds, .x = p.x, .y = p.y, .wheel = p.wheel, .pan = p.pan, .millis = wire.millis(t) };
     }
     /// The trackpad opens, or tally is new: the state of now is where tally starts to count.
     pub fn open(p: *Pad) void {
@@ -102,7 +105,19 @@ pub const Pad = struct {
             }
             p.last[1] += steps * notch;
             p.scrolled = true;
-            p.wheel +%= @bitCast(@as(i16, @intCast(steps))); // the page follows the fingers
+            p.wheel +%= @bitCast(@as(i8, @intCast(steps))); // the page follows the fingers
+            p.changed();
+        } else if (contact and p.edge != .none) {
+            const along: usize = if (p.edge == .right) 1 else 0;
+            const d = (if (along == 1) y else x) - p.last[along];
+            p.far = @max(p.far, @abs(d));
+            if (!p.scrolled and @abs(d) < slop) return false;
+            const steps = std.math.clamp(@divTrunc(d, notch), -100, 100);
+            if (!p.scrolled) p.scrolled = true; // from here it is no tap and no hold
+            if (steps == 0) return false;
+            p.last[along] += steps * notch;
+            // The page follows the finger, as for two fingers: right shows what is at the left.
+            if (along == 1) p.wheel +%= @bitCast(@as(i8, @intCast(steps))) else p.pan +%= @bitCast(@as(i8, @intCast(-steps)));
             p.changed();
         } else if (contact) {
             const dx = x - p.last[0];
@@ -128,7 +143,7 @@ pub const Pad = struct {
                 p.changed();
                 return true;
             }
-            if (!p.two and !p.moved and !p.spent and t - p.down_at < tap_us) {
+            if (!p.two and !p.moved and !p.scrolled and !p.spent and t - p.down_at < tap_us) {
                 p.taps +%= 1;
                 p.changed();
                 return true;
@@ -157,7 +172,7 @@ pub const Pad = struct {
         p.changed();
     }
     fn turn(p: *Pad, t: i64, next: i64) void {
-        p.wheel +%= @bitCast(@as(i16, @intCast(p.wheel_dir)));
+        p.wheel +%= @bitCast(@as(i8, @intCast(p.wheel_dir)));
         p.wheel_at = t + next;
         p.changed();
     }
@@ -174,7 +189,7 @@ pub const Pad = struct {
         return hold;
     }
     fn waits(p: *const Pad) bool {
-        return p.down and !p.two and !p.moved and !p.spent;
+        return p.down and !p.two and !p.moved and !p.scrolled and !p.spent;
     }
     pub fn busy(p: *const Pad) bool {
         return p.out.left > 0 or p.wheel_dir != 0 or p.waits();
@@ -256,14 +271,14 @@ test "keys: buttons, held scroll and close" {
     try std.testing.expectEqual(2, p.buttons);
     p.key(108, 1, 0);
     _ = p.step(100_000);
-    try std.testing.expectEqual(-1, @as(i16, @bitCast(p.wheel)));
+    try std.testing.expectEqual(-1, @as(i8, @bitCast(p.wheel)));
     _ = p.step(400_000);
     _ = p.step(470_000);
-    try std.testing.expectEqual(-3, @as(i16, @bitCast(p.wheel)));
+    try std.testing.expectEqual(-3, @as(i8, @bitCast(p.wheel)));
     p.release();
     _ = p.step(900_000);
     try std.testing.expectEqual(0, p.buttons);
-    try std.testing.expectEqual(-3, @as(i16, @bitCast(p.wheel)));
+    try std.testing.expectEqual(-3, @as(i8, @bitCast(p.wheel)));
 }
 test "a finger held still is one right click and no tap" {
     var p: Pad = .{};
@@ -339,4 +354,23 @@ test "the state goes each second while the page shows" {
         }
     }
     try std.testing.expectEqual(4 + 5 + 4, n);
+}
+test "a slide on a strip scrolls, and the pointer stays" {
+    var p: Pad = .{ .edge = .right };
+    _ = p.touch(true, false, 760, 300, 0);
+    _ = p.touch(true, false, 750, 330, 20_000); // the finger rolls
+    try std.testing.expectEqual(0, p.wheel);
+    _ = p.touch(true, false, 700, 410, 40_000);
+    _ = p.touch(true, false, 600, 460, 60_000); // it leaves the strip, and scrolls on
+    try std.testing.expectEqual(3, @as(i8, @bitCast(p.wheel)));
+    try std.testing.expect(!p.step(900_000)); // no right click
+    try std.testing.expect(!p.touch(false, false, 600, 460, 950_000));
+    p.edge = .bottom;
+    _ = p.touch(true, false, 300, 760, 1_000_000);
+    _ = p.touch(true, false, 410, 760, 1_050_000);
+    try std.testing.expectEqual(-2, @as(i8, @bitCast(p.pan)));
+    try std.testing.expect(!p.touch(false, false, 410, 760, 1_100_000));
+    _ = p.touch(true, false, 300, 760, 2_000_000);
+    try std.testing.expect(p.touch(false, false, 300, 760, 2_050_000)); // a tap is a click there too
+    try std.testing.expect(p.x == 0 and p.y == 0 and p.wheel == 3);
 }

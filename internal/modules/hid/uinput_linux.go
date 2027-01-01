@@ -34,7 +34,7 @@ type uinputTarget struct {
 	teller
 }
 
-func (t *uinputTarget) Move(x, y, wheel int) { t.told(t.mouse.Move(x, y, wheel)) }
+func (t *uinputTarget) Move(x, y, wheel, pan int) { t.told(t.mouse.Move(x, y, wheel, pan)) }
 
 func (t *uinputTarget) Button(button int, down bool) {
 	t.told(t.mouse.Button([]uint16{uinput.ButtonLeft, uinput.ButtonRight}[button], down))

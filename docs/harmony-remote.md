@@ -283,8 +283,8 @@ The computer sees an Xbox style gamepad. The app is `hid.gamepad`.
 
 | Part of the remote | Gamepad |
 |---|---|
-| Large pad on the screen | Left stick, analogue |
-| Tilt | Right stick: turn the remote like a steering wheel, or move its upper edge away from you or to you |
+| Large pad on the screen | Left stick, analogue. Its end is the circle of points. |
+| Tilt | Right stick, inverted: the right hand down is left, and the upper edge away from you is down |
 | Blue, Yellow, Green, Red, or the letters on the screen | X, Y, A, B: the same colours as on an Xbox gamepad |
 | OK | A |
 | Arrows, as you see them | Hat: Up is left, Down is right, Left is down, Right is up |
@@ -293,7 +293,7 @@ The computer sees an Xbox style gamepad. The app is `hid.gamepad`.
 | Home | The button with the logo |
 | Forward, Stop: the upper edge, at the left | Left trigger, left bumper |
 | Guide, DVR: next to the colour keys | Right trigger, right bumper |
-| A tap on the small pad | The position of now is the centre of the tilt |
+| A tap on "Tap centre", next to B | The position of now is the centre of the tilt |
 | Volume, Mute | As before |
 | Back, Exit | Close the gamepad |
 | Power | Nothing |
@@ -302,10 +302,10 @@ The computer sees an Xbox style gamepad. The app is `hid.gamepad`.
 - The position at the start is the centre.
 - The dead zone is 3 degrees, and the stick is at its end at 35 degrees. These numbers, the curve and the signs of the directions are at the top of `internal/modules/hid/gamepad.go`.
 - Two arrows work together if two fingers press them. One thumb between two arrows presses only one of them.
-- The small pad shows the right stick, as the computer has it. tally sends it back after each Tilt. A letter lights while its key is down.
-- The touch chip finds two fingers at most. So one thumb can be on the stick while another finger is on a letter or on Home.
-- The triggers are on or off. The remote has no analogue keys.
-- A finger that comes down on the large pad stays on the stick until it lifts, also past the edge.
+- The bar under the pad shows the right stick across, and the bar at its right shows it up and down, as the computer has them. tally sends them back after each Tilt. A letter lights while its key is down.
+- A finger can go past the circle, up to the edge of the square. One short pulse tells that it goes past the circle, and two tell that it is at the edge.
+- Outside the square, the stick goes to its centre until the finger comes back.
+- The program does not read the motion sensor during a pulse, because the sensor feels it.
 - The remote has no gyroscope. It feels how far it leans, but not a turn round a vertical line.
 - The remote reads the sensor 100 times each second in the gamepad. Its filter adds about 15 ms.
 - The remote does not vibrate in the gamepad, because the sensor feels it.
@@ -367,6 +367,7 @@ The gestures of the trackpad:
 | Slide | The pointer moves. A slow finger moves it less, to aim |
 | Tap, double tap | Left click, double click |
 | Hold still for 0.5 s, or a tap with two fingers | Right click |
+| Slide along the right or the lower edge | Scroll up and down, or across. The page follows the finger. |
 | Slide two fingers up or down | Scroll |
 | Hold OK and slide | Drag |
 

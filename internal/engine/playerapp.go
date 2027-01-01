@@ -63,6 +63,9 @@ func (p *player) appInput(in any) {
 	if g, ok := p.app.session.(module.Gamepad); ok {
 		if _, tilt := in.(module.Tilt); tilt {
 			p.out.Sticks(g.Sticks())
+			if n := g.Buzz(); n > 0 {
+				p.out.Buzz(n)
+			}
 		}
 	}
 }

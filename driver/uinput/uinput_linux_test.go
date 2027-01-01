@@ -26,8 +26,8 @@ func TestEvents(t *testing.T) {
 		do   func() error
 		want []event
 	}{
-		{"move", func() error { return mouse.Move(5, -2, 0) }, []event{{kind: evRel, code: relX, value: 5}, {kind: evRel, code: relY, value: -2}, {}}},
-		{"wheel", func() error { return mouse.Move(0, 0, -1) },
+		{"move", func() error { return mouse.Move(5, -2, 0, 0) }, []event{{kind: evRel, code: relX, value: 5}, {kind: evRel, code: relY, value: -2}, {}}},
+		{"wheel", func() error { return mouse.Move(0, 0, -1, 0) },
 			[]event{{kind: evRel, code: relWheel, value: -1}, {kind: evRel, code: relWheelHiRes, value: -120}, {}}},
 		{"down", func() error { return mouse.Button(ButtonRight, true) }, []event{{kind: evKey, code: 0x111, value: 1}, {}}},
 		{"up", func() error { return keyboard.Key(30, false) }, []event{{kind: evKey, code: 30}, {}}},

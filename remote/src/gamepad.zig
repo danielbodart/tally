@@ -1,6 +1,6 @@
 //! The gamepad: which keys are down, where the fingers are, and how a person holds the
 //! remote. tally makes the stick and the buttons from it. A message holds all of it, so a lost one costs
-//! nothing once the next one arrives. The remote does not vibrate here: the motion sensor would feel it.
+//! nothing once the next one arrives. The motion sensor feels a vibration, so do not read it then.
 //! Take the message that is due after each call that changes something.
 const std = @import("std");
 const wire = @import("wire.zig");

@@ -30,8 +30,8 @@ func (s *trackpad) Input(in any) bool {
 	case module.Key:
 		return in.Code != core.KeyBack
 	case module.Pointer:
-		if in.X != 0 || in.Y != 0 || in.Wheel != 0 {
-			s.target.Move(in.X, in.Y, in.Wheel)
+		if in.X != 0 || in.Y != 0 || in.Wheel != 0 || in.Pan != 0 {
+			s.target.Move(in.X, in.Y, in.Wheel, in.Pan)
 		}
 		s.press(in.Buttons)
 		for button, clicks := range [2]int{in.Taps, in.Holds} {

@@ -79,6 +79,8 @@ func (p *fakeRemote) Sticks(s module.Sticks) {
 	p.sticks = append(p.sticks, s)
 }
 
+func (p *fakeRemote) Buzz(int) {}
+
 func (p *fakeRemote) Fail() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -397,7 +399,7 @@ func TestPlayerApp(t *testing.T) {
 	}
 	p.ran()
 	p.feed(module.Pointer{X: 3}, module.Touch{Page: 1, Item: 1}, module.Touch{Page: appPage, Item: 7})
-	did("{X:3 Y:0 Wheel:0 Taps:0 Holds:0 Buttons:0}", "{Page:1 Item:7 Hold:false}")
+	did("{X:3 Y:0 Wheel:0 Pan:0 Taps:0 Holds:0 Buttons:0}", "{Page:1 Item:7 Hold:false}")
 	p.key("volumeUp", module.KeyPress)
 	p.key("ok", module.KeyPress)
 	p.ran("louder")

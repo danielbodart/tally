@@ -23,7 +23,7 @@ import (
 
 // Version is the version of the format. Another version in a Hello means
 // that the program on the player must change.
-const Version = 5
+const Version = 6
 
 const (
 	// MaxFrame is the most bytes in a frame: those of a full Part.
@@ -130,8 +130,9 @@ type Pointer struct {
 	Taps    byte
 	Holds   byte
 	X, Y    uint16 // units of the touch sensor, with the acceleration of the player
-	Wheel   uint16
-	Millis  uint16 // the time on the player
+	// Wheel goes up, and Pan to the right, in steps of a wheel.
+	Wheel, Pan byte
+	Millis     uint16 // the time on the player
 }
 
 // Tilt is the state of a gamepad: a page with items that have the Motion
@@ -179,9 +180,11 @@ type Ack struct{ Next byte }
 type Buzz byte
 
 const (
-	BuzzFail Buzz = iota + 2 // two long pulses
-	BuzzFind                 // lights and pulses until a person has the player, or BuzzStop
-	BuzzStop                 // ends BuzzFind
+	BuzzFail  Buzz = iota + 2 // two long pulses
+	BuzzFind                  // lights and pulses until a person has the player, or BuzzStop
+	BuzzStop                  // ends BuzzFind
+	BuzzOnce                  // a short pulse
+	BuzzTwice                 // two short pulses
 )
 
 // Feedback makes the player buzz. Seq changes for each one, and the player
@@ -237,7 +240,7 @@ func (m Event) data(b []byte) []byte {
 
 func (m Pointer) data(b []byte) []byte {
 	b = append(le.AppendUint16(b, m.Seq), m.Buttons, m.Taps, m.Holds)
-	for _, v := range [...]uint16{m.X, m.Y, m.Wheel, m.Millis} {
+	for _, v := range [...]uint16{m.X, m.Y, uint16(m.Pan)<<8 | uint16(m.Wheel), m.Millis} {
 		b = le.AppendUint16(b, v)
 	}
 	return b
@@ -308,7 +311,7 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 	case TypeEvent:
 		m = Event{d[0], d[1], Kind(d[2]), le.Uint16(d[3:]), id(5), d[9], le.Uint16(d[10:])}
 	case TypePointer:
-		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
+		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), d[9], d[10], le.Uint16(d[11:])}
 	case TypeTilt:
 		tilt := func(i int) int16 { return int16(int32(le.Uint32(d[7:])<<(22-10*i)) >> 22) }
 		m = Tilt{d[0], le.Uint16(d[1:]), [2]Finger{{d[3], d[4]}, {d[5], d[6]}}, tilt(0), tilt(1), tilt(2), le.Uint16(d[11:])}

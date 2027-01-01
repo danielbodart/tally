@@ -96,6 +96,15 @@ func (p *Player) redraw() {
 // waits.
 func (p *Player) Fail() { p.session.Buzz(wire.BuzzFail) }
 
+// Buzz gives one or two short pulses. It never waits.
+func (p *Player) Buzz(times int) {
+	if times == 1 {
+		p.session.Buzz(wire.BuzzOnce)
+	} else if times > 1 {
+		p.session.Buzz(wire.BuzzTwice)
+	}
+}
+
 // Find starts or stops the alert that makes the player easy to find: it
 // vibrates and flashes. It never waits.
 func (p *Player) Find(on bool) {
@@ -159,7 +168,7 @@ func (p *Player) draw() {
 
 func (p *Player) input(o link.Output) {
 	if m, ok := o.(link.Pointer); ok {
-		p.out(module.Pointer{X: m.X, Y: m.Y, Wheel: m.Wheel, Taps: m.Taps, Holds: m.Holds, Buttons: m.Buttons})
+		p.out(module.Pointer{X: m.X, Y: m.Y, Wheel: m.Wheel, Pan: m.Pan, Taps: m.Taps, Holds: m.Holds, Buttons: m.Buttons})
 		return
 	}
 	if m, ok := o.(link.Tilt); ok {

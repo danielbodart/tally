@@ -31,7 +31,8 @@ const (
 
 // Target is the mouse and the keyboard of a computer.
 type Target interface {
-	Move(x, y, wheel int)
+	// Move moves the pointer, and turns the wheels: up and right are above 0.
+	Move(x, y, wheel, pan int)
 	// Button presses or releases a mouse button: 0 is left, 1 is right.
 	Button(button int, down bool)
 	// Type presses and releases a key, by its Linux key code.
@@ -131,10 +132,10 @@ type logTarget struct {
 // logMove is how far the pointer moves for a line in the log.
 const logMove = 100
 
-func (t *logTarget) Move(x, y, wheel int) {
+func (t *logTarget) Move(x, y, wheel, pan int) {
 	t.x, t.y = t.x+x, t.y+y
-	if wheel != 0 || max(t.x, -t.x)+max(t.y, -t.y) >= logMove {
-		t.log(fmt.Sprintf("hid: move %d %d, wheel %d", t.x, t.y, wheel))
+	if wheel != 0 || pan != 0 || max(t.x, -t.x)+max(t.y, -t.y) >= logMove {
+		t.log(fmt.Sprintf("hid: move %d %d, wheel %d %d", t.x, t.y, wheel, pan))
 		t.x, t.y = 0, 0
 	}
 }

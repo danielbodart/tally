@@ -58,6 +58,8 @@ type Item struct {
 	Color string
 	// Stick, when it is not 0, is a pad with a knob, in place of Face.
 	Stick Stick
+	// Reach is how far the knob of a Stick goes from the middle, in px.
+	Reach int
 	// Hints, when there are some, are a short help, in place of Face.
 	Hints []Hint
 	// Step, when it is not nil, is a row of the work queue, in place of Face.
@@ -80,8 +82,9 @@ type Item struct {
 type Stick byte
 
 const (
-	TiltStick  Stick = iota + 1 // the surface is the stick
-	ThumbStick                  // a finger moves it on the screen
+	TiltX      Stick = iota + 1 // a bar: the tilt of the surface moves the knob across the screen
+	TiltY                       // and up and down
+	ThumbStick                  // a round field: a finger moves the knob
 )
 
 // Hint tells what a key or a gesture does.

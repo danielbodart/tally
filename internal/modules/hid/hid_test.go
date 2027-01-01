@@ -17,11 +17,11 @@ import (
 // fakeTarget writes what the module does with the computer.
 type fakeTarget struct{ did []string }
 
-func (c *fakeTarget) add(f string, a ...any) { c.did = append(c.did, fmt.Sprintf(f, a...)) }
-func (c *fakeTarget) Move(x, y, wheel int)   { c.add("move %d %d %d", x, y, wheel) }
-func (c *fakeTarget) Button(b int, d bool)   { c.add("button %d %v", b, d) }
-func (c *fakeTarget) Type(k uint16, s bool)  { c.add("type %d %v", k, s) }
-func (c *fakeTarget) Close()                 { c.add("close") }
+func (c *fakeTarget) add(f string, a ...any)    { c.did = append(c.did, fmt.Sprintf(f, a...)) }
+func (c *fakeTarget) Move(x, y, wheel, pan int) { c.add("move %d %d %d %d", x, y, wheel, pan) }
+func (c *fakeTarget) Button(b int, d bool)      { c.add("button %d %v", b, d) }
+func (c *fakeTarget) Type(k uint16, s bool)     { c.add("type %d %v", k, s) }
+func (c *fakeTarget) Close()                    { c.add("close") }
 
 // fakePad is a gamepad on the same list.
 type fakePad struct{ *fakeTarget }
@@ -53,8 +53,8 @@ func TestTrackpad(t *testing.T) {
 		}
 	}
 	right := []string{"button 1 true", "button 1 false"}
-	c.check(t, slices.Concat([]string{"move 5 -2 0", "move 0 0 1", "button 0 true", "button 0 false"}, right, right, right,
-		[]string{"button 0 true", "move 1 0 0", "button 0 false", "button 1 true"})...)
+	c.check(t, slices.Concat([]string{"move 5 -2 0 0", "move 0 0 1 0", "button 0 true", "button 0 false"}, right, right, right,
+		[]string{"button 0 true", "move 1 0 0 0", "button 0 false", "button 1 true"})...)
 	if s.Input(module.Key{Code: core.KeyBack, Kind: module.KeyPress}) {
 		t.Error("Back does not close it")
 	}
@@ -192,9 +192,9 @@ func TestLogOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Move(60, 0, 0)
-	c.Move(1, -40, 0)
-	c.Move(1, 0, -1)
+	c.Move(60, 0, 0, 0)
+	c.Move(1, -40, 0, 0)
+	c.Move(1, 0, -1, 2)
 	c.Button(0, true)
 	c.Type(30, false)
 	c.Close()
@@ -205,7 +205,7 @@ func TestLogOnly(t *testing.T) {
 	for _, x := range []int{0, 100, padReach / 2, padReach/2 + 100} {
 		_ = g.Set(PadState{X: x, Buttons: 1})
 	}
-	want := []string{"hid: move 61 -40, wheel 0", "hid: move 1 0, wheel -1", "hid: button 0, down true", "hid: key 30, shift false",
+	want := []string{"hid: move 61 -40, wheel 0 0", "hid: move 1 0, wheel -1 2", "hid: button 0, down true", "hid: key 30, shift false",
 		"hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4, right 0/4 0/4", "hid: gamepad buttons 0x1, arrows 0 0, stick 2/4 0/4, right 0/4 0/4"}
 	if !slices.Equal(logs, want) {
 		t.Errorf("%q, want %q", logs, want)

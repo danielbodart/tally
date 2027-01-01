@@ -242,7 +242,8 @@ const Remote = struct {
         if (pad.step(t)) motor.pulse(40);
         if (owner == .gamepad) {
             r.fingers(t);
-            gamepad.sensor(info_.turned(info_.sensor(r.power)), t);
+            // The sensor feels the vibration too, and a moment longer. The last tilt stays until then.
+            if (motor.more == 0 and t > motor.free_at + 20_000) gamepad.sensor(info_.turned(info_.sensor(r.power)), t);
         }
         gamepad.tick(t);
         if (owner == .gamepad) player.showSticks(link.sticks);
@@ -343,6 +344,7 @@ const Remote = struct {
             sendPad(t);
         } else if (r.pad_touch or (r.contact and r.owner == .trackpad and player.forPad(x, y))) {
             r.pad_touch = r.contact;
+            if (r.contact and !pad.down) pad.edge = player.padEdge(x, y);
             if (pad.touch(r.contact, r.contact and Pad.second(motor.bus), r.raw[0], r.raw[1], t)) motor.pulse(20);
             sendPad(t);
         } else {
@@ -397,6 +399,8 @@ const Remote = struct {
                 r.find = .{ .until = t + 65_000_000, .next = t };
             },
             .stop => r.endFind(),
+            .once => motor.pulse(20),
+            .twice => motor.twice(20, 60),
             _ => {},
         }
     }

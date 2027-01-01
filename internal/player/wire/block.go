@@ -75,7 +75,7 @@ type Page struct {
 
 // Motion is what an item does by itself, and how it takes a finger. All
 // motion stops while the player has no answer from tally.
-type Motion byte
+type Motion uint16
 
 const (
 	// Blink shows Face for BlinkOn, then Alt for BlinkOff.
@@ -97,10 +97,12 @@ const (
 	// InView makes the page scroll to this item, if the item does not show in
 	// full, while the page is not on the screen.
 	InView
-	// Level moves the item with the stick of the tilt in Sticks, and Thumb with
-	// the stick under the thumb: by at most Ring px from its place. It is in
-	// front of the items before it, and its black is not drawn.
-	Level
+	// LevelX moves the item across with X of Sticks, LevelY moves it up and
+	// down with Y, and Thumb moves it with the stick under the thumb: by at most
+	// Ring px from its place. It is in front of the items before it, and its
+	// black is not drawn.
+	LevelX
+	LevelY
 	Thumb
 )
 
@@ -115,7 +117,9 @@ type Item struct {
 	Motion    Motion
 	// Ring is the number of a ring that laps. It starts at the top in the
 	// first book that has it, and goes on in the next ones. Items with the
-	// same number go round together. Level and Thumb use it for something else.
+	// same number go round together. LevelX, LevelY and Thumb use it for
+	// something else. For a Pad it is the width, in px, of the strip at its
+	// right and lower edge that scrolls.
 	Ring byte
 }
 
@@ -185,7 +189,7 @@ const (
 
 const (
 	bookHead, pageHead, faceHead, keysHead = 9, 16, 5, 1
-	itemSize, placedSize, keySize          = 19, 11, 10
+	itemSize, placedSize, keySize          = 20, 11, 10
 	pageSize                               = 4
 )
 
@@ -203,7 +207,7 @@ func (v Page) Bytes() []byte {
 	b = le.AppendUint32(le.AppendUint16(le.AppendUint16(b, v.Height), v.Top), uint32(v.Title))
 	for _, i := range v.Items {
 		b = le.AppendUint32(le.AppendUint32(le.AppendUint32(b, uint32(i.Face)), uint32(i.Alt)), uint32(i.Track))
-		b = append(le.AppendUint16(le.AppendUint16(b, i.X), i.Y), i.Touch, byte(i.Motion), i.Ring)
+		b = append(le.AppendUint16(le.AppendUint16(b, i.X), i.Y), i.Touch, byte(i.Motion), byte(i.Motion>>8), i.Ring)
 	}
 	return b
 }
@@ -266,7 +270,7 @@ func ParsePage(b []byte) (Page, error) {
 	for ; len(rest) > 0; rest = rest[itemSize:] {
 		v.Items = append(v.Items, Item{
 			Face: ID(le.Uint32(rest)), Alt: ID(le.Uint32(rest[4:])), Track: ID(le.Uint32(rest[8:])),
-			X: le.Uint16(rest[12:]), Y: le.Uint16(rest[14:]), Touch: rest[16], Motion: Motion(rest[17]), Ring: rest[18],
+			X: le.Uint16(rest[12:]), Y: le.Uint16(rest[14:]), Touch: rest[16], Motion: Motion(le.Uint16(rest[17:])), Ring: rest[19],
 		})
 	}
 	return v, nil

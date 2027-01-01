@@ -32,6 +32,8 @@ type Player interface {
 	Find(on bool)
 	// Sticks shows the state of a gamepad page.
 	Sticks(s module.Sticks)
+	// Buzz gives one or two short pulses.
+	Buzz(times int)
 	// SetLayout draws every book again with another layout.
 	SetLayout(l theme.Layout)
 }

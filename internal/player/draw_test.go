@@ -238,15 +238,18 @@ func TestPages(t *testing.T) {
 		t.Errorf("name %d of the page id", name)
 	}
 	p, _ = r.one(view.Page{Name: 2, Title: "Trackpad", Pad: true})
-	if len(p.Items) != 2 || p.Items[0].Motion != wire.Pad || p.Items[1].Y != 240 || p.Height != 294 {
+	if len(p.Items) != 2 || p.Items[0].Motion != wire.Pad || p.Items[0].Ring != padEdge || p.Items[1].Y != 240 || p.Height != 294 {
 		t.Errorf("trackpad %+v", p)
 	}
-	p, _ = r.one(view.Page{Name: 2, Title: "Gamepad", Gamepad: true, Items: []view.Item{{X: 20, Y: 10, W: 100, H: 100, Stick: view.ThumbStick},
+	p, _ = r.one(view.Page{Name: 2, Title: "Gamepad", Gamepad: true, Items: []view.Item{{X: 20, Y: 10, W: 100, H: 100, Stick: view.ThumbStick, Reach: 31}, {X: 120, Y: 10, W: 20, H: 100, Stick: view.TiltY, Reach: 39},
 		{ID: 7, Y: 160, W: 48, H: 48, Cap: "A", Color: "#43A047"}, {Y: 210, W: 100, H: 60, Hints: padHints}}})
-	if len(p.Items) != 4 || p.Bar != 0 || p.Items[0].Motion != wire.Held || p.Items[2].Motion != wire.Held || p.Items[2].Touch != 7 || p.Items[2].Alt == 0 {
+	if len(p.Items) != 6 || p.Bar != 0 || p.Items[0].Motion != wire.Held || p.Items[4].Motion != wire.Held || p.Items[4].Touch != 7 || p.Items[4].Alt == 0 {
 		t.Errorf("gamepad %+v", p)
 	}
-	if k := p.Items[1]; k.Motion != wire.Thumb || k.X != 53 || k.Y != 43 || k.Ring != 31 {
+	if k := p.Items[1]; k.Motion != wire.Thumb || k.X != 57 || k.Y != 47 || k.Ring != 31 {
+		t.Errorf("gamepad %+v", p)
+	}
+	if k := p.Items[3]; k.Motion != wire.LevelY || k.X != 122 || k.Y != 52 || k.Ring != 39 {
 		t.Errorf("gamepad %+v", p)
 	}
 	if _, ok := r.book(view.Book{}); ok {

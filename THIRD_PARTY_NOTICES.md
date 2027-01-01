@@ -13,6 +13,30 @@ The logos are trademarks of their owners: Sky, Google, Nintendo Switch, PlayStat
 - Licence: CC0 1.0 Universal, <https://creativecommons.org/publicdomain/zero/1.0/>. CC0 does not give trademark rights.
 - Changes: the `sky` and `playstation` files have a viewBox 1.2 times smaller, with the same centre. The paths do not change.
 
+## Lucide
+
+- Icon: the Gamepad key in `examples/avdeck/layout.json` (Lucide `gamepad-2`).
+- Source: Lucide 1.98.0, <https://lucide.dev>, <https://github.com/lucide-icons/lucide>.
+- Licence: ISC. The text follows.
+
+```text
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
 ## Font Awesome Free
 
 - Icons: `google` (Font Awesome Free brands `google`) and `disc` (Font Awesome Free solid `compact-disc`).

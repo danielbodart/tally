@@ -89,9 +89,9 @@ type Dropped struct{ wire.Event }
 
 // Pointer is what changed on a trackpad since the last one.
 type Pointer struct {
-	X, Y, Wheel int
-	Taps, Holds int
-	Buttons     byte // the buttons that are down now, as in wire.Pointer
+	X, Y, Wheel, Pan int
+	Taps, Holds      int
+	Buttons          byte // the buttons that are down now, as in wire.Pointer
 }
 
 // Tilt is the newest state of a gamepad.
@@ -493,7 +493,7 @@ func (s *Session) pointer(m wire.Pointer) {
 	}
 	s.player.pointedAt = s.clk.Now()
 	d := Pointer{
-		X: int(int16(m.X - old.X)), Y: int(int16(m.Y - old.Y)), Wheel: int(int16(m.Wheel - old.Wheel)),
+		X: int(int16(m.X - old.X)), Y: int(int16(m.Y - old.Y)), Wheel: int(int8(m.Wheel - old.Wheel)), Pan: int(int8(m.Pan - old.Pan)),
 		Taps: int(m.Taps - old.Taps), Holds: int(m.Holds - old.Holds),
 		Buttons: m.Buttons,
 	}

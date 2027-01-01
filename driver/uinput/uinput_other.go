@@ -10,9 +10,9 @@ type Mouse struct{}
 // OpenMouse gives errors.ErrUnsupported.
 func OpenMouse(string) (*Mouse, error) { return nil, errors.ErrUnsupported }
 
-func (*Mouse) Move(int, int, int) error  { return errors.ErrUnsupported }
-func (*Mouse) Button(uint16, bool) error { return errors.ErrUnsupported }
-func (*Mouse) Close() error              { return nil }
+func (*Mouse) Move(int, int, int, int) error { return errors.ErrUnsupported }
+func (*Mouse) Button(uint16, bool) error     { return errors.ErrUnsupported }
+func (*Mouse) Close() error                  { return nil }
 
 // Keyboard is an open virtual keyboard. Only Linux has one.
 type Keyboard struct{}

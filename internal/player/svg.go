@@ -161,26 +161,60 @@ func (d *drawer) quiet() string {
 }
 
 // pad draws a square pad with a grid of points.
-func pad(size int) drawing {
+func pad(x, y, size int) string {
 	const step = 24
-	s := float64(size)
-	body := rect(inset, inset, s-2*inset, s-2*inset, min(padRadius, s/5), fill(padColor))
+	s, px, py := float64(size), float64(x), float64(y)
+	body := rect(px+inset, py+inset, s-2*inset, s-2*inset, padRadius, fill(padColor))
 	first := math.Mod(s/2, step)
 	if first < step/2 {
 		first += step
 	}
 	for y := first; y <= s-step/2; y += step {
 		for x := first; x <= s-step/2; x += step {
-			body += rect(x-1, y-1, 2, 2, 1, fill(dotColor))
+			body += rect(px+x-1, py+y-1, 2, 2, 1, fill(dotColor))
 		}
 	}
-	return svg(size, size, body)
+	return body
+}
+
+// bar draws a strip that something moves along, with a mark in its middle.
+func bar(x, y, w, h int) string {
+	px, py, pw, ph := float64(x), float64(y), float64(w), float64(h)
+	return rect(px+1, py+1, pw-2, ph-2, (min(pw, ph)-2)/2, fill(padColor)) + circle(px+pw/2, py+ph/2, 1.5, dotColor)
+}
+
+// dotted draws a circle of points.
+func dotted(x, y, r float64) string {
+	const points = 48
+	body := ""
+	for i := range points {
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / points)
+		body += circle(math.Round((x+r*cos)*8)/8, math.Round((y+r*sin)*8)/8, 1.25, knobColor)
+	}
+	return body
+}
+
+// The strips that scroll are at the right and at the bottom of a trackpad.
+// They take a finger a little before their picture begins.
+const padStrip, padEdge = 24, 32
+
+func trackpad() drawing {
+	const size = padSize - padStrip - 4
+	mark := func(points string) string {
+		return `<path d="` + points + `" stroke="` + knobColor + `" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
+	}
+	const at, far = padSize - padStrip, size - 16
+	c := n(float64(at) + padStrip/2)
+	e := n(float64(far))
+	return svg(padSize, padSize, pad(0, 0, size)+bar(at, 0, padStrip, size)+bar(0, at, size, padStrip)+
+		mark("M"+n(float64(at)+7)+" 21L"+c+" 16L"+n(float64(at)+17)+" 21")+mark("M"+n(float64(at)+7)+" "+n(far-5)+"L"+c+" "+e+"L"+n(float64(at)+17)+" "+n(far-5))+
+		mark("M21 "+n(float64(at)+7)+"L16 "+c+"L21 "+n(float64(at)+17))+mark("M"+n(far-5)+" "+n(float64(at)+7)+"L"+e+" "+c+"L"+n(far-5)+" "+n(float64(at)+17)))
 }
 
 // PadSVG gives the picture of a trackpad.
-func PadSVG() string { return pad(padSize).svg }
+func PadSVG() string { return trackpad().svg }
 
-var padHints = []view.Hint{{Key: "Tap", Does: "left"}, {Key: "Hold", Does: "right"}, {Key: "2 fingers", Does: "scroll"}}
+var padHints = []view.Hint{{Key: "Tap", Does: "left"}, {Key: "Hold", Does: "right"}, {Key: "Edges", Does: "scroll"}}
 
 // hints draws a short help in columns.
 func (d *drawer) hints(all []view.Hint, w, h int) drawing {

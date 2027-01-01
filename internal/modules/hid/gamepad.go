@@ -48,8 +48,8 @@ const (
 	// the way to the end has this power. 1 is a straight line.
 	curve = 1.4
 	// Change a sign here if a direction is the wrong way round.
-	leanSign    = +1 // the right hand goes down: the stick goes to the right
-	forwardSign = -1 // the upper edge goes away from the person: the stick goes up
+	leanSign    = -1 // the right hand goes down: the stick goes to the left
+	forwardSign = +1 // the upper edge goes away from the person: the stick goes down
 	// leastPull is the part of the gravity, in 1/1000, that forward and back
 	// need. With less, the surface is on its side, and the last value stays.
 	leastPull = 300
@@ -86,24 +86,30 @@ var padKeys = []struct{ code, button uint16 }{
 }
 
 // The places on the screen, in px. As the person sees it, the stick is a
-// square at the left. The letters go down the right side, next to their keys.
-// Between them are the tilt and the help.
+// square at the top left. The tilt has a bar under it and one at its right.
+// The letters go down the right side, next to their keys, and between them
+// and the bars is the help.
 const (
-	stickSize = view.BookWidth
-	levelSize = view.BookHeight - stickSize - capWide
+	barWide   = 20
+	stickSize = view.BookWidth - barWide - 4
 	capWide   = 38
 	capHigh   = view.BookWidth / 4
-	hintTop   = levelSize + 4
-	hintSize  = 37
-	// stickReach is from the middle to the end of the stick: the knob has a
-	// third of the pad, and it stays under the finger. stickDead is the part
-	// of it round the middle that does nothing.
-	stickReach, stickDead = stickSize/3 - 2, 0.1
+	capsAt    = view.BookHeight - capWide
+	hintsAt   = view.BookWidth + 2
+	hintHigh  = 37
+	centreAt  = 3 * capHigh // from here down, a tap on the help sets the centre
+	// stickReach is the circle where the stick is at its end, from the middle.
+	// A finger can go past it, up to the edge of the square. stickDead is the
+	// part of it round the middle that does nothing.
+	stickReach, stickDead = 80, 0.1
+	// nearEdge is how far from the edge of the square a finger feels it.
+	nearEdge = 8
+	barReach = (stickSize-barWide)/2 - 1
 )
 
-// turned gives an item for a place beside the stick as the person sees it.
+// turned gives an item for a place as the person sees it.
 func turned(x, y, w, h int) view.Item {
-	return view.Item{X: view.BookWidth - y - h, Y: stickSize + x, W: h, H: w}
+	return view.Item{X: view.BookWidth - y - h, Y: x, W: h, H: w}
 }
 
 type onPad byte
@@ -122,8 +128,9 @@ type gamepad struct {
 	centred       bool
 	lean, forward float64 // degrees, at the last tilt
 	centre        [2]float64
-	// on is what each finger came down on. It stays there until it lifts: a
-	// thumb on the stick can go past the edge.
+	zone          byte // where the thumb is: 0 in the circle, 1 past it, 2 at the edge
+	buzz          int  // pulses that the surface did not take yet
+	// on is what each finger came down on. It stays there until it lifts.
 	on     [2]onPad
 	cap    [2]int // the letter under each finger, for onCap
 	sticks module.Sticks
@@ -148,12 +155,16 @@ func OpenGamepad(p Pad, log func(string), show func(view.Book)) module.Session {
 	for _, code := range s.keys {
 		book.Keys = append(book.Keys, view.HardKey{Code: code, Held: true})
 	}
-	level, centre, closes := turned(0, 0, levelSize, levelSize), turned(0, hintTop, levelSize, hintSize), turned(0, view.BookWidth-hintSize, levelSize, hintSize)
-	level.Stick = view.TiltStick
-	centre.Hints, closes.Hints = []view.Hint{{Key: "Tap", Does: "centre"}}, []view.Hint{{Key: "Exit", Does: "close"}}
-	items := []view.Item{{W: stickSize, H: stickSize, Stick: view.ThumbStick}, level, centre, closes}
+	thumb, lean, forward := turned(0, 0, stickSize, stickSize), turned(0, view.BookWidth-barWide, stickSize, barWide), turned(view.BookWidth-barWide, 0, barWide, stickSize)
+	thumb.Stick, thumb.Reach = view.ThumbStick, stickReach
+	// The person sees the screen turned: across is up and down on it.
+	lean.Stick, lean.Reach = view.TiltY, barReach
+	forward.Stick, forward.Reach = view.TiltX, barReach
+	closes, centre := turned(hintsAt, 0, capsAt-hintsAt, hintHigh), turned(hintsAt, view.BookWidth-hintHigh, capsAt-hintsAt, hintHigh)
+	closes.Hints, centre.Hints = []view.Hint{{Key: "Exit", Does: "close"}}, []view.Hint{{Key: "Tap", Does: "centre"}}
+	items := []view.Item{thumb, lean, forward, closes, centre}
 	for i, c := range padCaps {
-		item := turned(levelSize, i*capHigh, capWide, capHigh)
+		item := turned(capsAt, i*capHigh, capWide, capHigh)
 		item.ID, item.Cap, item.Color = byte(i+1), c.cap, c.color
 		items = append(items, item)
 	}
@@ -175,9 +186,18 @@ func (s *gamepad) Input(in any) bool {
 // Sticks gives what the page shows.
 func (s *gamepad) Sticks() module.Sticks { return s.sticks }
 
+// Buzz gives the pulses for the thumb: one at the circle, and two at the edge
+// of the square.
+func (s *gamepad) Buzz() int {
+	n := s.buzz
+	s.buzz = 0
+	return n
+}
+
 // touch finds what the fingers are on. It gives the left stick, the letters,
-// and if a finger came down on the pad of the tilt or its help.
+// and if a finger came down on the help for the centre.
 func (s *gamepad) touch(in module.Tilt) (x, y float64, caps [len(padCaps)]bool, centre bool) {
+	stick := false
 	for i, f := range in.Fingers {
 		if !f.Down {
 			s.on[i] = onNothing
@@ -185,32 +205,59 @@ func (s *gamepad) touch(in module.Tilt) (x, y float64, caps [len(padCaps)]bool, 
 		}
 		if s.on[i] == onNothing {
 			s.on[i] = onOther
-			switch y := view.BookWidth - 1 - f.X; {
-			case f.Y < stickSize:
+			switch across, down := f.Y, view.BookWidth-1-f.X; {
+			case across < stickSize && down < stickSize:
 				if s.on[1-i] != onStick {
 					s.on[i] = onStick
+					s.zone = 0
 				}
-			case f.Y >= stickSize+levelSize:
-				s.on[i], s.cap[i] = onCap, min(max(y/capHigh, 0), len(padCaps)-1)
-			case y < hintTop+hintSize:
+			case across >= capsAt:
+				s.on[i], s.cap[i] = onCap, min(max(down/capHigh, 0), len(padCaps)-1)
+			case across >= view.BookWidth && down >= centreAt:
 				centre = true
 			}
 		}
 		switch s.on[i] {
 		case onStick:
-			x, y = thumb(f)
+			stick = true
+			x, y = s.thumb(f)
 		case onCap:
 			caps[s.cap[i]] = true
 		}
+	}
+	if !stick {
+		s.zone = 0
 	}
 	return x, y, caps, centre
 }
 
 // thumb gives the stick for a finger. Right for the person is down on the
-// screen, and up is right.
-func thumb(f module.Finger) (x, y float64) {
-	x, y = float64(f.Y-stickSize/2), float64(stickSize/2-f.X)
-	far := math.Hypot(x, y)
+// screen, and up is right. Outside the square the stick is in the centre,
+// until the finger comes back.
+func (s *gamepad) thumb(f module.Finger) (x, y float64) {
+	x, y = float64(f.Y-stickSize/2), float64(view.BookWidth-stickSize/2-f.X)
+	far, side := math.Hypot(x, y), max(math.Abs(x), math.Abs(y))
+	// Each limit is a little nearer for the way back, so that a finger that
+	// rests on it gives no more pulses.
+	in := func(zone byte, limit, at float64) bool {
+		if s.zone >= zone {
+			limit -= 6
+		}
+		return at >= limit
+	}
+	zone := byte(0)
+	if in(2, stickSize/2-nearEdge, side) {
+		zone = 2
+	} else if in(1, stickReach, far) {
+		zone = 1
+	}
+	if zone > s.zone {
+		s.buzz = int(zone)
+	}
+	s.zone = zone
+	if side > stickSize/2 {
+		return 0, 0
+	}
 	part := min(max(far/stickReach-stickDead, 0)/(1-stickDead), 1)
 	if part == 0 {
 		return 0, 0

@@ -241,7 +241,7 @@ func TestPointerTotals(t *testing.T) {
 		r.until("connected", func() bool { return len(r.outs) > 0 })
 		// The totals start near the end of their numbers.
 		r.player.Point(func(p *wire.Pointer) {
-			p.Seq, p.X, p.Y, p.Wheel, p.Taps, p.Holds = 0xfff0, 0xff00, 10, 0xffff, 254, 255
+			p.Seq, p.X, p.Y, p.Wheel, p.Taps, p.Holds = 0xfff0, 0xff00, 10, 0xff, 254, 255
 		})
 		r.clk.Advance(time.Second)
 		if n := len(outputs[link.Pointer](r)); n != 0 {

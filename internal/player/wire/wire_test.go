@@ -21,7 +21,7 @@ var (
 		Hello{Version: Version, Caps: CapTouch | CapHardKeys | CapIR | CapVibrate, Width: 240, Height: 320, Battery: 87, OnPower: true, Shown: 5, First: 9, Millis: 0x0b0a},
 		Want{Ref: 21, ID: 0x11223344, First: 20, Count: 16},
 		Event{Seq: 7, Age: 3, Kind: Tap, Code: 0x0162, Page: 0xa1b2c3d4, Touch: 12, Millis: 0x0f0e},
-		Pointer{Seq: 0x0201, Buttons: 1, Taps: 4, Holds: 5, X: 0x0706, Y: 0x0908, Wheel: 0xffff, Millis: 0x0d0c},
+		Pointer{Seq: 0x0201, Buttons: 1, Taps: 4, Holds: 5, X: 0x0706, Y: 0x0908, Wheel: 0xff, Pan: 0xfe, Millis: 0x0d0c},
 		Tilt{Seq: 2, Keys: 0x0403, Fingers: [2]Finger{{5, 8}, {6, 9}}, Right: 0x106, Up: -2, Out: -512, Millis: 0x0d0c},
 		Root{Gen: 6, Book: 0x55667788, Next: 10},
 		Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte{1, 2, 3, 4}},
@@ -33,7 +33,7 @@ var (
 		Book{Turn: 3, Open: 1, Keys: 0x01020304, Flags: Stay, Pages: []ID{0x11121314, 0x21222324}},
 		Page{Name: 2, Hold: 50, HoldFrom: 10, BlinkOn: 30, BlinkOff: 20, Lap: 40, Top: 160, Bar: 26, Height: 480, Title: 0x31323334, Items: []Item{
 			{Face: 0x41424344, X: 2, Y: 122, Touch: 1},
-			{Face: 0x51525354, Alt: 0x61626364, Track: 0x65666768, X: 122, Y: 362, Touch: 2, Motion: Lap | Holdable, Ring: 5},
+			{Face: 0x51525354, Alt: 0x61626364, Track: 0x65666768, X: 122, Y: 362, Touch: 2, Motion: Lap | Holdable | Thumb, Ring: 5},
 		}},
 		Face{Width: 116, Height: 114, Shapes: []Placed{{Shape: 0x71727374, X: -8, Y: 900, Color: 0xf79e, Alpha: 200}}},
 		Keys{{Code: 116, Flags: KeyLong, Hold: 50}, {Code: 412, Flags: KeyShort | KeyRepeats, Hold: 25, Protocol: IRSky, Frames: 3, Signal: 0x0081683}},

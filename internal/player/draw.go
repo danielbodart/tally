@@ -149,7 +149,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 		}
 	}
 	if v.Pad {
-		put(wire.Item{Face: d.face(where+", pad", pad(padSize), blocks), Motion: wire.Pad}, padSize)
+		put(wire.Item{Face: d.face(where+", pad", trackpad(), blocks), Motion: wire.Pad, Ring: padEdge}, padSize)
 		put(wire.Item{Face: d.face(where+", hints", d.hints(padHints, view.BookWidth, hintsH), blocks), Y: padSize}, hintsH)
 		return p
 	}
@@ -165,10 +165,12 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 		where := where + ", item " + strconv.Itoa(int(i.ID))
 		put(d.item(where, i, v.Gamepad, blocks), i.H)
 		if i.Stick != 0 {
-			knob := i.W / 3
-			at := (i.W - knob) / 2
-			put(wire.Item{Face: d.face(where+", knob", d.knob(knob), blocks), X: uint16(i.X + at), Y: uint16(i.Y + at),
-				Motion: map[view.Stick]wire.Motion{view.TiltStick: wire.Level, view.ThumbStick: wire.Thumb}[i.Stick], Ring: byte(at - 2)}, knob)
+			knob := min(i.W, i.H) - 4
+			if i.Stick == view.ThumbStick {
+				knob = i.W / 4
+			}
+			put(wire.Item{Face: d.face(where+", knob", d.knob(knob), blocks), X: uint16(i.X + (i.W-knob)/2), Y: uint16(i.Y + (i.H-knob)/2),
+				Motion: map[view.Stick]wire.Motion{view.TiltX: wire.LevelX, view.TiltY: wire.LevelY, view.ThumbStick: wire.Thumb}[i.Stick], Ring: byte(i.Reach)}, knob)
 		}
 	}
 	return p
@@ -179,8 +181,10 @@ func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Block
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
 	var still drawing // nothing else of it moves
 	switch {
+	case v.Stick == view.ThumbStick:
+		still = svg(v.W, v.H, pad(0, 0, v.W)+dotted(float64(v.W)/2, float64(v.H)/2, float64(v.Reach)))
 	case v.Stick != 0:
-		still = pad(v.W)
+		still = svg(v.W, v.H, bar(0, 0, v.W, v.H))
 	case len(v.Hints) > 0:
 		still = turned(d.hints(v.Hints, v.H, v.W))
 	case v.Color != "":

@@ -3,7 +3,7 @@
 //! Nothing from the network is trusted: a wrong frame or block gives null.
 const std = @import("std");
 
-pub const version = 5;
+pub const version = 6;
 pub const part_size = 12;
 pub const max_frame = 4 + part_size; // a full part. secure.zig adds up to the 25 bytes of the radio
 pub const window = 16; // parts that are asked for and are not here yet
@@ -22,14 +22,14 @@ pub fn idOf(bytes: []const u8) Id {
 
 pub const Caps = packed struct(u8) { touch: bool = false, hard_keys: bool = false, ir: bool = false, vibrate: bool = false, tilt: bool = false, _: u3 = 0 };
 pub const Kind = enum(u8) { key_press = 1, key_hold, key_repeat, key_release, tap, hold, found, _ };
-pub const Buzz = enum(u8) { fail = 2, find, stop, _ };
+pub const Buzz = enum(u8) { fail = 2, find, stop, once, twice, _ };
 
 // The fields are in the order of the bytes.
 pub const Hello = struct { version: u8 = version, caps: Caps, width: u16 = max_w, height: u16 = max_h, battery: u8 = 255, on_power: bool = false, shown: u8 = 0, first: u8 = 1, millis: u16 = 0 };
 /// `ref` is a number of the load, which the parts bring back. `first` is the index of a part.
 pub const Want = struct { ref: u8, id: Id, first: u8, count: u8 };
 pub const Event = struct { seq: u8, age: u8 = 0, kind: Kind, code: u16 = 0, page: Id = 0, touch: u8 = 0, millis: u16 = 0 };
-pub const Pointer = struct { seq: u16 = 0, buttons: u8 = 0, taps: u8 = 0, holds: u8 = 0, x: u16 = 0, y: u16 = 0, wheel: u16 = 0, millis: u16 = 0 };
+pub const Pointer = struct { seq: u16 = 0, buttons: u8 = 0, taps: u8 = 0, holds: u8 = 0, x: u16 = 0, y: u16 = 0, wheel: u8 = 0, pan: u8 = 0, millis: u16 = 0 };
 /// The column plus 1, or 0 for no finger, and the row divided by 2.
 pub const Finger = packed struct(u16) { x: u8 = 0, y: u8 = 0 };
 /// In 1/250 of the gravity. All 0 is not known.
@@ -174,7 +174,7 @@ pub const Book = struct {
     }
 };
 
-pub const Motion = packed struct(u8) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, held: bool = false, in_view: bool = false, level: bool = false, thumb: bool = false };
+pub const Motion = packed struct(u16) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, held: bool = false, in_view: bool = false, level_x: bool = false, level_y: bool = false, thumb: bool = false, _: u7 = 0 };
 pub const Item = struct { face: Id, alt: Id = 0, track: Id = 0, x: u16, y: u16, touch: u8 = 0, motion: Motion = .{}, ring: u8 = 0 };
 pub const Page = struct {
     name: u8,
@@ -303,7 +303,7 @@ test "the examples of Go: each message and block, both ways" {
             try std.testing.expectEqual(0x31323334, v.title);
             try std.testing.expectEqualSlices(u8, b, make.page(&out, .{ .name = 2, .hold = 50, .hold_from = 10, .blink_on = 30, .blink_off = 20, .lap = 40, .bar = 26, .height = 480, .top = 160, .title = 0x31323334 }, &.{
                 .{ .face = 0x41424344, .x = 2, .y = 122, .touch = 1 },
-                .{ .face = 0x51525354, .alt = 0x61626364, .track = 0x65666768, .x = 122, .y = 362, .touch = 2, .motion = .{ .lap = true, .holdable = true }, .ring = 5 },
+                .{ .face = 0x51525354, .alt = 0x61626364, .track = 0x65666768, .x = 122, .y = 362, .touch = 2, .motion = .{ .lap = true, .holdable = true, .thumb = true }, .ring = 5 },
             }));
             try std.testing.expect(v.items.at(1).motion.holdable and !v.items.at(1).motion.blink);
         } else if (std.mem.eql(u8, name, "face")) {
@@ -323,7 +323,7 @@ test "the examples of Go: each message and block, both ways" {
                 .hello => .{ .hello = .{ .caps = .{ .touch = true, .hard_keys = true, .ir = true, .vibrate = true }, .battery = 87, .on_power = true, .shown = 5, .first = 9, .millis = 0x0b0a } },
                 .want => .{ .want = .{ .ref = 21, .id = 0x11223344, .first = 20, .count = 16 } },
                 .event => .{ .event = .{ .seq = 7, .age = 3, .kind = .tap, .code = 0x0162, .page = 0xa1b2c3d4, .touch = 12, .millis = 0x0f0e } },
-                .pointer => .{ .pointer = .{ .seq = 0x0201, .buttons = 1, .taps = 4, .holds = 5, .x = 0x0706, .y = 0x0908, .wheel = 0xffff, .millis = 0x0d0c } },
+                .pointer => .{ .pointer = .{ .seq = 0x0201, .buttons = 1, .taps = 4, .holds = 5, .x = 0x0706, .y = 0x0908, .wheel = 0xff, .pan = 0xfe, .millis = 0x0d0c } },
                 .tilt => .{ .tilt = .{ .seq = 2, .keys = 0x0403, .one = .{ .x = 5, .y = 8 }, .two = .{ .x = 6, .y = 9 }, .tilt = .{ .right = 0x106, .up = -2, .out = -512 }, .millis = 0x0d0c } },
                 .root => .{ .root = .{ .gen = 6, .book = 0x55667788, .next = 10 } },
                 .part => .{ .part = .{ .ref = 21, .index = 2, .last = 5, .bytes = &.{ 1, 2, 3, 4 } } },

@@ -18,22 +18,22 @@ const (
 	uiSetAbsBit, uiAbsSetup               = 0x40045567, 0x401c5504
 	uiDevSetup, uiDevCreate, uiDevDestroy = 0x405c5503, 0x5501, 0x5502
 
-	evSyn, evKey, evRel, evAbs          = 0, 1, 2, 3
-	relX, relY, relWheel, relWheelHiRes = 0, 1, 8, 11
-	absX, absY, absRX, absRY            = 0, 1, 3, 4
-	absHatX, absHatY                    = 16, 17
+	evSyn, evKey, evRel, evAbs                               = 0, 1, 2, 3
+	relX, relY, relPan, relWheel, relWheelHiRes, relPanHiRes = 0, 1, 6, 8, 11, 12
+	absX, absY, absRX, absRY                                 = 0, 1, 3, 4
+	absHatX, absHatY                                         = 16, 17
 )
 
 // device is an open virtual device. It goes away when it closes. One
 // goroutine at a time can use it.
 type device struct{ fd int }
 
-// Mouse is an open virtual mouse, with two buttons and a wheel.
+// Mouse is an open virtual mouse, with two buttons and two wheels.
 type Mouse struct{ device }
 
 // OpenMouse makes a mouse with a name (at most 79 bytes).
 func OpenMouse(name string) (*Mouse, error) {
-	d, err := open(name, []uint16{ButtonLeft, ButtonRight}, []uint16{relX, relY, relWheel, relWheelHiRes}, nil)
+	d, err := open(name, []uint16{ButtonLeft, ButtonRight}, []uint16{relX, relY, relPan, relWheel, relWheelHiRes, relPanHiRes}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -173,13 +173,14 @@ func (d device) emit(events ...event) error {
 	return nil
 }
 
-// Move moves the pointer, and turns the wheel by steps: up is above 0.
-func (d *Mouse) Move(x, y, wheel int) error {
+// Move moves the pointer, and turns the two wheels by steps: up and right
+// are above 0.
+func (d *Mouse) Move(x, y, wheel, pan int) error {
 	var out []event
 	for _, r := range []struct {
 		code  uint16
 		value int
-	}{{relX, x}, {relY, y}, {relWheel, wheel}, {relWheelHiRes, wheel * 120}} {
+	}{{relX, x}, {relY, y}, {relWheel, wheel}, {relWheelHiRes, wheel * 120}, {relPan, pan}, {relPanHiRes, pan * 120}} {
 		if r.value != 0 {
 			out = append(out, event{kind: evRel, code: r.code, value: int32(r.value)})
 		}

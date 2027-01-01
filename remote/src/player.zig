@@ -22,6 +22,7 @@ const forget_us = 180 * 1_000_000;
 
 /// Who gets the touches and the keys of the page that shows.
 pub const Owner = enum { page, trackpad, gamepad };
+pub const Edge = enum { none, right, bottom };
 /// Where a finger was: the page as it was then, and the number of the item.
 pub const Spot = struct { page: Id, touch: u8 };
 pub const Did = union(enum) { none, tap: Spot, hold: Spot };
@@ -222,6 +223,13 @@ pub const Player = struct {
         const top = i.y - p.scroll().pos;
         const free: i32 = if (p.count() > 1) H - edge else H;
         return x >= i.x and x < i.x + size[0] and y >= top and y < @min(top + size[1], free);
+    }
+    /// The strip of the trackpad that a touch is on. Ask only for a touch that the trackpad takes.
+    pub fn padEdge(p: *Player, x: i32, y: i32) Edge {
+        const i = p.pad() orelse return .none;
+        const size = p.faceSize(i.face) orelse return .none;
+        if (x >= i.x + size[0] - i.ring) return .right;
+        return if (y >= i.y - p.scroll().pos + size[1] - i.ring) .bottom else .none;
     }
     fn hit(p: *Player, x: i32, y: i32) ?Pressed {
         const g = p.pageAt(p.at) orelse return null;
@@ -428,8 +436,8 @@ pub const Player = struct {
             const size = p.faceSize(i.face) orelse continue;
             const cx = x + i.x;
             const cy = @as(i32, i.y) - pos;
-            if (i.motion.level or i.motion.thumb) {
-                const s: [2]i32 = if (i.motion.level) .{ p.sticks.x, p.sticks.y } else .{ p.sticks.thumb_x, p.sticks.thumb_y };
+            if (i.motion.level_x or i.motion.level_y or i.motion.thumb) {
+                const s: [2]i32 = if (i.motion.thumb) .{ p.sticks.thumb_x, p.sticks.thumb_y } else if (i.motion.level_x) .{ p.sticks.x, 0 } else .{ 0, p.sticks.y };
                 const knob = p.faces.get(p.store, i.face) orelse continue;
                 blitOver(out, knob, cx + @divTrunc(s[0] * i.ring, 127), cy + @divTrunc(s[1] * i.ring, 127), view);
                 continue;
@@ -821,7 +829,7 @@ test "a gamepad has the whole page, and shows its sticks and the button that is 
     const page = r.put(wire.make.page(&b, .{ .name = 9, .bar = 0, .height = 320 }, &.{
         .{ .face = r.face(80, 80, 0x1111), .alt = r.face(80, 80, 0xffff), .x = 0, .y = 100, .touch = 1, .motion = held },
         .{ .face = r.face(80, 80, 0x3333), .x = 80, .y = 100, .motion = held },
-        .{ .face = r.face(10, 10, 0x2222), .x = 100, .y = 40, .motion = .{ .level = true }, .ring = 30 },
+        .{ .face = r.face(10, 10, 0x2222), .x = 100, .y = 40, .motion = .{ .level_x = true }, .ring = 30 },
         .{ .face = r.face(10, 10, 0x4444), .x = 100, .y = 140, .motion = .{ .thumb = true }, .ring = 20 },
     }));
     r.show(0, 0, &.{page});
@@ -839,7 +847,7 @@ test "a gamepad has the whole page, and shows its sticks and the button that is 
     try testing.expect(r.p.dirty);
     r.p.draw(&screen, 0);
     try testing.expectEqual(0xffff, at(40, 140));
-    try testing.expectEqual(0x2222, at(135, 15));
+    try testing.expectEqual(0x2222, at(135, 45));
     try testing.expectEqual(0, at(105, 45));
     try testing.expectEqual(0x4444, at(85, 165));
     try testing.expectEqual(0x3333, at(105, 145)); // the field shows again
@@ -869,7 +877,7 @@ test "wrong pages and any touch never write outside" {
         var pages: [3]Id = undefined;
         for (&pages) |*id| {
             var items: [4]wire.Item = undefined;
-            for (&items) |*i| i.* = .{ .face = if (x.uintLessThan(u8, 9) == 0) x.int(u32) else r.face(x.intRangeAtMost(u16, 1, 240), x.intRangeAtMost(u16, 1, 320), x.int(u16)), .alt = if (x.boolean()) r.face(x.intRangeAtMost(u16, 1, 240), x.intRangeAtMost(u16, 1, 320), x.int(u16)) else 0, .x = x.int(u16) >> x.int(u4), .y = x.int(u16) >> x.int(u4), .touch = x.uintLessThan(u8, 3), .motion = @bitCast(x.int(u8)), .ring = x.int(u8) };
+            for (&items) |*i| i.* = .{ .face = if (x.uintLessThan(u8, 9) == 0) x.int(u32) else r.face(x.intRangeAtMost(u16, 1, 240), x.intRangeAtMost(u16, 1, 320), x.int(u16)), .alt = if (x.boolean()) r.face(x.intRangeAtMost(u16, 1, 240), x.intRangeAtMost(u16, 1, 320), x.int(u16)) else 0, .x = x.int(u16) >> x.int(u4), .y = x.int(u16) >> x.int(u4), .touch = x.uintLessThan(u8, 3), .motion = @bitCast(x.int(u16)), .ring = x.int(u8) };
             var b: [200]u8 = undefined;
             id.* = r.put(wire.make.page(&b, .{ .name = x.uintLessThan(u8, 4), .hold = x.int(u8), .hold_from = x.int(u8), .lap = x.int(u8), .blink_on = x.int(u8), .blink_off = x.int(u8), .bar = x.int(u8), .height = x.int(u16), .title = r.face(240, 26, 5) }, &items));
         }

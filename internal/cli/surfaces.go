@@ -135,6 +135,14 @@ func (m *remote) Sticks(s module.Sticks) {
 	}
 }
 
+func (m *remote) Buzz(times int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.player != nil {
+		m.player.Buzz(times)
+	}
+}
+
 // run listens and plays until ctx ends.
 func (m *remote) run(ctx context.Context) {
 	told := false
