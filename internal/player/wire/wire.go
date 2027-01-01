@@ -23,7 +23,7 @@ import (
 
 // Version is the version of the format. Another version in a Hello means
 // that the program on the player must change.
-const Version = 4
+const Version = 5
 
 const (
 	// MaxFrame is the most bytes in a frame: those of a full Part.
@@ -142,15 +142,19 @@ type Pointer struct {
 type Tilt struct {
 	Seq  byte   // it wraps round: a message on the radio has 15 bytes at most
 	Keys uint16 // the KeyHeld keys that are down: bit 0 is the first one in Keys
-	// FingerX is the column of the finger on the screen plus 1, or 0 for no
-	// finger. FingerY is its row divided by 2.
-	FingerX, FingerY byte
+	// Fingers are the ones on the screen. A finger keeps its place here until
+	// it lifts.
+	Fingers [2]Finger
 	// Right, Up and Out tell how far the right side, the top and the front of
-	// the player point up, in 1/1000 of the gravity. All 0 is not known: the
-	// player stopped.
+	// the player point up, in 1/250 of the gravity, from -512 to 511. All 0 is
+	// not known: the player stopped.
 	Right, Up, Out int16
 	Millis         uint16 // the time on the player
 }
+
+// Finger is a place on the screen: X is the column plus 1, or 0 for no
+// finger, and Y is the row divided by 2.
+type Finger struct{ X, Y byte }
 
 // Root names the newest Book. tally sends it when the book changes, as an
 // answer to a Hello, and each second.
@@ -240,11 +244,15 @@ func (m Pointer) data(b []byte) []byte {
 }
 
 func (m Tilt) data(b []byte) []byte {
-	b = append(le.AppendUint16(append(b, m.Seq), m.Keys), m.FingerX, m.FingerY)
-	for _, v := range [...]uint16{uint16(m.Right), uint16(m.Up), uint16(m.Out), m.Millis} {
-		b = le.AppendUint16(b, v)
+	b = le.AppendUint16(append(b, m.Seq), m.Keys)
+	for _, f := range m.Fingers {
+		b = append(b, f.X, f.Y)
 	}
-	return b
+	var tilt uint32 // 10 bits for each one
+	for i, v := range [...]int16{m.Right, m.Up, m.Out} {
+		tilt |= uint32(v) & 0x3ff << (10 * i)
+	}
+	return le.AppendUint16(le.AppendUint32(b, tilt), m.Millis)
 }
 
 func (m Root) data(b []byte) []byte {
@@ -302,8 +310,8 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 	case TypePointer:
 		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
 	case TypeTilt:
-		at := func(i int) int16 { return int16(le.Uint16(d[i:])) }
-		m = Tilt{d[0], le.Uint16(d[1:]), d[3], d[4], at(5), at(7), at(9), le.Uint16(d[11:])}
+		tilt := func(i int) int16 { return int16(int32(le.Uint32(d[7:])<<(22-10*i)) >> 22) }
+		m = Tilt{d[0], le.Uint16(d[1:]), [2]Finger{{d[3], d[4]}, {d[5], d[6]}}, tilt(0), tilt(1), tilt(2), le.Uint16(d[11:])}
 	case TypeRoot:
 		m = Root{d[0], id(1), d[5]}
 	case TypeAck:

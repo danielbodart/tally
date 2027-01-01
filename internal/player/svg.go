@@ -21,7 +21,8 @@ const (
 	capText, dimText = 0.48, 0.7
 	// capPad is the least space from the text to the sides of a small key.
 	capPad = 4.0
-	// buttonText is the size of the text of a round button to its height.
+	// buttonText is the size of the letter of a gamepad button to its
+	// shorter side.
 	buttonText = 0.66
 	weight     = 600
 
@@ -113,7 +114,7 @@ func (d *drawer) cap(v view.Item) drawing {
 	return svg(v.W, v.H, body)
 }
 
-// button draws a round button of a gamepad. lit is for the one that is down.
+// button draws a button of a gamepad, in the shape of a hard key. lit is for the one that is down.
 func (d *drawer) button(v view.Item, lit bool) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
 	bg, ink := idle.BG, v.Color
@@ -121,8 +122,8 @@ func (d *drawer) button(v view.Item, lit bool) drawing {
 		bg, ink = v.Color, theme.Ground
 	}
 	w, h := float64(v.H), float64(v.W)
-	size := math.Round(h * buttonText)
-	return svg(v.H, v.W, circle(w/2, h/2, min(w, h)/2-1, bg)+d.centred(v.Cap, w/2, h/2+size*0.35, size, 700, ink))
+	size := math.Round(min(w, h) * buttonText)
+	return svg(v.H, v.W, rect(capGap, capGap, w-2*capGap, h-2*capGap, capRadius, fill(bg))+d.centred(v.Cap, w/2, h/2+size*0.35, size, 700, ink))
 }
 
 // turned turns a drawing for a person who holds the player with its top to
@@ -163,7 +164,7 @@ func (d *drawer) quiet() string {
 func pad(size int) drawing {
 	const step = 24
 	s := float64(size)
-	body := rect(inset, inset, s-2*inset, s-2*inset, padRadius, fill(padColor))
+	body := rect(inset, inset, s-2*inset, s-2*inset, min(padRadius, s/5), fill(padColor))
 	first := math.Mod(s/2, step)
 	if first < step/2 {
 		first += step

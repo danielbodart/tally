@@ -65,36 +65,35 @@ var padArrows = []struct {
 }{{core.KeyUp, -1, 0}, {core.KeyDown, 1, 0}, {core.KeyLeft, 0, 1}, {core.KeyRight, 0, -1}}
 
 // padCaps are the colour keys of a remote, with the letters that have these
-// colours on an Xbox gamepad. The screen shows them: x and y are the middle
-// of each one, as the person sees the field of helpSize px.
-var padCaps = []struct {
+// colours on an Xbox gamepad. They are in the order of the keys, from the
+// upper edge. The screen shows them in the same order, and they also work
+// there.
+var padCaps = [...]struct {
 	code, button uint16
 	cap, color   string
-	x, y         int
 }{
-	{core.KeyYellow, padY, "Y", "#F2D21B", 40, 15}, {core.KeyBlue, padX, "X", "#1FA2E8", 14, 41},
-	{core.KeyRed, padB, "B", "#E8413C", 66, 41}, {core.KeyGreen, padA, "A", "#52B83A", 40, 67},
+	{core.KeyBlue, padX, "X", "#1FA2E8"}, {core.KeyYellow, padY, "Y", "#F2D21B"},
+	{core.KeyGreen, padA, "A", "#52B83A"}, {core.KeyRed, padB, "B", "#E8413C"},
 }
 
-// padKeys are the other keys. The bumpers and the triggers are along the
-// upper edge: Forward and Stop at its left end, and the channel keys at the
-// right.
+// padKeys are the other keys. Forward and Stop are at the left end of the
+// upper edge. Guide and DVR are next to the colour keys.
 var padKeys = []struct{ code, button uint16 }{
 	{core.KeyOK, padA},
-	{core.KeyMenu, padStart}, {core.KeyInfo, padSelect}, {core.KeyGuide, padMode},
+	{core.KeyMenu, padStart}, {core.KeyInfo, padSelect}, {core.KeyHome, padMode},
 	{core.KeyForward, padLeftTrigger}, {core.KeyStop, padLeft},
-	{core.KeyChannelDown, padRightTrigger}, {core.KeyChannelUp, padRight},
+	{core.KeyGuide, padRightTrigger}, {core.KeyDVR, padRight},
 }
 
 // The places on the screen, in px. As the person sees it, the stick is a
-// square at the left, and a column of helpSize has the letters, the tilt and
-// the help from the top.
+// square at the left. The letters go down the right side, next to their keys.
+// Between them are the tilt and the help.
 const (
 	stickSize = view.BookWidth
-	helpSize  = view.BookHeight - stickSize
-	capSize   = 26
-	levelSize = 76
-	levelTop  = 86 // from the upper edge
+	levelSize = view.BookHeight - stickSize - capWide
+	capWide   = 38
+	capHigh   = view.BookWidth / 4
+	hintTop   = levelSize + 4
 	hintSize  = 37
 	// stickReach is from the middle to the end of the stick: the knob has a
 	// third of the pad, and it stays under the finger. stickDead is the part
@@ -102,7 +101,7 @@ const (
 	stickReach, stickDead = stickSize/3 - 2, 0.1
 )
 
-// turned gives an item for a place in the column as the person sees it.
+// turned gives an item for a place beside the stick as the person sees it.
 func turned(x, y, w, h int) view.Item {
 	return view.Item{X: view.BookWidth - y - h, Y: stickSize + x, W: h, H: w}
 }
@@ -112,6 +111,7 @@ type onPad byte
 const (
 	onNothing onPad = iota
 	onStick
+	onCap
 	onOther
 )
 
@@ -122,9 +122,10 @@ type gamepad struct {
 	centred       bool
 	lean, forward float64 // degrees, at the last tilt
 	centre        [2]float64
-	// on is what the finger came down on. It stays there until it lifts: a
+	// on is what each finger came down on. It stays there until it lifts: a
 	// thumb on the stick can go past the edge.
-	on     onPad
+	on     [2]onPad
+	cap    [2]int // the letter under each finger, for onCap
 	sticks module.Sticks
 }
 
@@ -147,12 +148,12 @@ func OpenGamepad(p Pad, log func(string), show func(view.Book)) module.Session {
 	for _, code := range s.keys {
 		book.Keys = append(book.Keys, view.HardKey{Code: code, Held: true})
 	}
-	level, centre, closes := turned(2, levelTop, levelSize, levelSize), turned(0, levelTop+levelSize+3, helpSize, hintSize), turned(0, view.BookWidth-hintSize, helpSize, hintSize)
+	level, centre, closes := turned(0, 0, levelSize, levelSize), turned(0, hintTop, levelSize, hintSize), turned(0, view.BookWidth-hintSize, levelSize, hintSize)
 	level.Stick = view.TiltStick
 	centre.Hints, closes.Hints = []view.Hint{{Key: "Tap", Does: "centre"}}, []view.Hint{{Key: "Exit", Does: "close"}}
 	items := []view.Item{{W: stickSize, H: stickSize, Stick: view.ThumbStick}, level, centre, closes}
 	for i, c := range padCaps {
-		item := turned(c.x-capSize/2, c.y-capSize/2, capSize, capSize)
+		item := turned(levelSize, i*capHigh, capWide, capHigh)
 		item.ID, item.Cap, item.Color = byte(i+1), c.cap, c.color
 		items = append(items, item)
 	}
@@ -174,32 +175,47 @@ func (s *gamepad) Input(in any) bool {
 // Sticks gives what the page shows.
 func (s *gamepad) Sticks() module.Sticks { return s.sticks }
 
-// finger gives the left stick, and tells if the finger came down on the
-// pad of the tilt or its help.
-func (s *gamepad) finger(in module.Tilt) (x, y float64, centre bool) {
-	if !in.Finger {
-		s.on = onNothing
-		return 0, 0, false
-	}
-	if s.on == onNothing {
-		s.on = onOther
-		if in.Y < stickSize {
-			s.on = onStick
-		} else if y := view.BookWidth - in.X; y >= levelTop-4 && y < levelTop+levelSize+3+hintSize {
-			centre = true
+// touch finds what the fingers are on. It gives the left stick, the letters,
+// and if a finger came down on the pad of the tilt or its help.
+func (s *gamepad) touch(in module.Tilt) (x, y float64, caps [len(padCaps)]bool, centre bool) {
+	for i, f := range in.Fingers {
+		if !f.Down {
+			s.on[i] = onNothing
+			continue
+		}
+		if s.on[i] == onNothing {
+			s.on[i] = onOther
+			switch y := view.BookWidth - 1 - f.X; {
+			case f.Y < stickSize:
+				if s.on[1-i] != onStick {
+					s.on[i] = onStick
+				}
+			case f.Y >= stickSize+levelSize:
+				s.on[i], s.cap[i] = onCap, min(max(y/capHigh, 0), len(padCaps)-1)
+			case y < hintTop+hintSize:
+				centre = true
+			}
+		}
+		switch s.on[i] {
+		case onStick:
+			x, y = thumb(f)
+		case onCap:
+			caps[s.cap[i]] = true
 		}
 	}
-	if s.on != onStick {
-		return 0, 0, centre
-	}
-	// Right for the person is down on the screen, and up is right.
-	x, y = float64(in.Y-stickSize/2), float64(stickSize/2-in.X)
+	return x, y, caps, centre
+}
+
+// thumb gives the stick for a finger. Right for the person is down on the
+// screen, and up is right.
+func thumb(f module.Finger) (x, y float64) {
+	x, y = float64(f.Y-stickSize/2), float64(stickSize/2-f.X)
 	far := math.Hypot(x, y)
 	part := min(max(far/stickReach-stickDead, 0)/(1-stickDead), 1)
 	if part == 0 {
-		return 0, 0, false
+		return 0, 0
 	}
-	return x / far * part, y / far * part, false
+	return x / far * part, y / far * part
 }
 
 // onScreen gives a stick as the screen has it, and not as the person.
@@ -220,14 +236,14 @@ func (s *gamepad) state(in module.Tilt) PadState {
 	for _, k := range padKeys {
 		buttons[k.button] = down[k.code]
 	}
+	x, y, caps, again := s.touch(in)
 	s.sticks = module.Sticks{}
 	for i, c := range padCaps {
-		buttons[c.button] = buttons[c.button] || down[c.code]
+		buttons[c.button] = buttons[c.button] || down[c.code] || caps[i]
 		if buttons[c.button] {
 			s.sticks.Lit = byte(i + 1)
 		}
 	}
-	x, y, again := s.finger(in)
 	s.sticks.ThumbX, s.sticks.ThumbY = onScreen(x, y)
 	out.X, out.Y = int(math.Round(x*padReach)), int(math.Round(y*padReach))
 	for i, b := range padButtons {

@@ -53,7 +53,7 @@ type Item struct {
 	// it darker, for a key that is not a letter.
 	Cap string
 	Dim bool
-	// Color, when it is not "", makes a Cap a round button with a letter of this
+	// Color, when it is not "", makes a Cap a gamepad button with a letter of this
 	// colour. It is filled with the colour while it is lit.
 	Color string
 	// Stick, when it is not 0, is a pad with a knob, in place of Face.

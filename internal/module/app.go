@@ -73,13 +73,19 @@ type Pointer struct {
 	Buttons     byte // the hard buttons that are down: bit 0 left, bit 1 right
 }
 
+// Finger is a finger on the screen, at X and Y, in px. Down is false for none.
+type Finger struct {
+	Down bool
+	X, Y int
+}
+
 // Tilt is the state of a gamepad (view.Page.Gamepad): the newest one tells
 // all.
 type Tilt struct {
 	Keys uint16 // the keys that are down: bit 0 is the first Held key of the book
-	// Finger tells that a finger is on the screen, at X and Y, in px.
-	Finger bool
-	X, Y   int
+	// Fingers are the ones on the screen. A finger keeps its place here until
+	// it lifts.
+	Fingers [2]Finger
 	// Right, Up and Out tell how far the right side, the top and the front of
 	// the surface point up, in 1/1000 of the gravity. All 0 is not known.
 	Right, Up, Out int

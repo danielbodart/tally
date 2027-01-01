@@ -98,7 +98,7 @@ func TestOnTheScreen(t *testing.T) {
 	s = OpenGamepad(fakePad{c}, func(s string) { t.Error(s) }, p.Show)
 	until("the gamepad", func() bool { all, _ := remote.Shown(); return len(all) == 1 && len(all[0].Items) == 10 })
 	picture("gamepad", 0, 0)
-	remote.Tilt(wire.Tilt{Keys: 1, FingerX: 240, FingerY: 60})
+	remote.Tilt(wire.Tilt{Keys: 1, Fingers: [2]wire.Finger{{X: 240, Y: 60}}})
 	until("the hat and the stick", func() bool { return len(c.did) == 1 })
 	c.check(t, "buttons 0x0, stick 0 -32767, right 0 0, arrows -1 0")
 

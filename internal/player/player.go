@@ -163,7 +163,13 @@ func (p *Player) input(o link.Output) {
 		return
 	}
 	if m, ok := o.(link.Tilt); ok {
-		p.out(module.Tilt{Keys: m.Keys, Finger: m.FingerX != 0, X: int(m.FingerX) - 1, Y: int(m.FingerY) * 2, Right: int(m.Right), Up: int(m.Up), Out: int(m.Out)})
+		in := module.Tilt{Keys: m.Keys, Right: int(m.Right) * 4, Up: int(m.Up) * 4, Out: int(m.Out) * 4}
+		for i, f := range m.Fingers {
+			if f.X != 0 {
+				in.Fingers[i] = module.Finger{Down: true, X: int(f.X) - 1, Y: int(f.Y) * 2}
+			}
+		}
+		p.out(in)
 		return
 	}
 	e, ok := o.(link.Event)

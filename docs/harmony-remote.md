@@ -60,7 +60,7 @@ The remote is a Harmony Ultimate One, skin 102. A skin is the model number that 
 | Memory | About 60 MB for Linux, about 43 MB free with this program | Measured |
 | Storage | About 37 MB free on the data volume | Measured |
 | Screen | 240 × 320, RGB565, 36.6 × 48.8 mm (a review gives the size). About 70 refreshes a second | Measured, but not the size |
-| Touch | Synaptics TM2176, 0 to 782 across and 0 to 1009 down, 79 reports a second, two fingers | Measured |
+| Touch | Synaptics TM2176, 0 to 782 across and 0 to 1009 down, 79 reports a second, two fingers at most, as its own register tells | Measured |
 | Hard keys | 27 keys, plus the touch keys Star and Home below the screen | Measured in part |
 | Radio | TI CC2544, 2.4 GHz, firmware 72.00. It answers in less than 4 ms. It has no paired Hub | Measured |
 | Motion | LIS3DH, three axes. It gives tilt and movement | Measured |
@@ -285,14 +285,14 @@ The computer sees an Xbox style gamepad. The app is `hid.gamepad`.
 |---|---|
 | Large pad on the screen | Left stick, analogue |
 | Tilt | Right stick: turn the remote like a steering wheel, or move its upper edge away from you or to you |
-| Yellow, Blue, Red, Green | Y, X, B, A: the same colours as on an Xbox gamepad |
+| Blue, Yellow, Green, Red, or the letters on the screen | X, Y, A, B: the same colours as on an Xbox gamepad |
 | OK | A |
 | Arrows, as you see them | Hat: Up is left, Down is right, Left is down, Right is up |
 | Menu | Menu (Start) |
 | Info | View (Select) |
-| Guide | The button with the logo |
+| Home | The button with the logo |
 | Forward, Stop: the upper edge, at the left | Left trigger, left bumper |
-| Channel -, Channel +: the upper edge, at the right | Right trigger, right bumper |
+| Guide, DVR: next to the colour keys | Right trigger, right bumper |
 | A tap on the small pad | The position of now is the centre of the tilt |
 | Volume, Mute | As before |
 | Back, Exit | Close the gamepad |
@@ -303,6 +303,8 @@ The computer sees an Xbox style gamepad. The app is `hid.gamepad`.
 - The dead zone is 3 degrees, and the stick is at its end at 35 degrees. These numbers, the curve and the signs of the directions are at the top of `internal/modules/hid/gamepad.go`.
 - Two arrows work together if two fingers press them. One thumb between two arrows presses only one of them.
 - The small pad shows the right stick, as the computer has it. tally sends it back after each Tilt. A letter lights while its key is down.
+- The touch chip finds two fingers at most. So one thumb can be on the stick while another finger is on a letter or on Home.
+- The triggers are on or off. The remote has no analogue keys.
 - A finger that comes down on the large pad stays on the stick until it lifts, also past the edge.
 - The remote has no gyroscope. It feels how far it leans, but not a turn round a vertical line.
 - The remote reads the sensor 100 times each second in the gamepad. Its filter adds about 15 ms.

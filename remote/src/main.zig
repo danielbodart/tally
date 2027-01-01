@@ -23,7 +23,8 @@ const info_ = @import("info.zig");
 const Info = info_.Info;
 const Motor = @import("motor.zig").Motor;
 const Pad = @import("pad.zig").Pad;
-const Gamepad = @import("gamepad.zig").Gamepad;
+const gamepad_ = @import("gamepad.zig");
+const Gamepad = gamepad_.Gamepad;
 const Screen = @import("screen.zig").Screen;
 comptime {
     _ = @import("kuser.zig");
@@ -239,7 +240,10 @@ const Remote = struct {
         r.owner = owner;
         r.peer = link.peer;
         if (pad.step(t)) motor.pulse(40);
-        if (owner == .gamepad) gamepad.sensor(info_.turned(info_.sensor(r.power)), t);
+        if (owner == .gamepad) {
+            r.fingers(t);
+            gamepad.sensor(info_.turned(info_.sensor(r.power)), t);
+        }
         gamepad.tick(t);
         if (owner == .gamepad) player.showSticks(link.sticks);
         sendPad(t);
@@ -335,7 +339,7 @@ const Remote = struct {
             motor.refuse();
         } else if (r.owner == .gamepad) {
             r.pad_touch = r.contact;
-            gamepad.finger(if (r.contact) .{ .x = @intCast(x + 1), .y = @intCast(@divTrunc(y, 2)) } else .{}, t);
+            r.fingers(t);
             sendPad(t);
         } else if (r.pad_touch or (r.contact and r.owner == .trackpad and player.forPad(x, y))) {
             r.pad_touch = r.contact;
@@ -351,6 +355,24 @@ const Remote = struct {
             if (player.at != at) sys.print("page {d}\n", .{player.at});
             if (was_down and !r.contact) r.screen.report("speed");
         }
+    }
+    /// The fingers on a gamepad. The kernel driver tells only the first one, and nothing of the second one after
+    /// the first lifts. So the touch chip is read at each step.
+    fn fingers(r: *Remote, t: i64) void {
+        var at = gamepad_.none;
+        if (Pad.report(motor.bus)) |d| {
+            var home = false;
+            for (&at, 0..) |*to, n| {
+                const p = Pad.place(d, n) orelse continue;
+                const y = r.max[1] - p[1];
+                if (y >= 0) to.* = r.finger(p[0], y) else if (y < -10 and p[0] > 380) home = true;
+            }
+            if (link.heldBit(102)) |bit| gamepad.key(bit, home and !r.dead_touch, t);
+        } else if (r.contact) at[0] = r.finger(r.raw[0], r.raw[1]);
+        gamepad.touch(if (r.dead_touch) gamepad_.none else at, t);
+    }
+    fn finger(r: *const Remote, x: i32, y: i32) wire.Finger {
+        return .{ .x = @intCast(scale(x, r.max[0], W) + 1), .y = @intCast(@divTrunc(scale(y, r.max[1], H), 2)) };
     }
     fn cancelTouch(r: *Remote, t: i64) void {
         sys.print("touch: no signal for 2 s, cancelled\n", .{});

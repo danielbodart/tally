@@ -102,16 +102,16 @@ func TestTheStick(t *testing.T) {
 	}
 	// A tap on the pad of the tilt sets the centre, once for each tap.
 	m := held(30, 80)
-	m.Finger, m.X, m.Y = true, view.BookWidth-levelTop-levelSize/2, view.BookHeight-helpSize/2
+	m.Fingers[1] = module.Finger{Down: true, X: view.BookWidth - levelSize/2, Y: stickSize + levelSize/2}
 	if s := r.tilt(m); s != (PadState{}) {
 		t.Errorf("a new centre: %+v", s)
 	}
 	n := held(60, 80)
-	n.Finger, n.X, n.Y = true, m.X, m.Y
+	n.Fingers[1] = module.Finger{Down: true, X: m.Fingers[1].X, Y: m.Fingers[1].Y}
 	if s := r.tilt(n); s.RX <= 0 {
 		t.Errorf("the finger is still down: %+v", s)
 	}
-	m.Finger = false
+	m.Fingers[1] = module.Finger{}
 	if s := r.tilt(m); s != (PadState{}) {
 		t.Errorf("the centre did not stay: %+v", s)
 	}
@@ -150,9 +150,12 @@ func TestTheButtons(t *testing.T) {
 		{"the top is to the left", []uint16{core.KeyUp}, 0, 0, PadState{HatX: -1}},
 		{"two arrows", []uint16{core.KeyLeft, core.KeyDown}, 0, 0, PadState{HatX: 1, HatY: 1}},
 		{"against each other", []uint16{core.KeyLeft, core.KeyRight}, 0, 0, PadState{}},
-		{"the help", nil, 2, 300, PadState{}},
+		{"Home", []uint16{core.KeyHome}, 0, 0, PadState{Buttons: button(padMode)}},
+		{"the help", nil, 2, 250, PadState{}},
+		{"X on the screen", nil, 230, 300, PadState{Buttons: button(padX)}},
+		{"B on the screen", nil, 2, 300, PadState{Buttons: button(padB)}},
 	} {
-		if s := r.tilt(module.Tilt{Keys: r.keys(c.codes...), Finger: c.x != 0, X: c.x, Y: c.y}); s != c.want {
+		if s := r.tilt(module.Tilt{Keys: r.keys(c.codes...), Fingers: one(c.x != 0, c.x, c.y)}); s != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, s, c.want)
 		}
 		r.tilt(module.Tilt{})
@@ -191,7 +194,7 @@ func TestTheThumb(t *testing.T) {
 	r := newPad()
 	const mid = stickSize / 2
 	at := func(x, y int) PadState { // as the person sees it, from the middle
-		return r.tilt(module.Tilt{Finger: true, X: mid - y, Y: mid + x})
+		return r.tilt(module.Tilt{Fingers: one(true, mid-y, mid+x)})
 	}
 	sticks := func() module.Sticks { return r.Session.(module.Gamepad).Sticks() }
 	if s := at(3, -3); s != (PadState{}) {
@@ -224,6 +227,36 @@ func TestTheThumb(t *testing.T) {
 	for i, c := range padCaps {
 		if r.tilt(module.Tilt{Keys: r.keys(c.code)}); sticks().Lit != byte(i+1) {
 			t.Errorf("%s: %+v", c.cap, sticks())
+		}
+	}
+}
+
+func one(down bool, x, y int) [2]module.Finger {
+	return [2]module.Finger{{Down: down, X: x, Y: y}}
+}
+
+// A thumb stays on the stick while another finger presses a letter, in each
+// order, and a lift of one does nothing to the other.
+func TestTwoFingers(t *testing.T) {
+	r := newPad()
+	right := module.Finger{Down: true, X: stickSize / 2, Y: stickSize - 1}
+	a, none := module.Finger{Down: true, X: view.BookWidth - 1 - capHigh*5/2, Y: view.BookHeight - 5}, module.Finger{}
+	for _, c := range []struct {
+		one, two module.Finger
+		want     PadState
+	}{
+		{right, none, PadState{X: padReach}},
+		{right, a, PadState{X: padReach, Buttons: 1}},
+		{none, a, PadState{Buttons: 1}},
+		{right, a, PadState{X: padReach, Buttons: 1}},
+		{right, right, PadState{X: padReach}},
+		{none, none, PadState{}},
+	} {
+		if c.two == right {
+			r.tilt(module.Tilt{Fingers: [2]module.Finger{right}})
+		}
+		if s := r.tilt(module.Tilt{Fingers: [2]module.Finger{c.one, c.two}}); s != c.want {
+			t.Errorf("%+v: %+v", c, s)
 		}
 	}
 }

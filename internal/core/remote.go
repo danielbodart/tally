@@ -30,6 +30,8 @@ const (
 	KeyRecord      uint16 = 167
 	KeyRewind      uint16 = 168
 	KeyBack        uint16 = 412
+	KeyDVR         uint16 = 389
+	KeyHome        uint16 = 102
 	KeyInfo        uint16 = 358
 	KeyRed         uint16 = 398
 	KeyGreen       uint16 = 399
@@ -48,8 +50,8 @@ type HardKey struct {
 // HardKeys are the keys that a remote can have.
 var HardKeys = []HardKey{
 	{"power", KeyPower}, {"up", KeyUp}, {"down", KeyDown}, {"left", KeyLeft}, {"right", KeyRight}, {"ok", KeyOK},
-	{"back", KeyBack}, {"exit", KeyExit}, {"home", 102}, {"menu", KeyMenu}, {"info", 358},
+	{"back", KeyBack}, {"exit", KeyExit}, {"home", KeyHome}, {"menu", KeyMenu}, {"info", 358},
 	{"volumeUp", 115}, {"volumeDown", 114}, {"mute", 113}, {"channelUp", 402}, {"channelDown", 403},
 	{"play", KeyPlay}, {"pause", KeyPause}, {"stop", KeyStop}, {"record", KeyRecord}, {"rewind", KeyRewind}, {"forward", KeyForward},
-	{"red", 398}, {"green", 399}, {"yellow", 400}, {"blue", 401}, {"star", 364}, {"guide", KeyGuide}, {"dvr", 389},
+	{"red", 398}, {"green", 399}, {"yellow", 400}, {"blue", 401}, {"star", 364}, {"guide", KeyGuide}, {"dvr", KeyDVR},
 }

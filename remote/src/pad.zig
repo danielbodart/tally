@@ -200,6 +200,13 @@ pub const Pad = struct {
         const d = report(bus) orelse return false;
         return d[0] >> 2 & 3 != 0;
     }
+    /// What the chip has for one finger: 12 bits for each number, as the kernel driver reads them. `y` counts from
+    /// the lower edge of the screen. Above the screen, it goes on over Star and Home.
+    pub fn place(d: [11]u8, n: usize) ?[2]i32 {
+        if (d[0] >> @intCast(2 * n) & 3 == 0) return null;
+        const f = d[1 + 5 * n ..][0..3];
+        return .{ @as(i32, f[0]) << 4 | (f[2] & 15), @as(i32, f[1]) << 4 | (f[2] >> 4) };
+    }
     /// Null if the chip does not answer.
     pub fn report(bus: ?i32) ?[11]u8 {
         var reg = [1]u8{0x15};
@@ -209,6 +216,11 @@ pub const Pad = struct {
     }
 };
 
+test "the two fingers of a report" {
+    const d = [11]u8{ 0b0100, 0xff, 0xff, 0xff, 0, 0, 0x12, 0x34, 0x65, 0x11, 0x40 };
+    try std.testing.expectEqual(null, Pad.place(d, 0));
+    try std.testing.expectEqual([2]i32{ 0x125, 0x346 }, Pad.place(d, 1).?);
+}
 test "a slide counts from where it starts to move" {
     var p: Pad = .{};
     _ = p.touch(true, false, 300, 300, 0);
