@@ -30,14 +30,13 @@ These parts run on one remote, a Harmony Ultimate One:
 
 The remote can start the program by itself, with a fallback to the last good version. See [The start from flash](#the-start-from-flash).
 tally gives the remote a new version of the program. See [Updates over the link](#updates-over-the-link).
-Both work on the real remote, from RAM. They are not installed on the remote yet. Until then, the program runs from RAM, and a restart removes it.
+The start from flash is installed on this remote, and one restart tested it. An update over the link worked there from RAM only.
 
 ### What is only planned
 
 - The remote on the real play room. The daemon starts it only with `--surfaces`.
 - A computer for the trackpad, the keyboard and the gamepad. Only `tally sim --mouse` has them, on its own computer.
 - The radio. The code exists, and works with a simulated radio. No message went over the air yet. See [The radio](#the-radio).
-- The first install of the start from flash on the real remote.
 
 ## Terms
 
@@ -542,7 +541,7 @@ All three read the public vectors of this handshake, `testdata/noise.txt`. Go an
 - The remote makes the next key pair after 1 s without use. So a wake waits only for the second line.
 - The remote has no hardware for random numbers, and keeps no seed. The kernel collects them from the times of its interrupts.
 - The program needs `getrandom`, so Linux 3.17 or later. On the stock kernel it has no link.
-- `getrandom` gives none until the kernel has enough of them. Then the remote has no link, and tries again. This can occur soon after a restart, and is not measured.
+- `getrandom` gives none until the kernel has enough of them. Then the remote has no link, and tries again. This can occur soon after a restart. In the one restart that we tested, they were ready before the program started.
 - After deep sleep, the kernel mixes new values in. A sample of 24 MB had no pattern.
 
 #### Why no nonce comes twice
