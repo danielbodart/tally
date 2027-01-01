@@ -115,7 +115,7 @@ type Event struct {
 	Age   byte // how long ago it was, in 10 ms, at most 255
 	Kind  Kind
 	Code  uint16
-	Page  ID // the page of the touch
+	Page  ID // the page of the touch, or the one that showed when a key acted
 	Touch byte
 	// Millis is the time on the player when it sends the event. So tally
 	// knows an event that was long on its way.

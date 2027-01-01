@@ -68,6 +68,10 @@ pub const Player = struct {
     pub fn isApp(p: *const Player) bool {
         return if (p.bookOf()) |b| b.flags.app else false;
     }
+    /// The page that shows, or 0.
+    pub fn showing(p: *const Player) Id {
+        return if (p.count() == 0) 0 else p.pageId(p.at);
+    }
     fn pageId(p: *const Player, n: usize) Id {
         return p.bookOf().?.pages.at(n).id;
     }

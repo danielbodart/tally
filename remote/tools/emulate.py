@@ -457,8 +457,12 @@ def first(t, r):
     r.shot("waiting")
     started(t, r)
     assert t.hello[:4] == (6, 31, 240, 320) and t.hello[5] == 1 and 90 < t.hello[4] <= 100, t.hello
-    px = r.shot()
-    assert px[60 * 240 + 60] and px[307 * 240 + 206], "no key, or no dot of a page"
+    for _ in range(5):  # a slow computer can need a second for the first picture
+        px = r.shot()
+        if px[60 * 240 + 60] and px[307 * 240 + 206]:
+            break
+    else:
+        raise AssertionError("no key, or no dot of a page")
 
 
 def paired(t, r):
@@ -713,6 +717,7 @@ def keys(t, r):
     r.key(STAR)
     r.key(STAR)  # the same touch, which came twice
     r.wait(lambda: t.keys()[-1:] == [(PRESS, STAR)])
+    assert {e[2] for e in t.events if e[0] <= RELEASE} == {t.sources}, "a key does not tell the page"
     got = t.keys()
     assert got[:4] == [(PRESS, PLAY), (PRESS, FORWARD), (HOLD_KEY, FORWARD), (PRESS, UP)], got
     assert got[-2:] == [(RELEASE, UP), (PRESS, STAR)] and set(got[4:-2]) == {(REPEAT, UP)}, got

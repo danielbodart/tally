@@ -265,7 +265,7 @@ const Remote = struct {
             .event => |e| {
                 // A repeat only follows when tally has all before it, so the repeats never pile up.
                 if (e.kind == .key_repeat and link.waiting > 0) return;
-                const ok = link.event(.{ .kind = e.kind, .code = e.code }, e.at, t);
+                const ok = link.event(.{ .kind = e.kind, .code = e.code, .page = player.showing() }, e.at, t);
                 sys.print("key {d}: {s}{s}\n", .{ e.code, @tagName(e.kind), if (ok) "" else ", not possible" });
                 if (e.kind == .key_hold) motor.pulse(80);
                 if (!ok and e.kind == .key_press) motor.refuse();

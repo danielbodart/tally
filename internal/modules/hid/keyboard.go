@@ -133,7 +133,6 @@ type keyboard struct {
 	show   func(view.Book)
 	shift  bool // for the next letter only
 	signs  bool // the sideways page shows the signs
-	turned bool // the last touch was on the sideways page
 }
 
 // OpenKeyboard opens the keyboard for a target. Its end does not close the
@@ -148,14 +147,13 @@ func (s *keyboard) Input(in any) bool {
 	switch in := in.(type) {
 	case module.Key:
 		code, ok := typed[in.Code]
-		if arrow, is := sideways[in.Code]; is && s.turned {
+		if arrow, is := sideways[in.Code]; is && in.Page == pageQwerty {
 			code = arrow
 		}
 		if ok && (in.Kind == module.KeyPress || in.Kind == module.KeyRepeat) {
 			s.target.Type(code, false)
 		}
 	case module.Touch:
-		s.turned = in.Page == pageQwerty
 		if b, ok := s.key(in.Page, int(in.Item)); ok {
 			s.touch(b)
 		}

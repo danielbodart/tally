@@ -193,7 +193,11 @@ func (p *Player) Touch(kind wire.Kind, item byte) {
 func (p *Player) Key(kind wire.Kind, code uint16) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.add(wire.Event{Kind: kind, Code: code})
+	e := wire.Event{Kind: kind, Code: code}
+	if b, err := wire.ParseBook(p.blocks[p.shown.Book]); err == nil {
+		e.Page = b.Pages[p.page]
+	}
+	p.add(e)
 }
 
 // Point changes the totals of the pad and sends them.

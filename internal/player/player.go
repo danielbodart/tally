@@ -197,6 +197,9 @@ func (p *Player) input(o link.Output) {
 	case e.Kind == wire.Found:
 		p.out(Found{})
 	case keyKinds[e.Kind] != 0:
-		p.out(module.Key{Code: e.Code, Kind: keyKinds[e.Kind]})
+		p.mu.Lock()
+		name := p.names[e.Page]
+		p.mu.Unlock()
+		p.out(module.Key{Code: e.Code, Kind: keyKinds[e.Kind], Page: name})
 	}
 }

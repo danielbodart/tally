@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/danielbodart/tally/clock"
+	"github.com/danielbodart/tally/internal/core"
 	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/playertest"
@@ -58,7 +59,7 @@ func TestOnTheScreen(t *testing.T) {
 			select {
 			case i := <-inputs:
 				switch i.(type) {
-				case module.Touch, module.Tilt:
+				case module.Touch, module.Tilt, module.Key:
 					s.Input(i)
 				}
 			default:
@@ -153,4 +154,12 @@ func TestOnTheScreen(t *testing.T) {
 	remote.Touch(wire.Tap, 29)
 	until("the signs", func() bool { return remote.Book() != before })
 	picture("qwerty-signs", 3, 0)
+	// The page that shows decides what an arrow is, with no touch on it.
+	remote.Key(wire.KeyPress, core.KeyUp)
+	until("an arrow", func() bool { return len(c.did) == 1 })
+	c.check(t, "type 105 false")
+	remote.Open(0)
+	remote.Key(wire.KeyPress, core.KeyUp)
+	until("an arrow", func() bool { return len(c.did) == 1 })
+	c.check(t, "type 103 false")
 }

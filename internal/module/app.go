@@ -54,6 +54,7 @@ type Touch struct {
 type Key struct {
 	Code uint16 // the Linux key code
 	Kind KeyKind
+	Page byte // the view.Page.Name of the page that shows, or 0
 }
 
 // KeyKind is what a hard key does.

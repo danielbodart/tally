@@ -157,14 +157,14 @@ func TestSidewaysKeyboard(t *testing.T) {
 		}
 		return out
 	}
-	arrows := func(want ...string) {
+	arrows := func(page byte, want ...string) {
 		t.Helper()
 		for _, k := range []uint16{core.KeyUp, core.KeyDown, core.KeyLeft, core.KeyRight} {
-			s.Input(module.Key{Code: k, Kind: module.KeyPress})
+			s.Input(module.Key{Code: k, Kind: module.KeyPress, Page: page})
 		}
 		c.check(t, want...)
 	}
-	arrows("type 103 false", "type 108 false", "type 105 false", "type 106 false")
+	arrows(1, "type 103 false", "type 108 false", "type 105 false", "type 106 false")
 	if got := rows(); !slices.Equal(got, []string{"qwertyuiop", "asdfghjkl", "ShiftzxcvbnmDelete", "?123,Space.Enter"}) {
 		t.Errorf("letters %q", got)
 	}
@@ -185,10 +185,8 @@ func TestSidewaysKeyboard(t *testing.T) {
 	tap("abc")
 	tap("Space")
 	c.check(t, "type 57 false")
-	arrows("type 105 false", "type 106 false", "type 108 false", "type 103 false")
-	s.Input(module.Touch{Page: 1, Item: 1})
-	c.check(t, "type 30 false")
-	arrows("type 103 false", "type 108 false", "type 105 false", "type 106 false")
+	arrows(4, "type 105 false", "type 106 false", "type 108 false", "type 103 false")
+	arrows(3, "type 103 false", "type 108 false", "type 105 false", "type 106 false")
 	if slices.Contains(codes(), codeSigns) {
 		t.Error("the key for the signs is a key of Linux")
 	}

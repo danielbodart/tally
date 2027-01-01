@@ -405,7 +405,7 @@ func TestPlayerApp(t *testing.T) {
 	p.ran("louder")
 	turn := p.book().Turn
 	p.key("exit", module.KeyPress)
-	did("{Code:352 Kind:1}", "close")
+	did("{Code:352 Kind:1 Page:0}", "close")
 	closed(1)
 	if p.book().Turn != turn+1 {
 		t.Error("the end of the app does not turn the page")
@@ -417,7 +417,7 @@ func TestPlayerApp(t *testing.T) {
 
 	open()
 	p.key("back", module.KeyPress) // the app ends itself
-	did("{Code:412 Kind:1}", "close")
+	did("{Code:412 Kind:1 Page:0}", "close")
 	closed(1)
 	for _, ev := range []any{PlayerLost{}, PlayerConnected{}} {
 		open()
