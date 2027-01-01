@@ -34,7 +34,7 @@ func (p *player) key(k module.Key) {
 			return
 		}
 		if p.app.takes(k.Code) {
-			p.appInput(k)
+			p.appKey(k)
 			return
 		}
 		// Only the keys of the surface, such as the volume, act now.

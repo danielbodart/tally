@@ -3,6 +3,7 @@ package sim
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"regexp"
 	"slices"
@@ -337,6 +338,18 @@ func aRemoteInTheRoom(t *testing.T) {
 	r.until("the gamepad lets go", func() bool {
 		return r.logged("hid: gamepad buttons 0x0, arrows 0 0, stick 0/4 0/4, right 0/4 0/4") && r.pages(2)()
 	})
+
+	// The arrows turn with the page of the keyboard that shows, with no touch.
+	r.remote.Open(1)
+	r.remote.Touch(wire.Tap, 2)
+	r.until("the keyboard", func() bool { p, _ := r.remote.Shown(); return len(p) == 4 })
+	for _, c := range []struct{ page, code int }{{3, 105}, {0, 103}} {
+		r.remote.Open(c.page)
+		r.remote.Key(wire.KeyPress, 103)
+		r.until(fmt.Sprintf("an arrow on page %d", c.page), func() bool { return r.logged(fmt.Sprintf("hid: key %d,", c.code)) })
+	}
+	r.remote.Key(wire.KeyPress, 174)
+	r.until("the keyboard is closed", r.pages(2))
 
 	r.remote.Open(1)
 	r.remote.Touch(wire.Tap, 1)

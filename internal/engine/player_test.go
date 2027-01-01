@@ -401,11 +401,11 @@ func TestPlayerApp(t *testing.T) {
 	p.feed(module.Pointer{X: 3}, module.Touch{Page: 1, Item: 1}, module.Touch{Page: appPage, Item: 7})
 	did("{X:3 Y:0 Wheel:0 Pan:0 Taps:0 Holds:0 Buttons:0}", "{Page:1 Item:7 Hold:false}")
 	p.key("volumeUp", module.KeyPress)
-	p.key("ok", module.KeyPress)
+	p.feed(module.Key{Code: core.KeyOK, Kind: module.KeyPress, Page: appPage})
 	p.ran("louder")
 	turn := p.book().Turn
 	p.key("exit", module.KeyPress)
-	did("{Code:352 Kind:1 Page:0}", "close")
+	did("{Code:352 Kind:1 Page:1}", "close")
 	closed(1)
 	if p.book().Turn != turn+1 {
 		t.Error("the end of the app does not turn the page")

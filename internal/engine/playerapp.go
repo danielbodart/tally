@@ -82,14 +82,27 @@ func (a *playerApp) takes(code uint16) bool {
 	return slices.ContainsFunc(a.book.Keys, func(k view.HardKey) bool { return k.Code == code })
 }
 
-// touch gives the app a touch on one of its pages.
-func (p *player) appTouch(t module.Touch) {
-	i := int(t.Page) - appPage
-	if i < 0 || i >= len(p.app.book.Pages) {
-		return // it was on its way when the app opened
+// name gives the name that the app has for a page of the player. It is 0
+// for a page that is not one of the app.
+func (a *playerApp) name(page byte) byte {
+	i := int(page) - appPage
+	if i < 0 || i >= len(a.book.Pages) {
+		return 0
 	}
-	t.Page = p.app.book.Pages[i].Name
-	p.appInput(t)
+	return a.book.Pages[i].Name
+}
+
+// appTouch gives the app a touch on one of its pages.
+func (p *player) appTouch(t module.Touch) {
+	if t.Page = p.app.name(t.Page); t.Page != 0 { // else it was on its way when the app opened
+		p.appInput(t)
+	}
+}
+
+// appKey gives the app a hard key, with the page that shows.
+func (p *player) appKey(k module.Key) {
+	k.Page = p.app.name(k.Page)
+	p.appInput(k)
 }
 
 // appKeys gives the hard keys while the app is open.
