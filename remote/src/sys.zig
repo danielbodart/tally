@@ -94,9 +94,14 @@ pub fn random() u8 {
     _ = read(fd, &b);
     return b[0];
 }
-/// Random bytes for a key. False while the kernel does not have enough of them, soon after its start.
+/// Random bytes for a key. False while the kernel does not have enough of them, soon after its start. It needs
+/// Linux 3.17: the kernel of Logitech has no getrandom, so there is no link on it.
 pub fn secret(buf: []u8) bool {
-    return linux.getrandom(buf.ptr, buf.len, 1) == buf.len; // do not wait
+    for (0..2) |_| {
+        if (linux.getrandom(buf.ptr, buf.len, 1) == buf.len) return true; // it does not wait
+        _ = random(); // a read of /dev/urandom makes the kernel collect more
+    }
+    return false;
 }
 /// Microseconds since the start of the system.
 pub fn now() i64 {

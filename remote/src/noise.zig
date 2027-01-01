@@ -19,6 +19,12 @@ pub fn erase(x: anytype) void {
     std.crypto.secureZero(u8, std.mem.asBytes(x));
 }
 
+/// Clears the stack below the caller, where functions that ended left copies of keys.
+pub noinline fn burn() void {
+    var b: [8192]u8 = undefined;
+    std.crypto.secureZero(u8, &b);
+}
+
 const Symmetric = struct {
     h: [32]u8,
     ck: [32]u8,

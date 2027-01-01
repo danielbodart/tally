@@ -5,7 +5,7 @@ const std = @import("std");
 
 pub fn build(b: *std.Build) void {
     // An ARM926EJ-S: ARMv5TE, with no floating point unit and no atomic instructions (src/kuser.zig).
-    // The program needs no libc. It runs on Linux 2.6.37, the kernel of Logitech, and on 6.18.
+    // The program needs no libc. It runs on Linux 6.18. On 2.6.37, the kernel of Logitech, it has no link (sys.secret).
     const target = b.resolveTargetQuery(.{
         .cpu_arch = .arm,
         .cpu_model = .{ .explicit = &std.Target.arm.cpu.arm926ej_s },

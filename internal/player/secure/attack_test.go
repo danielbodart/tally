@@ -231,6 +231,35 @@ func TestOldOpenAgain(t *testing.T) {
 	}
 }
 
+// tally starts again, so it does not know the Opens of before. Somebody
+// repeats some of them in the middle of each new handshake.
+func TestOldOpensAfterAStart(t *testing.T) {
+	key := secure.Key{9}
+	var old [][]byte
+	for range 7 {
+		old = append(old, secure.Open(key).Frames...)
+	}
+	a := newAttacked(t, &playertest.Memory{Key: &key})
+	for i := range byte(10) {
+		o := secure.Open(key)
+		var seal func(wire.Message) []byte
+		for _, b := range a.put("", o.Frames...) {
+			if up, _, ok := o.Accepted(b); ok {
+				seal = func(m wire.Message) []byte { return up.Seal(wire.Encode(7, m)) }
+			}
+		}
+		if seal == nil {
+			t.Fatal("no session")
+		}
+		a.put("", old...)
+		a.put("", seal(wire.Hello{Version: wire.Version, First: i + 1}), seal(wire.Event{Seq: i + 1, Kind: wire.KeyPress, Code: uint16(i)}))
+		a.clk.Advance(time.Millisecond)
+	}
+	if got := a.keys(); len(got) != 10 {
+		t.Errorf("%v act", got)
+	}
+}
+
 // A player with another version gets a session, but only for an update.
 func TestOtherVersion(t *testing.T) {
 	key := secure.Key{9}

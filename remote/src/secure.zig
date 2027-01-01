@@ -121,6 +121,7 @@ const Receiver = struct {
     fn open(r: *Receiver, b: []const u8, buf: *[max_frame]u8) ?[]const u8 {
         if (b.len < head + tag_size or b.len > max_frame or b[0] & form_message == 0) return null;
         const form = b[0] & form_part;
+        if (form == form_message and b.len == head + tag_size) return null; // no message is empty
         const n = nearest(r.top, std.mem.readInt(u16, b[0..head], .big) % round);
         if (n < r.top and (r.top - n > window or r.seen >> @intCast(r.top - n - 1) & 1 != 0)) return null;
         const size = b.len - head - tag_size;
@@ -206,7 +207,7 @@ pub const Secure = struct {
     }
     pub fn step(s: *Secure, t: i64) void {
         s.endOld(t);
-        const x = s.session orelse return;
+        const x = if (s.session) |*x| x else return;
         const silent = s.busy() and t - @max(s.asked.?, s.opened_at orelse s.asked.?) >= patience_us;
         if (silent) s.tries += 1;
         const old = t - x.start >= renew_us and s.opening != null and (s.opened_at == null or t - s.opened_at.? >= 1_000_000);
@@ -220,11 +221,16 @@ pub const Secure = struct {
         const x = if (s.session) |*x| x else return;
         s.session = null; // first, because this can write to the bytes too
         noise.erase(x);
+        noise.burn();
     }
 
     /// Makes the next handshake, which takes about 25 ms. Call it when nobody uses the remote.
     pub fn prepare(s: *Secure) void {
         if (s.opening != null) return;
+        s.make();
+        noise.burn();
+    }
+    noinline fn make(s: *Secure) void {
         // tally does not know the key of zeros, and gives one if this is the cable.
         const key = s.paired orelse @as(Key, @splat(0));
         var private: [32]u8 = undefined;
@@ -266,7 +272,10 @@ pub const Secure = struct {
         };
         if (s.opened_at == null) return .nothing; // no handshake is on its way
         if (cable) if (s.pairs.add(b)) |key| s.pair(key);
-        if (s.accepts.add(b)) |m| return s.accept(&m, t);
+        if (s.accepts.add(b)) |m| {
+            defer noise.burn();
+            return s.accept(&m, t);
+        }
         return .nothing;
     }
     fn pair(s: *Secure, key: Key) void {
@@ -282,7 +291,7 @@ pub const Secure = struct {
         say("paired over the cable");
         s.open();
     }
-    fn accept(s: *Secure, m: *const [noise.accept_cut.size]u8, t: i64) In {
+    noinline fn accept(s: *Secure, m: *const [noise.accept_cut.size]u8, t: i64) In {
         if (s.paired == null or s.opening == null or s.wrong >= max_wrong) return .nothing;
         var keys = s.opening.?.finish(m) orelse {
             s.wrong += 1;
@@ -646,6 +655,48 @@ test "a long session gets new keys, and nothing stays of an old one" {
     s.step(t + silence_us);
     try testing.expectEqual(null, s.session);
     try testing.expectEqual([1]u8{0} ** 16, key.*);
+}
+/// How many copies of a secret are on the stack that ended functions used. `hidden` is not the secret itself. A
+/// local array does not work for this: Zig fills it first.
+noinline fn copies(hidden: []const u8) usize {
+    const top = @frameAddress();
+    var n: usize = 0;
+    for (hidden.len..50_000) |below| {
+        const p: [*]const volatile u8 = @ptrFromInt(top - below);
+        for (hidden, 0..) |h, i| {
+            if (h ^ 0x5a != p[i]) break;
+        } else n += 1;
+    }
+    return n;
+}
+test "no copy of a key stays on the stack" {
+    Bench.reset();
+    Bench.pairWith(@splat(5));
+    var s = Bench.start();
+    s.prepare();
+    var private: [32]u8 = undefined;
+    for (&private, &s.opening.?.private) |*h, x| h.* = x ^ 0x5a;
+    try testing.expectEqual(0, copies(&private));
+    Secure.send(&s, &hello);
+    var out: [noise.accept_cut.size]u8 = undefined;
+    _ = noise.Accepted.init(&@splat(5), &@splat(7), &s.opening.?.message, &out).?;
+    noise.burn();
+    try testing.expectEqual(.opened, give(&s, &out, 0));
+    var key: [16]u8 = undefined;
+    for (&key, &s.session.?.send.key) |*h, x| h.* = x ^ 0x5a;
+    try testing.expectEqual(0, copies(&private));
+    var b: [max_frame]u8 = undefined;
+    _ = s.session.?.send.seal(&hello, &b);
+    s.end();
+    try testing.expectEqual(0, copies(&key));
+}
+test "an empty message from somebody with the key" {
+    var b: [head + tag_size]u8 = .{ form_message, 0 } ++ [1]u8{0} ** tag_size;
+    const tag = ascon(&@splat(3), &nonceOf(form_message, 0), b[head..head], false);
+    b[head..].* = tag[0..tag_size].*;
+    var to: Receiver = .{ .key = @splat(3) };
+    var out: [max_frame]u8 = undefined;
+    try testing.expectEqual(null, to.open(&b, &out));
 }
 test "a message that is not sealed does nothing, and an update is one" {
     Bench.reset();

@@ -35,7 +35,7 @@ func TestForget(t *testing.T) {
 				return nil
 			}})
 		}
-		s := c.next
+		s := c.waits[len(c.waits)-1]
 		if use && c.receive(Frame{Bytes: up.Seal(exampleHello)}) == nil {
 			t.Fatal("the session does not work")
 		}
@@ -53,11 +53,14 @@ func TestForget(t *testing.T) {
 	}
 	unused := start(false)
 	third := start(false)
-	if !erased(unused) {
-		t.Error("another Open does not erase the session of the last one")
+	for range maxWaits - 1 {
+		start(false)
+	}
+	if !erased(unused) || erased(third) {
+		t.Error("the sessions that wait are not the last ones")
 	}
 	clk.Advance(2 * silence)
-	if !erased(third) || c.next != nil {
+	if !erased(third) || len(c.waits) != 0 {
 		t.Error("a session that nobody used stays")
 	}
 }

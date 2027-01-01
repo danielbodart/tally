@@ -97,6 +97,9 @@ func (r *Receiver) Open(b []byte) ([]byte, bool) {
 		return nil, false
 	}
 	form := b[0] & formPart
+	if form == formMessage && len(b) == head+tagSize {
+		return nil, false // no message is empty
+	}
 	n := nearest(r.top, uint64(binary.BigEndian.Uint16(b))%round)
 	if n < r.top && (r.top-n > window || r.seen>>(r.top-n-1)&1 != 0) {
 		return nil, false

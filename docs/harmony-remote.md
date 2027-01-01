@@ -440,6 +440,7 @@ Somebody near the radio can receive each frame, and can send frames. That person
 - **Jamming.** The remote then shows "No connection", and a hard key sends its IR signal. The pages still scroll and turn, and a tap is refused.
 - **The remote itself.** A person who opens it, or who has SSH, can read its key.
 - **The cable.** It gives a new key to the remote, and the key is not encrypted there.
+  Any computer on the cable that acts as tally can give the remote its own key, and then control it.
 - **A stolen key.** It gives full control of the remote. See [Who can send a program](#who-can-send-a-program).
 - **The time and the length of each frame.** They tell when a person uses the remote, and if it is a press or a pointer. They also show the rhythm of typing.
 - **A theft during a session.** Its keys are then still in the memory of the remote. In Go, a copy can stay in the memory of a library for longer.
@@ -526,7 +527,8 @@ All three read the public vectors of this handshake, `testdata/noise.txt`. Go an
 - The same Open goes again after 80 ms with no answer. tally gives the same Accept for it. So a lost frame costs only time.
 - If tally does not answer in a session, the remote sends two of them. Then it waits until the session ends, and sends more with its messages.
 - Each side ends a session that has no frame for some time: the remote after 2.5 s, tally after 3 s. Then it erases the keys.
-- tally does not answer an Open whose session was in use. So nobody can push a session away with an old one.
+- tally does not answer an Open whose session was in use, and it keeps the last 8 sessions that wait for a first frame.
+  So nobody can push a session away with one old Open.
 - The remote tries at most two wrong Accepts for each Open that it sends, because each one costs 25 ms.
 
 #### The time and the random numbers
@@ -539,6 +541,7 @@ All three read the public vectors of this handshake, `testdata/noise.txt`. Go an
 
 - The remote makes the next key pair after 1 s without use. So a wake waits only for the second line.
 - The remote has no hardware for random numbers, and keeps no seed. The kernel collects them from the times of its interrupts.
+- The program needs `getrandom`, so Linux 3.17 or later. On the stock kernel it has no link.
 - `getrandom` gives none until the kernel has enough of them. Then the remote has no link, and tries again. This can occur soon after a restart, and is not measured.
 - After deep sleep, the kernel mixes new values in. A sample of 24 MB had no pattern.
 
@@ -546,7 +549,7 @@ All three read the public vectors of this handshake, `testdata/noise.txt`. Go an
 
 A nonce must never come twice with the same key. The counter starts at 0 in each session, so the keys of each session must be new.
 
-- Both sides put a new random X25519 key in each session. One of them is enough to make the keys new.
+- Both sides put a new random X25519 key in each session. One of them is enough to make the keys new. To protect old recordings, both must be random.
 - tally makes a new key pair for each Open that it has no open session for. The remote uses its key pair for one session only.
 - So neither side must count its starts, and a start writes nothing to flash. Only a pairing writes the flash.
 
@@ -1076,7 +1079,7 @@ mise install
 ./run remote dist/screens  # the same, and keep the last screen of each case as a PNG in remote/dist/screens
 ```
 
-- The binaries are `tally-remote` and its starter `tally-start`, in `remote/zig-out/bin`. They are static and need no libc. They run on Linux 2.6.37 and 6.18.
+- The binaries are `tally-remote` and its starter `tally-start`, in `remote/zig-out/bin`. They are static and need no libc. They run on Linux 6.18.
 - `go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt` makes the shapes of the remote's own screens and the faces of its tests again.
 - The simulated cases run that binary in `qemu-arm`, with files in place of the devices. They need `qemu-arm` or Nix.
 - They do not simulate the screen driver, the touch chip or the battery. Test these on the remote.

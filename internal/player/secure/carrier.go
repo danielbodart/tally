@@ -69,12 +69,12 @@ type Carrier struct {
 	air   whole  // the pieces of an Open over a radio
 	cable whole  // and over the cable, from the player at peer
 	peer  string
-	// next is the session of the last Open. It takes the place of live with
-	// the first frame that the player seals in it, because an Open can be an
-	// old one that somebody repeats.
-	live, next *session
-	asked      []byte   // the Open that made next
-	answer     [][]byte // and its Accept
+	live  *session
+	// waits has the sessions of the last Opens, the oldest first. One takes
+	// the place of live with the first frame that the player seals in it,
+	// and the others end. An Open can be an old one that somebody repeats,
+	// so it must not push the real one away.
+	waits []*session
 	// used has the start of each Open whose session came into use, the
 	// oldest first. Such an Open starts nothing again: somebody who repeats
 	// it could push the session of a new one away.
@@ -90,7 +90,13 @@ type session struct {
 	// other is true if the player has another wire.Version. Then only the
 	// messages of package frozen go, in both directions.
 	other bool
+	// While it waits: its Open, and the Accept for it.
+	open   []byte
+	answer [][]byte
 }
+
+// maxWaits is how many sessions wait for their first frame.
+const maxWaits = 8
 
 // mark is enough of an Open to know it again: most of its public key.
 type mark [16]byte
@@ -147,35 +153,37 @@ func (c *Carrier) Close() error {
 }
 
 func (c *Carrier) lives(s *session) bool {
+	if s == nil {
+		return false
+	}
 	limit := silence
-	if s == c.next {
+	if s != c.live {
 		limit = nextFor
 	}
-	return s != nil && c.clk.Now().Sub(s.heard) < limit
+	return c.clk.Now().Sub(s.heard) < limit
 }
 
-// replace puts another session in the place of one, and erases its keys.
-func replace(s **session, by *session) {
-	if *s != nil {
-		**s = session{}
-	}
-	*s = by
-}
-
-// forget erases the keys of each session at its end, so that a person who
-// gets the memory later cannot read a recording. It calls itself again while
-// a session lives.
+// forget erases the keys of each session at its end, so that the memory does
+// not open a recording later. The libraries can leave copies, until the
+// runtime uses their memory again. It calls itself again while a session
+// lives.
 func (c *Carrier) forget(all bool) {
-	for _, s := range []**session{&c.live, &c.next} {
-		if all || !c.lives(*s) {
-			replace(s, nil)
-		}
+	if c.live != nil && (all || !c.lives(c.live)) {
+		*c.live = session{}
+		c.live = nil
 	}
+	c.waits = slices.DeleteFunc(c.waits, func(s *session) bool {
+		gone := all || !c.lives(s)
+		if gone {
+			*s = session{}
+		}
+		return gone
+	})
 	if c.end != nil {
 		c.end.Stop()
 		c.end = nil
 	}
-	if c.live != nil || c.next != nil {
+	if c.live != nil || len(c.waits) > 0 {
 		c.end = c.clk.AfterFunc(silence, func() {
 			c.mu.Lock()
 			defer c.mu.Unlock()
@@ -188,18 +196,14 @@ func (c *Carrier) forget(all bool) {
 func (c *Carrier) receive(f Frame) []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, s := range []*session{c.live, c.next} {
+	for _, s := range append([]*session{c.live}, c.waits...) {
 		if !c.lives(s) {
 			continue
 		}
 		if b, ok := s.receive.Open(f.Bytes); ok {
 			s.heard = c.clk.Now()
-			if s == c.next {
-				replace(&c.live, s)
-				c.next = nil
-				if c.used = append(c.used, mark(c.asked)); len(c.used) > maxUsed {
-					c.used = c.used[1:]
-				}
+			if s != c.live {
+				c.use(s)
 			}
 			if s.other && !frozen.Is(b) {
 				return nil
@@ -220,6 +224,18 @@ func (c *Carrier) receive(f Frame) []byte {
 		c.tell("the program on the remote does not encrypt: install the program of this tally")
 	}
 	return nil
+}
+
+// use makes a session that waits the live one, and ends the others.
+func (c *Carrier) use(s *session) {
+	if c.used = append(c.used, mark(s.open)); len(c.used) > maxUsed {
+		c.used = c.used[1:]
+	}
+	s.open, s.answer = nil, nil
+	c.waits = slices.DeleteFunc(c.waits, func(w *session) bool { return w == s })
+	c.forget(true)
+	c.live = s
+	c.forget(false)
 }
 
 // tell logs a line once.
@@ -260,7 +276,6 @@ func (c *Carrier) pair(f Frame, m []byte) {
 		c.tell("cannot write the file with the key of the remote: look at the state directory")
 		return
 	}
-	replace(&c.next, nil)
 	c.key, o.peer = &o.key, ""
 	c.log("paired with the remote over the cable: it has a new key")
 	c.accept(f, *c.key, m)
@@ -270,9 +285,11 @@ func (c *Carrier) pair(f Frame, m []byte) {
 // Open again gets the same answer for some time, because a frame can get
 // lost.
 func (c *Carrier) accept(f Frame, key Key, m []byte) bool {
-	if c.lives(c.next) && bytes.Equal(m, c.asked) {
-		reply(f, c.answer)
-		return true
+	for _, s := range c.waits {
+		if c.lives(s) && bytes.Equal(m, s.open) {
+			reply(f, s.answer)
+			return true
+		}
 	}
 	version, answer, down, up, ok := accept(key, m, nil)
 	if !ok {
@@ -285,8 +302,11 @@ func (c *Carrier) accept(f Frame, key Key, m []byte) bool {
 	if other {
 		c.tell("the program on the remote uses another version of the messages: it can only get an update")
 	}
-	replace(&c.next, &session{down, up, c.clk.Now(), other})
-	c.asked, c.answer = m, answer
+	if len(c.waits) == maxWaits {
+		*c.waits[0] = session{}
+		c.waits = c.waits[1:]
+	}
+	c.waits = append(c.waits, &session{send: down, receive: up, heard: c.clk.Now(), other: other, open: m, answer: answer})
 	c.forget(false)
 	reply(f, answer)
 	return true

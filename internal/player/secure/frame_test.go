@@ -190,6 +190,13 @@ func TestTampered(t *testing.T) {
 			t.Errorf("%x opens to %x, want %x", c.b, f, c.frame)
 		}
 	}
+	// An empty message, from somebody with the key.
+	empty := append([]byte{formMessage, 50}, make([]byte, tagSize)...)
+	tag := ascon((*[16]byte)(&up.key), nonce(formMessage, 50), nil, nil, false)
+	copy(empty[head:], tag[:])
+	if _, ok := tally.Open(empty); ok {
+		t.Error("an empty message opens")
+	}
 	// A frame does not open in the other direction.
 	if _, ok := tally.Open(down.Seal(exampleAck)); ok {
 		t.Error("tally takes its own frame")
