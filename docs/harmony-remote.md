@@ -185,13 +185,14 @@ These are Dan's decisions.
 3. **A swipe to the left or right shows the next page.** It is equal to one turn of the controls dial of the deck.
    The pages wrap round, as the dial does.
 4. **A page is at least 80% full.** One screen shows about 5 keys. A group of controls starts a new page only when the page before it is that full, and when the new page also gets that full.
-   If not, the group stacks below on the same page. The page Progress is an exception, because it comes and goes. A key that shows in part at the bottom tells that there is more.
+   If not, the group goes on the same page, also in the row of the last key. The page Progress is an exception, because it comes and goes. A key that shows in part at the bottom tells that there is more.
 5. **The skip keys have two functions.** A short press is Previous or Next. A hold is Rewind or Forward.
 6. **The first page has the keys of the deck**, two across. The order is row 1 and then row 2 of the deck, from left to right.
 7. **A small black gap** of 4 pixels is between two keys, as on the deck. Each key is thus 116 × 116.
-   A key that is alone in the last row of its group takes the whole row: 236 × 116. The icon and the words keep their size.
+   A key that is alone in the last row of its page takes the whole row: 236 × 116. The icon and the words keep their size.
 8. **The look is the look of the deck**: the same faces, colours, states and fonts.
-9. **A page that is too tall scrolls up and down.**
+9. **A page that is too tall scrolls up and down.** The key of the live source always shows in full when the first page comes on the screen.
+   The page scrolls for it only if it must, and never while a person looks at it. An app does not change the scroll of the pages. The order of the keys never changes.
 10. **tally drives the screen.** The program on the remote only plays what tally sends.
 11. **Each surface is independent.** The deck and the remote share only the state of the devices and the work queue.
 

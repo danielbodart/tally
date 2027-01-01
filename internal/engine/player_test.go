@@ -440,11 +440,12 @@ func TestPlayerGroups(t *testing.T) {
 		groups []int
 		want   [][]int // the y of each item of each page
 	}{
-		{[]int{1, 1}, [][]int{{0, 120}}},
-		{[]int{1, 1, 1}, [][]int{{0, 120, 240}}},
-		{[]int{1, 1, 1, 1}, [][]int{{0, 120}, {0, 120}}},
-		{[]int{4, 1, 4}, [][]int{{0, 0, 120, 120}, {0, 120, 120, 240, 240}}},
-		{[]int{6, 1, 4}, [][]int{{0, 0, 120, 120, 240, 240}, {0, 120, 120, 240, 240}}},
+		{[]int{1, 1}, [][]int{{0, 0}}}, // two groups share a row
+		{[]int{1, 1, 1}, [][]int{{0, 0, 120}}},
+		{[]int{1, 1, 1, 1}, [][]int{{0, 0, 120, 120}}},
+		{[]int{3, 1}, [][]int{{0, 0, 120, 120}}}, // the PC: three apps and the sound mode
+		{[]int{4, 1, 4}, [][]int{{0, 0, 120, 120}, {0, 0, 120, 120, 240}}},
+		{[]int{6, 1, 4}, [][]int{{0, 0, 120, 120, 240, 240}, {0, 0, 120, 120, 240}}},
 		{[]int{3, 5}, [][]int{{0, 0, 120}, {0, 0, 120, 120, 240}}},
 		{[]int{2, 6, 1}, [][]int{{0, 0, 120, 120, 240, 240, 360, 360, 480}}},
 	} {
@@ -458,13 +459,29 @@ func TestPlayerGroups(t *testing.T) {
 		var got [][]int
 		for _, pg := range p.book().Pages[1:] {
 			var ys []int
-			for _, i := range pg.Items {
+			for n, i := range pg.Items {
+				if wide := n == len(pg.Items)-1 && n%2 == 0; (i.W == 240) != wide || i.X != n%2*120 {
+					t.Errorf("groups %v, item %d: %+v", c.groups, n, i)
+				}
 				ys = append(ys, i.Y)
 			}
 			got = append(got, ys)
 		}
 		if fmt.Sprint(got) != fmt.Sprint(c.want) {
 			t.Errorf("groups %v: %v, want %v", c.groups, got, c.want)
+		}
+	}
+}
+
+// The page scrolls to the key of the live source, and to no other key.
+func TestPlayerShowsTheLiveKey(t *testing.T) {
+	p := newPlayerRig(t, strings.Replace(playerConfig, `"when": {"source": "display", "state": "tv"}`, `"when": {"source": {"source": "key", "args": ["TV"]}, "state": "tv"}`, 1))
+	for _, live := range []bool{true, false} {
+		p.at(map[bool]string{true: "tv", false: "warm"}[live])
+		for n, i := range p.book().Pages[0].Items {
+			if i.InView != (live && n == 0) {
+				t.Errorf("live %v, item %d: %+v", live, n, i)
+			}
 		}
 	}
 }

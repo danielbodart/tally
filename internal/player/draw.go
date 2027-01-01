@@ -188,6 +188,9 @@ func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Block
 	if out.Face == 0 {
 		return out
 	}
+	if v.InView {
+		out.Motion |= wire.InView
+	}
 	alt := func(g drawing, m wire.Motion) {
 		if out.Alt == 0 {
 			if out.Alt = d.face(where, g, blocks); out.Alt != 0 {

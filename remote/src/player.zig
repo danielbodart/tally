@@ -36,6 +36,7 @@ pub const Player = struct {
     off: i32 = 0, // how far the page is from its place, in pixels
     scrolls: [256]Scroll = @splat(.{ .max = 0 }), // for each Name of a page
     down: bool = false,
+    beside_due: bool = false, // `showBeside` has work
     lost: bool = false, // this finger does nothing until it lifts
     axis: enum { none, x, y } = .none,
     from: [2]i32 = .{ 0, 0 },
@@ -85,6 +86,36 @@ pub const Player = struct {
         const s = &p.scrolls[g.name];
         s.held = false;
         s.pos = @min(g.top, s.max);
+        p.inView(n);
+    }
+    /// Scrolls a page, if it must, so that its item with `in_view` shows in full. Not for a page that a person sees.
+    fn inView(p: *Player, n: usize) void {
+        const g = p.pageAt(n) orelse return;
+        const s = &p.scrolls[g.name];
+        for (0..g.items.len()) |k| {
+            const i = g.items.at(k);
+            if (!i.motion.in_view) continue;
+            // The faces can come later than the page, so the next row gives the end of this one.
+            var start: i32 = 0; // the first row has the space above it too
+            var end: i32 = g.height;
+            for (0..g.items.len()) |o| {
+                const y: i32 = g.items.at(o).y;
+                if (y > i.y) end = @min(end, y);
+                if (y < i.y) start = i.y;
+            }
+            const pos = std.math.clamp(@max(s.pos, end - viewHeight(g)), 0, @min(start, s.max));
+            if (pos == s.pos) return;
+            s.pos = pos;
+            s.held = true; // the next book keeps it
+            p.ready = false;
+            return;
+        }
+    }
+    /// `inView` for the pages that are not on the screen now.
+    fn showBeside(p: *Player) void {
+        if (!p.beside_due or p.off != 0) return;
+        p.beside_due = false;
+        for (0..p.count()) |n| if (n != p.at) p.inView(n);
     }
     fn viewHeight(g: wire.Page) i32 {
         return H - @min(@as(i32, g.bar), H);
@@ -114,7 +145,8 @@ pub const Player = struct {
                 if (item.motion.lap) laps[item.ring] = p.laps[item.ring] orelse t;
             }
         }
-        for (&p.scrolls, there) |*s, here| if (!here) {
+        // An app covers the pages only for a time: they keep their scroll.
+        for (&p.scrolls, there) |*s, here| if (!here and !new.flags.app) {
             s.* = .{ .max = 0 };
         };
         p.laps = laps;
@@ -132,6 +164,8 @@ pub const Player = struct {
                 p.pressed = null;
             };
         }
+        p.beside_due = true;
+        p.showBeside();
     }
     /// The item under the finger is also in the new book.
     fn stillThere(p: *Player, k: Pressed) bool {
@@ -147,7 +181,10 @@ pub const Player = struct {
     pub fn wake(p: *Player, off_us: i64) void {
         p.dirty = true;
         const b = p.bookOf() orelse return;
-        if (off_us <= forget_us) return;
+        if (off_us <= forget_us) {
+            for (0..p.count()) |n| p.inView(n);
+            return;
+        }
         p.cancel();
         p.off = 0;
         p.at = b.open;
@@ -258,6 +295,7 @@ pub const Player = struct {
         p.at = p.beside(by);
         p.off += by * W;
         p.ready = false;
+        p.beside_due = true;
     }
     /// The finger that is down does nothing more.
     pub fn cancel(p: *Player) void {
@@ -296,6 +334,7 @@ pub const Player = struct {
             p.off -= if (d == 0) std.math.sign(p.off) else d;
             p.dirty = true;
         }
+        p.showBeside();
         p.scroll().step(dt);
         const off = p.blinkOff(t);
         if (off != p.blink_off) p.dirty = true;
@@ -664,6 +703,45 @@ test "a new book keeps the page and its scroll, and a new Turn opens a page" {
     r.show(2, 0, &.{ b, a });
     try testing.expectEqual(0, r.p.at);
     try testing.expectEqual(0, r.p.scroll().pos); // it was away, so its scroll is not kept
+}
+test "the live item shows when its page comes, and the page does not move while a person looks at it" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const sources = struct { // 4 rows, and the live item is in the given row
+        fn f(rig: Rig, row: u16) Id {
+            var b: [1000]u8 = undefined;
+            var items: [4]wire.Item = undefined;
+            for (&items, 0..) |*i, n| i.* = .{ .face = 0x777, .x = 0, .y = @intCast(n * 120), .touch = @intCast(n + 1), .motion = .{ .in_view = n == row } };
+            return rig.put(wire.make.page(&b, .{ .name = 1, .height = 480 }, &items));
+        }
+    }.f;
+    const other = r.page(2, 1, .{});
+    const s = &r.p.scrolls[1]; // the faces of the page are not there yet
+    r.show(0, 1, &.{ sources(r, 2), other });
+    try testing.expectEqual(360 - (H - 26), s.pos); // it scrolls no more than it must
+    r.show(0, 1, &.{ sources(r, 2), other });
+    try testing.expectEqual(360 - (H - 26), s.pos);
+    r.swipe(60, 200, 0);
+    try testing.expectEqual(0, r.p.at);
+    r.show(0, 1, &.{ sources(r, 0), other }); // another source is live, and the person sees the page
+    try testing.expectEqual(360 - (H - 26), s.pos);
+    r.swipe(200, 60, 5_000_000);
+    try testing.expectEqual(0, s.pos); // it moves when it is away
+    s.* = .{ .max = s.max, .pos = 20, .held = true };
+    r.show(0, 1, &.{ sources(r, 1), other }); // this one shows: the scroll of the person stays
+    try testing.expectEqual(20, s.pos);
+    s.pos = 100;
+    var b: [100]u8 = undefined;
+    r.p.show(r.put(wire.make.book(&b, 1, 0, 0, .{ .app = true }, &.{r.page(9, 1, .{ .pad = true })})), 0);
+    r.show(2, 1, &.{ sources(r, 1), other }); // after an app
+    try testing.expectEqual(1, r.p.at);
+    try testing.expectEqual(100, s.pos);
+    r.p.at = 0;
+    s.pos = 0;
+    r.show(2, 0, &.{ sources(r, 3), other });
+    try testing.expectEqual(0, s.pos);
+    r.p.wake(1_000_000); // the display was off
+    try testing.expectEqual(480 - (H - 26), s.pos);
 }
 test "a finger that is down keeps its item when the book changes" {
     const r = try Rig.init();

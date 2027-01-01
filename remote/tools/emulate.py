@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KEY = bytes(range(32))  # of the remote and tally
 UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
 PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD, FOUND = 1, 2, 3, 4, 5, 6, 7
-BLINK, LAP, HOLDABLE, PAD, HELD = 1, 2, 4, 8, 16
+BLINK, LAP, HOLDABLE, PAD, HELD, IN_VIEW = 1, 2, 4, 8, 16, 32
 SHORT, LONG, REPEATS, KEY_HELD = 1, 2, 4, 8
 
 
@@ -87,7 +87,7 @@ class Tally(threading.Thread):
             elif s == warming:
                 faces.append((s + "-warming", LAP, s + "-ring"))
             else:
-                faces.append(s + ("-live" if s == live else "-standby"))
+                faces.append((s + "-live", IN_VIEW, None) if s == live else s + "-standby")
         b = self.blocks
         self.sources = b.page(1, "title-sources", rows(faces))
         self.sounds = b.page(2, "title-sky", rows([SOUNDS[0] + "-live", *SOUNDS[1:]]))
@@ -572,6 +572,32 @@ def scroll(t, r):
     assert not t.events
     r.tap(60, 230)  # the last row
     r.wait(lambda: t.touches() == [(TAP, t.sources, 7)])
+
+
+def in_view(t, r):
+    """The live source shows when its page comes back, and the page does not move while a person looks at it."""
+    def away_and_back(live):
+        r.slide((60, 200), (200, 200))
+        r.wait("page 1")
+        t.show(t.pages(live=live))
+        r.wait(t.shown)
+        time.sleep(0.6)  # the page is off the screen
+        r.slide((200, 200), (60, 200))
+        r.wait("page 0")
+        time.sleep(0.6)
+
+    started(t, r)
+    first = r.shot("sky")
+    away_and_back("playstation")  # the last row
+    last = r.shot("playstation")
+    r.tap(60, 230)
+    r.wait(lambda: t.touches() == [(TAP, t.sources, 7)])
+    t.show(t.pages(live="sky"))
+    r.wait(t.shown)
+    r.tap(60, 230)  # the page did not move
+    r.wait(lambda: t.touches()[1:] == [(TAP, t.sources, 7)])
+    away_and_back("sky")
+    assert first != last and r.shot("back") == first, "the first row does not show"
 
 
 def keyboard(t, r):
@@ -1113,7 +1139,7 @@ SHORT_IDLE = {"idle": 2000}
 ON_BATTERY = {**SHORT_IDLE, "battery": True}
 KNOWN = b"TRK2" + KEY
 CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK2" + bytes(32)},
-         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: SHORT_IDLE, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
+         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, in_view: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: SHORT_IDLE, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, lift: SHORT_IDLE, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
          rest: {}, update: {"idle": 5000, "starter": True}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
          switch: {"air": {"cable": True, "off": True, "loss": 0.02}}, cut: {"air": {"cable": True, "cut": True}}, pair: {"air": {"tool": True, "off": True, "hub": 1, "loss": 0.02}}, crash: {"limit": -2000}, signal: {}}

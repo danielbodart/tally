@@ -93,6 +93,9 @@ const (
 	// Held makes the page a gamepad. The Tilt messages tell which item has the
 	// finger, and there is no Event. The page has no swipe and no scroll.
 	Held
+	// InView makes the page scroll to this item, if the item does not show in
+	// full, while the page is not on the screen.
+	InView
 )
 
 // Item is a face at a place on a page.

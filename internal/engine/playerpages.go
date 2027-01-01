@@ -33,7 +33,7 @@ type playerItem struct {
 	p    *player
 	cfg  config.SurfaceItem
 	x, y int
-	// w is the width: an item that is alone in its row takes all of it.
+	// w is the width: the last item takes all of its row if it is alone there.
 	w int
 	// model is the key, or nil; app the app, or nil.
 	model *keyModel
@@ -61,7 +61,7 @@ func (p *player) initPages() {
 	for _, id := range p.cfg.Home {
 		home = append(home, config.SurfaceItem{Key: id})
 	}
-	p.home.items = p.newItems(home, 0)
+	p.home.add(p.newItems(home))
 	if p.e.cfg.Strip == nil {
 		return
 	}
@@ -72,36 +72,41 @@ func (p *player) initPages() {
 		src := &playerSource{cfg: s}
 		p.sources[at] = src
 		var last *playerPage
-		height := 0
-		for n, g := range s.Groups {
+		left := 0 // the items of this group and of those after it
+		for _, g := range s.Groups {
+			left += len(g)
+		}
+		for _, g := range s.Groups {
 			// A group starts a page only after a page that is 80% full, and
 			// only if it and the groups after it fill the new one as much.
-			if last == nil || fills(height) && fills(groupsHeight(s.Groups[n:])) {
-				last, height = page(p.e.cfg.Strip.Sources[at].Label), 0
+			if last == nil || fills(len(last.items)) && fills(left) {
+				last = page(p.e.cfg.Strip.Sources[at].Label)
 				src.pages = append(src.pages, last)
 			}
-			items := p.newItems(g, height)
-			last.items = append(last.items, items...)
-			height += groupHeight(len(items))
+			last.add(p.newItems(g))
+			left -= len(g)
 		}
 		src.pages = slices.DeleteFunc(src.pages, func(pg *playerPage) bool { return len(pg.items) == 0 })
 	}
 }
 
-// fills says if this height of keys is 80% of the screen.
-func fills(height int) bool { return height*10 >= screenH*8 }
+// fills says if this number of items is 80% of the screen.
+func fills(items int) bool { return (items+1)/2*itemSize*10 >= screenH*8 }
 
-func groupHeight(items int) int { return (items + 1) / 2 * itemSize }
-
-func groupsHeight(groups [][]config.SurfaceItem) (h int) {
-	for _, g := range groups {
-		h += groupHeight(len(g))
+// add puts items after those of the page, also in the row of the last one:
+// two groups can share a row. Only the last item of the page can be wide.
+func (pg *playerPage) add(items []*playerItem) {
+	pg.items = append(pg.items, items...)
+	for n, i := range pg.items {
+		i.x, i.y, i.w = n%2*itemSize, n/2*itemSize, itemSize
 	}
-	return h
+	if n := len(pg.items); n%2 == 1 {
+		pg.items[n-1].w = 2 * itemSize
+	}
 }
 
-// newItems makes the items of a group, from the height y on.
-func (p *player) newItems(items []config.SurfaceItem, y int) []*playerItem {
+// newItems makes the items of a group. They have no place yet.
+func (p *player) newItems(items []config.SurfaceItem) []*playerItem {
 	var out []*playerItem
 	for _, c := range items {
 		p.rings++
@@ -120,11 +125,7 @@ func (p *player) newItems(items []config.SurfaceItem, y int) []*playerItem {
 			}
 			i.app = &apps[n]
 		}
-		i.x, i.y, i.w = len(out)%2*itemSize, y+len(out)/2*itemSize, itemSize
 		out = append(out, i)
-	}
-	if n := len(out); n%2 == 1 {
-		out[n-1].w = 2 * itemSize
 	}
 	return out
 }
@@ -193,7 +194,7 @@ func (i *playerItem) view() view.Item {
 	case i.model != nil:
 		f := i.model.face(0)
 		long, _ := i.model.gestures()
-		return view.Item{Face: f, Hold: long, Running: i.model.showsRunning(f), Ring: i.ring}
+		return view.Item{Face: f, Hold: long, Running: i.model.showsRunning(f), Ring: i.ring, InView: i.p.e.live.isLive(i.model, i.model.now)}
 	case i.app != nil:
 		return view.Item{Face: i.blockFace(i.cfg.Label, view.Face{Icon: i.cfg.Icon})}
 	case i.cfg.Block.Kind == view.BlockCycle:

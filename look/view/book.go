@@ -56,6 +56,10 @@ type Item struct {
 	Step *StepRow
 	// Hold tells that a long touch acts. The ring grows round the item then.
 	Hold bool
+	// InView tells that the item shows in full when its page comes on the
+	// screen. The page scrolls for it only if it must, and never while a
+	// person looks at the page.
+	InView bool
 	// Running tells that the item runs: the ring of theme.RunningTone goes
 	// round it.
 	Running bool

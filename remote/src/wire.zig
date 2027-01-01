@@ -167,7 +167,7 @@ pub const Book = struct {
     }
 };
 
-pub const Motion = packed struct(u8) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, held: bool = false, _: u3 = 0 };
+pub const Motion = packed struct(u8) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, held: bool = false, in_view: bool = false, _: u2 = 0 };
 pub const Item = struct { face: Id, alt: Id = 0, track: Id = 0, x: u16, y: u16, touch: u8 = 0, motion: Motion = .{}, ring: u8 = 0 };
 pub const Page = struct {
     name: u8,
