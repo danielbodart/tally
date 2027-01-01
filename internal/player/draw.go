@@ -171,7 +171,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Blocks) wire.Item {
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
 	if v.Cap != "" {
-		out.Face = d.face(where, d.cap(v, gamepad), blocks)
+		out.Face = d.face(where, d.cap(v), blocks)
 		if gamepad {
 			out.Motion = wire.Held
 		}

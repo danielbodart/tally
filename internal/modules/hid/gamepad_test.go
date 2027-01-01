@@ -48,12 +48,13 @@ func (r *padRig) keys(codes ...uint16) (bits uint16) {
 	return bits
 }
 
-// held gives the gravity on a surface with its top to the right. steer turns
-// it as a steering wheel, and forward turns its upper edge away, in degrees.
-func held(steer, forward float64) module.Tilt {
-	s, f := steer*math.Pi/180, forward*math.Pi/180
-	return module.Tilt{Right: int(math.Round(-1000 * math.Cos(s) * math.Cos(f))), Up: int(math.Round(-1000 * math.Sin(s))),
-		Out: int(math.Round(1000 * math.Cos(s) * math.Sin(f)))}
+// held gives the gravity on a surface. lean turns it to the right, and
+// forward turns its top away, in degrees: 0 is upright, and 90 is flat with
+// the screen up.
+func held(lean, forward float64) module.Tilt {
+	l, f := lean*math.Pi/180, forward*math.Pi/180
+	return module.Tilt{Right: int(math.Round(-1000 * math.Sin(l))), Up: int(math.Round(1000 * math.Cos(l) * math.Cos(f))),
+		Out: int(math.Round(1000 * math.Cos(l) * math.Sin(f)))}
 }
 
 func (r *padRig) tilt(m module.Tilt) PadState { r.Input(m); return r.last }
@@ -67,9 +68,9 @@ func TestTheStick(t *testing.T) {
 		t.Errorf("the first position is not the centre: %+v", s)
 	}
 	for _, c := range []struct {
-		name           string
-		steer, forward float64
-		x, y           int // -1, 0 or 1: the direction
+		name          string
+		lean, forward float64
+		x, y          int // -1, 0 or 1: the direction
 	}{
 		{"in the dead zone", 5 + deadZone - 0.5, 40 - deadZone + 0.5, 0, 0},
 		{"right", 25, 40, 1, 0},
@@ -79,7 +80,7 @@ func TestTheStick(t *testing.T) {
 		{"back past upright", 5, -10, 0, 1},
 		{"right and forward", 25, 60, 1, -1},
 	} {
-		s := r.tilt(held(c.steer, c.forward))
+		s := r.tilt(held(c.lean, c.forward))
 		sign := func(v int) int { return min(max(v, -1), 1) }
 		if sign(s.X) != c.x || sign(s.Y) != c.y {
 			t.Errorf("%s: %d %d", c.name, s.X, s.Y)
@@ -116,6 +117,21 @@ func TestTheStick(t *testing.T) {
 	}
 }
 
+// The same movement of the hand gives the same stick, however a person holds
+// the surface when it sets the centre.
+func TestTheStickAtEachCentre(t *testing.T) {
+	for _, centre := range [][2]float64{{0, 0}, {0, 45}, {0, 90}, {0, 120}, {15, 50}, {-20, 70}} {
+		r := newPad()
+		r.tilt(held(centre[0], centre[1]))
+		for _, c := range []struct{ lean, forward float64 }{{20, 0}, {-20, 0}, {0, 20}, {0, -20}, {15, 15}} {
+			s := r.tilt(held(centre[0]+c.lean, centre[1]+c.forward))
+			if x, y := stick(c.lean), -stick(c.forward); math.Abs(float64(s.X-x)) > 100 || math.Abs(float64(s.Y-y)) > 100 {
+				t.Errorf("centre %v, %+v: %d %d, want %d %d", centre, c, s.X, s.Y, x, y)
+			}
+		}
+	}
+}
+
 func TestTheButtons(t *testing.T) {
 	r := newPad()
 	button := func(code uint16) uint16 { return 1 << slices.Index(padButtons, code) }
@@ -128,8 +144,8 @@ func TestTheButtons(t *testing.T) {
 		{"nothing", nil, 0, PadState{}},
 		{"OK", []uint16{core.KeyOK}, 0, PadState{Buttons: button(padA)}},
 		{"OK and Forward", []uint16{core.KeyOK, core.KeyForward}, 0, PadState{Buttons: button(padA) | button(padRightTrigger)}},
-		{"the top is to the right", []uint16{core.KeyUp}, 0, PadState{HatX: 1}},
-		{"two arrows", []uint16{core.KeyLeft, core.KeyDown}, 0, PadState{HatX: -1, HatY: -1}},
+		{"an arrow", []uint16{core.KeyUp}, 0, PadState{HatY: -1}},
+		{"two arrows", []uint16{core.KeyLeft, core.KeyDown}, 0, PadState{HatX: -1, HatY: 1}},
 		{"against each other", []uint16{core.KeyLeft, core.KeyRight}, 0, PadState{}},
 		{"a zone and OK", []uint16{core.KeyOK}, 4, PadState{Buttons: button(padA) | button(padB)}},
 		{"OK and its zone", []uint16{core.KeyOK}, 3, PadState{Buttons: button(padA)}},
@@ -145,11 +161,11 @@ func TestTheButtons(t *testing.T) {
 	if !slices.Contains(r.book.Keys, view.HardKey{Code: core.KeyPower}) {
 		t.Error("Power has a function")
 	}
-	// The zones, as the person sees them, fill the screen.
+	// The zones fill the screen.
 	area := 0
 	for i, it := range r.book.Pages[0].Items {
 		area += it.W * it.H
-		if right, down := it.Y == 0, it.X > 0; right != (i%2 == 1) || down != (i >= 2) {
+		if right, down := it.X > 0, it.Y > 0; right != (i%2 == 1) || down != (i >= 2) {
 			t.Errorf("the zone %s is at %d %d", it.Cap, it.X, it.Y)
 		}
 	}
@@ -159,9 +175,9 @@ func TestTheButtons(t *testing.T) {
 	if r.Input(module.Key{Code: core.KeyBack, Kind: module.KeyPress}) {
 		t.Error("Back does not close it")
 	}
-	r.tilt(module.Tilt{Keys: 1, Right: -1000})
+	r.tilt(module.Tilt{Keys: 1, Up: 1000})
 	r.err = errors.New("gone")
-	r.tilt(module.Tilt{Keys: 1, Right: -1000})
+	r.tilt(module.Tilt{Keys: 1, Up: 1000})
 	r.Close()
 	if r.last != (PadState{}) || !slices.Equal(r.logs, []string{"hid: gone"}) {
 		t.Errorf("the end: %+v, log %q", r.last, r.logs)

@@ -33,9 +33,8 @@ type Page struct {
 	// Pad makes the page a trackpad: a pad, with a short help under it. It
 	// has no Items.
 	Pad bool
-	// Gamepad makes the page a gamepad: a person holds the surface sideways,
-	// with its top to the right. The Items show their Cap turned, on the
-	// whole screen, with no Title.
+	// Gamepad makes the page a gamepad: the tilt of the surface is the stick.
+	// The Items show their Cap on the whole screen, with no Title.
 	Gamepad bool
 }
 

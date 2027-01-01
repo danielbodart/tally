@@ -326,12 +326,12 @@ func aRemoteInTheRoom(t *testing.T) {
 		t.Error("Power acts in the gamepad")
 	}
 	r.until("OK", func() bool {
-		r.remote.Tilt(wire.Tilt{Right: -1000, Keys: 1 << 4}) // the first one is the centre
+		r.remote.Tilt(wire.Tilt{Up: 1000, Keys: 1 << 4}) // the first one is the centre
 		return r.logged("hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4")
 	})
 	r.until("the stick is right", func() bool {
-		r.remote.Tilt(wire.Tilt{Right: -500, Up: -866, Keys: 1})
-		return r.logged("hid: gamepad buttons 0x0, arrows 1 0, stick 4/4 0/4")
+		r.remote.Tilt(wire.Tilt{Right: -866, Up: 500, Keys: 1})
+		return r.logged("hid: gamepad buttons 0x0, arrows 0 -1, stick 4/4 0/4")
 	})
 	r.remote.Key(wire.KeyPress, 174)
 	r.until("the gamepad lets go", func() bool { return r.logged("hid: gamepad buttons 0x0, arrows 0 0, stick 0/4 0/4") && r.pages(2)() })

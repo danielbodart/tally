@@ -47,24 +47,23 @@ const (
 	// the way to the end has this power. 1 is a straight line.
 	curve = 1.4
 	// Change a sign here if a direction is the wrong way round.
-	steerSign   = +1 // the right hand goes down: the stick goes to the right
-	forwardSign = -1 // the upper edge goes away from the person: the stick goes up
+	leanSign    = +1 // the surface leans to the right: the stick goes to the right
+	forwardSign = -1 // the top goes away from the person: the stick goes up
 	// leastPull is the part of the gravity, in 1/1000, that forward and back
 	// need. With less, the surface is on its side, and the last value stays.
 	leastPull = 300
 )
 
-// The surface is sideways with its top to the right. The arrows are then
-// under the left thumb, as on each gamepad, and the screen and the play
-// keys are under the right one. So the Right key points down, and so on.
+// A person holds the surface upright in one hand, as a remote, at any angle
+// that is comfortable. The thumb has the arrows and OK.
 var padArrows = []struct {
 	code uint16
 	x, y int
-}{{core.KeyUp, 1, 0}, {core.KeyDown, -1, 0}, {core.KeyLeft, 0, -1}, {core.KeyRight, 0, 1}}
+}{{core.KeyUp, 0, -1}, {core.KeyDown, 0, 1}, {core.KeyLeft, -1, 0}, {core.KeyRight, 1, 0}}
 
 // padKeys are the other keys. OK is in the middle of the arrows. The rest
-// are at the right end: a column with Record, Pause and Stop, and outside
-// it a column with Rewind, Play and Forward, from the top.
+// are above the screen: a row with Rewind, Play and Forward, and below it a
+// row with Record, Pause and Stop.
 var padKeys = []struct{ code, button uint16 }{
 	{core.KeyOK, padA},
 	{core.KeyRewind, padLeftTrigger}, {core.KeyForward, padRightTrigger},
@@ -76,7 +75,7 @@ var padKeys = []struct{ code, button uint16 }{
 // padCentre makes the position of now the centre.
 const padCentre = core.KeyMenu
 
-// padZones are the four parts of the screen, as the person sees them:
+// padZones are the four parts of the screen:
 // upper left, upper right, lower left, lower right. The letters are those
 // of an Xbox gamepad.
 var padZones = []struct {
@@ -87,11 +86,11 @@ var padZones = []struct {
 type gamepad struct {
 	pad Pad
 	teller
-	keys           []uint16 // the keys of the bits in module.Tilt
-	centred        bool
-	steer, forward float64 // degrees, at the last tilt
-	centre         [2]float64
-	menu           bool // the key for the centre is down
+	keys          []uint16 // the keys of the bits in module.Tilt
+	centred       bool
+	lean, forward float64 // degrees, at the last tilt
+	centre        [2]float64
+	menu          bool // the key for the centre is down
 }
 
 // OpenGamepad opens the gamepad app for a gamepad. Its end closes the
@@ -113,10 +112,8 @@ func OpenGamepad(p Pad, log func(string), show func(view.Book)) module.Session {
 	}
 	const w, h = view.BookWidth / 2, view.BookHeight / 2
 	for i, z := range padZones {
-		// Right for the person is up on the screen, and down is right.
-		right, down := i%2, i/2
 		book.Pages[0].Items = append(book.Pages[0].Items,
-			view.Item{ID: byte(i + 1), X: down * w, Y: (1 - right) * h, W: w, H: h, Cap: z.cap})
+			view.Item{ID: byte(i + 1), X: i % 2 * w, Y: i / 2 * h, W: w, H: h, Cap: z.cap})
 	}
 	show(book)
 	return s
@@ -161,17 +158,17 @@ func (s *gamepad) state(in module.Tilt) PadState {
 	if right == 0 && up == 0 && front == 0 {
 		return out // not known: the stick is in the centre
 	}
-	// The top of the surface is the right hand of the person. The left side
-	// of the surface is the upper edge.
-	pull := math.Hypot(right, front)
-	s.steer = degrees(math.Atan2(-up, pull))
+	// Both angles are turns round an axis of the surface, so they mean the
+	// same at each angle of the centre: flat, upright or between them.
+	pull := math.Hypot(up, front)
+	s.lean = degrees(math.Atan2(-right, pull))
 	if pull >= leastPull {
-		s.forward = degrees(math.Atan2(front, -right))
+		s.forward = degrees(math.Atan2(front, up))
 	}
 	if again || !s.centred {
-		s.centred, s.centre = true, [2]float64{s.steer, s.forward}
+		s.centred, s.centre = true, [2]float64{s.lean, s.forward}
 	}
-	out.X = steerSign * stick(s.steer-s.centre[0])
+	out.X = leanSign * stick(s.lean-s.centre[0])
 	out.Y = forwardSign * stick(s.forward-s.centre[1])
 	return out
 }

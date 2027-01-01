@@ -25,7 +25,7 @@ These parts run on one remote, a Harmony Ultimate One:
 - A lift also switches the display on, on battery and on USB. In the first 2 s after the display goes off, it does not.
 - An info screen: battery, memory, storage, Linux, radio version, speed and tilt. Hold Info for 0.5 s to open it.
 - A trackpad that moves the pointer of a computer over the USB network, and a keyboard. The PC source has a key for each of them.
-- A gamepad with the tilt as its stick. See [The gamepad](#the-gamepad). On the real remote, it had a test with simulated touches only.
+- A joystick: the tilt of the remote is the stick, and the arrows are the hat. See [The joystick](#the-joystick).
 - Vibration for a tap and a hold, and for a press that failed.
 - The "find me" alert, in the simulation. See [Find the remote](#find-the-remote).
 
@@ -232,7 +232,7 @@ This table gives the surface `sofa` of `examples/avdeck/layout.json`. See [The c
 | Blu-ray | Transport: Prev, Next | Rewind and Forward, short press | |
 | Blu-ray | Menus: Home, Top menu, Pop-up | Home | Page of the source |
 | All but idle | Sound: Sound mode | | Page of the source |
-| PC | | | Trackpad, Keyboard and Gamepad |
+| PC | | | Trackpad, Keyboard and Joystick |
 | Idle | Nothing live: text and status | | Status page (proposal) |
 
 - Sky has one colour key, so all four colour keys send it.
@@ -276,16 +276,16 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all buttons.
 - The volume keys work while an app is open. Power also works, but not in the gamepad.
 
-### The gamepad
+### The joystick
 
-Hold the remote sideways, with its top to the right. The arrows are then under the left thumb, as on each gamepad.
-The screen and the play keys are under the right thumb.
+Hold the remote upright in one hand, as in normal use, at any angle that is comfortable. Press Menu to make that angle the centre.
+The computer sees a gamepad, so each game that knows a gamepad works. The app is `hid.gamepad`.
 
 | Part of the remote | Gamepad |
 |---|---|
-| Turn it like a steering wheel | Stick left and right |
-| Move the upper edge away from you, or to you | Stick up and down |
-| Arrows, as you see them | Hat: Up is right, Right is down, Down is left, Left is up |
+| Lean it to the left or right | Stick left and right |
+| Move the top away from you, or to you | Stick up and down |
+| Arrows | Hat, also with two arrows at the same time |
 | OK | A, the main button |
 | Screen, four zones | X and Y at the top, A and B below |
 | Rewind, Forward | Left and right trigger |
@@ -297,10 +297,11 @@ The screen and the play keys are under the right thumb.
 | Back, Exit | Close the gamepad |
 | Power | Nothing |
 
-- Power does nothing, because one short press switches the room off, and it is near the right thumb. Press Exit and then Power.
+- Power does nothing, because one short press switches the room off. Press Exit and then Power.
 - The position at the start is the centre.
 - The dead zone is 3 degrees, and the stick is at its end at 35 degrees. These numbers, the curve and the signs of the directions are at the top of `internal/modules/hid/gamepad.go`.
-- The driver of the keys can report two or more keys at the same time. Nobody tested if the keys of this remote do, for example for two arrows.
+- Two keys work at the same time. Measured on this remote: all four pairs of arrows, and Up with OK.
+- The remote has no gyroscope. It feels how far it leans, but not a turn round a vertical line.
 - The screen reports only one finger, so only one zone works at a time. A zone and a hard key work together.
 - The remote reads the sensor 100 times each second in the gamepad. Its filter adds about 15 ms.
 - The remote does not vibrate in the gamepad, because the sensor feels it.

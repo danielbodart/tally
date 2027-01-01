@@ -100,7 +100,7 @@ func TestOnTheScreen(t *testing.T) {
 	picture("gamepad", 0, 0)
 	remote.Tilt(wire.Tilt{Keys: 1, Touch: 4})
 	until("the hat and a zone", func() bool { return len(c.did) == 1 })
-	c.check(t, "buttons 0x2, stick 0 0, arrows 1 0")
+	c.check(t, "buttons 0x2, stick 0 0, arrows 0 -1")
 
 	s = OpenKeyboard(c, func(b view.Book) { p.Show(b) })
 	until("the keyboard", shows(2))
