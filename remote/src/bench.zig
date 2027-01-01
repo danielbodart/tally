@@ -8,12 +8,16 @@ const wire = @import("wire.zig");
 const pixels = @import("pixels.zig");
 const store_ = @import("store.zig");
 const Player = @import("player.zig").Player;
-comptime { _ = @import("kuser.zig"); }
+comptime {
+    _ = @import("kuser.zig");
+}
 const blob = @embedFile("bench.vec");
 var px: [120 * 120]u16 = undefined;
 var off: [1000]usize = undefined;
 
-fn u(at: usize) usize { return std.mem.readInt(u16, blob[at..][0..2], .little); }
+fn u(at: usize) usize {
+    return std.mem.readInt(u16, blob[at..][0..2], .little);
+}
 fn note(comptime f: []const u8, a: anytype) void {
     var b: [200]u8 = undefined;
     sys.write(2, std.fmt.bufPrint(&b, f, a) catch return);

@@ -22,11 +22,12 @@ var (
 		Want{Ref: 21, ID: 0x11223344, First: 20, Count: 16},
 		Event{Seq: 7, Age: 3, Kind: Tap, Code: 0x0162, Page: 0xa1b2c3d4, Touch: 12, Millis: 0x0f0e},
 		Pointer{Seq: 0x0201, Buttons: 1, Taps: 4, Holds: 5, X: 0x0706, Y: 0x0908, Wheel: 0xffff, Millis: 0x0d0c},
-		Tilt{Seq: 0x0201, Keys: 0x0403, Touch: 5, Right: 0x0706, Up: -2, Out: 0x0b0a, Millis: 0x0d0c},
+		Tilt{Seq: 2, Keys: 0x0403, FingerX: 5, FingerY: 8, Right: 0x0706, Up: -2, Out: 0x0b0a, Millis: 0x0d0c},
 		Root{Gen: 6, Book: 0x55667788, Next: 10},
 		Part{Ref: 21, Index: 2, Last: 5, Bytes: []byte{1, 2, 3, 4}},
 		Ack{Next: 11},
 		Feedback{Seq: 2, Buzz: BuzzFail},
+		Sticks{X: 3, Y: -4, ThumbX: -5, ThumbY: 6, Lit: 7},
 	}
 	blocks = []interface{ Bytes() []byte }{
 		Book{Turn: 3, Open: 1, Keys: 0x01020304, Flags: Stay, Pages: []ID{0x11121314, 0x21222324}},
@@ -71,6 +72,9 @@ func TestExamples(t *testing.T) {
 func TestDecode(t *testing.T) {
 	for _, m := range messages {
 		frame := Encode(0x5a, m)
+		if _, isPart := m.(Part); !isPart && len(frame) > 15 {
+			t.Errorf("%T has %d bytes: too many for the radio", m, len(frame))
+		}
 		session, got, err := Decode(frame)
 		if _, isPart := m.(Part); isPart {
 			session += 0x5a

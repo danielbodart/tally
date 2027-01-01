@@ -241,8 +241,12 @@ func TestPages(t *testing.T) {
 	if len(p.Items) != 2 || p.Items[0].Motion != wire.Pad || p.Items[1].Y != 240 || p.Height != 294 {
 		t.Errorf("trackpad %+v", p)
 	}
-	p, _ = r.one(view.Page{Name: 2, Title: "Gamepad", Gamepad: true, Items: []view.Item{{ID: 7, W: 120, H: 160, Cap: "A"}}})
-	if len(p.Items) != 1 || p.Items[0].Motion != wire.Held || p.Items[0].Touch != 7 || p.Bar != 0 {
+	p, _ = r.one(view.Page{Name: 2, Title: "Gamepad", Gamepad: true, Items: []view.Item{{X: 20, Y: 10, W: 100, H: 100, Stick: view.ThumbStick},
+		{ID: 7, Y: 160, W: 48, H: 48, Cap: "A", Color: "#43A047"}, {Y: 210, W: 100, H: 60, Hints: padHints}}})
+	if len(p.Items) != 4 || p.Bar != 0 || p.Items[0].Motion != wire.Held || p.Items[2].Motion != wire.Held || p.Items[2].Touch != 7 || p.Items[2].Alt == 0 {
+		t.Errorf("gamepad %+v", p)
+	}
+	if k := p.Items[1]; k.Motion != wire.Thumb || k.X != 53 || k.Y != 43 || k.Ring != 31 {
 		t.Errorf("gamepad %+v", p)
 	}
 	if _, ok := r.book(view.Book{}); ok {

@@ -321,20 +321,22 @@ func aRemoteInTheRoom(t *testing.T) {
 	// The sound mode alone would not fill a page, so it is below the three apps.
 	r.remote.Open(1)
 	r.remote.Touch(wire.Tap, 3)
-	r.until("the gamepad", func() bool { p, _ := r.remote.Shown(); return len(p) == 1 && len(p[0].Items) == 4 && p[0].Bar == 0 })
+	r.until("the gamepad", func() bool { p, _ := r.remote.Shown(); return len(p) == 1 && len(p[0].Items) == 9 && p[0].Bar == 0 })
 	if slices.ContainsFunc(r.remote.Keys(), func(k wire.Key) bool { return k.Code == 116 && k.Flags != 0 }) {
 		t.Error("Power acts in the gamepad")
 	}
 	r.until("OK", func() bool {
 		r.remote.Tilt(wire.Tilt{Up: 1000, Keys: 1 << 4}) // the first one is the centre
-		return r.logged("hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4")
+		return r.logged("hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4, thumb 0/4 0/4")
 	})
 	r.until("the stick is right", func() bool {
 		r.remote.Tilt(wire.Tilt{Right: -866, Up: 500, Keys: 1})
-		return r.logged("hid: gamepad buttons 0x0, arrows 0 -1, stick 4/4 0/4")
+		return r.logged("hid: gamepad buttons 0x0, arrows 0 -1, stick 4/4 0/4, thumb 0/4 0/4")
 	})
 	r.remote.Key(wire.KeyPress, 174)
-	r.until("the gamepad lets go", func() bool { return r.logged("hid: gamepad buttons 0x0, arrows 0 0, stick 0/4 0/4") && r.pages(2)() })
+	r.until("the gamepad lets go", func() bool {
+		return r.logged("hid: gamepad buttons 0x0, arrows 0 0, stick 0/4 0/4, thumb 0/4 0/4") && r.pages(2)()
+	})
 
 	r.remote.Open(1)
 	r.remote.Touch(wire.Tap, 1)

@@ -11,6 +11,7 @@ import (
 	"github.com/danielbodart/tally/clock"
 	"github.com/danielbodart/tally/internal/config"
 	"github.com/danielbodart/tally/internal/engine"
+	"github.com/danielbodart/tally/internal/module"
 	"github.com/danielbodart/tally/internal/player"
 	"github.com/danielbodart/tally/internal/player/link"
 	"github.com/danielbodart/tally/internal/player/secure"
@@ -122,6 +123,15 @@ func (m *remote) Find(on bool) {
 	defer m.mu.Unlock()
 	if m.player != nil {
 		m.player.Find(on)
+	}
+}
+
+// Sticks shows the state of a gamepad page on the player.
+func (m *remote) Sticks(s module.Sticks) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.player != nil {
+		m.player.Sticks(s)
 	}
 }
 

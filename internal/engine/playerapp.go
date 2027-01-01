@@ -58,6 +58,12 @@ func (p *player) closeApp() {
 func (p *player) appInput(in any) {
 	if !p.app.session.Input(in) {
 		p.closeApp()
+		return
+	}
+	if g, ok := p.app.session.(module.Gamepad); ok {
+		if _, tilt := in.(module.Tilt); tilt {
+			p.out.Sticks(g.Sticks())
+		}
 	}
 }
 

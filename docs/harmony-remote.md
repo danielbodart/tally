@@ -283,11 +283,12 @@ The computer sees a gamepad, so each game that knows a gamepad works. The app is
 
 | Part of the remote | Gamepad |
 |---|---|
-| Lean it to the left or right | Stick left and right |
-| Move the top away from you, or to you | Stick up and down |
-| Arrows | Hat, also with two arrows at the same time |
+| Lean it to the left or right | Left stick, left and right |
+| Move the top away from you, or to you | Left stick, up and down |
+| Large round field on the screen | Right stick, analogue |
+| Round buttons on the screen | X, Y, A and B, with the places and the colours of an Xbox gamepad |
+| Arrows | Hat |
 | OK | A, the main button |
-| Screen, four zones | X and Y at the top, A and B below |
 | Rewind, Forward | Left and right trigger |
 | Record, Stop | Left and right shoulder button |
 | Pause, Play | Select, Start |
@@ -300,9 +301,11 @@ The computer sees a gamepad, so each game that knows a gamepad works. The app is
 - Power does nothing, because one short press switches the room off. Press Exit and then Power.
 - The position at the start is the centre.
 - The dead zone is 3 degrees, and the stick is at its end at 35 degrees. These numbers, the curve and the signs of the directions are at the top of `internal/modules/hid/gamepad.go`.
-- Two keys work at the same time. Measured on this remote: all four pairs of arrows, and Up with OK.
+- Two arrows work together if two fingers press them. One thumb between two arrows presses only one of them, so use the round field for a diagonal.
+- The small field at the top shows the left stick, as the computer has it. tally sends it back after each Tilt.
+- A finger that comes down on the round field stays on the stick until it lifts, also past the edge.
 - The remote has no gyroscope. It feels how far it leans, but not a turn round a vertical line.
-- The screen reports only one finger, so only one zone works at a time. A zone and a hard key work together.
+- The screen reports only one finger, so the round field and the round buttons do not work together. OK is A, and it works with the round field.
 - The remote reads the sensor 100 times each second in the gamepad. Its filter adds about 15 ms.
 - The remote does not vibrate in the gamepad, because the sensor feels it.
 - The display stays on while the remote moves or a key changes, and for 60 s after that. Then the usual 30 s start.
@@ -410,16 +413,17 @@ Both read `internal/player/wire/testdata/messages.txt` in their tests, so that t
 | Remote to tally | Want | The parts of a block that it does not have, and a number for this load |
 | Remote to tally | Event | A tap or a hold of an item, a hard key, or the end of the "find me" alert, with its age |
 | Remote to tally | Pointer | The totals of the trackpad |
-| Remote to tally | Tilt | The state of the gamepad: the keys that are down, the zone under the finger, and the tilt |
+| Remote to tally | Tilt | The state of the gamepad: the keys that are down, the place of the finger, and the tilt |
 | tally to remote | Root | The newest book |
 | tally to remote | Part | A part of a block, with the number of the load |
 | tally to remote | Ack | The last event that tally has |
 | tally to remote | Feedback | A vibration, or the start or the end of the "find me" alert |
+| tally to remote | Sticks | What the gamepad shows: both sticks, and the button that is down |
 
 tally drops an event that is older than 500 ms, or 1.5 s if the surface has a radio. The remote tells the age of the event.
 A Hello, an Event, a Pointer and a Tilt also have the clock of the remote, in ms. So tally sees by its own clock that a frame was long on its way.
 A Pointer or a Tilt that is too late moves nothing and clicks nothing. A late Pointer is only the start for the next difference.
-A Tilt has 15 bytes, and 25 bytes with the encryption. The remote sends it at once for a key or a finger. For a movement, 20 ms or more are between two messages.
+A Tilt has 15 bytes, and 25 bytes with the encryption. The remote sends it at once for a key, a new finger or a lift. For a movement, 20 ms or more are between two messages.
 A firewall drops the frames that the remote starts. So tally calls the remote each second.
 
 ### The secure link

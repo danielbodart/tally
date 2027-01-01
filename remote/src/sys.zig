@@ -5,7 +5,9 @@ const linux = std.os.linux;
 pub const Event = extern struct { sec: i32, usec: i32, type: u16, code: u16, value: i32 };
 pub const PollFd = extern struct { fd: i32, events: i16 = 1, revents: i16 = 0 };
 
-pub fn failed(rc: usize) bool { return rc > @as(usize, 0) -% 4096; }
+pub fn failed(rc: usize) bool {
+    return rc > @as(usize, 0) -% 4096;
+}
 pub fn open(path: [*:0]const u8, flags: usize) ?i32 {
     const rc = linux.syscall3(.open, @intFromPtr(path), flags, 0);
     return if (failed(rc)) null else @intCast(rc);

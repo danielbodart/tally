@@ -73,7 +73,7 @@ func TestLostRelease(t *testing.T) {
 	a, seal := onRadio(t)
 	a.put("", seal(a.hello()), seal(wire.Pointer{Seq: 1, Millis: a.ms()}))
 	state := func(seq uint16) {
-		a.put("", seal(wire.Pointer{Seq: seq, Buttons: 1, Millis: a.ms()}), seal(wire.Tilt{Seq: seq, Keys: 1, Millis: a.ms()}))
+		a.put("", seal(wire.Pointer{Seq: seq, Buttons: 1, Millis: a.ms()}), seal(wire.Tilt{Seq: byte(seq), Keys: 1, Millis: a.ms()}))
 	}
 	down := func() (pointer, tilt bool) {
 		for _, o := range a.outs {

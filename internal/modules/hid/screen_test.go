@@ -96,11 +96,11 @@ func TestOnTheScreen(t *testing.T) {
 	picture("trackpad", 0, 0)
 
 	s = OpenGamepad(fakePad{c}, func(s string) { t.Error(s) }, p.Show)
-	until("the gamepad", func() bool { all, _ := remote.Shown(); return len(all) == 1 && len(all[0].Items) == len(padZones) })
+	until("the gamepad", func() bool { all, _ := remote.Shown(); return len(all) == 1 && len(all[0].Items) == 9 })
 	picture("gamepad", 0, 0)
-	remote.Tilt(wire.Tilt{Keys: 1, Touch: 4})
-	until("the hat and a zone", func() bool { return len(c.did) == 1 })
-	c.check(t, "buttons 0x2, stick 0 0, arrows 0 -1")
+	remote.Tilt(wire.Tilt{Keys: 1, FingerX: 181, FingerY: 134})
+	until("the hat and a button", func() bool { return len(c.did) == 1 })
+	c.check(t, "buttons 0x2, stick 0 0, thumb 0 0, arrows 0 -1")
 
 	s = OpenKeyboard(c, func(b view.Book) { p.Show(b) })
 	until("the keyboard", shows(2))

@@ -89,6 +89,7 @@ pub const Link = struct {
 
     feedback: ?u8 = null, // the Seq of the last one
     buzz: ?wire.Buzz = null, // for the caller, which sets it to null
+    sticks: wire.Sticks = .{}, // the last ones
 
     /// A new session. `random` gives its number, which is never the one of the last session.
     pub fn start(l: *Link, random: u8, t: i64) void {
@@ -173,7 +174,7 @@ pub const Link = struct {
     pub fn receive(l: *Link, frame: []const u8, t: i64) void {
         const f = wire.decode(frame) orelse return;
         switch (f.message) {
-            .root, .part, .ack, .feedback => {},
+            .root, .part, .ack, .feedback, .sticks => {},
             else => return,
         }
         if (f.message != .part and l.peer != f.session) { // tally started again
@@ -195,6 +196,7 @@ pub const Link = struct {
                 if (l.feedback != null and l.feedback != b.seq) l.buzz = b.buzz;
                 l.feedback = b.seq;
             },
+            .sticks => |s| l.sticks = s,
             else => {},
         }
         l.load(t);

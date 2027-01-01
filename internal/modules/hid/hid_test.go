@@ -27,7 +27,7 @@ func (c *fakeTarget) Close()                 { c.add("close") }
 type fakePad struct{ *fakeTarget }
 
 func (p fakePad) Set(s PadState) error {
-	p.add("buttons %#x, stick %d %d, arrows %d %d", s.Buttons, s.X, s.Y, s.HatX, s.HatY)
+	p.add("buttons %#x, stick %d %d, thumb %d %d, arrows %d %d", s.Buttons, s.X, s.Y, s.RX, s.RY, s.HatX, s.HatY)
 	return nil
 }
 func (p fakePad) Close() error { p.add("gamepad closed"); return nil }
@@ -206,7 +206,7 @@ func TestLogOnly(t *testing.T) {
 		_ = g.Set(PadState{X: x, Buttons: 1})
 	}
 	want := []string{"hid: move 61 -40, wheel 0", "hid: move 1 0, wheel -1", "hid: button 0, down true", "hid: key 30, shift false",
-		"hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4", "hid: gamepad buttons 0x1, arrows 0 0, stick 2/4 0/4"}
+		"hid: gamepad buttons 0x1, arrows 0 0, stick 0/4 0/4, thumb 0/4 0/4", "hid: gamepad buttons 0x1, arrows 0 0, stick 2/4 0/4, thumb 0/4 0/4"}
 	if !slices.Equal(logs, want) {
 		t.Errorf("%q, want %q", logs, want)
 	}

@@ -154,12 +154,12 @@ type logPad struct {
 	last PadState // the state in the log
 }
 
-// Set logs each button and arrow, and the stick in steps of a quarter.
+// Set logs each button and arrow, and the sticks in steps of a quarter.
 func (p *logPad) Set(s PadState) error {
 	const step = padReach / 4
-	s.X, s.Y = s.X/step, s.Y/step
+	s.X, s.Y, s.RX, s.RY = s.X/step, s.Y/step, s.RX/step, s.RY/step
 	if s != p.last {
-		p.log(fmt.Sprintf("hid: gamepad buttons %#x, arrows %d %d, stick %d/4 %d/4", s.Buttons, s.HatX, s.HatY, s.X, s.Y))
+		p.log(fmt.Sprintf("hid: gamepad buttons %#x, arrows %d %d, stick %d/4 %d/4, thumb %d/4 %d/4", s.Buttons, s.HatX, s.HatY, s.X, s.Y, s.RX, s.RY))
 		p.last = s
 	}
 	return nil

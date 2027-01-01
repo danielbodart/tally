@@ -22,6 +22,7 @@ const (
 // stick in the centre.
 type PadState struct {
 	Buttons    uint16 // the ones that are down: bit 0 is the first one of OpenGamepad
-	X, Y       int    // the stick: right and down are above 0
+	X, Y       int    // the left stick: right and down are above 0
+	RX, RY     int    // the right stick
 	HatX, HatY int    // the arrows: -1, 0 or 1, and right and down are above 0
 }

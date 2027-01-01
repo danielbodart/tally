@@ -45,6 +45,7 @@ pub const Player = struct {
     last_t: i64 = 0,
     speed: i32 = 0, // of a swipe, pixels per second
     pressed: ?Pressed = null,
+    sticks: wire.Sticks = .{}, // of a gamepad
     down_at: i64 = 0,
     live: bool = true, // tally answers: without it, nothing moves by itself
     laps: [256]?i64 = @splat(null), // the start of each Ring of this book
@@ -203,9 +204,10 @@ pub const Player = struct {
         for (0..g.items.len()) |n| if (g.items.at(n).motion.held) return .gamepad;
         return .page;
     }
-    /// The item of a gamepad at a place, or 0.
-    pub fn zone(p: *Player, x: i32, y: i32) u8 {
-        return if (p.hit(x, y)) |k| k.spot.touch else 0;
+    pub fn showSticks(p: *Player, s: wire.Sticks) void {
+        if (std.meta.eql(p.sticks, s)) return;
+        p.sticks = s;
+        p.dirty = true;
     }
     fn pad(p: *const Player) ?wire.Item {
         const g = p.pageAt(p.at) orelse return null;
@@ -426,9 +428,15 @@ pub const Player = struct {
             const size = p.faceSize(i.face) orelse continue;
             const cx = x + i.x;
             const cy = @as(i32, i.y) - pos;
+            if (i.motion.level or i.motion.thumb) {
+                const s: [2]i32 = if (i.motion.level) .{ p.sticks.x, p.sticks.y } else .{ p.sticks.thumb_x, p.sticks.thumb_y };
+                const knob = p.faces.get(p.store, i.face) orelse continue;
+                blitOver(out, knob, cx + @divTrunc(s[0] * i.ring, 127), cy + @divTrunc(s[1] * i.ring, 127), view);
+                continue;
+            }
             if (cx >= W or cx + size[0] <= 0 or cy >= view or cy + size[1] <= 0) continue;
             const mine = if (p.pressed) |k| number == p.at and i.touch == k.spot.touch and i.x == k.x and i.y == k.y else false;
-            const blink = p.live and i.motion.blink and p.blink_off and i.alt != 0;
+            const blink = i.alt != 0 and if (i.motion.held) i.touch == p.sticks.lit else p.live and i.motion.blink and p.blink_off;
             // The ring of a hold comes before the one that goes round.
             const hold = if (mine) p.holdPart(t) else null;
             const lap_us = @as(i64, @max(g.lap, 1)) * 20_000;
@@ -451,6 +459,17 @@ fn blit(out: Screen, img: Picture, x: i32, y: i32, bottom: i32) void {
     while (row < @min(y + img.h, bottom)) : (row += 1) {
         const from: usize = @intCast((row - y) * img.w + x0 - x);
         pixels.copy(out[@intCast(row * W + x0)..][0..n], img.px[from..][0..n]);
+    }
+}
+/// Draws a picture over another one. Black is not drawn.
+fn blitOver(out: Screen, img: Picture, x: i32, y: i32, bottom: i32) void {
+    var row = @max(y, 0);
+    while (row < @min(y + img.h, bottom)) : (row += 1) {
+        var col = @max(x, 0);
+        while (col < @min(x + img.w, W)) : (col += 1) {
+            const color = img.px[@intCast((row - y) * img.w + col - x)];
+            if (color != 0) out[@intCast(row * W + col)] = color;
+        }
     }
 }
 /// The ring of an item: it grows from the top centre, clockwise. `full` has the whole ring, and this copies
@@ -794,17 +813,38 @@ test "without tally nothing moves by itself, and a long rest opens the first pag
     try testing.expectEqual(0, r.p.at);
     try testing.expectEqual(0, r.p.scrolls[2].pos);
 }
-test "a gamepad has the whole page, and tells the item under the finger" {
+test "a gamepad has the whole page, and shows its sticks and the button that is down" {
     const r = try Rig.init();
     defer r.deinit();
     var b: [200]u8 = undefined;
     const held: wire.Motion = .{ .held = true };
-    const page = r.put(wire.make.page(&b, .{ .name = 9, .bar = 0 }, &.{ .{ .face = r.face(120, 160, 1), .x = 0, .y = 160, .touch = 1, .motion = held }, .{ .face = r.face(120, 160, 2), .x = 120, .y = 0, .touch = 4, .motion = held } }));
+    const page = r.put(wire.make.page(&b, .{ .name = 9, .bar = 0, .height = 320 }, &.{
+        .{ .face = r.face(80, 80, 0x1111), .alt = r.face(80, 80, 0xffff), .x = 0, .y = 100, .touch = 1, .motion = held },
+        .{ .face = r.face(80, 80, 0x3333), .x = 80, .y = 100, .motion = held },
+        .{ .face = r.face(10, 10, 0x2222), .x = 100, .y = 40, .motion = .{ .level = true }, .ring = 30 },
+        .{ .face = r.face(10, 10, 0x4444), .x = 100, .y = 140, .motion = .{ .thumb = true }, .ring = 20 },
+    }));
     r.show(0, 0, &.{page});
     try testing.expectEqual(.gamepad, r.p.owner());
-    try testing.expectEqual(1, r.p.zone(0, 319));
-    try testing.expectEqual(4, r.p.zone(239, 0));
-    try testing.expectEqual(0, r.p.zone(0, 0));
+    const at = struct {
+        fn at(x: usize, y: usize) u16 {
+            return screen[y * W + x];
+        }
+    }.at;
+    r.p.draw(&screen, 0);
+    try testing.expectEqual(0x1111, at(40, 140));
+    try testing.expectEqual(0x4444, at(105, 145));
+    const s: wire.Sticks = .{ .x = 127, .y = -127, .thumb_x = -127, .thumb_y = 127, .lit = 1 };
+    r.p.showSticks(s);
+    try testing.expect(r.p.dirty);
+    r.p.draw(&screen, 0);
+    try testing.expectEqual(0xffff, at(40, 140));
+    try testing.expectEqual(0x2222, at(135, 15));
+    try testing.expectEqual(0, at(105, 45));
+    try testing.expectEqual(0x4444, at(85, 165));
+    try testing.expectEqual(0x3333, at(105, 145)); // the field shows again
+    r.p.showSticks(s);
+    try testing.expect(!r.p.dirty);
 }
 test "draws the faces of the pages near before a swipe needs them" {
     const r = try Rig.init();

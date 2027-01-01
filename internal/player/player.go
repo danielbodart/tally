@@ -9,6 +9,7 @@ package player
 
 import (
 	"context"
+	"math"
 	"math/rand/v2"
 	"sync"
 
@@ -105,6 +106,14 @@ func (p *Player) Find(on bool) {
 	}
 }
 
+// Sticks shows the state of a gamepad page. It never waits.
+func (p *Player) Sticks(s module.Sticks) {
+	p.session.Sticks(wire.Sticks{X: unit8(s.X), Y: unit8(s.Y), ThumbX: unit8(s.ThumbX), ThumbY: unit8(s.ThumbY), Lit: s.Lit})
+}
+
+// unit8 gives a part of 1 as a byte.
+func unit8(v float64) int8 { return int8(math.Round(min(max(v, -1), 1) * 127)) }
+
 // Run draws and talks until ctx or the carrier ends. It closes the carrier.
 func (p *Player) Run(ctx context.Context) {
 	ctx, stop := context.WithCancel(ctx)
@@ -154,7 +163,7 @@ func (p *Player) input(o link.Output) {
 		return
 	}
 	if m, ok := o.(link.Tilt); ok {
-		p.out(module.Tilt{Keys: m.Keys, Touch: m.Touch, Right: int(m.Right), Up: int(m.Up), Out: int(m.Out)})
+		p.out(module.Tilt{Keys: m.Keys, Finger: m.FingerX != 0, X: int(m.FingerX) - 1, Y: int(m.FingerY) * 2, Right: int(m.Right), Up: int(m.Up), Out: int(m.Out)})
 		return
 	}
 	e, ok := o.(link.Event)

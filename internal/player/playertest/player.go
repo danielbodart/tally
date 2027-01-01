@@ -54,7 +54,7 @@ type Player struct {
 	events   []*event // those that tally did not acknowledge
 	first    byte     // the Seq of events[0], or of the next event
 	pointer  wire.Pointer
-	tilts    uint16 // the Seq of the last Tilt
+	tilts    byte // the Seq of the last Tilt
 	repeats  int
 	pointAt  time.Time
 	history  []wire.ID

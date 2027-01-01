@@ -44,11 +44,12 @@ const playerConfig = `{"sleep": {"source": "display", "state": "off"},
 
 // fakeRemote keeps what the engine gives a player.
 type fakeRemote struct {
-	mu    sync.Mutex
-	book  view.Book
-	books int
-	fails int
-	finds []bool
+	mu     sync.Mutex
+	book   view.Book
+	books  int
+	fails  int
+	finds  []bool
+	sticks []module.Sticks
 	// layouts are the calls of SetLayout.
 	layouts []theme.Layout
 }
@@ -70,6 +71,12 @@ func (p *fakeRemote) Find(on bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.finds = append(p.finds, on)
+}
+
+func (p *fakeRemote) Sticks(s module.Sticks) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sticks = append(p.sticks, s)
 }
 
 func (p *fakeRemote) Fail() {

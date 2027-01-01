@@ -21,7 +21,9 @@ const (
 	capText, dimText = 0.48, 0.7
 	// capPad is the least space from the text to the sides of a small key.
 	capPad = 4.0
-	weight = 600
+	// buttonText is the size of the text of a round button to its height.
+	buttonText = 0.56
+	weight     = 600
 
 	padSize, hintsH = view.BookWidth, view.BookHeight - view.TitleHeight - view.BookWidth
 	padRadius       = 14.0
@@ -91,8 +93,7 @@ func (d *drawer) step(s view.StepRow, w, h int, ring ring) drawing {
 	return drawing{svg: d.r.Step(s, max(1, w-2*inset), max(1, h-2*inset), ring.part), w: w, h: h, x: at, y: at}
 }
 
-// cap draws a small key with a text. turned is for a player that a person
-// holds with its top to the right.
+// cap draws a small key with a text.
 func (d *drawer) cap(v view.Item) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
 	bg, ink := idle.BG, idle.Label
@@ -109,6 +110,36 @@ func (d *drawer) cap(v view.Item) drawing {
 	body := rect(capGap, capGap, w-2*capGap, h-2*capGap, capRadius, fill(bg)) +
 		d.centred(v.Cap, w/2, h/2+size*0.35, size, weight, ink)
 	return svg(v.W, v.H, body)
+}
+
+// button draws a round button of a gamepad. lit is for the one that is down.
+func (d *drawer) button(v view.Item, lit bool) drawing {
+	w, h := float64(v.W), float64(v.H)
+	bg, ink := v.Color, theme.Ground
+	if lit {
+		idle, _ := d.r.Layout.Colors.Tone("idle")
+		bg, ink = idle.Label, v.Color
+	}
+	size := math.Round(h * buttonText)
+	return svg(v.W, v.H, circle(w/2, h/2, min(w, h)/2-1, bg)+d.centred(v.Cap, w/2, h/2+size*0.35, size, 700, ink))
+}
+
+func circle(x, y, r float64, color string) string {
+	return rect(x-r, y-r, 2*r, 2*r, r, fill(color))
+}
+
+// field draws the round field of a stick, with a cross in its middle.
+func (d *drawer) field(v view.Item) drawing {
+	m := float64(v.W) / 2
+	return svg(v.W, v.H, circle(m, m, m-1, dotColor)+circle(m, m, m-2.5, padColor)+
+		rect(8, m-0.5, 2*m-16, 1, 0, fill(dotColor))+rect(m-0.5, 8, 1, 2*m-16, 0, fill(dotColor)))
+}
+
+// knob draws what moves in the field of a stick.
+func (d *drawer) knob(size int) drawing {
+	idle, _ := d.r.Layout.Colors.Tone("idle")
+	r := float64(size) / 2
+	return svg(size, size, circle(r, r, r-1, idle.Label))
 }
 
 // title draws the words at the bottom of the screen.
@@ -140,12 +171,15 @@ func PadSVG() string {
 	return svg(padSize, padSize, body).svg
 }
 
-func (d *drawer) hints() drawing {
+var padHints = []view.Hint{{Key: "Tap", Does: "left"}, {Key: "Hold", Does: "right"}, {Key: "2 fingers", Does: "scroll"}}
+
+// hints draws a short help in columns.
+func (d *drawer) hints(all []view.Hint, w, h int) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
-	body := ""
-	for i, h := range [][2]string{{"Tap", "left"}, {"Hold", "right"}, {"2 fingers", "scroll"}} {
-		x := 40 + 80*float64(i)
-		body += d.centred(h[0], x, 23, 17, 600, idle.Label) + d.centred(h[1], x, 41, 15, 500, d.quiet())
+	body, y := "", float64(h)/2
+	for i, hint := range all {
+		x := float64(w) * (float64(i) + 0.5) / float64(len(all))
+		body += d.centred(hint.Key, x, y-4, 17, 600, idle.Label) + d.centred(hint.Does, x, y+14, 15, 500, d.quiet())
 	}
-	return svg(view.BookWidth, hintsH, body)
+	return svg(w, h, body)
 }

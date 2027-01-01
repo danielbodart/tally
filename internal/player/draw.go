@@ -150,7 +150,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 	}
 	if v.Pad {
 		put(wire.Item{Face: d.face(where+", pad", d.pad(), blocks), Motion: wire.Pad}, padSize)
-		put(wire.Item{Face: d.face(where+", hints", d.hints(), blocks), Y: padSize}, hintsH)
+		put(wire.Item{Face: d.face(where+", hints", d.hints(padHints, view.BookWidth, hintsH), blocks), Y: padSize}, hintsH)
 		return p
 	}
 	for n, i := range v.Items {
@@ -162,7 +162,14 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 			d.once("%s, item %d is not on the screen", where, i.ID)
 			continue
 		}
-		put(d.item(where+", item "+strconv.Itoa(int(i.ID)), i, v.Gamepad, blocks), i.H)
+		where := where + ", item " + strconv.Itoa(int(i.ID))
+		put(d.item(where, i, v.Gamepad, blocks), i.H)
+		if i.Stick != 0 {
+			knob := i.W / 3
+			at := (i.W - knob) / 2
+			put(wire.Item{Face: d.face(where+", knob", d.knob(knob), blocks), X: uint16(i.X + at), Y: uint16(i.Y + at),
+				Motion: map[view.Stick]wire.Motion{view.TiltStick: wire.Level, view.ThumbStick: wire.Thumb}[i.Stick], Ring: byte(at - 2)}, knob)
+		}
 	}
 	return p
 }
@@ -170,12 +177,24 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 // item draws an item. Its Face is 0 if tally cannot draw it.
 func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Blocks) wire.Item {
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
-	if v.Cap != "" {
-		out.Face = d.face(where, d.cap(v), blocks)
+	var still drawing // nothing else of it moves
+	switch {
+	case v.Stick != 0:
+		still = d.field(v)
+	case len(v.Hints) > 0:
+		still = d.hints(v.Hints, v.W, v.H)
+	case v.Color != "":
+		still = d.button(v, false)
+		out.Alt = d.face(where, d.button(v, true), blocks)
+	case v.Cap != "":
+		still = d.cap(v)
+	}
+	if still.svg != "" {
+		out.Face = d.face(where, still, blocks)
 		if gamepad {
 			out.Motion = wire.Held
 		}
-		return out // nothing else moves
+		return out
 	}
 	var draw func(ring) drawing
 	if v.Step != nil {

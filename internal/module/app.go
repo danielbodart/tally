@@ -28,6 +28,20 @@ type Session interface {
 	Close()
 }
 
+// Gamepad is a Session with a view.Page.Gamepad. The surface asks for the
+// sticks after each Tilt, and shows them.
+type Gamepad interface {
+	Sticks() Sticks
+}
+
+// Sticks is what a gamepad page shows. Right and down are from 0 to 1, and
+// left and up from 0 to -1.
+type Sticks struct {
+	X, Y           float64 // the view.TiltStick
+	ThumbX, ThumbY float64 // the view.ThumbStick
+	Lit            byte    // the ID of the item that is down, or 0
+}
+
 // Touch is a tap or a hold of an item of a page.
 type Touch struct {
 	Page, Item byte // view.Page.Name and view.Item.ID
@@ -62,8 +76,10 @@ type Pointer struct {
 // Tilt is the state of a gamepad (view.Page.Gamepad): the newest one tells
 // all.
 type Tilt struct {
-	Keys  uint16 // the keys that are down: bit 0 is the first Held key of the book
-	Touch byte   // the ID of the item under the finger, or 0
+	Keys uint16 // the keys that are down: bit 0 is the first Held key of the book
+	// Finger tells that a finger is on the screen, at X and Y, in px.
+	Finger bool
+	X, Y   int
 	// Right, Up and Out tell how far the right side, the top and the front of
 	// the surface point up, in 1/1000 of the gravity. All 0 is not known.
 	Right, Up, Out int

@@ -130,6 +130,8 @@ type Session struct {
 	beat, silence clock.Timer   // nil while no player is connected
 	feedback      wire.Feedback // the last one
 	feedbackTimer clock.Timer   // nil while it does not go again
+	sticks        wire.Sticks   // the last ones, and when they went
+	sticksAt      time.Time
 	closed        bool
 	queue         []Output
 
@@ -214,6 +216,23 @@ func (s *Session) Show(id wire.ID, blocks Blocks) {
 	if s.player.connected {
 		s.sendRoot()
 	}
+}
+
+// sticksEvery is how often Sticks that did not change go again, as an answer
+// to a Tilt: the last ones can be lost.
+const sticksEvery = 500 * time.Millisecond
+
+// Sticks tells a connected player what its gamepad shows. Call it for each
+// Tilt.
+func (s *Session) Sticks(m wire.Sticks) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.clk.Now()
+	if s.closed || !s.player.connected || m == s.sticks && now.Sub(s.sticksAt) < sticksEvery {
+		return
+	}
+	s.sticks, s.sticksAt = m, now
+	s.send(m)
 }
 
 // Buzz makes a connected player buzz.
@@ -486,7 +505,8 @@ func (s *Session) pointer(m wire.Pointer) {
 
 func (s *Session) tilt(m wire.Tilt) {
 	old := s.player.tilt
-	if old != nil && int16(m.Seq-old.Seq) <= 0 {
+	// After a silence, the short Seq tells nothing.
+	if old != nil && int8(m.Seq-old.Seq) <= 0 && s.clk.Now().Sub(s.player.tiltAt) < time.Second {
 		return
 	}
 	s.player.tilt = &m

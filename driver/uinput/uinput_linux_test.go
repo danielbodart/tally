@@ -32,15 +32,15 @@ func TestEvents(t *testing.T) {
 		{"down", func() error { return mouse.Button(ButtonRight, true) }, []event{{kind: evKey, code: 0x111, value: 1}, {}}},
 		{"up", func() error { return keyboard.Key(30, false) }, []event{{kind: evKey, code: 30}, {}}},
 		{"gamepad", func() error { return gamepad.Set(PadState{Buttons: 2, X: -9, HatY: 1}) },
-			[]event{{kind: evAbs, code: absX, value: -9}, {kind: evAbs, code: absY}, {kind: evAbs, code: absHatX}, {kind: evAbs, code: absHatY, value: 1},
+			[]event{{kind: evAbs, code: absX, value: -9}, {kind: evAbs, code: absY}, {kind: evAbs, code: absRX}, {kind: evAbs, code: absRY}, {kind: evAbs, code: absHatX}, {kind: evAbs, code: absHatY, value: 1},
 				{kind: evKey, code: 0x130}, {kind: evKey, code: 0x131, value: 1}, {}}},
 	} {
 		if err := c.do(); err != nil {
 			t.Fatal(err)
 		}
-		got := make([]event, 8)
+		got := make([]event, 16)
 		size := int(unsafe.Sizeof(event{}))
-		n, err := syscall.Read(p[0], unsafe.Slice((*byte)(unsafe.Pointer(&got[0])), 8*size))
+		n, err := syscall.Read(p[0], unsafe.Slice((*byte)(unsafe.Pointer(&got[0])), len(got)*size))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +76,7 @@ func TestTheKernelMakesAGamepad(t *testing.T) {
 	}
 	// The bits of the event types, the axes and the movements: a movement
 	// would make it a mouse.
-	for file, want := range map[string]string{"ev": "b", "abs": "30003", "rel": "0"} {
+	for file, want := range map[string]string{"ev": "b", "abs": "3001b", "rel": "0"} {
 		b, err := os.ReadFile(filepath.Join(dir, "capabilities", file))
 		if got := strings.TrimSpace(string(b)); err != nil || got != want {
 			t.Errorf("%s: %q, %v, want %q", file, got, err, want)

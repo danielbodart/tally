@@ -127,8 +127,7 @@ pub const Power = struct {
         }
         const event = p.get(mcu ++ "wakeup_event", &b);
         const slept = @max(p.seconds() - from, 0);
-        sys.print("deep sleep: end after {d} s, woken by {s}, battery {s} V, {d} ms to go in and out\n", .{
-            slept, event, p.get(pmic ++ "vbat", &a), @divTrunc(sys.now() - t, 1000) });
+        sys.print("deep sleep: end after {d} s, woken by {s}, battery {s} V, {d} ms to go in and out\n", .{ slept, event, p.get(pmic ++ "vbat", &a), @divTrunc(sys.now() - t, 1000) });
         return .{ .wake = wakeOf(event), .seconds = slept };
     }
 };

@@ -30,6 +30,8 @@ type Player interface {
 	Fail()
 	// Find starts or stops the alert that makes the player easy to find.
 	Find(on bool)
+	// Sticks shows the state of a gamepad page.
+	Sticks(s module.Sticks)
 	// SetLayout draws every book again with another layout.
 	SetLayout(l theme.Layout)
 }

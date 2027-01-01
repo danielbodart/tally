@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KEY = bytes(range(32))  # of the remote and tally
 UP, DOWN, OK, BACK, EXIT, MENU, INFO, PLAY, FORWARD, POWER, STAR = 103, 108, 352, 412, 174, 139, 358, 207, 159, 116, 364
 PRESS, HOLD_KEY, REPEAT, RELEASE, TAP, HOLD, FOUND = 1, 2, 3, 4, 5, 6, 7
-BLINK, LAP, HOLDABLE, PAD, HELD, IN_VIEW = 1, 2, 4, 8, 16, 32
+BLINK, LAP, HOLDABLE, PAD, HELD, IN_VIEW, THUMB = 1, 2, 4, 8, 16, 32, 128
 SHORT, LONG, REPEATS, KEY_HELD = 1, 2, 4, 8
 
 
@@ -181,7 +181,7 @@ class Tally(threading.Thread):
         elif kind == 4:
             self.pointers.append(struct.unpack("<HBBBHHHH", d))  # seq, buttons, taps, holds, x, y, wheel, millis
         elif kind == 5:
-            self.tilts.append(struct.unpack("<HHBhhhH", d)[:6])  # seq, keys, touch, right, up, out
+            self.tilts.append(struct.unpack("<BHHhhhH", d)[:6])  # seq, keys, finger, right, up, out
 
     def keys(self):
         return [(k, code) for k, code, _, _ in self.events if k <= RELEASE]
@@ -649,7 +649,7 @@ def pad(t, r):
 def gamepad(t, r):
     """Two keys at the same time, a finger, the tilt, and nothing that stays down at the end."""
     b = t.blocks
-    page = b.page(9, "title-trackpad", [("pad", 0, 0, 3, HELD, None)], 320, 0)
+    page = b.page(9, "title-trackpad", [("pad", 0, 0, 0, HELD, None), ("key-A", 90, 250, 7, HELD, "key-B"), ("key-C", 90, 90, 40, THUMB, None)], 320, 0)
     show = lambda: t.show(b.book([page], [(EXIT, SHORT, 0, 0, 0, 0), (UP, KEY_HELD, 0, 0, 0, 0), (OK, KEY_HELD, 0, 0, 0, 0)]))
     rates = lambda: r.file("root/sys/bus/i2c/devices/1-0019/data_rate")
     show()
@@ -664,7 +664,10 @@ def gamepad(t, r):
     r.send(0, (1, UP, 0))
     r.wait(lambda: t.tilts[-1][1] == 2)
     r.finger(120, 120, True)
-    r.wait(lambda: t.tilts[-1][2] == 3)
+    r.wait(lambda: t.tilts[-1][2] & 255 in (120, 121, 122) and t.tilts[-1][2] >> 8 in (59, 60, 61))
+    before = r.shot("middle")
+    t.send(0x85, struct.pack("<bbbbB", 0, 0, 127, -127, 7))
+    r.wait(lambda: r.shot("moved") != before)
     n = len(t.tilts)
     time.sleep(0.4)
     assert len(t.tilts) - n <= 4, "a remote that is still sends all the time"

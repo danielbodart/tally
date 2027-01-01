@@ -20,7 +20,8 @@ const (
 
 	evSyn, evKey, evRel, evAbs          = 0, 1, 2, 3
 	relX, relY, relWheel, relWheelHiRes = 0, 1, 8, 11
-	absX, absY, absHatX, absHatY        = 0, 1, 16, 17
+	absX, absY, absRX, absRY            = 0, 1, 3, 4
+	absHatX, absHatY                    = 16, 17
 )
 
 // device is an open virtual device. It goes away when it closes. One
@@ -67,7 +68,7 @@ type Gamepad struct {
 func OpenGamepad(name string, buttons []uint16, reach int) (*Gamepad, error) {
 	// No fuzz and no flat part: the values are filtered, and have a dead
 	// zone, before they come here.
-	d, err := open(name, buttons, nil, []axis{{absX, int32(reach)}, {absY, int32(reach)}, {absHatX, 1}, {absHatY, 1}})
+	d, err := open(name, buttons, nil, []axis{{absX, int32(reach)}, {absY, int32(reach)}, {absRX, int32(reach)}, {absRY, int32(reach)}, {absHatX, 1}, {absHatY, 1}})
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +204,7 @@ func (d device) key(code uint16, down bool) error {
 // Set gives the gamepad a state. The kernel passes on only what changed.
 func (d *Gamepad) Set(s PadState) error {
 	out := []event{{kind: evAbs, code: absX, value: int32(s.X)}, {kind: evAbs, code: absY, value: int32(s.Y)},
+		{kind: evAbs, code: absRX, value: int32(s.RX)}, {kind: evAbs, code: absRY, value: int32(s.RY)},
 		{kind: evAbs, code: absHatX, value: int32(s.HatX)}, {kind: evAbs, code: absHatY, value: int32(s.HatY)}}
 	for i, code := range d.buttons {
 		out = append(out, event{kind: evKey, code: code, value: int32(s.Buttons >> i & 1)})

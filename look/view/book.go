@@ -33,8 +33,9 @@ type Page struct {
 	// Pad makes the page a trackpad: a pad, with a short help under it. It
 	// has no Items.
 	Pad bool
-	// Gamepad makes the page a gamepad: the tilt of the surface is the stick.
-	// The Items show their Cap on the whole screen, with no Title.
+	// Gamepad makes the page a gamepad. The surface tells where the finger is,
+	// and how a person holds it. The page has the whole screen, with no Title.
+	// Its Items have a Cap, a Stick or Hints.
 	Gamepad bool
 }
 
@@ -51,6 +52,12 @@ type Item struct {
 	// it darker, for a key that is not a letter.
 	Cap string
 	Dim bool
+	// Color, when it is not "", makes a Cap a round button of this colour.
+	Color string
+	// Stick, when it is not 0, is a round field with a knob, in place of Face.
+	Stick Stick
+	// Hints, when there are some, are a short help, in place of Face.
+	Hints []Hint
 	// Step, when it is not nil, is a row of the work queue, in place of Face.
 	Step *StepRow
 	// Hold tells that a long touch acts. The ring grows round the item then.
@@ -66,6 +73,17 @@ type Item struct {
 	// that has it. Items with the same number go round together.
 	Ring byte
 }
+
+// Stick is a stick of a gamepad.
+type Stick byte
+
+const (
+	TiltStick  Stick = iota + 1 // the surface is the stick
+	ThumbStick                  // a finger moves it on the screen
+)
+
+// Hint tells what a key or a gesture does.
+type Hint struct{ Key, Does string }
 
 // StepRow is an entry of the work queue. Title, on the first row in view, names
 // what runs.

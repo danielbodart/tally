@@ -90,12 +90,18 @@ const (
 	// Pad is a trackpad: it gives Pointer messages and no Event, and it
 	// takes the swipe and the scroll.
 	Pad
-	// Held makes the page a gamepad. The Tilt messages tell which item has the
-	// finger, and there is no Event. The page has no swipe and no scroll.
+	// Held makes the page a gamepad. The Tilt messages tell where the finger
+	// is, and there is no Event. The page has no swipe and no scroll. The Sticks
+	// messages tell which item shows its Alt.
 	Held
 	// InView makes the page scroll to this item, if the item does not show in
 	// full, while the page is not on the screen.
 	InView
+	// Level moves the item with the stick of the tilt in Sticks, and Thumb with
+	// the stick under the thumb: by at most Ring px from its place. It is in
+	// front of the items before it, and its black is not drawn.
+	Level
+	Thumb
 )
 
 // Item is a face at a place on a page.
@@ -109,7 +115,7 @@ type Item struct {
 	Motion    Motion
 	// Ring is the number of a ring that laps. It starts at the top in the
 	// first book that has it, and goes on in the next ones. Items with the
-	// same number go round together.
+	// same number go round together. Level and Thumb use it for something else.
 	Ring byte
 }
 

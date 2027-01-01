@@ -30,17 +30,21 @@ pub const Hello = struct { version: u8 = version, caps: Caps, width: u16 = max_w
 pub const Want = struct { ref: u8, id: Id, first: u8, count: u8 };
 pub const Event = struct { seq: u8, age: u8 = 0, kind: Kind, code: u16 = 0, page: Id = 0, touch: u8 = 0, millis: u16 = 0 };
 pub const Pointer = struct { seq: u16 = 0, buttons: u8 = 0, taps: u8 = 0, holds: u8 = 0, x: u16 = 0, y: u16 = 0, wheel: u16 = 0, millis: u16 = 0 };
+/// The column plus 1, or 0 for no finger, and the row divided by 2.
+pub const Finger = packed struct(u16) { x: u8 = 0, y: u8 = 0 };
 /// `keys` has a bit for each key with the flag `held`, in the order of the table of the keys.
 /// So tally knows a message that was long on its way.
 pub fn millis(t: i64) u16 {
     return @truncate(@as(u64, @bitCast(@divTrunc(t, 1000))));
 }
-pub const Tilt = struct { seq: u16 = 0, keys: u16 = 0, touch: u8 = 0, right: i16 = 0, up: i16 = 0, out: i16 = 0, millis: u16 = 0 };
+pub const Tilt = struct { seq: u8 = 0, keys: u16 = 0, finger: Finger = .{}, right: i16 = 0, up: i16 = 0, out: i16 = 0, millis: u16 = 0 };
 pub const Root = struct { gen: u8, book: Id, next: u8 };
 /// `last` is the index of the last part. No bytes: tally does not know the block.
 pub const Part = struct { ref: u8, index: u8, last: u8, bytes: []const u8 };
 pub const Ack = struct { next: u8 };
 pub const Feedback = struct { seq: u8, buzz: Buzz };
+/// What a gamepad shows: the stick of the tilt, the stick under the thumb, and the item that shows its second face.
+pub const Sticks = struct { x: i8 = 0, y: i8 = 0, thumb_x: i8 = 0, thumb_y: i8 = 0, lit: u8 = 0 };
 
 pub const Message = union(enum(u8)) {
     hello: Hello = 0x01,
@@ -52,6 +56,7 @@ pub const Message = union(enum(u8)) {
     part: Part = 0x82,
     ack: Ack = 0x83,
     feedback: Feedback = 0x84,
+    sticks: Sticks = 0x85,
 };
 
 /// The bytes of a struct, without a slice at its end.
@@ -167,7 +172,7 @@ pub const Book = struct {
     }
 };
 
-pub const Motion = packed struct(u8) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, held: bool = false, in_view: bool = false, _: u2 = 0 };
+pub const Motion = packed struct(u8) { blink: bool = false, lap: bool = false, holdable: bool = false, pad: bool = false, held: bool = false, in_view: bool = false, level: bool = false, thumb: bool = false };
 pub const Item = struct { face: Id, alt: Id = 0, track: Id = 0, x: u16, y: u16, touch: u8 = 0, motion: Motion = .{}, ring: u8 = 0 };
 pub const Page = struct {
     name: u8,
@@ -317,11 +322,12 @@ test "the examples of Go: each message and block, both ways" {
                 .want => .{ .want = .{ .ref = 21, .id = 0x11223344, .first = 20, .count = 16 } },
                 .event => .{ .event = .{ .seq = 7, .age = 3, .kind = .tap, .code = 0x0162, .page = 0xa1b2c3d4, .touch = 12, .millis = 0x0f0e } },
                 .pointer => .{ .pointer = .{ .seq = 0x0201, .buttons = 1, .taps = 4, .holds = 5, .x = 0x0706, .y = 0x0908, .wheel = 0xffff, .millis = 0x0d0c } },
-                .tilt => .{ .tilt = .{ .seq = 0x0201, .keys = 0x0403, .touch = 5, .right = 0x0706, .up = -2, .out = 0x0b0a, .millis = 0x0d0c } },
+                .tilt => .{ .tilt = .{ .seq = 2, .keys = 0x0403, .finger = .{ .x = 5, .y = 8 }, .right = 0x0706, .up = -2, .out = 0x0b0a, .millis = 0x0d0c } },
                 .root => .{ .root = .{ .gen = 6, .book = 0x55667788, .next = 10 } },
                 .part => .{ .part = .{ .ref = 21, .index = 2, .last = 5, .bytes = &.{ 1, 2, 3, 4 } } },
                 .ack => .{ .ack = .{ .next = 11 } },
                 .feedback => .{ .feedback = .{ .seq = 2, .buzz = .fail } },
+                .sticks => .{ .sticks = .{ .x = 3, .y = -4, .thumb_x = -5, .thumb_y = 6, .lit = 7 } },
             };
             const got = decode(b).?;
             try std.testing.expectEqual(@as(u8, if (want == .part) 0 else 0x5a), got.session);
@@ -335,7 +341,7 @@ test "the examples of Go: each message and block, both ways" {
             }
         }
     }
-    try std.testing.expectEqual(13, seen);
+    try std.testing.expectEqual(14, seen);
 }
 test "wrong bytes give null and never read outside" {
     var random = std.Random.DefaultPrng.init(1);

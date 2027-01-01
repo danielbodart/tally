@@ -231,13 +231,17 @@ const Remote = struct {
         if (r.owner != owner or r.peer != link.peer) switch (owner) {
             .page => {},
             .trackpad => pad.open(),
-            .gamepad => gamepad.open(t),
+            .gamepad => {
+                gamepad.open(t);
+                link.sticks = .{};
+            },
         };
         r.owner = owner;
         r.peer = link.peer;
         if (pad.step(t)) motor.pulse(40);
         if (owner == .gamepad) gamepad.sensor(info_.turned(info_.sensor(r.power)), t);
         gamepad.tick(t);
+        if (owner == .gamepad) player.showSticks(link.sticks);
         sendPad(t);
     }
     fn sensorRate(r: *Remote, rate: []const u8) void {
@@ -331,7 +335,7 @@ const Remote = struct {
             motor.refuse();
         } else if (r.owner == .gamepad) {
             r.pad_touch = r.contact;
-            gamepad.finger(if (r.contact) player.zone(x, y) else 0, t);
+            gamepad.finger(if (r.contact) .{ .x = @intCast(x + 1), .y = @intCast(@divTrunc(y, 2)) } else .{}, t);
             sendPad(t);
         } else if (r.pad_touch or (r.contact and r.owner == .trackpad and player.forPad(x, y))) {
             r.pad_touch = r.contact;

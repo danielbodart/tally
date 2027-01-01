@@ -48,6 +48,7 @@ const (
 	TypePart     Type = 0x82
 	TypeAck      Type = 0x83
 	TypeFeedback Type = 0x84
+	TypeSticks   Type = 0x85
 )
 
 // Message is one of the messages of this package.
@@ -139,9 +140,11 @@ type Pointer struct {
 // The last one goes four times, as a Pointer does. While the page shows, the
 // newest Pointer or Tilt also goes each second.
 type Tilt struct {
-	Seq   uint16
-	Keys  uint16 // the KeyHeld keys that are down: bit 0 is the first one in Keys
-	Touch byte   // the Touch of the item under the finger, or 0
+	Seq  byte   // it wraps round: a message on the radio has 15 bytes at most
+	Keys uint16 // the KeyHeld keys that are down: bit 0 is the first one in Keys
+	// FingerX is the column of the finger on the screen plus 1, or 0 for no
+	// finger. FingerY is its row divided by 2.
+	FingerX, FingerY byte
 	// Right, Up and Out tell how far the right side, the top and the front of
 	// the player point up, in 1/1000 of the gravity. All 0 is not known: the
 	// player stopped.
@@ -184,6 +187,15 @@ type Feedback struct {
 	Buzz Buzz
 }
 
+// Sticks is what a gamepad shows, as an answer to a Tilt: the place of each
+// stick, as the computer has it, and the item that shows its Alt. The newest
+// one tells all.
+type Sticks struct {
+	X, Y           int8 // the stick of the tilt, from -127 to 127: right and down are above 0
+	ThumbX, ThumbY int8 // the stick under the thumb
+	Lit            byte // the Touch of an item, or 0
+}
+
 func (Hello) kind() Type    { return TypeHello }
 func (Want) kind() Type     { return TypeWant }
 func (Event) kind() Type    { return TypeEvent }
@@ -193,6 +205,7 @@ func (Root) kind() Type     { return TypeRoot }
 func (Part) kind() Type     { return TypePart }
 func (Ack) kind() Type      { return TypeAck }
 func (Feedback) kind() Type { return TypeFeedback }
+func (Sticks) kind() Type   { return TypeSticks }
 
 var le = binary.LittleEndian
 
@@ -227,7 +240,7 @@ func (m Pointer) data(b []byte) []byte {
 }
 
 func (m Tilt) data(b []byte) []byte {
-	b = append(le.AppendUint16(le.AppendUint16(b, m.Seq), m.Keys), m.Touch)
+	b = append(le.AppendUint16(append(b, m.Seq), m.Keys), m.FingerX, m.FingerY)
 	for _, v := range [...]uint16{uint16(m.Right), uint16(m.Up), uint16(m.Out), m.Millis} {
 		b = le.AppendUint16(b, v)
 	}
@@ -244,6 +257,9 @@ func (m Part) data(b []byte) []byte {
 
 func (m Ack) data(b []byte) []byte      { return append(b, m.Next) }
 func (m Feedback) data(b []byte) []byte { return append(b, m.Seq, byte(m.Buzz)) }
+func (m Sticks) data(b []byte) []byte {
+	return append(b, byte(m.X), byte(m.Y), byte(m.ThumbX), byte(m.ThumbY), m.Lit)
+}
 
 // Encode gives the frame of a message.
 func Encode(session byte, m Message) []byte {
@@ -270,7 +286,7 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 		return 0, Part{frame[1], frame[2], frame[3], frame[4:]}, nil
 	}
 	d := frame[2:]
-	size := map[Type]int{TypeHello: 12, TypeWant: 7, TypeEvent: 12, TypePointer: 13, TypeTilt: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2}
+	size := map[Type]int{TypeHello: 12, TypeWant: 7, TypeEvent: 12, TypePointer: 13, TypeTilt: 13, TypeRoot: 6, TypeAck: 1, TypeFeedback: 2, TypeSticks: 5}
 	t := Type(frame[0])
 	if n, ok := size[t]; !ok || len(d) != n {
 		return 0, nil, ErrFrame
@@ -287,13 +303,15 @@ func Decode(frame []byte) (session byte, m Message, err error) {
 		m = Pointer{le.Uint16(d), d[2], d[3], d[4], le.Uint16(d[5:]), le.Uint16(d[7:]), le.Uint16(d[9:]), le.Uint16(d[11:])}
 	case TypeTilt:
 		at := func(i int) int16 { return int16(le.Uint16(d[i:])) }
-		m = Tilt{le.Uint16(d), le.Uint16(d[2:]), d[4], at(5), at(7), at(9), le.Uint16(d[11:])}
+		m = Tilt{d[0], le.Uint16(d[1:]), d[3], d[4], at(5), at(7), at(9), le.Uint16(d[11:])}
 	case TypeRoot:
 		m = Root{d[0], id(1), d[5]}
 	case TypeAck:
 		m = Ack{d[0]}
 	case TypeFeedback:
 		m = Feedback{d[0], Buzz(d[1])}
+	case TypeSticks:
+		m = Sticks{int8(d[0]), int8(d[1]), int8(d[2]), int8(d[3]), d[4]}
 	}
 	return frame[1], m, nil
 }

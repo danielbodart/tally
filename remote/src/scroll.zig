@@ -43,7 +43,9 @@ pub const Scroll = struct {
         if (!s.moved or t - s.last_t > 80_000) s.speed = 0;
         return !s.moved;
     }
-    pub fn moving(s: Scroll) bool { return !s.down and s.speed != 0; }
+    pub fn moving(s: Scroll) bool {
+        return !s.down and s.speed != 0;
+    }
     /// One step of the throw, dt in microseconds.
     pub fn step(s: *Scroll, dt: i64) void {
         if (!s.moving()) return;

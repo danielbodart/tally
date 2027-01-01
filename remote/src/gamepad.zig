@@ -1,15 +1,16 @@
-//! The gamepad: which keys are down, the part of the screen under the finger, and how a person holds the
+//! The gamepad: which keys are down, where the finger is, and how a person holds the
 //! remote. tally makes the stick and the buttons from it. A message holds all of it, so a lost one costs
 //! nothing once the next one arrives. The remote does not vibrate here: the motion sensor would feel it.
 //! Take the message that is due after each call that changes something.
 const std = @import("std");
 const wire = @import("wire.zig");
+const Finger = wire.Finger;
 const Newest = @import("pad.zig").Newest;
 
 pub const Gamepad = struct {
     out: Newest = .{},
     keys: u16 = 0,
-    zone: u8 = 0,
+    at: Finger = .{},
     tilt: [3]i32 = @splat(0), // right, up and out, filtered, in 1/16 of a unit of the sensor
     sent: [3]i32 = @splat(0), // the tilt of the last message
     rest: [3]i32 = @splat(0), // the tilt when the remote last moved
@@ -18,6 +19,7 @@ pub const Gamepad = struct {
     moved_at: i64 = 0, // the last movement, key or finger
     lift_at: ?i64 = null, // the finger is away, if the sensor does not find it before this time
     again_until: i64 = 0, // the touch sensor starts again
+    moving: bool = false, // the finger moved after the last message
 
     /// The filter follows a step to 63% in this time. It is the delay that the filter adds.
     const filter_us = 15_000;
@@ -38,7 +40,7 @@ pub const Gamepad = struct {
     pub fn release(p: *Gamepad) void {
         p.out.shows = false;
         p.keys = 0;
-        p.zone = 0;
+        p.at = .{};
         p.lift_at = null;
         p.tilt = @splat(0);
         p.out.changed();
@@ -52,22 +54,23 @@ pub const Gamepad = struct {
         p.moved_at = t;
         p.out.changed();
     }
-    /// The part of the screen under the finger, or 0.
-    pub fn finger(p: *Gamepad, zone: u8, t: i64) void {
-        if (zone == 0 and t < p.again_until) {
+    pub fn finger(p: *Gamepad, at: Finger, t: i64) void {
+        if (at.x == 0 and t < p.again_until) {
             p.lift_at = p.again_until;
             return;
         }
         p.lift_at = null;
         p.moved_at = t;
-        if (zone == p.zone) return;
-        p.zone = zone;
-        p.out.changed();
+        if (at == p.at) return;
+        // A new finger and a lift go at once. A finger that moves has the pace of the tilt.
+        const now = (at.x == 0) != (p.at.x == 0);
+        p.at = at;
+        if (now or t - p.out.sent_at >= least_us) p.out.changed() else p.moving = true;
     }
     /// The touch sensor starts again, because a finger that rests gives no signal. It lets go of the finger
     /// and finds it again. This is no lift, unless the finger stays away.
     pub fn again(p: *Gamepad, t: i64) void {
-        if (p.zone == 0) return;
+        if (p.at.x == 0) return;
         p.again_until = t + 300_000;
         p.lift_at = p.again_until;
     }
@@ -92,16 +95,18 @@ pub const Gamepad = struct {
         return false;
     }
     pub fn tick(p: *Gamepad, t: i64) void {
-        if (p.lift_at) |at| if (t >= at) p.finger(0, t);
+        if (p.lift_at) |at| if (t >= at) p.finger(.{}, t);
+        if (p.moving and t - p.out.sent_at >= least_us) p.out.changed();
         p.out.step(t);
     }
     /// The message that must go out now.
     pub fn take(p: *Gamepad, t: i64) ?wire.Tilt {
         const seq = p.out.take(t) orelse return null;
         p.sent = p.tilt;
+        p.moving = false;
         var v: [3]i16 = undefined;
         for (&v, p.tilt) |*to, x| to.* = @intCast(@divTrunc(x, 16));
-        return .{ .seq = seq, .keys = p.keys, .touch = p.zone, .right = v[0], .up = v[1], .out = v[2], .millis = wire.millis(t) };
+        return .{ .seq = @truncate(seq), .keys = p.keys, .finger = p.at, .right = v[0], .up = v[1], .out = v[2], .millis = wire.millis(t) };
     }
 };
 
@@ -118,10 +123,10 @@ test "a key and a finger go out at once, and all goes up at the end" {
     p.open(-Gamepad.settle_us);
     p.key(3, true, 0);
     p.key(0, true, 0);
-    p.finger(2, 0);
+    p.finger(.{ .x = 2, .y = 9 }, 0);
     var m = p.take(0).?;
     try std.testing.expectEqual(0b1001, m.keys);
-    try std.testing.expectEqual(2, m.touch);
+    try std.testing.expectEqual(Finger{ .x = 2, .y = 9 }, m.finger);
     try std.testing.expectEqual(null, p.take(0));
     p.key(3, true, 1000); // it was down
     try std.testing.expectEqual(null, p.take(1000));
@@ -169,18 +174,41 @@ test "a remote on a table does not move, and one in a hand does" {
 }
 test "a finger that rests stays, also when the touch sensor starts again" {
     var p: Gamepad = .{};
-    p.finger(4, 0);
+    const four: Finger = .{ .x = 4 };
+    p.finger(four, 0);
     p.again(2_000_000);
-    p.finger(0, 2_010_000);
+    p.finger(.{}, 2_010_000);
     p.tick(2_020_000);
-    try std.testing.expectEqual(4, p.zone);
-    p.finger(4, 2_050_000);
+    try std.testing.expectEqual(four, p.at);
+    p.finger(four, 2_050_000);
     p.tick(3_000_000);
-    try std.testing.expectEqual(4, p.zone);
+    try std.testing.expectEqual(four, p.at);
     p.again(4_000_000); // the lift was lost, and nothing comes
     p.tick(4_300_000);
-    try std.testing.expectEqual(0, p.zone);
-    p.finger(1, 5_000_000);
-    p.finger(0, 5_010_000);
-    try std.testing.expectEqual(0, p.zone);
+    try std.testing.expectEqual(Finger{}, p.at);
+    p.finger(.{ .x = 1 }, 5_000_000);
+    p.finger(.{}, 5_010_000);
+    try std.testing.expectEqual(Finger{}, p.at);
+}
+test "a finger that moves has the pace of the tilt, and its last place goes out" {
+    var p: Gamepad = .{};
+    p.open(-Gamepad.settle_us);
+    var n: usize = 0;
+    var last: Finger = .{};
+    var t: i64 = 100_000;
+    for (1..51) |x| {
+        p.finger(.{ .x = @intCast(x) }, t);
+        p.tick(t);
+        if (p.take(t)) |m| {
+            n += 1;
+            last = m.finger;
+        }
+        t += 5_000;
+    }
+    while (t < 400_000) : (t += 5_000) {
+        p.tick(t);
+        if (p.take(t)) |m| last = m.finger;
+    }
+    try std.testing.expect(n >= 10 and n <= 15);
+    try std.testing.expectEqual(Finger{ .x = 50 }, last);
 }
