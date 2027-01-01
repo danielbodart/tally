@@ -478,8 +478,8 @@ def stranger(t, r):
 
 def unsaved(t, r):
     """The remote cannot write the key: no link, the screen tells it, and the log has one line."""
-    r.wait("cannot write the file with the key")
-    r.wait("tally: gone")
+    # On a slow computer, the link can be gone before the key comes.
+    r.wait(lambda: "cannot write the file with the key" in r.log and "tally: gone" in r.log)
     time.sleep(2.5)
     r.shot()
     assert not t.hello and secure.ACCEPT not in t.secure.kinds and r.log.count("cannot write") == 1
