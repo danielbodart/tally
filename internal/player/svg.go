@@ -100,7 +100,7 @@ func (d *drawer) cap(v view.Item) drawing {
 	idle, _ := d.r.Layout.Colors.Tone("idle")
 	bg, ink := idle.BG, idle.Label
 	w, h := float64(v.W), float64(v.H)
-	size := math.Round(h * capText)
+	size := math.Round(min(h, w*1.5) * capText) // the same for all letters on narrow keys
 	if v.Dim {
 		dim, _ := d.r.Layout.Colors.Tone("dim")
 		bg, ink = dim.BG, idle.Sub

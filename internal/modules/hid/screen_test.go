@@ -103,7 +103,7 @@ func TestOnTheScreen(t *testing.T) {
 	c.check(t, "buttons 0x0, stick 0 -32767, right 0 0, arrows -1 0")
 
 	s = OpenKeyboard(c, func(b view.Book) { p.Show(b) })
-	until("the keyboard", shows(2))
+	until("the keyboard", shows(4))
 	pages, _ := remote.Shown()
 	if n := len(pages[0].Items); n != len(letters) || int(pages[0].Height) != (n+3)/4*58 {
 		t.Errorf("letters: %d keys on %d px", n, pages[0].Height)
@@ -116,6 +116,11 @@ func TestOnTheScreen(t *testing.T) {
 	picture("letters-middle", 0, 5*58)
 	picture("letters-end", 0, low)
 	numbersOff := picture("numbers", 1, 0)
+	picture("signs", 2, 0)
+	picture("qwerty", 3, 0)
+	if n := len(pages[3].Items); n != len(slices.Concat(qwerty...)) || pages[3].Height != view.BookHeight || pages[3].Bar != 0 {
+		t.Errorf("sideways: %d keys on %d px", n, pages[3].Height)
+	}
 
 	before := remote.Book()
 	remote.Open(0)
@@ -128,6 +133,7 @@ func TestOnTheScreen(t *testing.T) {
 		t.Error("the letters do not change")
 	}
 	picture("letters-middle-shift", 0, 5*58)
+	picture("qwerty-shift", 3, 0)
 	if !slices.Equal(picture("numbers-shift", 1, 0).Pix, numbersOff.Pix) {
 		t.Error("Shift changes the numbers")
 	}
@@ -139,4 +145,12 @@ func TestOnTheScreen(t *testing.T) {
 	remote.Touch(wire.Tap, 1)
 	until("Shift is off", func() bool { return remote.Book() == before })
 	c.check(t, "type 30 true")
+	signsKey := slices.IndexFunc(pages[3].Items, func(i wire.Item) bool { return i.Touch == 29 })
+	if signsKey < 0 {
+		t.Fatal("no key for the signs")
+	}
+	remote.Open(3)
+	remote.Touch(wire.Tap, 29)
+	until("the signs", func() bool { return remote.Book() != before })
+	picture("qwerty-signs", 3, 0)
 }

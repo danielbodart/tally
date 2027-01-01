@@ -139,7 +139,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 	if v.Title != "" {
 		p.Title = d.face(where+", title", d.title(v.Title), blocks)
 	}
-	if v.Gamepad {
+	if v.Gamepad || v.Sideways {
 		p.Bar = 0
 	}
 	put := func(i wire.Item, h int) {
@@ -163,7 +163,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 			continue
 		}
 		where := where + ", item " + strconv.Itoa(int(i.ID))
-		put(d.item(where, i, v.Gamepad, blocks), i.H)
+		put(d.item(where, i, v, blocks), i.H)
 		if i.Stick != 0 {
 			knob := min(i.W, i.H) - 4
 			if i.Stick == view.ThumbStick {
@@ -177,7 +177,7 @@ func (d *drawer) page(v view.Page, blocks link.Blocks) wire.Page {
 }
 
 // item draws an item. Its Face is 0 if tally cannot draw it.
-func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Blocks) wire.Item {
+func (d *drawer) item(where string, v view.Item, on view.Page, blocks link.Blocks) wire.Item {
 	out := wire.Item{X: uint16(v.X), Y: uint16(v.Y), Touch: v.ID}
 	var still drawing // nothing else of it moves
 	switch {
@@ -190,12 +190,15 @@ func (d *drawer) item(where string, v view.Item, gamepad bool, blocks link.Block
 	case v.Color != "":
 		still = turned(d.button(v, false))
 		out.Alt = d.face(where, turned(d.button(v, true)), blocks)
+	case v.Cap != "" && on.Sideways:
+		v.W, v.H = v.H, v.W
+		still = turned(d.cap(v))
 	case v.Cap != "":
 		still = d.cap(v)
 	}
 	if still.svg != "" {
 		out.Face = d.face(where, still, blocks)
-		if gamepad {
+		if on.Gamepad {
 			out.Motion = wire.Held
 		}
 		return out

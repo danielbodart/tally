@@ -271,7 +271,9 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - The key of a failed press shows the failure, as on the deck. A failed hard key makes the remote vibrate.
 - When nothing is live, only the hard keys of the surface work.
 - Exit closes each app. Back also closes the trackpad and the gamepad. On the keyboard, Back deletes.
-- The keyboard has a page of letters and signs that scrolls, and a page of numbers. A swipe goes from one to the other.
+- The keyboard has four pages: letters, numbers, signs, and a QWERTY keyboard as on a phone. A swipe goes from one to the next, and from the last to the first.
+- Hold the remote sideways for the QWERTY keyboard, with its top to the left, as for the gamepad. `?123` shows numbers and signs, and `abc` shows the letters again.
+- After a touch on the QWERTY keyboard, the arrow keys work as you see them. After a touch on another page, they work as usual again.
 - The computer must have the UK keyboard layout.
 - An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all buttons.
 - The volume keys work while an app is open. Power also works, but not in the gamepad.

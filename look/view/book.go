@@ -38,6 +38,9 @@ type Page struct {
 	// has the whole screen, with no Title. Its Items have a Cap, a Stick or
 	// Hints, and their words are turned for the person.
 	Gamepad bool
+	// Sideways makes the page one for a person who holds the surface as for a
+	// gamepad. The page has the whole screen, with no Title, and its Items have a Cap.
+	Sideways bool
 }
 
 // Item is a part of a page that shows a face, and that a finger can touch.

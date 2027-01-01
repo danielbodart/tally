@@ -92,11 +92,11 @@ func TestKeyboard(t *testing.T) {
 	tap(2, numbers, "1") // Shift waits for a letter
 	tap(1, letters, "a")
 	tap(1, letters, "a")
-	tap(1, letters, "?")
+	tap(3, signs, "?")
 	if len(books) != 3 || caps(books[2]) != "abcd" {
 		t.Errorf("%d books, want 3", len(books))
 	}
-	for _, page := range []byte{1, 2} {
+	for _, page := range []byte{1, 2, 3, 4, 5} {
 		s.Input(module.Touch{Page: page, Item: 0})
 		s.Input(module.Touch{Page: page, Item: 200})
 	}
@@ -120,17 +120,91 @@ func TestKeyboard(t *testing.T) {
 	c.check(t)
 }
 
+// The sideways page has the rows of a phone. Its keys fill the screen and do
+// not overlap, and its arrows are as the person sees them.
+func TestSidewaysKeyboard(t *testing.T) {
+	c := &fakeTarget{}
+	var book view.Book
+	s := OpenKeyboard(c, func(b view.Book) { book = b })
+	tap := func(cap string) {
+		t.Helper()
+		for _, i := range book.Pages[3].Items {
+			if i.Cap == cap {
+				s.Input(module.Touch{Page: 4, Item: i.ID})
+				return
+			}
+		}
+		t.Errorf("no key %s", cap)
+	}
+	rows := func() []string {
+		t.Helper()
+		out, area, ids := make([]string, 4), 0, map[byte]bool{}
+		for n, i := range book.Pages[3].Items {
+			out[(view.BookWidth-i.X-i.W)/60] += i.Cap
+			area += i.W * i.H
+			if i.X < 0 || i.Y < 0 || i.X+i.W > view.BookWidth || i.Y+i.H > view.BookHeight || ids[i.ID] {
+				t.Errorf("the key %+v", i)
+			}
+			ids[i.ID] = true
+			for _, o := range book.Pages[3].Items[:n] {
+				if i.X < o.X+o.W && o.X < i.X+i.W && i.Y < o.Y+o.H && o.Y < i.Y+i.H {
+					t.Errorf("%s is over %s", i.Cap, o.Cap)
+				}
+			}
+		}
+		if free := view.BookWidth*view.BookHeight - area; free != 0 && free != 32*60 { // both ends of the second row
+			t.Errorf("%d px have no key", free)
+		}
+		return out
+	}
+	arrows := func(want ...string) {
+		t.Helper()
+		for _, k := range []uint16{core.KeyUp, core.KeyDown, core.KeyLeft, core.KeyRight} {
+			s.Input(module.Key{Code: k, Kind: module.KeyPress})
+		}
+		c.check(t, want...)
+	}
+	arrows("type 103 false", "type 108 false", "type 105 false", "type 106 false")
+	if got := rows(); !slices.Equal(got, []string{"qwertyuiop", "asdfghjkl", "ShiftzxcvbnmDelete", "?123,Space.Enter"}) {
+		t.Errorf("letters %q", got)
+	}
+	late := book.Pages[3].Items[0].ID
+	tap("Shift")
+	tap("Q")
+	tap("w")
+	c.check(t, "type 16 true", "type 17 false")
+	tap("?123")
+	if got := rows(); !slices.Equal(got, []string{"1234567890", "@#£_&-+()/", "%*\"':;!?Delete", "abc,Space.=Enter"}) {
+		t.Errorf("signs %q", got)
+	}
+	tap("1")
+	tap("£")
+	tap("Delete")
+	s.Input(module.Touch{Page: 4, Item: late}) // sent before the signs came
+	c.check(t, "type 2 false", "type 4 true", "type 14 false", "type 16 false")
+	tap("abc")
+	tap("Space")
+	c.check(t, "type 57 false")
+	arrows("type 105 false", "type 106 false", "type 108 false", "type 103 false")
+	s.Input(module.Touch{Page: 1, Item: 1})
+	c.check(t, "type 30 false")
+	arrows("type 103 false", "type 108 false", "type 105 false", "type 106 false")
+	if slices.Contains(codes(), codeSigns) {
+		t.Error("the key for the signs is a key of Linux")
+	}
+}
+
 // Each key types what it shows, on a UK keyboard.
 func TestKeysOfAUKKeyboard(t *testing.T) {
 	// The characters of the keys by their code, without and with Shift.
 	uk := map[uint16]string{2: "1!", 3: "2\"", 4: "3£", 5: "4$", 6: "5%", 7: "6^", 8: "7&", 9: "8*", 10: "9(", 11: "0)", 12: "-_", 13: "=+",
-		39: ";:", 40: "'@", 43: "#~", 51: ",<", 52: ".>", 53: "/?", codeSpace: "Space", codeShift: "Shift", codeBackspace: "Delete", codeEnter: "Enter"}
+		39: ";:", 40: "'@", 41: "`¬", 26: "[{", 27: "]}", 86: "\\|", 43: "#~", 51: ",<", 52: ".>", 53: "/?", codeSpace: "Space", codeShift: "Shift", codeBackspace: "Delete", codeEnter: "Enter"}
 	for i, row := range map[uint16]string{16: "qwertyuiop", 30: "asdfghjkl", 44: "zxcvbnm"} {
 		for n, l := range row {
 			uk[i+uint16(n)] = string(l) + strings.ToUpper(string(l))
 		}
 	}
-	for _, b := range slices.Concat(letters, numbers) {
+	for _, b := range slices.Concat(letters, numbers, signs) {
 		want := uk[b.code]
 		if r := []rune(want); len(r) == 2 {
 			want = string(r[0])
