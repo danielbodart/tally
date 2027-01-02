@@ -42,7 +42,7 @@ pub fn build(b: *std.Build) void {
     b.step("bench", "Build the bench of the drawing, for the remote").dependOn(&b.addInstallArtifact(bench, .{}).step);
 
     const step = b.step("test", "Run the unit tests on this computer");
-    for ([_][]const u8{ "scroll", "ir", "power", "info", "pad", "gamepad", "vector", "wire", "store", "link", "noise", "secure", "keys", "player", "look", "pixels", "slots", "radio", "update" }) |name| {
+    for ([_][]const u8{ "scroll", "ir", "power", "info", "touch", "pad", "gamepad", "vector", "wire", "store", "link", "noise", "secure", "keys", "player", "look", "pixels", "slots", "radio", "update" }) |name| {
         const t = b.addTest(.{
             .name = name,
             .root_module = b.createModule(.{

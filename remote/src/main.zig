@@ -16,6 +16,7 @@ const link_ = @import("link.zig");
 const secure_ = @import("secure.zig");
 const radio_ = @import("radio.zig");
 const keys_ = @import("keys.zig");
+const touch_ = @import("touch.zig");
 const player_ = @import("player.zig");
 const slots = @import("slots.zig");
 const update_ = @import("update.zig");
@@ -93,9 +94,9 @@ fn saveKey(bytes: []const u8) bool {
 fn allowRadio(on: bool) void {
     _ = sys.replaceFile(radio_file, if (on) "on" else "off");
 }
-/// Raw touch range to pixels, as the touch controller reports 0-782 and 0-1009.
-fn scale(v: i32, max: i32, px: i32) i32 {
-    return std.math.clamp(@divTrunc(v *| px, max +| 1), 0, px - 1);
+/// A place on the touch sensor in pixels.
+fn pixel(at: touch_.Place, max: [2]i32) [2]i32 {
+    return .{ std.math.clamp(@divTrunc(at.x *| W, max[0] +| 1), 0, W - 1), std.math.clamp(@divTrunc(at.y *| H, max[1] +| 1), 0, H - 1) };
 }
 /// Whether a hard key is down now (EVIOCGKEY). Linux then deletes the key events that wait on this
 /// connection, so it must not be the one that reads the keys.
@@ -115,13 +116,13 @@ const Life = struct {
     linked: bool = false,
     at: i64 = 0,
 
-    fn step(l: *Life, drawn: bool, t: i64) void {
+    fn step(l: *Life, drawn: bool, touch: *const touch_.Touch, t: i64) void {
         if (!l.on or t - l.at < 1_000_000) return;
         l.at = t;
         sys.write(1, &.{slots.alive});
         if (update.reached and !l.linked) sys.write(1, &.{slots.linked});
         l.linked = update.reached;
-        if (l.ready or !drawn or Pad.report(motor.bus) == null) return;
+        if (l.ready or !drawn or touch.read() == null) return;
         l.ready = true;
         sys.write(1, &.{slots.ready});
     }
@@ -130,7 +131,7 @@ const Life = struct {
 const Remote = struct {
     screen: Screen,
     power: power_.Power,
-    max: [2]i32, // of the touch sensor
+    touch: touch_.Touch,
     state: link_.State = .waiting,
     peer: ?u8 = null,
     dirty: bool = true,
@@ -138,10 +139,7 @@ const Remote = struct {
     hello_seen: i64 = 0, // the last one that the update knows
     later: i64 = 0, // when the starter can take an update, after it said no
 
-    raw: [2]i32 = .{ 0, 0 },
-    contact: bool = false,
-    dead_touch: bool = false, // this touch does nothing until it lifts: it woke the display, or was cancelled
-    pad_touch: bool = false, // the trackpad has this touch
+    pad_touch: bool = false, // the trackpad has the fingers that are down
     owner: player_.Owner = .page, // who has the page that shows
     touch_key_at: i64 = 0,
 
@@ -191,7 +189,7 @@ const Remote = struct {
         r.screen.sleep();
         r.info_on = false;
         r.off_at = t;
-        player.cancel();
+        r.endTouch();
         link.rest();
         sys.print("display off\n", .{});
     }
@@ -202,8 +200,7 @@ const Remote = struct {
         player.live = state != .gone;
         if (state != .waiting) sys.print("tally: {s}\n", .{if (state == .ok) "connected" else "gone"});
         if (state != .gone) return;
-        player.cancel();
-        if (r.contact and !r.info_on) r.dead_touch = true;
+        if (!r.info_on) r.endTouch();
     }
     fn sendPad(t: i64) void {
         if (pad.take(t)) |m| link.send(.{ .pointer = m });
@@ -225,8 +222,7 @@ const Remote = struct {
                     sys.print("gamepad left\n", .{});
                 },
             }
-            if (r.pad_touch) r.dead_touch = r.contact;
-            r.pad_touch = false;
+            if (r.pad_touch or owner == .gamepad) r.endTouch(); // the gamepad takes all touches
             if (owner == .gamepad) r.sensorRate("0x50"); // 100 readings a second
         }
         if (r.owner != owner or r.peer != link.peer) switch (owner) {
@@ -241,7 +237,6 @@ const Remote = struct {
         r.peer = link.peer;
         if (pad.step(t)) motor.pulse(40);
         if (owner == .gamepad) {
-            r.fingers(t);
             // The sensor feels the vibration too, and a moment longer. The last tilt stays until then.
             if (motor.more == 0 and t > motor.free_at + 20_000) gamepad.sensor(info_.turned(info_.sensor(r.power)), t);
         }
@@ -287,8 +282,7 @@ const Remote = struct {
     fn setInfo(r: *Remote, on: bool) void {
         r.info_on = on;
         r.dirty = true;
-        player.cancel();
-        if (r.contact) r.dead_touch = true; // the rest of this touch does nothing
+        r.endTouch();
         if (on) info.open();
         sys.print("info screen {s}\n", .{if (on) "on" else "off"});
     }
@@ -321,68 +315,81 @@ const Remote = struct {
         }
         keys.down(code, link.key(code), r.state, t);
     }
-    /// One report of the touch panel.
-    fn touch(r: *Remote, t: i64) void {
-        const x = scale(r.raw[0], r.max[0], W);
-        const y = scale(r.raw[1], r.max[1], H);
-        if (!r.contact) player.lifted();
-        if (r.contact and r.found(t)) {
-            r.dead_touch = true;
-        } else if (r.dead_touch) {
-            r.dead_touch = r.contact;
+    /// The fingers are at other places, or one came or lifted. Who has the page gets all of them.
+    fn fingers(r: *Remote, t: i64) void {
+        const now = r.touch.fingers();
+        const first = now[0] orelse now[1];
+        if (first != null and r.found(t)) {
+            r.endTouch();
         } else if (r.info_on) {
-            if (!r.contact) return;
+            if (first == null) return;
             r.setInfo(false);
             motor.pulse(30);
         } else if (player.count() == 0) {
-            if (!r.contact) return;
-            r.dead_touch = true;
+            if (first == null) return;
+            r.endTouch();
             motor.refuse();
         } else if (r.owner == .gamepad) {
-            r.pad_touch = r.contact;
-            r.fingers(t);
+            var at = gamepad_.none;
+            for (&at, now) |*to, finger| if (finger) |f| {
+                const p = pixel(f, r.touch.max);
+                to.* = .{ .x = @intCast(p[0] + 1), .y = @intCast(@divTrunc(p[1], 2)) };
+            };
+            gamepad.touch(at, t);
+            r.pad_touch = first != null;
             sendPad(t);
-        } else if (r.pad_touch or (r.contact and r.owner == .trackpad and player.forPad(x, y))) {
-            r.pad_touch = r.contact;
-            if (r.contact and !pad.down) pad.edge = player.padEdge(x, y);
-            if (pad.touch(r.contact, r.contact and Pad.second(motor.bus), r.raw[0], r.raw[1], t)) motor.pulse(20);
+        } else if (r.pad_touch or (r.owner == .trackpad and first != null and r.forPad(first.?))) {
+            r.pad_touch = first != null;
+            if (pad.touch(now, t)) motor.pulse(20);
             sendPad(t);
         } else {
             const at = player.at;
-            const was_down = player.down;
-            switch (player.touch(r.contact, x, y, t)) {
-                .tap => |s| event(.tap, s, t),
-                else => {},
-            }
+            const before = player.touched();
+            var places: player_.Fingers = .{ null, null };
+            for (&places, now) |*to, finger| if (finger) |f| {
+                to.* = pixel(f, r.touch.max);
+            };
+            player.touch(places, t);
+            while (player.tapped()) |s| event(.tap, s, t);
             if (player.at != at) sys.print("page {d}\n", .{player.at});
-            if (was_down and !r.contact) r.screen.report("speed");
+            if (before and !player.touched()) r.screen.report("speed");
         }
     }
-    /// The fingers on a gamepad. The kernel driver tells only the first one, and nothing of the second one after
-    /// the first lifts. So the touch chip is read at each step.
-    fn fingers(r: *Remote, t: i64) void {
-        var at = gamepad_.none;
-        if (Pad.report(motor.bus)) |d| {
-            var home = false;
-            for (&at, 0..) |*to, n| {
-                const p = Pad.place(d, n) orelse continue;
-                const y = r.max[1] - p[1];
-                if (y >= 0) to.* = r.finger(p[0], y) else if (y < -10 and p[0] > 380) home = true;
-            }
-            if (link.heldBit(102)) |bit| gamepad.key(bit, home and !r.dead_touch, t);
-        } else if (r.contact) at[0] = r.finger(r.raw[0], r.raw[1]);
-        gamepad.touch(if (r.dead_touch) gamepad_.none else at, t);
+    /// The first finger comes down on the trackpad.
+    fn forPad(r: *Remote, finger: touch_.Place) bool {
+        const p = pixel(finger, r.touch.max);
+        if (!player.forPad(p[0], p[1])) return false;
+        pad.edge = player.padEdge(p[0], p[1]);
+        return true;
     }
-    fn finger(r: *const Remote, x: i32, y: i32) wire.Finger {
-        return .{ .x = @intCast(scale(x, r.max[0], W) + 1), .y = @intCast(@divTrunc(scale(y, r.max[1], H), 2)) };
-    }
-    fn cancelTouch(r: *Remote, t: i64) void {
-        sys.print("touch: no signal for 2 s, cancelled\n", .{});
-        pad.cancel(t);
-        gamepad.again(t);
-        r.dead_touch = r.owner == .page; // the other two go on with a finger that rests
+    /// The fingers that are down do nothing until they lift.
+    fn endTouch(r: *Remote) void {
+        r.touch.ignore();
         r.pad_touch = false;
-        player.cancel();
+        pad.cancel();
+        player.forget();
+    }
+    /// Reads the fingers from the chip. `bell`: the driver gave events just now.
+    fn readTouch(r: *Remote, bell: bool, t: i64) void {
+        const was = r.touch;
+        if (!r.touch.chip(r.touch.read(), bell, t)) {
+            sys.print("touch: the chip does not answer\n", .{});
+            r.endTouch();
+            r.touch.forget();
+        }
+        if (was.key != r.touch.key) {
+            if (was.key) |k| r.keyEvent(.{ .sec = 0, .usec = 0, .type = 1, .code = k, .value = 0 }, t);
+            if (r.touch.key) |k| r.keyEvent(.{ .sec = 0, .usec = 0, .type = 1, .code = k, .value = 1 }, t);
+        } else if (std.meta.eql(was.at, r.touch.at)) return;
+        r.used = t;
+        r.input_at = t;
+        if (!r.screen.on and was.at[1] == null and r.touch.at[1] != null) r.wakeTouch(t);
+        r.fingers(t);
+    }
+    /// A touch of the dark display only wakes it.
+    fn wakeTouch(r: *Remote, t: i64) void {
+        r.wakeUp(t);
+        r.endTouch();
     }
 
     fn buzz(r: *Remote, b: wire.Buzz, t: i64) void {
@@ -391,10 +398,8 @@ const Remote = struct {
             .fail => motor.twice(120, 100),
             .find => {
                 r.wakeUp(t);
-                player.cancel();
-                pad.cancel(t);
+                r.endTouch();
                 if (r.owner == .gamepad) gamepad.release();
-                r.pad_touch = false;
                 // tally ends it after 60 s. This limit is for a tally that is gone.
                 r.find = .{ .until = t + 65_000_000, .next = t };
             },
@@ -466,6 +471,9 @@ const Remote = struct {
         r.new_session = true;
         // What came before the sleep is no sign that tally is there now.
         net.slept();
+        // A finger that is on the screen at the wake does nothing until it lifts.
+        _ = r.touch.chip(r.touch.read(), false, t);
+        r.endTouch();
         if (slept.wake != .alarm) r.wakeUp(t);
         return slept.wake;
     }
@@ -505,7 +513,7 @@ const Remote = struct {
     /// Loads a new program while nobody uses the remote, and starts it while the display is off.
     fn stepUpdate(r: *Remote, t: i64) void {
         const quiet = update_.quiet(.{
-            .touching = r.contact,
+            .touching = r.touch.down(),
             .unused_for = t - r.input_at,
             .finding = r.find != null,
             .waking = r.wake_due,
@@ -545,15 +553,18 @@ const Remote = struct {
         sender.step(t);
         keys.step(r.state, t);
         while (keys.next()) |a| r.act(a, t);
-        switch (player.step(t, t - r.last)) {
-            .hold => |s| event(.hold, s, t),
-            else => {},
-        }
+        if (player.step(t, t - r.last)) |s| event(.hold, s, t);
         r.last = t;
         r.stepPad(t);
-        if (r.inhibit) |fd| if (t - r.touched > 2_000_000) {
+        // While the chip tells a finger, the driver is not necessary.
+        if (r.inhibit) |fd| if (t - r.touched > 2_000_000 and !r.touch.seen()) {
             r.touched = t;
-            if (r.contact) r.cancelTouch(t);
+            if (r.touch.down()) {
+                sys.print("touch: no signal for 2 s, cancelled\n", .{});
+                r.endTouch();
+                r.touch.lost(t);
+                r.fingers(t);
+            }
             sys.write(fd, "1");
             sys.write(fd, "0");
         };
@@ -583,7 +594,7 @@ const Remote = struct {
             .unused_for = t - r.used,
             .key_down = !r.screen.on and keyDown(r.key_state),
             // A long cable can carry data but too little power: the remote then reports "battery".
-            .touching = r.contact,
+            .touching = r.touch.down(),
             .sending = sender.active() or sender.idle_at > t,
             .retry_in = r.retry_at - t,
         })) return;
@@ -595,6 +606,10 @@ const Remote = struct {
     }
     /// How long to wait for the next input, in ms. `more`: there are faces to draw.
     fn pause(r: *Remote, t: i64, more: bool) i32 {
+        const most = r.pace(t, more);
+        return if (r.touch.down()) @min(most, @as(i32, @intCast(@divTrunc(r.touch.wait(sys.now()) + 999, 1000)))) else most;
+    }
+    fn pace(r: *Remote, t: i64, more: bool) i32 {
         if (more) return 0;
         if (r.screen.on and !r.info_on and player.moving()) {
             if (r.screen.drm) return 0; // the wait for the refresh sets the pace
@@ -606,6 +621,7 @@ const Remote = struct {
         return if (r.info_on or r.find != null) 50 else 100;
     }
     fn readInputs(r: *Remote) void {
+        var bell = false;
         for (r.fds[0..3], 0..) |*f, i| { // the network has its own step
             if (f.revents & 0x11 == 0) continue; // data, or the other end is closed
             var ev: [16]sys.Event = undefined;
@@ -621,12 +637,18 @@ const Remote = struct {
             }
             r.used = t;
             r.input_at = t;
-            if (i == 1) r.touched = t;
+            if (i == 1) {
+                r.touched = t;
+                bell = true;
+            }
             for (ev[0..got]) |e| {
                 // Star and Home come from the touch driver too.
                 if (e.type == 1 and !(i == 1 and e.code == 330)) r.keyEvent(e, t) else if (i == 1) r.touchEvent(e, t);
             }
         }
+        // All events of the driver come first: they are older than what the chip has now.
+        const t = sys.now();
+        if (r.touch.due(bell, t)) r.readTouch(bell, t);
     }
     /// Motion wakes the display, only on battery, and ends "find me".
     fn motionEvents(r: *Remote, events: []const sys.Event, t: i64) void {
@@ -648,18 +670,16 @@ const Remote = struct {
     }
     fn touchEvent(r: *Remote, e: sys.Event, t: i64) void {
         switch (e.type) {
-            1 => r.contact = e.value != 0,
+            1 => r.touch.contact = e.value != 0,
             3 => switch (e.code) {
-                0, 1 => r.raw[e.code] = e.value,
-                24 => r.contact = e.value > 0,
+                0, 1 => r.touch.raw[e.code] = e.value,
+                24 => r.touch.contact = e.value > 0,
                 else => {},
             },
             0 => {
-                if (!r.screen.on and r.contact) {
-                    r.wakeUp(t);
-                    r.dead_touch = true;
-                }
-                r.touch(t);
+                r.touch.driver(t);
+                if (!r.screen.on and r.touch.contact) r.wakeTouch(t);
+                r.fingers(t);
             },
             else => {},
         }
@@ -731,7 +751,11 @@ fn open(a: Arguments) ?Remote {
     return .{
         .screen = screen,
         .power = a.power,
-        .max = .{ absMax(touch_fd, 0, 782), absMax(touch_fd, 1, 1009) },
+        .touch = .{
+            .max = .{ absMax(touch_fd, 0, 782), absMax(touch_fd, 1, 1009) },
+            .bus = motor.bus,
+            .file = if (a.power.root.len > 0) a.power.open("/touch-chip", 0) else null,
+        },
         .used = t,
         .input_at = t,
         .off_at = t,
@@ -759,7 +783,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     defer sender.finish();
     // A picture that stays on after the program ends looks like a freeze.
     defer r.screen.sleep();
-    sys.print("start: pan={} drm={} touch 0-{d} x 0-{d}\n", .{ r.screen.can_pan, r.screen.drm, r.max[0], r.max[1] });
+    sys.print("start: pan={} drm={} touch 0-{d} x 0-{d}\n", .{ r.screen.can_pan, r.screen.drm, r.touch.max[0], r.touch.max[1] });
     faces.clock = sys.now;
     info.battery(r.on_battery);
     link.me.battery = info.charge() orelse 255;
@@ -782,7 +806,7 @@ pub fn main(init: std.process.Init.Minimal) void {
 
     while (!r.ended()) {
         const t = sys.now();
-        life.step(r.screen.frames > 0, t);
+        life.step(r.screen.frames > 0, &r.touch, t);
         if (args.run_ms > 0 and t - start > args.run_ms * 1000) break;
         if (args.run_ms < 0 and t - start > -args.run_ms * 1000) @panic("a test");
         r.stepLink(t);

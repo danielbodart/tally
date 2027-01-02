@@ -21,7 +21,6 @@ pub const Gamepad = struct {
     read_at: ?i64 = null,
     settled_at: i64 = 0, // before this, the sensor is not read
     moved_at: i64 = 0, // the last movement, key or finger
-    again_until: i64 = 0, // the touch sensor starts again: a finger that is away may come back
     moving: bool = false, // a finger moved after the last message
 
     /// The filter follows a step to 63% in this time. It is the delay that the filter adds.
@@ -56,24 +55,17 @@ pub const Gamepad = struct {
         p.moved_at = t;
         p.out.changed();
     }
-    /// Where the fingers are now. Call it also when nothing changed.
+    /// Where the fingers are now.
     pub fn touch(p: *Gamepad, now: Fingers, t: i64) void {
-        var new = now;
+        if (std.meta.eql(now, p.at)) return;
         var lands = false; // or lifts
-        for (&new, p.at) |*to, was| {
-            if (to.x == 0 and t < p.again_until) to.* = was;
-            if ((to.x == 0) != (was.x == 0)) lands = true;
-        }
-        if (std.meta.eql(new, p.at)) return;
-        p.at = new;
+        for (now, p.at) |to, was| if ((to.x == 0) != (was.x == 0)) {
+            lands = true;
+        };
+        p.at = now;
         p.moved_at = t;
         // A new finger and a lift go at once. A finger that moves has the pace of the tilt.
         if (lands or t - p.out.sent_at >= least_us) p.out.changed() else p.moving = true;
-    }
-    /// The touch sensor starts again, because a finger that rests gives no signal. It lets go of the finger
-    /// and finds it again. This is no lift, unless the finger stays away.
-    pub fn again(p: *Gamepad, t: i64) void {
-        p.again_until = t + 300_000;
     }
     /// One reading of the sensor. All 0 is no reading.
     pub fn sensor(p: *Gamepad, v: [3]i32, t: i64) void {
@@ -171,24 +163,6 @@ test "a remote on a table does not move, and one in a hand does" {
         p.sensor(@splat(0), t); // the sensor does not answer: the last tilt stays
         break :blk p.take(t);
     });
-}
-test "a finger that rests stays, also when the touch sensor starts again" {
-    var p: Gamepad = .{};
-    const two: Fingers = .{ .{ .x = 4 }, .{ .x = 9 } };
-    p.touch(two, 0);
-    p.again(2_000_000);
-    p.touch(none, 2_010_000);
-    try std.testing.expectEqual(two, p.at);
-    p.touch(two, 2_050_000);
-    p.touch(two, 3_000_000);
-    try std.testing.expectEqual(two, p.at);
-    p.again(4_000_000);
-    p.touch(.{ two[0], .{} }, 4_299_000);
-    try std.testing.expectEqual(two, p.at);
-    p.touch(.{ two[0], .{} }, 4_300_000); // the other one stayed away
-    try std.testing.expectEqual(Fingers{ two[0], .{} }, p.at);
-    p.touch(none, 5_010_000);
-    try std.testing.expectEqual(none, p.at);
 }
 test "a finger that moves has the pace of the tilt, and its last place goes out" {
     var p: Gamepad = .{};

@@ -25,9 +25,24 @@ pub const Owner = enum { page, trackpad, gamepad };
 pub const Edge = enum { none, right, bottom };
 /// Where a finger was: the page as it was then, and the number of the item.
 pub const Spot = struct { page: Id, touch: u8 };
-pub const Did = union(enum) { none, tap: Spot, hold: Spot };
+/// The fingers that are down, in pixels. Each one keeps its place in the list until it lifts.
+pub const Fingers = [2]?[2]i32;
 
-const Pressed = struct { spot: Spot, name: u8, holdable: bool, x: i32, y: i32, w: i32, h: i32 };
+const Pressed = struct { spot: Spot, name: u8, holdable: bool, x: i32, y: i32 };
+/// One finger, from when it comes down until it lifts.
+const Finger = struct {
+    key: ?Pressed, // the item that it can still press
+    from: [2]i32,
+    at: i64,
+    spent: bool = false, // it does nothing more
+    rests: bool = false, // it is down for so long that it presses nothing, but it can still scroll
+
+    fn holding(f: Finger) bool {
+        return if (f.key) |k| k.holdable else false;
+    }
+};
+/// A still finger after this time holds the remote, and presses no key.
+const rest_us = 2_000_000;
 
 pub const Player = struct {
     store: *const Store,
@@ -36,18 +51,16 @@ pub const Player = struct {
     at: usize = 0, // the page
     off: i32 = 0, // how far the page is from its place, in pixels
     scrolls: [256]Scroll = @splat(.{ .max = 0 }), // for each Name of a page
-    down: bool = false,
     beside_due: bool = false, // `showBeside` has work
-    lost: bool = false, // this finger does nothing until it lifts
+    fingers: [2]?Finger = .{ null, null },
+    lead: ?usize = null, // the finger that scrolls and swipes
     axis: enum { none, x, y } = .none,
-    from: [2]i32 = .{ 0, 0 },
     grab: i32 = 0, // `off` when the finger came down
     last_x: i32 = 0,
     last_t: i64 = 0,
     speed: i32 = 0, // of a swipe, pixels per second
-    pressed: ?Pressed = null,
+    taps: [2]?Spot = .{ null, null }, // for `tapped`, in their order
     sticks: wire.Sticks = .{}, // of a gamepad
-    down_at: i64 = 0,
     live: bool = true, // tally answers: without it, nothing moves by itself
     laps: [256]?i64 = @splat(null), // the start of each Ring of this book
     blink_off: bool = false, // the phase that shows
@@ -166,14 +179,14 @@ pub const Player = struct {
             p.off = if (@abs(near) == 1) near * W else 0;
         } else {
             p.at = same.?;
-            if (p.pressed) |k| if (!p.stillThere(k)) {
-                p.pressed = null;
+            for (&p.fingers) |*finger| if (finger.*) |*f| if (f.key) |k| if (!p.stillThere(k)) {
+                f.key = null;
             };
         }
         p.beside_due = true;
         p.showBeside();
     }
-    /// The item under the finger is also in the new book.
+    /// The item under a finger is also in the new book.
     fn stillThere(p: *Player, k: Pressed) bool {
         const g = p.pageAt(p.at) orelse return false;
         if (g.name != k.name) return false;
@@ -221,7 +234,7 @@ pub const Player = struct {
     }
     /// True for a touch that the trackpad takes.
     pub fn forPad(p: *Player, x: i32, y: i32) bool {
-        if (p.down or p.lost or p.off != 0) return false;
+        if (p.fingers[0] != null or p.fingers[1] != null or p.off != 0) return false;
         const i = p.pad() orelse return false;
         const size = p.faceSize(i.face) orelse return false;
         const top = i.y - p.scroll().pos;
@@ -246,63 +259,99 @@ pub const Player = struct {
             if (i.touch == 0 or i.motion.pad) continue;
             const size = p.faceSize(i.face) orelse continue;
             if (x < i.x or x >= i.x + size[0] or py < i.y or py >= i.y + size[1]) continue;
-            return .{ .spot = .{ .page = p.pageId(p.at), .touch = i.touch }, .name = g.name, .holdable = i.motion.holdable, .x = i.x, .y = i.y, .w = size[0], .h = size[1] };
+            return .{ .spot = .{ .page = p.pageId(p.at), .touch = i.touch }, .name = g.name, .holdable = i.motion.holdable, .x = i.x, .y = i.y };
         }
         return null;
     }
-    pub fn touch(p: *Player, contact: bool, x: i32, y: i32, t: i64) Did {
-        if (!contact) p.lifted();
-        if (p.lost or p.count() == 0) return .none;
-        if (contact or p.down) p.dirty = true;
-        if (contact and !p.down) {
-            p.pressed = p.hit(x, y);
-            p.down = true;
-            p.down_at = t;
-            p.axis = .none;
-            p.from = .{ x, y };
-            p.grab = p.off;
-            p.last_x = x;
-            p.last_t = t;
-            p.speed = 0;
-            p.scroll().press(y, t);
-        } else if (contact) {
-            const dx = x - p.from[0];
-            const dy = y - p.from[1];
-            if (p.axis == .none and @max(@abs(dx), @abs(dy)) >= Scroll.slop) {
-                p.axis = if (@abs(dx) > @abs(dy)) .x else .y;
-                p.pressed = null;
-                if (p.axis == .x) {
-                    p.from[0] = x;
-                    p.scroll().down = false;
-                    p.scroll().speed = 0;
-                }
-            }
-            if (p.axis != .x) {
-                p.scroll().move(y, t);
-                return .none;
-            }
-            p.off = std.math.clamp(p.grab + x - p.from[0], -W + 1, W - 1);
-            if (p.count() == 1) p.off = @divTrunc(p.off, 4); // no other page: it only gives a little
-            const dt = t - p.last_t;
-            if (dt >= 8_000) {
-                const v: i32 = @intCast(std.math.clamp(@divTrunc(@as(i64, x - p.last_x) * 1_000_000, dt), -3000, 3000));
-                p.speed = @divTrunc(p.speed + v * 2, 3);
-                p.last_x = x;
-                p.last_t = t;
-            }
-        } else if (p.down) {
-            p.down = false;
+    /// Where the fingers are now. Then take what they did from `tapped`.
+    pub fn touch(p: *Player, now: Fingers, t: i64) void {
+        if (p.count() == 0) return;
+        for (now, 0..) |place_now, n| if (place_now) |at| {
+            if (p.fingers[n] == null) p.land(n, at, t) else p.move(n, at, t);
+        } else if (p.fingers[n] != null) p.lift(n, t);
+    }
+    /// The next item that a finger pressed.
+    pub fn tapped(p: *Player) ?Spot {
+        const s = p.taps[0];
+        p.taps = .{ p.taps[1], null };
+        return s;
+    }
+    fn land(p: *Player, n: usize, at: [2]i32, t: i64) void {
+        // While one finger scrolls, another one does nothing.
+        p.fingers[n] = .{ .key = if (p.axis == .none) p.hit(at[0], at[1]) else null, .from = at, .at = t, .spent = p.axis != .none };
+        p.dirty = true;
+        if (p.lead == null) p.follow(n, at, t);
+    }
+    /// The page can go with this finger.
+    fn follow(p: *Player, n: usize, at: [2]i32, t: i64) void {
+        p.lead = n;
+        p.grab = p.off;
+        p.last_x = at[0];
+        p.last_t = t;
+        p.speed = 0;
+        p.scroll().press(at[1], t);
+    }
+    fn move(p: *Player, n: usize, at: [2]i32, t: i64) void {
+        const f = &p.fingers[n].?;
+        if (f.spent) return;
+        p.dirty = true;
+        const dx = at[0] - f.from[0];
+        const dy = at[1] - f.from[1];
+        if (p.axis == .none and @max(@abs(dx), @abs(dy)) >= Scroll.slop) {
+            if (p.lead != n) p.follow(n, f.from, t);
+            p.axis = if (@abs(dx) > @abs(dy)) .x else .y;
+            // No finger presses an item any more, and only this one goes on.
+            for (&p.fingers, 0..) |*finger, k| if (finger.*) |*o| {
+                o.key = null;
+                o.rests = false;
+                o.spent = k != n;
+            };
             if (p.axis == .x) {
-                if (t - p.last_t > 80_000) p.speed = 0;
-                if (p.count() > 1 and (@abs(p.off) > 70 or (@abs(p.speed) > 250 and (p.speed < 0) == (p.off < 0))))
-                    p.turn(if (p.off < 0) 1 else -1);
-            } else if (p.scroll().release(t)) {
-                const k = p.pressed orelse return .none;
-                p.pressed = null;
-                return .{ .tap = k.spot };
+                f.from[0] = at[0];
+                p.grab = p.off;
+                p.scroll().down = false;
+                p.scroll().speed = 0;
             }
         }
-        return .none;
+        if (p.lead != n) return;
+        if (p.axis != .x) return p.scroll().move(at[1], t);
+        p.off = std.math.clamp(p.grab + at[0] - f.from[0], -W + 1, W - 1);
+        if (p.count() == 1) p.off = @divTrunc(p.off, 4); // no other page: it only gives a little
+        const dt = t - p.last_t;
+        if (dt >= 8_000) {
+            const v: i32 = @intCast(std.math.clamp(@divTrunc(@as(i64, at[0] - p.last_x) * 1_000_000, dt), -3000, 3000));
+            p.speed = @divTrunc(p.speed + v * 2, 3);
+            p.last_x = at[0];
+            p.last_t = t;
+        }
+    }
+    fn lift(p: *Player, n: usize, t: i64) void {
+        const f = p.fingers[n].?;
+        const other = p.fingers[1 - n];
+        p.fingers[n] = null;
+        p.dirty = true;
+        if (f.key) |k| {
+            // Two thumbs that type overlap: the item that was pressed first goes first. An item with a hold waits
+            // for its own lift.
+            if (other) |o| if (o.key) |first| if (!first.holdable and (o.at < f.at or (o.at == f.at and n == 1))) {
+                p.fingers[1 - n].?.key = null;
+                p.tap(first.spot);
+            };
+            p.tap(k.spot);
+        }
+        if (p.lead != n) return;
+        p.lead = null;
+        if (p.axis == .x) {
+            if (t - p.last_t > 80_000) p.speed = 0;
+            if (p.count() > 1 and (@abs(p.off) > 70 or (@abs(p.speed) > 250 and (p.speed < 0) == (p.off < 0))))
+                p.turn(if (p.off < 0) 1 else -1);
+        } else _ = p.scroll().release(t);
+        p.axis = .none;
+        // The finger that is left can scroll now.
+        if (other) |o| if (!o.spent) p.follow(1 - n, o.from, t);
+    }
+    fn tap(p: *Player, spot: Spot) void {
+        p.taps[if (p.taps[0] == null) 0 else 1] = spot;
     }
     /// The next page, or the one before. It slides in from where the last page is now.
     fn turn(p: *Player, by: i32) void {
@@ -311,39 +360,50 @@ pub const Player = struct {
         p.ready = false;
         p.beside_due = true;
     }
-    /// The finger that is down does nothing more.
+    /// The fingers that are down do nothing more.
     pub fn cancel(p: *Player) void {
-        p.lost = p.lost or p.down; // until `lifted`
-        p.down = false;
-        p.pressed = null;
+        for (&p.fingers) |*finger| if (finger.*) |*f| {
+            f.key = null;
+            f.spent = true;
+        };
+        p.lead = null;
+        p.axis = .none;
         p.dirty = true;
         for (&p.scrolls) |*s| {
             s.down = false;
             s.speed = 0;
         }
     }
-    /// No finger is down any more, also when somebody else took its touch.
-    pub fn lifted(p: *Player) void {
-        p.lost = false;
+    /// The same, and `touch` never tells them again.
+    pub fn forget(p: *Player) void {
+        p.cancel();
+        p.fingers = .{ null, null };
     }
     fn holdUs(p: *const Player) i64 {
         const g = p.pageAt(p.at) orelse return 1;
         return @as(i64, @max(g.hold, 1)) * 20_000;
     }
     /// How much of the ring of the hold shows, in parts of 65536. Null before its start.
-    fn holdPart(p: *const Player, t: i64) ?i64 {
+    fn holdPart(p: *const Player, f: Finger, t: i64) ?i64 {
         const g = p.pageAt(p.at) orelse return null;
         const from = @as(i64, g.hold_from) * 20_000;
-        const held = t - p.down_at - from;
-        return if (!p.holding() or held < 0) null else @divTrunc(held << 16, @max(p.holdUs() - from, 1));
+        const held = t - f.at - from;
+        return if (!f.holding() or held < 0) null else @divTrunc(held << 16, @max(p.holdUs() - from, 1));
     }
-    /// The finger is down on an item that needs a hold.
+    /// A finger is down on an item that needs a hold.
     fn holding(p: *const Player) bool {
-        return p.down and p.axis == .none and p.pressed != null and p.pressed.?.holdable;
+        for (p.fingers) |finger| if (finger) |f| if (f.holding()) return true;
+        return false;
     }
-    pub fn step(p: *Player, t: i64, dt: i64) Did {
-        if (p.count() == 0) return .none;
-        if (!p.down and p.off != 0) {
+    /// A finger is down that does something, or can.
+    pub fn touched(p: *const Player) bool {
+        for (p.fingers) |finger| if (finger) |f| if (!f.spent and !f.rests) return true;
+        return false;
+    }
+    /// The item that a finger held for its time.
+    pub fn step(p: *Player, t: i64, dt: i64) ?Spot {
+        if (p.count() == 0) return null;
+        if (p.axis != .x and p.off != 0) {
             const d: i32 = @intCast(@divTrunc(@as(i64, p.off) * @min(dt, 50_000), 60_000));
             p.off -= if (d == 0) std.math.sign(p.off) else d;
             p.dirty = true;
@@ -354,13 +414,20 @@ pub const Player = struct {
         if (off != p.blink_off) p.dirty = true;
         p.blink_off = off;
         if (p.moving()) p.dirty = true;
-        if (p.holding() and t - p.down_at >= p.holdUs()) {
-            const spot = p.pressed.?.spot;
-            p.pressed = null;
+        for (&p.fingers, 0..) |*finger, n| if (finger.*) |*f| {
+            if (f.holding()) {
+                if (t - f.at < p.holdUs()) continue;
+                const spot = f.key.?.spot;
+                f.key = null;
+                p.dirty = true;
+                return spot;
+            }
+            if (f.rests or f.spent or t - f.at < rest_us or (p.axis != .none and p.lead == n)) continue;
+            f.rests = true;
+            f.key = null;
             p.dirty = true;
-            return .{ .hold = spot };
-        }
-        return .none;
+        };
+        return null;
     }
     fn blinkOff(p: *const Player, t: i64) bool {
         const g = p.pageAt(p.at) orelse return false;
@@ -373,7 +440,7 @@ pub const Player = struct {
         return p.sliding() or p.holding() or (p.live and p.hasLap());
     }
     fn sliding(p: *Player) bool {
-        return (!p.down and p.off != 0) or p.scroll().moving();
+        return (p.axis != .x and p.off != 0) or p.scroll().moving();
     }
     fn hasLap(p: *const Player) bool {
         const g = p.pageAt(p.at) orelse return false;
@@ -387,7 +454,7 @@ pub const Player = struct {
     }
     /// A person uses it. A blink or a lap is no use.
     pub fn busy(p: *Player) bool {
-        return p.down or p.sliding();
+        return p.touched() or p.sliding();
     }
 
     /// Draws one face that a swipe or a scroll can need soon. True if there can be more.
@@ -431,6 +498,10 @@ pub const Player = struct {
         if (n > 1 and g.bar >= 7) for (0..n) |i|
             look.draw(out, .page_dot, W - 10 - @as(i32, @intCast(n - i)) * 14, top + @divTrunc(@as(i32, g.bar) - 6, 2), if (i == shown) look.white else look.off_dot);
     }
+    fn fingerOn(p: *const Player, i: wire.Item) ?Finger {
+        for (p.fingers) |finger| if (finger) |f| if (f.key) |k| if (i.touch == k.spot.touch and i.x == k.x and i.y == k.y) return f;
+        return null;
+    }
     fn drawPage(p: *Player, out: Screen, number: usize, x: i32, t: i64) void {
         const g = p.pageAt(number) orelse return;
         const view = viewHeight(g);
@@ -447,16 +518,16 @@ pub const Player = struct {
                 continue;
             }
             if (cx >= W or cx + size[0] <= 0 or cy >= view or cy + size[1] <= 0) continue;
-            const mine = if (p.pressed) |k| number == p.at and i.touch == k.spot.touch and i.x == k.x and i.y == k.y else false;
+            const mine = if (number == p.at) p.fingerOn(i) else null;
             const blink = i.alt != 0 and if (i.motion.held) i.touch == p.sticks.lit else p.live and i.motion.blink and p.blink_off;
             // The ring of a hold comes before the one that goes round.
-            const hold = if (mine) p.holdPart(t) else null;
+            const hold = if (mine) |f| p.holdPart(f, t) else null;
             const lap_us = @as(i64, @max(g.lap, 1)) * 20_000;
             const part = hold orelse if (p.live and i.motion.lap) @divTrunc(@mod(t - (p.laps[i.ring] orelse t), lap_us) << 16, lap_us) else null;
             const picture = p.faces.get(p.store, if (blink) i.alt else if (part != null and i.track != 0) i.track else i.face) orelse continue;
             blit(out, picture, cx, cy, view);
             if (part) |to| if (p.faces.get(p.store, i.alt)) |alt| reveal(out, alt, cx, cy, view, to);
-            if (mine and hold == null) ring(out, cx, cy, picture.w, picture.h, view);
+            if (mine != null and hold == null) ring(out, cx, cy, picture.w, picture.h, view);
         }
     }
 };
@@ -582,21 +653,23 @@ const Rig = struct {
         r.p.show(r.put(wire.make.book(&b, turn, open, 0, .{}, pages)), 0);
     }
     fn swipe(r: Rig, from: i32, to: i32, t: i64) void {
-        _ = r.p.touch(true, from, 100, t);
+        r.p.touch(.{ .{ from, 100 }, null }, t);
         var i: i32 = 1;
-        while (i <= 5) : (i += 1) _ = r.p.touch(true, from + @divTrunc((to - from) * i, 5), 102, t + i * 12_000);
-        _ = r.p.touch(false, to, 102, t + 65_000);
+        while (i <= 5) : (i += 1) r.p.touch(.{ .{ from + @divTrunc((to - from) * i, 5), 102 }, null }, t + i * 12_000);
+        _ = r.up(t + 65_000);
         r.settle(t + 65_000);
     }
     fn settle(r: Rig, t: i64) void {
         for (0..200) |n| _ = r.p.step(t + @as(i64, @intCast(n)) * 14_000, 14_000);
     }
+    /// The fingers lift. Gives the item of a tap.
+    fn up(r: Rig, t: i64) ?Spot {
+        r.p.touch(.{ null, null }, t);
+        return r.p.tapped();
+    }
     fn tap(r: Rig, x: i32, y: i32) !u8 {
-        _ = r.p.touch(true, x, y, 0);
-        return switch (r.p.touch(false, x, y, 50_000)) {
-            .tap => |s| s.touch,
-            else => 0,
-        };
+        r.p.touch(.{ .{ x, y }, null }, 0);
+        return if (r.up(50_000)) |s| s.touch else 0;
     }
 };
 var screen: [W * H]u16 = undefined;
@@ -617,10 +690,10 @@ test "a short slow swipe goes back, and one page stays" {
     const r = try Rig.init();
     defer r.deinit();
     r.show(0, 0, &.{ r.page(1, 3, .{}), r.page(2, 2, .{}) });
-    _ = r.p.touch(true, 100, 100, 0);
-    _ = r.p.touch(true, 80, 100, 500_000);
-    _ = r.p.touch(true, 60, 100, 1_000_000);
-    _ = r.p.touch(false, 60, 100, 2_000_000);
+    r.p.touch(.{ .{ 100, 100 }, null }, 0);
+    r.p.touch(.{ .{ 80, 100 }, null }, 500_000);
+    r.p.touch(.{ .{ 60, 100 }, null }, 1_000_000);
+    _ = r.up(2_000_000);
     try testing.expectEqual(0, r.p.at);
     r.show(1, 0, &.{r.page(1, 3, .{})});
     r.swipe(200, 20, 0);
@@ -643,10 +716,10 @@ test "a tap gives the item under the finger, also after a scroll" {
     try testing.expectEqual(6, try r.tap(180, 280));
     try testing.expectEqual(0, try r.tap(120, 60)); // the gap between two items
     try testing.expectEqual(0, try r.tap(100, 300)); // the title
-    _ = r.p.touch(true, 100, 250, 0);
-    _ = r.p.touch(true, 105, 200, 20_000);
-    _ = r.p.touch(true, 150, 100, 40_000);
-    try testing.expectEqual(.none, r.p.touch(false, 150, 100, 200_000));
+    r.p.touch(.{ .{ 100, 250 }, null }, 0);
+    r.p.touch(.{ .{ 105, 200 }, null }, 20_000);
+    r.p.touch(.{ .{ 150, 100 }, null }, 40_000);
+    try testing.expectEqual(null, r.up(200_000));
     try testing.expectEqual(100, r.p.scroll().pos);
     try testing.expectEqual(0, r.p.off);
     try testing.expectEqual(7, try r.tap(60, 280));
@@ -657,15 +730,15 @@ test "a hold comes after its time, and a shorter touch is a tap" {
     const page = r.page(1, 2, .{ .holdable = true, .lap = true });
     r.show(0, 0, &.{page});
     try testing.expectEqual(2, try r.tap(180, 60));
-    _ = r.p.touch(true, 180, 60, 0);
-    try testing.expectEqual(.none, r.p.step(990_000, 14_000));
+    r.p.touch(.{ .{ 180, 60 }, null }, 0);
+    try testing.expectEqual(null, r.p.step(990_000, 14_000));
     r.p.draw(&screen, 190_000);
-    try testing.expectEqual(null, r.p.holdPart(190_000)); // a tap shows no ring
+    try testing.expectEqual(null, r.p.holdPart(r.p.fingers[0].?, 190_000)); // a tap shows no ring
     r.p.draw(&screen, 600_000); // the ring starts at 0.2 s
     try testing.expectEqual(0xffff, screen[40 * W + 236]); // the ring of the hold is at its half
     try testing.expectEqual(0x1111, screen[60 * W + 123]);
-    try testing.expectEqual(Did{ .hold = .{ .page = page, .touch = 2 } }, r.p.step(1_000_000, 14_000));
-    try testing.expectEqual(.none, r.p.touch(false, 180, 60, 1_200_000));
+    try testing.expectEqual(Spot{ .page = page, .touch = 2 }, r.p.step(1_000_000, 14_000));
+    try testing.expectEqual(null, r.up(1_200_000));
 }
 test "a page scrolls to its top by itself, until the person scrolls it" {
     const r = try Rig.init();
@@ -685,9 +758,9 @@ test "a page scrolls to its top by itself, until the person scrolls it" {
     try testing.expectEqual(0, r.p.scroll().pos);
     show(r, 0, 900);
     try testing.expectEqual(600 - (H - 26), r.p.scroll().pos); // not past the end
-    _ = r.p.touch(true, 100, 100, 0);
-    _ = r.p.touch(true, 100, 150, 20_000);
-    _ = r.p.touch(false, 100, 150, 200_000);
+    r.p.touch(.{ .{ 100, 100 }, null }, 0);
+    r.p.touch(.{ .{ 100, 150 }, null }, 20_000);
+    _ = r.up(200_000);
     const at = r.p.scroll().pos;
     show(r, 0, 73);
     try testing.expectEqual(at, r.p.scroll().pos);
@@ -779,22 +852,105 @@ test "a finger that is down keeps its item when the book changes" {
     defer r.deinit();
     const first = r.page(1, 2, .{});
     r.show(0, 0, &.{first});
-    _ = r.p.touch(true, 60, 60, 0);
+    r.p.touch(.{ .{ 60, 60 }, null }, 0);
     r.show(0, 0, &.{r.page(1, 2, .{ .lap = true })});
-    try testing.expectEqual(Did{ .tap = .{ .page = first, .touch = 1 } }, r.p.touch(false, 60, 60, 60_000));
-    _ = r.p.touch(true, 60, 180, 100_000);
+    try testing.expectEqual(Spot{ .page = first, .touch = 1 }, r.up(60_000));
+    r.p.touch(.{ .{ 60, 180 }, null }, 100_000);
     r.show(0, 0, &.{r.page(1, 1, .{})}); // the item is gone
-    try testing.expectEqual(.none, r.p.touch(false, 60, 180, 160_000));
+    try testing.expectEqual(null, r.up(160_000));
 }
 test "a finger that is down when another page opens does nothing on it" {
     const r = try Rig.init();
     defer r.deinit();
     r.show(0, 0, &.{r.page(1, 2, .{})});
-    _ = r.p.touch(true, 60, 60, 0);
+    r.p.touch(.{ .{ 60, 60 }, null }, 0);
     r.show(1, 0, &.{r.page(2, 2, .{})});
-    _ = r.p.touch(true, 61, 60, 20_000);
-    try testing.expectEqual(.none, r.p.touch(false, 61, 60, 40_000));
+    r.p.touch(.{ .{ 61, 60 }, null }, 20_000);
+    try testing.expectEqual(null, r.up(40_000));
     try testing.expectEqual(1, try r.tap(60, 60));
+}
+test "two thumbs that overlap press both keys, in the order in which they came down" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{r.page(1, 2, .{})});
+    const one: [2]i32 = .{ 60, 60 };
+    const two: [2]i32 = .{ 180, 180 };
+    for ([_]Fingers{ .{ null, two }, .{ one, null }, .{ null, null } }) |next| { // who lifts first, or both at once
+        r.p.touch(.{ one, null }, 0);
+        r.p.touch(.{ one, two }, 50_000);
+        try testing.expectEqual(null, r.p.tapped());
+        r.p.touch(next, 90_000);
+        r.p.touch(.{ null, null }, 120_000);
+        try testing.expectEqual(1, r.p.tapped().?.touch);
+        try testing.expectEqual(4, r.p.tapped().?.touch);
+        try testing.expectEqual(null, r.p.tapped());
+    }
+    r.p.touch(.{ one, two }, 200_000); // each finger has its line
+    r.p.draw(&screen, 200_000);
+    try testing.expectEqual(ring_color, screen[3 * W + 60]);
+    try testing.expectEqual(ring_color, screen[123 * W + 180]);
+}
+test "a second finger during a scroll or a swipe does nothing, and two fingers that scroll press nothing" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{ r.page(1, 5, .{}), r.page(2, 1, .{}) });
+    r.p.touch(.{ .{ 60, 280 }, null }, 0);
+    r.p.touch(.{ .{ 60, 260 }, null }, 20_000);
+    r.p.touch(.{ .{ 60, 220 }, .{ 180, 60 } }, 40_000);
+    r.p.touch(.{ .{ 60, 200 }, null }, 60_000);
+    try testing.expectEqual(null, r.p.tapped());
+    try testing.expectEqual(60, r.p.scroll().pos);
+    try testing.expectEqual(null, r.up(300_000));
+    r.p.touch(.{ .{ 60, 200 }, null }, 1_000_000);
+    r.p.touch(.{ .{ 60, 200 }, .{ 180, 210 } }, 1_010_000);
+    r.p.touch(.{ .{ 60, 185 }, .{ 180, 196 } }, 1_030_000);
+    r.p.touch(.{ .{ 60, 165 }, .{ 180, 176 } }, 1_050_000);
+    try testing.expectEqual(80, r.p.scroll().pos);
+    try testing.expectEqual(null, r.up(1_300_000));
+    r.p.touch(.{ .{ 200, 100 }, null }, 2_000_000);
+    r.p.touch(.{ .{ 150, 100 }, .{ 60, 60 } }, 2_020_000);
+    r.p.touch(.{ .{ 60, 100 }, .{ 60, 60 } }, 2_040_000);
+    r.p.touch(.{ null, .{ 60, 60 } }, 2_060_000);
+    r.settle(2_060_000);
+    try testing.expectEqual(1, r.p.at);
+    try testing.expectEqual(null, r.up(3_000_000));
+}
+test "a thumb that rests does not block the other finger, and presses nothing" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.show(0, 0, &.{r.page(1, 4, .{})});
+    for ([_][2]i32{ .{ 120, 60 }, .{ 60, 60 } }) |thumb| { // between two keys, and on one
+        r.p.touch(.{ thumb, null }, 0);
+        _ = r.p.step(rest_us, 14_000);
+        try testing.expect(!r.p.busy());
+        r.p.touch(.{ thumb, .{ 180, 180 } }, 2_100_000);
+        r.p.touch(.{ thumb, null }, 2_150_000);
+        try testing.expectEqual(4, r.p.tapped().?.touch);
+        r.p.scroll().pos = 0;
+        r.p.touch(.{ thumb, .{ 180, 280 } }, 2_200_000);
+        r.p.touch(.{ thumb, .{ 180, 250 } }, 2_220_000);
+        r.p.touch(.{ thumb, .{ 180, 200 } }, 2_240_000);
+        try testing.expectEqual(50, r.p.scroll().pos);
+        r.p.touch(.{ thumb, null }, 2_500_000);
+        r.p.touch(.{ thumb, .{ 60, 200 } }, 2_600_000); // and again after the scroll
+        r.p.touch(.{ thumb, null }, 2_650_000);
+        try testing.expectEqual(5, r.p.tapped().?.touch);
+        try testing.expectEqual(null, r.up(2_700_000));
+        r.p.scroll().pos = 0;
+    }
+}
+test "a hold goes on while another finger presses a key" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const page = r.page(1, 2, .{ .holdable = true });
+    r.show(0, 0, &.{page});
+    r.p.touch(.{ .{ 60, 60 }, null }, 0);
+    r.p.touch(.{ .{ 60, 60 }, .{ 180, 60 } }, 500_000);
+    r.p.touch(.{ .{ 60, 60 }, null }, 550_000);
+    try testing.expectEqual(2, r.p.tapped().?.touch);
+    try testing.expectEqual(null, r.p.tapped());
+    try testing.expectEqual(Spot{ .page = page, .touch = 1 }, r.p.step(1_000_000, 14_000));
+    try testing.expectEqual(null, r.up(1_100_000));
 }
 test "a trackpad takes the touches on it, but not a swipe along the bottom of more than one page" {
     const r = try Rig.init();
@@ -888,7 +1044,12 @@ test "wrong pages and any touch never write outside" {
         r.show(x.uintLessThan(u8, 2), 0, pages[0..x.intRangeAtMost(usize, 1, 3)]);
         for (0..6) |_| {
             t += x.uintLessThan(u32, 300_000);
-            _ = r.p.touch(x.uintLessThan(u8, 4) != 0, x.uintLessThan(u8, 240), x.uintLessThan(u16, 320), t);
+            var now: Fingers = .{ null, null };
+            for (&now) |*f| if (x.uintLessThan(u8, 4) != 0) {
+                f.* = .{ x.uintLessThan(u8, 240), x.uintLessThan(u16, 320) };
+            };
+            r.p.touch(now, t);
+            while (r.p.tapped()) |_| {}
             _ = r.p.step(t, x.uintLessThan(u32, 60_000));
             _ = r.p.forPad(100, 100);
             r.p.draw(&screen, t);

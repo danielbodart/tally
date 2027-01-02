@@ -83,6 +83,20 @@ The remote is a Harmony Ultimate One, skin 102. A skin is the model number that 
 ### Touch
 
 The kernel driver reports one finger. The program reads both from the chip: 11 bytes at I2C address `0x20`, register `0x15`.
+Only [`touch.zig`](../remote/src/touch.zig) reads the fingers. It gives a list of no, one or two fingers to the pages, the trackpad and the gamepad.
+So a new app with keys gets two fingers without more work.
+
+- The events of the driver start the reading. While a finger is down, the program also reads the chip each 14 ms.
+- A finger keeps its place in the list until it lifts.
+- A finger that wakes the display does nothing until it lifts. The other finger works.
+- If the chip does not answer, the first finger still works, with the data of the driver.
+- The driver gives Star and Home for the first finger. The program finds them for the second one.
+
+On a page with keys:
+
+- Each finger presses its own key. If two thumbs overlap, the key that was pressed first goes first. A key with a hold waits for its own lift.
+- During a scroll or a swipe, another finger does nothing.
+- A finger that stays still for 2 s only holds the remote. It presses no key, and the other finger works.
 
 | Byte | Meaning |
 |---|---|
@@ -96,7 +110,7 @@ The kernel driver reports one finger. The program reads both from the chip: 11 b
 - Do not read register `0x14`. That read clears the interrupt of the kernel driver.
 - One millimetre is about 21 units.
 - A finger rolls when it lands and lifts. A movement of less than 42 units (2 mm) is not a slide.
-- The driver of Linux 6.18 can miss the lift of a finger. After 2 s with no report, the program resets the driver through `inhibited`.
+- The driver of Linux 6.18 can miss the lift of a finger. After 2 s with no report and no finger on the chip, the program resets the driver through `inhibited`.
 
 ### Hard keys
 
@@ -1129,7 +1143,7 @@ mise install
 - The binaries are `tally-remote` and its starter `tally-start`, in `remote/zig-out/bin`. They are static and need no libc. They run on Linux 6.18.
 - `go run ./remote/tools/assets remote/src/assets/look.bin remote/tools/faces.txt` makes the shapes of the remote's own screens and the faces of its tests again.
 - The simulated cases run that binary in `qemu-arm`, with files in place of the devices. They need `qemu-arm` or Nix.
-- They do not simulate the screen driver, the touch chip or the battery. Test these on the remote.
+- They do not simulate the screen driver or the battery. They simulate the data of the touch chip, but not its speed. Test these on the remote.
 - The cases `radio`, `away`, `switch`, `cut` and `pair` use a model of the radio (`internal/radio/airsim`). So they need Go.
 
 To run it from RAM, for a test on a remote where the start from flash is not installed:

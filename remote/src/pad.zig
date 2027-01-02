@@ -6,6 +6,8 @@ const sys = @import("sys.zig");
 const wire = @import("wire.zig");
 const Pointer = wire.Pointer;
 const Edge = @import("player.zig").Edge;
+const touch_ = @import("touch.zig");
+const Fingers = touch_.Fingers;
 
 /// When the newest state goes out: at once after a change, and then three times more. The last message can get
 /// lost, and no other one follows it. While the page shows, it also goes each second: after a longer loss, no button
@@ -43,13 +45,13 @@ pub const Pad = struct {
     taps: u8 = 0,
     holds: u8 = 0, // a finger held still: a right click
     spent: bool = false, // this touch did its click
-    lost_at: i64 = -1_000_000,
     x: u16 = 0,
     y: u16 = 0,
     wheel: u8 = 0,
     pan: u8 = 0,
     edge: Edge = .none, // the strip where the finger came down: it scrolls
     down: bool = false,
+    lead: usize = 0, // the finger that the pointer follows
     moved: bool = false,
     far: u32 = 0, // how far the finger went before it counted as a slide
     down_at: i64 = 0,
@@ -79,16 +81,22 @@ pub const Pad = struct {
     fn changed(p: *Pad) void {
         p.out.changed();
     }
-    /// One report of the sensor, in its own units. True for a tap. A tap of two fingers is a right click,
-    /// and a slide of two fingers scrolls.
-    pub fn touch(p: *Pad, contact: bool, two: bool, x: i32, y: i32, t: i64) bool {
+    /// Where the fingers are now. True for a tap. A tap of two fingers is a right click, and a slide of two fingers
+    /// scrolls.
+    pub fn touch(p: *Pad, now: Fingers, t: i64) bool {
+        const contact = now[0] != null or now[1] != null;
+        const two = now[0] != null and now[1] != null;
+        if (contact and !p.down) p.lead = if (now[0] != null) 0 else 1;
+        const at = now[p.lead] orelse now[1 - p.lead] orelse touch_.Place{ .x = 0, .y = 0 };
+        const x = at.x;
+        const y = at.y;
         if (contact and !p.down) {
             p.down = true;
             p.moved = false;
             p.two = false;
             p.scrolled = false;
             p.far = 0;
-            p.spent = t - p.lost_at < 300_000; // the same finger, found again
+            p.spent = false;
             p.down_at = t;
             p.last = .{ x, y };
         }
@@ -96,7 +104,7 @@ pub const Pad = struct {
             p.two = true;
             p.last = .{ x, y };
         } else if (contact and p.two) {
-            // One finger that is left can be the other one, so its place means nothing.
+            // One finger is left: it lifts soon.
             if (!two) return false;
             const steps = @divTrunc(y - p.last[1], notch);
             if (steps == 0 or @abs(steps) > 6) {
@@ -151,9 +159,8 @@ pub const Pad = struct {
         }
         return false;
     }
-    /// The sensor lost the finger: no tap.
-    pub fn cancel(p: *Pad, t: i64) void {
-        p.lost_at = t;
+    /// The fingers that are down do nothing more.
+    pub fn cancel(p: *Pad) void {
         p.down = false;
     }
     /// A key while the trackpad is open. `value`: 1 down, 0 up.
@@ -209,57 +216,36 @@ pub const Pad = struct {
             else => false,
         };
     }
-    /// Reads from the touch chip if a second finger is there: a status byte, then five bytes for each finger.
-    /// The kernel driver reports the first one only.
-    pub fn second(bus: ?i32) bool {
-        const d = report(bus) orelse return false;
-        return d[0] >> 2 & 3 != 0;
-    }
-    /// What the chip has for one finger: 12 bits for each number, as the kernel driver reads them. `y` counts from
-    /// the lower edge of the screen. Above the screen, it goes on over Star and Home.
-    pub fn place(d: [11]u8, n: usize) ?[2]i32 {
-        if (d[0] >> @intCast(2 * n) & 3 == 0) return null;
-        const f = d[1 + 5 * n ..][0..3];
-        return .{ @as(i32, f[0]) << 4 | (f[2] & 15), @as(i32, f[1]) << 4 | (f[2] >> 4) };
-    }
-    /// Null if the chip does not answer.
-    pub fn report(bus: ?i32) ?[11]u8 {
-        var reg = [1]u8{0x15};
-        var d: [11]u8 = @splat(0);
-        var m = [2]sys.I2c{ .{ .addr = 0x20, .len = 1, .buf = &reg }, .{ .addr = 0x20, .flags = 1, .len = d.len, .buf = &d } };
-        return if (sys.i2c(bus orelse return null, &m)) d else null;
-    }
 };
 
-test "the two fingers of a report" {
-    const d = [11]u8{ 0b0100, 0xff, 0xff, 0xff, 0, 0, 0x12, 0x34, 0x65, 0x11, 0x40 };
-    try std.testing.expectEqual(null, Pad.place(d, 0));
-    try std.testing.expectEqual([2]i32{ 0x125, 0x346 }, Pad.place(d, 1).?);
+/// One finger, or two with the second one somewhere else.
+fn fingers(two: bool, x: i32, y: i32) Fingers {
+    return .{ .{ .x = x, .y = y }, if (two) .{ .x = 50, .y = 50 } else null };
 }
 test "a slide counts from where it starts to move" {
     var p: Pad = .{};
-    _ = p.touch(true, false, 300, 300, 0);
-    _ = p.touch(true, false, 305, 300, 10_000);
+    _ = p.touch(fingers(false, 300, 300), 0);
+    _ = p.touch(fingers(false, 305, 300), 10_000);
     try std.testing.expectEqual(0, p.x);
-    _ = p.touch(true, false, 320, 300, 20_000);
-    _ = p.touch(true, false, 345, 300, 160_000);
+    _ = p.touch(fingers(false, 320, 300), 20_000);
+    _ = p.touch(fingers(false, 345, 300), 160_000);
     try std.testing.expectEqual(0, p.x);
-    _ = p.touch(true, false, 355, 290, 170_000);
+    _ = p.touch(fingers(false, 355, 290), 170_000);
     try std.testing.expectEqual(10, @as(i16, @bitCast(p.x)));
     try std.testing.expectEqual(-10, @as(i16, @bitCast(p.y)));
-    try std.testing.expect(!p.touch(false, false, 355, 290, 180_000));
+    try std.testing.expect(!p.touch(touch_.none, 180_000));
     // The next touch starts somewhere else and moves nothing.
-    _ = p.touch(true, false, 700, 900, 190_000);
+    _ = p.touch(fingers(false, 700, 900), 190_000);
     try std.testing.expectEqual(10, @as(i16, @bitCast(p.x)));
 }
 test "a short still touch is a tap, a long one is not" {
     var p: Pad = .{};
-    _ = p.touch(true, false, 300, 300, 0);
-    _ = p.touch(true, false, 315, 310, 90_000); // the finger rolls
-    try std.testing.expect(p.touch(false, false, 315, 310, 100_000));
+    _ = p.touch(fingers(false, 300, 300), 0);
+    _ = p.touch(fingers(false, 315, 310), 90_000); // the finger rolls
+    try std.testing.expect(p.touch(touch_.none, 100_000));
     try std.testing.expectEqual(0, p.x);
-    _ = p.touch(true, false, 300, 300, 200_000);
-    try std.testing.expect(!p.touch(false, false, 300, 300, 900_000));
+    _ = p.touch(fingers(false, 300, 300), 200_000);
+    try std.testing.expect(!p.touch(touch_.none, 900_000));
     try std.testing.expectEqual(1, p.taps);
 }
 test "keys: buttons, held scroll and close" {
@@ -282,32 +268,28 @@ test "keys: buttons, held scroll and close" {
 }
 test "a finger held still is one right click and no tap" {
     var p: Pad = .{};
-    _ = p.touch(true, false, 300, 300, 0);
+    _ = p.touch(fingers(false, 300, 300), 0);
     try std.testing.expect(!p.step(400_000));
     try std.testing.expect(p.step(500_000));
     try std.testing.expect(!p.step(1_500_000));
-    // The sensor starts again after 2 seconds and finds the same finger.
-    p.cancel(2_000_000);
-    _ = p.touch(true, false, 300, 300, 2_050_000);
-    try std.testing.expect(!p.step(3_000_000));
-    try std.testing.expect(!p.touch(false, false, 300, 300, 3_000_000));
+    try std.testing.expect(!p.touch(touch_.none, 3_000_000));
     try std.testing.expectEqual(1, p.holds);
     try std.testing.expectEqual(0, p.taps);
     // A finger that moved and then rests does not click.
-    _ = p.touch(true, false, 300, 300, 4_000_000);
-    _ = p.touch(true, false, 360, 300, 4_050_000);
+    _ = p.touch(fingers(false, 300, 300), 4_000_000);
+    _ = p.touch(fingers(false, 360, 300), 4_050_000);
     try std.testing.expect(!p.step(5_000_000));
 }
 test "two fingers: a tap is a right click, a slide scrolls, the pointer stays" {
     var p: Pad = .{};
-    _ = p.touch(true, false, 300, 300, 0);
-    _ = p.touch(true, true, 310, 300, 20_000);
-    _ = p.touch(true, false, 600, 500, 80_000); // one finger lifts first
-    try std.testing.expect(p.touch(false, false, 600, 500, 100_000));
+    _ = p.touch(fingers(false, 300, 300), 0);
+    _ = p.touch(fingers(true, 310, 300), 20_000);
+    _ = p.touch(.{ null, .{ .x = 50, .y = 50 } }, 80_000); // one finger lifts first
+    try std.testing.expect(p.touch(touch_.none, 100_000));
     try std.testing.expectEqual(1, p.holds);
-    _ = p.touch(true, true, 300, 300, 200_000);
-    _ = p.touch(true, true, 300, 420, 250_000);
-    try std.testing.expect(!p.touch(false, false, 300, 420, 300_000));
+    _ = p.touch(fingers(true, 300, 300), 200_000);
+    _ = p.touch(fingers(true, 300, 420), 250_000);
+    try std.testing.expect(!p.touch(touch_.none, 300_000));
     try std.testing.expectEqual(2, p.wheel);
     try std.testing.expectEqual(1, p.holds);
     try std.testing.expectEqual(0, p.taps);
@@ -357,20 +339,20 @@ test "the state goes each second while the page shows" {
 }
 test "a slide on a strip scrolls, and the pointer stays" {
     var p: Pad = .{ .edge = .right };
-    _ = p.touch(true, false, 760, 300, 0);
-    _ = p.touch(true, false, 750, 330, 20_000); // the finger rolls
+    _ = p.touch(fingers(false, 760, 300), 0);
+    _ = p.touch(fingers(false, 750, 330), 20_000); // the finger rolls
     try std.testing.expectEqual(0, p.wheel);
-    _ = p.touch(true, false, 700, 410, 40_000);
-    _ = p.touch(true, false, 600, 460, 60_000); // it leaves the strip, and scrolls on
+    _ = p.touch(fingers(false, 700, 410), 40_000);
+    _ = p.touch(fingers(false, 600, 460), 60_000); // it leaves the strip, and scrolls on
     try std.testing.expectEqual(3, @as(i8, @bitCast(p.wheel)));
     try std.testing.expect(!p.step(900_000)); // no right click
-    try std.testing.expect(!p.touch(false, false, 600, 460, 950_000));
+    try std.testing.expect(!p.touch(touch_.none, 950_000));
     p.edge = .bottom;
-    _ = p.touch(true, false, 300, 760, 1_000_000);
-    _ = p.touch(true, false, 410, 760, 1_050_000);
+    _ = p.touch(fingers(false, 300, 760), 1_000_000);
+    _ = p.touch(fingers(false, 410, 760), 1_050_000);
     try std.testing.expectEqual(-2, @as(i8, @bitCast(p.pan)));
-    try std.testing.expect(!p.touch(false, false, 410, 760, 1_100_000));
-    _ = p.touch(true, false, 300, 760, 2_000_000);
-    try std.testing.expect(p.touch(false, false, 300, 760, 2_050_000)); // a tap is a click there too
+    try std.testing.expect(!p.touch(touch_.none, 1_100_000));
+    _ = p.touch(fingers(false, 300, 760), 2_000_000);
+    try std.testing.expect(p.touch(touch_.none, 2_050_000)); // a tap is a click there too
     try std.testing.expect(p.x == 0 and p.y == 0 and p.wheel == 3);
 }

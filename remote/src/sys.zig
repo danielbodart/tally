@@ -16,6 +16,11 @@ pub fn read(fd: i32, buf: []u8) ?usize {
     const rc = linux.syscall3(.read, @intCast(fd), @intFromPtr(buf.ptr), buf.len);
     return if (failed(rc)) null else rc;
 }
+/// Reads from the start of a file.
+pub fn readStart(fd: i32, buf: []u8) ?usize {
+    const rc = linux.pread(fd, buf.ptr, buf.len, 0);
+    return if (failed(rc)) null else rc;
+}
 pub fn close(fd: i32) void {
     _ = linux.syscall1(.close, @intCast(fd));
 }

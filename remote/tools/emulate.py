@@ -69,7 +69,7 @@ class Tally(threading.Thread):
         self.port, self.peer = self.sock.getsockname()[1], None
         self.session, self.gen, self.book, self.next = 7, 0, None, 1
         self.known, self.sessions, self.hello = None, [], None
-        self.events, self.pointers, self.tilts, self.buzzes = [], [], [], 0
+        self.events, self.pointers, self.tilts, self.seconds, self.buzzes = [], [], [], [], 0
         self.muted, self.acks, self.closed = False, True, False
         self.file, self.size, self.asked = b"", 0, 0  # of an update
         self.secure = secure.Secure(KEY)
@@ -181,7 +181,8 @@ class Tally(threading.Thread):
         elif kind == 4:
             self.pointers.append(struct.unpack("<HBBBHHbbH", d))  # seq, buttons, taps, holds, x, y, wheel, pan, millis
         elif kind == 5:
-            seq, held, one, _, g, _ = struct.unpack("<BHHHIH", d)
+            seq, held, one, two, g, _ = struct.unpack("<BHHHIH", d)
+            self.seconds.append(two)
             right, up, out = [((g >> 10 * i & 1023 ^ 512) - 512) * 4 for i in range(3)]
             self.tilts.append((seq, held, one, right, up, out))
 
@@ -269,7 +270,7 @@ def free():
 
 
 class Remote:
-    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None, key_file="remote.key", starter=False, air=None):
+    def __init__(self, qemu, folder, out, name, news, peer, battery=False, idle=30000, event="key", limit=50000, key=None, key_file="remote.key", starter=False, air=None, chip=True):
         self.folder, self.out, self.name, self.news, self.log, self.at = folder, out, name, news, "", 0
         path = lambda n: os.path.join(folder, n)
         open(path("fb"), "wb").write(bytes(240 * 320 * 2 * 3))
@@ -277,15 +278,17 @@ class Remote:
         self.key_file = path(key_file)
         if key:
             open(self.key_file, "wb").write(key)
-        chip = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/"
-        self.source = path("root/" + chip + "powersource")
-        for f, v in {chip + "powersource": "battery" if battery else "usb", chip + "vbat": "4.05 0x0290", "sys/power/state": "", "dev/drv2605": "",
+        power = "sys/bus/i2c/devices/1-0048/tps6507x-juniper/"
+        self.source = path("root/" + power + "powersource")
+        for f, v in {power + "powersource": "battery" if battery else "usb", power + "vbat": "4.05 0x0290", "sys/power/state": "", "dev/drv2605": "",
                      "sys/bus/i2c/devices/1-0019/xyz": "160 364 -1000", "sys/bus/i2c/devices/1-0019/data_rate": "", "proc/uptime": "11563.37 52477.74",
                      "proc/meminfo": "MemTotal: 61000 kB\nMemAvailable: 44032 kB", "mnt/data/x": "",
                      "sys/class/backlight/ap3156_backlight/brightness": "", "sys/class/leds/tps6507x:white/brightness": "", "sys/class/input/event2/device/inhibited": "",
                      "sys/bus/i2c/devices/1-0034/time": "1000", "sys/bus/i2c/devices/1-0034/wakeup_event": event}.items():
             os.makedirs(os.path.dirname(path("root/" + f)), exist_ok=True)
             open(path("root/" + f), "w").write(v + ("\n" if v else ""))
+        self.chip, self.places = path("root/touch-chip") if chip else None, [None, None]
+        self.place(0, None)
         self.pipes, self.code = [], 0
         os.makedirs(path("root/dev/input"))
         for n in ("keys", "touch", "root/dev/input/event1"):
@@ -364,13 +367,34 @@ class Remote:
         time.sleep(seconds)
         self.send(0, (1, code, 0))
 
+    def place(self, n, at):
+        """What the touch chip tells of finger n: a place on the sensor, or None."""
+        self.places[n] = at
+        if not self.chip:
+            return
+        d = bytearray(11)
+        for k, p in enumerate(self.places):
+            if p:
+                x, y = p[0], 1009 - p[1]  # from the lower edge
+                d[0] |= 1 << 2 * k
+                d[1 + 5 * k:4 + 5 * k] = x >> 4, y >> 4, (y & 15) << 4 | x & 15
+        fd = os.open(self.chip, os.O_WRONLY | os.O_CREAT)
+        os.write(fd, d)  # at once, so that no reading has a part of it
+        os.close(fd)
+
+    def second(self, x, y):
+        """The second finger: the kernel driver says nothing of it."""
+        self.place(1, (x * 783 // 240 + 2, y * 1010 // 320 + 2))
+
     def raw(self, x, y, *more):
+        self.place(0, (x, y))
         self.send(1, (3, 0, x), (3, 1, y), *more)
 
     def finger(self, x, y, new=False):
         self.raw(x * 783 // 240 + 2, y * 1010 // 320 + 2, *([(3, 24, 50)] if new else []))
 
     def lift(self):
+        self.place(0, None)
         self.send(1, (3, 24, 0))
 
     def tap(self, x, y, seconds=0.03):
@@ -608,10 +632,7 @@ def in_view(t, r):
 
 def keyboard(t, r):
     """A page with 26 small keys, which scrolls."""
-    b = t.blocks
-    letters = [(f"key-{chr(65 + n)}", n % 4 * 60 + 2, n // 4 * 60 + 2, n + 1, 0, None) for n in range(26)]
-    t.show(b.book([b.page(5, "title-keyboard", letters, 420)], [(EXIT, SHORT, 0, 0, 0, 0)]))
-    r.wait(t.shown)
+    letters(t, r)
     r.shot()
     r.tap(210, 90)
     r.slide((100, 280), (100, 40), 12)
@@ -620,6 +641,92 @@ def keyboard(t, r):
     time.sleep(0.8)
     r.tap(90, 270)  # Z
     r.wait(lambda: [e[2] for e in t.touches()] == [8, 26])
+
+
+KEY_A, KEY_F, KEY_K = (30, 30), (90, 90), (150, 150)  # of the page of letters()
+
+
+def letters(t, r):
+    b = t.blocks
+    items = [(f"key-{chr(65 + n)}", n % 4 * 60 + 2, n // 4 * 60 + 2, n + 1, 0, None) for n in range(26)]
+    t.show(b.book([b.page(5, "title-keyboard", items, 420)], [(EXIT, SHORT, 0, 0, 0, 0), (STAR, SHORT, 0, 0, 0, 0)]))
+    r.wait(t.shown)
+
+
+def pressed(t):
+    return "".join(chr(64 + e[2]) for e in t.touches())
+
+
+def rollover(t, r):
+    """Two thumbs that overlap: no letter gets lost, and they come in the order in which the thumbs came down."""
+    letters(t, r)
+    for _ in range(5):
+        r.finger(*KEY_A, True)
+        time.sleep(0.05)
+        r.second(*KEY_F)
+        time.sleep(0.05)
+        r.lift()
+        time.sleep(0.05)
+        r.finger(*KEY_K, True)
+        time.sleep(0.05)
+        r.place(1, None)
+        time.sleep(0.05)
+        r.lift()
+        time.sleep(0.05)
+    r.wait(lambda: pressed(t) == "AFK" * 5)
+
+
+def thumb(t, r):
+    """A thumb that rests between two keys blocks nothing: the other finger presses, scrolls, and presses Star."""
+    letters(t, r)
+    r.finger(60, 60, True)
+    time.sleep(0.1)
+    for seconds in (0.06, 2.5):  # before and after the program sees that the thumb rests
+        r.second(*KEY_K)
+        time.sleep(0.06)
+        r.place(1, None)
+        time.sleep(seconds)
+    r.wait(lambda: pressed(t) == "KK")
+    for n in range(13):
+        r.second(200, 280 - 10 * n)
+        time.sleep(0.02)
+    r.place(1, None)
+    r.wait("speed:")
+    time.sleep(0.8)
+    r.second(90, 270)  # Z
+    time.sleep(0.06)
+    r.place(1, None)
+    r.wait(lambda: pressed(t) == "KKZ")
+    r.place(1, (100, -80))
+    time.sleep(0.06)
+    r.place(1, None)
+    r.wait(lambda: t.keys() == [(PRESS, STAR)])
+    r.lift()
+    time.sleep(0.2)
+    assert pressed(t) == "KKZ" and "cancelled" not in r.log
+
+
+def second_scroll(t, r):
+    """A second finger during a scroll presses nothing, and the scroll goes on. The same page works after that."""
+    letters(t, r)
+    r.finger(100, 280, True)
+    for n in range(1, 13):
+        time.sleep(0.02)
+        r.finger(100, 280 - 10 * n)
+        if n == 4:
+            r.second(*KEY_A)
+        if n == 9:
+            r.place(1, None)
+    r.second(*KEY_F)
+    time.sleep(0.06)
+    r.lift()
+    time.sleep(0.06)
+    r.place(1, None)
+    r.wait("speed:")
+    time.sleep(0.8)
+    assert not t.touches(), t.touches()
+    r.tap(90, 270)  # Z: the page is at its end
+    r.wait(lambda: pressed(t) == "Z")
 
 
 def pad(t, r):
@@ -656,9 +763,26 @@ def pad(t, r):
     r.finger(120, 120, True)  # a rest is a right click
     r.wait(lambda: moved(3) == 1)
     r.lift()
+    r.finger(60, 60, True)
+    r.second(160, 60)
+    time.sleep(0.1)
+    for n in range(1, 11):  # two fingers that slide down 10 px each time
+        r.second(160, 60 + 10 * n)
+        r.finger(60, 60 + 10 * n)
+        time.sleep(0.02)
+    r.lift()
+    r.place(1, None)
+    r.wait(lambda: t.pointers[-1][6] >= 5)
+    time.sleep(0.1)
+    r.finger(60, 60, True)  # and a tap of two is a right click
+    r.second(160, 60)
+    time.sleep(0.1)
+    r.place(1, None)
+    r.lift()
+    r.wait(lambda: moved(3) == 2)
     r.key(EXIT)
     r.wait(lambda: t.keys() == [(PRESS, EXIT)])
-    assert not t.touches()
+    assert not t.touches() and t.pointers[-1][4:6] == at, "the pointer moved"
 
 
 def gamepad(t, r):
@@ -680,6 +804,15 @@ def gamepad(t, r):
     r.wait(lambda: t.tilts[-1][1] == 2)
     r.finger(120, 120, True)
     r.wait(lambda: t.tilts[-1][2] & 255 in (120, 121, 122) and t.tilts[-1][2] >> 8 in (59, 60, 61))
+    r.second(200, 20)
+    r.wait(lambda: t.seconds[-1] & 255 in (200, 201, 202))
+    r.place(0, None)  # the driver says nothing of this lift
+    r.wait(lambda: t.tilts[-1][2] == 0 and t.seconds[-1])
+    r.place(1, None)
+    r.wait(lambda: not t.seconds[-1])
+    r.lift()
+    r.finger(120, 120, True)
+    r.wait(lambda: t.tilts[-1][2])
     before = r.shot("middle")
     t.send(0x85, struct.pack("<bbbbB", 0, 0, 127, -127, 7))
     r.wait(lambda: r.shot("moved") != before)
@@ -1001,7 +1134,7 @@ def sim(_, r):
 
 
 def rest(t, r):
-    """After a finger that was cancelled, the next touch works."""
+    """The touch chip does not answer. After a finger that was cancelled, the next touch works."""
     started(t, r)
     r.finger(120, 60, True)  # between two items: the sensor says nothing more, and the program resets it
     r.wait("touch: no signal for 2 s")
@@ -1158,9 +1291,9 @@ SHORT_IDLE = {"idle": 2000}
 ON_BATTERY = {**SHORT_IDLE, "battery": True}
 KNOWN = b"TRK2" + KEY
 CASES = {first: {}, paired: {}, known: {"key": KNOWN}, unsaved: {"key_file": "no/remote.key"}, stranger: {"key": b"TRK2" + bytes(32)},
-         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, in_view: {}, keyboard: {}, pad: {}, gamepad: {}, gamepad_dark: SHORT_IDLE, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
+         alone: {}, change: {}, tap: {}, hold: {}, swipe: {}, scroll: {}, in_view: {}, keyboard: {}, rollover: {}, thumb: {}, second_scroll: {}, pad: {}, gamepad: {}, gamepad_dark: SHORT_IDLE, keys: {}, infrared: {}, unanswered: {}, gone: {}, restart: {},
          info: {}, find: SHORT_IDLE, wake: SHORT_IDLE, stay: {"idle": 1000}, lift: SHORT_IDLE, sleep: ON_BATTERY, usb: SHORT_IDLE, alarm: {**ON_BATTERY, "event": "alarm"}, glitch: SHORT_IDLE,
-         rest: {}, update: {"idle": 5000, "starter": True}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
+         rest: {"chip": False}, update: {"idle": 5000, "starter": True}, radio: {"idle": 6000, "air": {"loss": 0.05, "repeat": 0.05, "relink": "400ms"}, "key": KNOWN},
          switch: {"air": {"cable": True, "off": True, "loss": 0.02}}, cut: {"air": {"cable": True, "cut": True}}, pair: {"air": {"tool": True, "off": True, "hub": 1, "loss": 0.02}}, crash: {"limit": -2000}, signal: {}}
 
 

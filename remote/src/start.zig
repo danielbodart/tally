@@ -17,7 +17,7 @@ const Motor = @import("motor.zig").Motor;
 const power_ = @import("power.zig");
 const Power = power_.Power;
 const screen = @import("screen.zig");
-const Pad = @import("pad.zig").Pad;
+const touch = @import("touch.zig");
 comptime {
     _ = @import("kuser.zig");
 }
@@ -192,7 +192,7 @@ fn askChip() void {
     const bus = power.open("/dev/i2c-1", 2) orelse return;
     defer sys.close(bus);
     chip = for (0..5) |_| {
-        if (Pad.report(bus) != null) break true;
+        if (touch.ask(bus) != null) break true;
         sys.poll(&.{}, 20);
     } else false;
 }
