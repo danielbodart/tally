@@ -20,7 +20,7 @@ import (
 
 // Usage is the usage text of `tally sim`.
 const Usage = `usage:
-  tally sim --config FILE [--speed N] [--deep DURATION] [--no-deck] [--mouse]
+  tally sim --config FILE [--speed N] [--deep DURATION] [--no-deck] [--virtual-inputs]
             [--program FILE]
       run the deck with a simulated play room in place of the Denon,
       the CEC bus and the IR unit. --speed N makes each delay N times
@@ -28,7 +28,7 @@ const Usage = `usage:
       of the Sky puck (default 330s). The surfaces of the config, such
       as a remote, start too. No Stream Deck is necessary; --no-deck
       does not look for one. The trackpad, the keyboard and the gamepad
-      of a remote only write the log; with --mouse they work on this
+      of a remote only write the log; with --virtual-inputs they work on this
       computer. --program is the program for a Harmony remote: a remote
       with another one gets it. Type help on stdin for the room commands.`
 
@@ -78,9 +78,6 @@ func Main(version string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	system := func(log func(string)) cli.System {
 		d := room.Drivers()
 		d.HID = hid.LogOnly()
-		if o.mouse {
-			d.HID = hid.Uinput()
-		}
 		sys := app.With(log, d)
 		sys.Surfaces = true
 		sys.RemoteProgram = program
@@ -89,8 +86,11 @@ func Main(version string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		}
 		return sys
 	}
-	return cli.Main(version, system,
-		[]string{"run", "--config", o.config}, stdout, out)
+	run := []string{"run", "--config", o.config}
+	if o.virtualInputs {
+		run = append(run, "--virtual-inputs")
+	}
+	return cli.Main(version, system, run, stdout, out)
 }
 
 // controls reads room commands from in, one a line, until it ends.
@@ -124,7 +124,8 @@ type options struct {
 	deep   time.Duration
 	help   bool
 	noDeck bool
-	mouse  bool
+	// virtualInputs is the same flag of the daemon.
+	virtualInputs bool
 	// program is a file with the program for a remote, or "".
 	program string
 }
@@ -141,8 +142,8 @@ func parseArgs(args []string) (options, error) {
 			o.noDeck = true
 			continue
 		}
-		if a == "--mouse" {
-			o.mouse = true
+		if a == "--virtual-inputs" {
+			o.virtualInputs = true
 			continue
 		}
 		if !strings.HasPrefix(a, "--") {

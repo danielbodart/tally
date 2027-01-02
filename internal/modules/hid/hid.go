@@ -81,7 +81,7 @@ func (m *mod) Provides() module.Provides {
 		app(Keyboard, core.Caps{Touch: true}, OpenKeyboard),
 		{Name: Gamepad, Needs: core.Caps{Touch: true, Tilt: true}, Open: func(h module.Host, show func(view.Book)) (module.Session, error) {
 			if m.o.Gamepad == nil {
-				return nil, errors.New("this tally has no gamepad")
+				return nil, errNone
 			}
 			p, err := m.o.Gamepad(h.Log)
 			if err != nil {
@@ -106,7 +106,7 @@ func (m *mod) open(log func(string)) error {
 		return nil
 	}
 	if m.o.Open == nil {
-		return errors.New("this tally moves no pointer and types no keys")
+		return errNone
 	}
 	t, err := m.o.Open(log)
 	if err != nil {
@@ -115,6 +115,8 @@ func (m *mod) open(log func(string)) error {
 	m.target = t
 	return nil
 }
+
+var errNone = errors.New("the virtual mouse, keyboard and gamepad are off: start tally with --virtual-inputs")
 
 // LogOnly gives a target that only writes the log.
 func LogOnly() Options {

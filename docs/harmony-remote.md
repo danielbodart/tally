@@ -36,7 +36,7 @@ The start from flash is installed on this remote, and one restart tested it. An 
 ### What is only planned
 
 - The remote on the real play room. The daemon starts it only with `--surfaces`.
-- A computer for the trackpad, the keyboard and the gamepad. Only `tally sim --mouse` has them, on its own computer.
+  For the trackpad, the keyboard and the gamepad, it also needs `--virtual-inputs`. See [The virtual inputs](#the-virtual-inputs).
 - The radio. The code exists, and works with a simulated radio. No message went over the air yet. See [The radio](#the-radio).
 
 ## Terms
@@ -277,6 +277,16 @@ The top-level field `surfaces` is optional. It is an object from a name to a sur
 - The computer must have the UK keyboard layout.
 - An app also closes when its source is not live any more, and when the remote is silent for 3 s. It then releases all buttons.
 - The volume keys work while an app is open. Power also works, but not in the gamepad.
+
+### The virtual inputs
+
+The flag `--virtual-inputs` makes a mouse, a keyboard and a gamepad on the computer that runs tally (Linux).
+The daemon and `tally sim` both have it. Without it, the apps do not open in the daemon, and `tally sim` only writes the log.
+
+- The user of tally needs write access to `/dev/uinput`.
+- The mouse and the keyboard come with the first app that needs them, and stay until tally stops.
+- The gamepad is there only while its app is open.
+- Another program on the same computer can read them as real devices. For example, Moonlight sends them to the computer that it is connected to. Nobody tested that yet.
 
 ### The gamepad
 
@@ -1156,8 +1166,7 @@ To test the pages with no play-room device, run the simulator:
 go run . sim --config examples/avdeck/layout.json --no-deck
 ```
 
-With `--mouse`, the trackpad, the keyboard and the gamepad work on this computer.
-Your user then needs write access to `/dev/uinput`. See [`simulator.md`](simulator.md).
+With `--virtual-inputs`, the trackpad, the keyboard and the gamepad work on this computer. See [The virtual inputs](#the-virtual-inputs).
 
 The program for the remote also runs in `qemu-arm` with the simulator:
 

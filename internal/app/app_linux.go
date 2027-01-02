@@ -50,7 +50,8 @@ func With(log func(string), d Drivers) cli.System {
 			ir.New(d.IR),
 			hid.New(d.HID),
 		},
-		Decks: surface.HID{},
-		Close: closeBus,
+		Decks:         surface.HID{},
+		VirtualInputs: hid.New(hid.Uinput()),
+		Close:         closeBus,
 	}
 }

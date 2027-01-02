@@ -60,10 +60,11 @@ func wiring(func(string)) cli.System {
 			// The one IR queue of the room and its code library, over
 			// /dev/lirc0: the Sky puck's power and keys.
 			ir.New(ir.LIRC()),
-			// The trackpad and the keyboard of a remote. They have no
-			// computer yet, so they do not open: only tally sim has one.
+			// The trackpad, the keyboard and the gamepad of a remote. They
+			// open only with --virtual-inputs.
 			hid.New(hid.Options{}),
 		},
-		Decks: surface.HID{},
+		Decks:         surface.HID{},
+		VirtualInputs: hid.New(hid.Uinput()),
 	}
 }
