@@ -1,6 +1,6 @@
 #!/bin/sh
 # The one place tally's build is defined, so CI runs the same commands a
-# developer does: ./run <version|check|test|build|release|render|remote|harmony> [args].
+# developer does: ./run <version|check|test|build|release|render|remote|harmony|third-party> [args].
 set -eu
 
 cd "$(dirname "$0")"
@@ -41,6 +41,7 @@ check() {
   modules=$(go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v -x -e github.com/danielbodart/tally -e github.com/godbus/dbus/v5 -e github.com/jfreymuth/pulse -e github.com/flynn/noise -e golang.org/x/crypto -e golang.org/x/sys || true)
   [ -z "$modules" ] || die "modules that the README does not allow: $modules"
   scripts/release-json-test.sh
+  third_party/verify.sh
 }
 
 # The tests, with the race detector. It needs cgo, so a C compiler.
@@ -132,8 +133,10 @@ command=${1:-build}
 [ $# -gt 0 ] && shift
 case $command in
   version|check|test|build|release|render|remote|harmony) "$command" "$@" ;;
+  # The copies from other projects, and with a directory also their archive.
+  third-party) third_party/verify.sh "$@" ;;
   *)
-    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render, remote, harmony" >&2
+    echo "Error: '$command' is not a command. Try: version, check, test, build, release, render, remote, harmony, third-party" >&2
     exit 2
     ;;
 esac

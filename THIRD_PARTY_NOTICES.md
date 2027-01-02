@@ -93,6 +93,7 @@ THE SOFTWARE.
 - Source: <https://github.com/Harmony-NG/harmony-ng>, and for the dongle its firmware, which has the same licence and "Copyright (c) 2026 Harmony-NG".
 - Licence: MIT. The text follows.
 - Changes: written again in Zig and Go.
+- The directory [`third_party/`](third_party/README.md) has copies of the install tools, the kernel parts and the firmware of the dongle. The kernel parts are under the GPL-2.0. They are not in the `tally` binary.
 
 ```text
 MIT License
