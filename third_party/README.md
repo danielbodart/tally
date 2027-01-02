@@ -23,32 +23,32 @@ The files are the originals, with one change:
 
 tally wrote `rebuild.sh`, `make-base.sh`, `prepare.sh`, the `*.sha256` files, `verify.sh` and this text. `GPL-2.0.txt` comes from Linux 6.18.65.
 
-## The archive
+## The firmware of Logitech
 
-Some files are too large for git, or we cannot publish them. They are in an archive on your own computer. tally does not publish this archive.
+An install needs one more file: the firmware 4.15.330 of Logitech. Its licence does not let us share it, so it is not here.
 
-- [`harmony-ng/archive.sha256`](harmony-ng/archive.sha256) lists the public files with their checksums.
-- [`harmony-ng/private.sha256`](harmony-ng/private.sha256) lists the firmware of Logitech. Its licence does not let us share it. **Keep your own copy:** the update service of Logitech stopped in December 2026, as Harmony-NG reports.
+- `./run harmony prepare` downloads it from the server of Logitech. On 2 January 2027 that server still had it.
+- If that fails, it takes the copy in `danielbodart/tally-archive`. That repository is private: use your own copy, with `TALLY_FIRMWARE_COPY=OWNER/REPOSITORY`, or give the file.
+- [`logitech.sha256`](harmony-ng/logitech.sha256) has its checksum. The same file is for the Touch, Ultimate, Ultimate One, Ultimate Home, Elite and 950.
 
-| File | Use | Licence |
+## The ready programs
+
+| File | What it is | Licence |
 |---|---|---|
-| `harmony-remote-base-v4.1.3.tar.gz` | The kernel, the root file system, BusyBox and dropbear, ready to install | GPL-2.0, LGPL-2.1, MIT |
-| `linux-6.18.65.tar.xz`, `busybox-1.36.1.tar.bz2`, `uClibc-ng-1.0.59.tar.xz`, `dropbear-2026.94.tar.bz2` | The sources of that file | GPL-2.0, GPL-2.0, LGPL-2.1, MIT |
-| `armv5-eabi--uclibc--stable-*` | The compilers, from Bootlin | GPL and others |
-| `tinyusb-*`, `nrfx-*`, `CMSIS_5-*` | For a build of the dongle's firmware | MIT, BSD-3-Clause, Apache-2.0 |
-| `harmony-ng-rf-dongle-v0.2.1*` | The firmware of the dongle, and its git history | MIT, and the three above |
-| `harmony-ng-v4.1.3.bundle` | The git history of Harmony-NG | MIT and others |
-| `harmony-remote-v4.1.3.tar.gz`, `stock-remote/` | The release files of Harmony-NG. The rollback to the stock kernel can need the second one | MIT and others, with logos of other companies |
+| `harmony-ng/harmony-remote-base-v4.1.3.tar.gz` | The kernel, the root file system, BusyBox and dropbear, from the release v4.1.3 | GPL-2.0, LGPL-2.1, MIT |
+| `harmony-ng-rf-dongle/harmony-ng-rf-dongle-v0.2.1*` | The firmware of the dongle, as a DFU package and as a hex file | MIT, BSD-3-Clause, Apache-2.0 |
+
+The GPL asks for the sources at the same place. The release [`harmony-sources-v4.1.3`](https://github.com/danielbodart/tally/releases/tag/harmony-sources-v4.1.3) of tally has them. Our patches, drivers and build scripts are in this directory.
 
 ## How to use it
 
-1. Check the copies: `./run third-party`. With an archive: `./run third-party ARCHIVE`.
-2. Make a folder for an install: `third_party/harmony-ng/prepare.sh ARCHIVE DIR`. Then do the [stages](../docs/harmony-remote.md#stages) in that folder.
-3. Go back to the stock kernel: add `--runtime ARCHIVE/stock-remote/harmony-remote-v4.0.0.tar.gz` to `tools/rollback_remote_kernel6.py`.
-4. Build the kernel and the root file system: `third_party/harmony-ng/rebuild.sh ARCHIVE OUT`. This needs Docker, and the internet for the packages of Ubuntu. On 2 January 2027 the result was the same as the release, byte for byte.
-5. Build the firmware of the dongle: `third_party/harmony-ng-rf-dongle/rebuild.sh ARCHIVE OUT`. The result was the same as the release too. To make the DFU package from it, you need `nrfutil`.
+1. Check the copies: `./run third-party`.
+2. Make a folder for an install: `./run harmony prepare DIR`. Then do the [stages](../docs/harmony-remote.md#stages) in that folder.
 
-If you publish `harmony-remote-base-v4.1.3.tar.gz`, publish its sources at the same place. The GPL asks for this.
+An install does not need the next two steps. They need a folder ARCHIVE with the files of [`archive.sha256`](harmony-ng/archive.sha256): the sources, and the compilers from Bootlin.
+
+- Build the kernel and the root file system: `third_party/harmony-ng/rebuild.sh ARCHIVE OUT`. This needs Docker, and the internet for the packages of Ubuntu. On 2 January 2027 the result was the same as the release, byte for byte.
+- Build the firmware of the dongle: `third_party/harmony-ng-rf-dongle/rebuild.sh ARCHIVE OUT`. The result was the same as the release too. To make the DFU package from it, you need `nrfutil`.
 
 ## To change a copy
 

@@ -1,9 +1,11 @@
 04a3361293f489b49bd8671a7cd9dd42025f4ae54bdca49820afc4a57d8eb29e  ./.gitattributes
-7bb4220a634f55ace4956af1b42be54e1073fdde152978331aba4874147e274a  ./README.md
+6d5ff9236268bc7d1065660b90f8cf161498e128244ef641778047d43ce3678a  ./README.md
 cc11a4c08a10f90014ec4ef62d3b2e05380acd408b1b07a98390ce79be03f4d7  ./go.mod
 501382b97c5ec54dd4e9d53f8a9197dd7f210ce9637e145c68c74001d86434ca  ./harmony-ng-rf-dongle/LICENSE
 91ec95fcce19192c176b4b8bee1612e61462683c91c2382cfb750aa53337160b  ./harmony-ng-rf-dongle/Makefile
 f49ad2c77724f6085537bc5c928588e2ec7385a7c3899ad1de56fc3eccb6fdd7  ./harmony-ng-rf-dongle/README.md
+3426a5c720851248fc6ef76e063e41bb7f9d6182fa06f93e4081628de4abc9ae  ./harmony-ng-rf-dongle/harmony-ng-rf-dongle-v0.2.1-dfu.zip
+ff100d1661b11bc155c23a2e827d5fc340c288a4dfa4e613f5e1314428b816fe  ./harmony-ng-rf-dongle/harmony-ng-rf-dongle-v0.2.1.hex
 369239a9ef1cd6a78b1e13019f457a1af8304835bb3c92adf4eb3658fba9a84e  ./harmony-ng-rf-dongle/rebuild.sh
 1e052653e8c0beaee835929ce133d9ff4126c3b0caab4cbaa74e95de7412db23  ./harmony-ng-rf-dongle/src/bond_store.c
 da08a4290821a4434e49688ffa201ff66d4c98c98f7b04771a5d79c9fa405372  ./harmony-ng-rf-dongle/src/bond_store.h
@@ -18,7 +20,7 @@ fc052d55e5a7b9605087e2e8e575242cba0ecc8e03811a464e8d3bb515086432  ./harmony-ng-r
 3cf6c49402ed4df672307e0c5fea3256db4bd7060c2acee34570071c2ff46532  ./harmony-ng-rf-dongle/tests/test_rf_proto.c
 f0dd36c806d34de894f09ea8344d225560256136f46b5185d29683702cfc9e82  ./harmony-ng/LICENSE
 d91a33c9b99340e3e1f7ba48f043a10f6e9719c885ffecaa4fd8108957ecaf72  ./harmony-ng/VERSION
-14bafc9cefe2f94240fff0585436f2db5c956e8920365e588f2d92591b4d9980  ./harmony-ng/archive.sha256
+814e8c4c8be5a24f3b9b506451500f5bdd7a946a6f3fa712f5c06d93e043082d  ./harmony-ng/archive.sha256
 8780e78a1a737e127f25a65f6d95269bffd36158dc261114de7859b490bfc5aa  ./harmony-ng/build/GPL-2.0.txt
 5caece6ab03d96d6d2cd70baf25887abfe3b7a73bd3f719f49ab0dfb35fddf45  ./harmony-ng/build/build_busybox.sh
 c04f89f8e80e750566cd1bab8b80c69d4bb26f9b24501afc0ab257d48f84e975  ./harmony-ng/build/build_kernel6_remote.sh
@@ -52,9 +54,10 @@ e8881221106062ec1a8ef441f243b38ac983de4cc894d3dd581ed0cec3c259c2  ./harmony-ng/b
 0cd081084a44ee49daa0fe02f83b0b859e93f1e46de3c131abe42529433b3d5a  ./harmony-ng/build/kernel6_remote/rcS
 fb57057b80579fdfc37ebb52f9e576a8c0e0c81a5e04c49299ced9d0e410dedb  ./harmony-ng/build/kernel6_remote/usb_gadget.sh
 b374a58c31b09e64b1bcf81b298be67ffd10227535e8958280333ee52d6b89c9  ./harmony-ng/docs/FIRST_INSTALL_REMOTE.md
+9c3641ff02e4c33bd0ba1d1b800939bf370ace0487655d67a4940993054287e5  ./harmony-ng/harmony-remote-base-v4.1.3.tar.gz
+7344a69b0fcb054643af1614a823c388363da0aedc94bed2181a5ab695c4ceda  ./harmony-ng/logitech.sha256
 d5f6a6116f47a72571311f9f4a7ba8ec3937bc08b4e4c85fc14b531984e1341d  ./harmony-ng/make-base.sh
-4df2e00ca43ec59de39c306c4111fd9885772a21414dccc8fdff04054de7378c  ./harmony-ng/prepare.sh
-7344a69b0fcb054643af1614a823c388363da0aedc94bed2181a5ab695c4ceda  ./harmony-ng/private.sha256
+6179ebfde20c92cfe096e8f2e16a284047f5958fe486122fecae887d79555cd4  ./harmony-ng/prepare.sh
 795a44dc427e14f5fb2f5545aecac759c3b686be45bb9b6c5ed8581f12e9ca80  ./harmony-ng/rebuild.sh
 41c5e99b880551feefe088dd4d71aff6795d7906d80c0f0a662e98eb1e2f0b32  ./harmony-ng/reference/harmony_cc2544.c
 ad51e06f78ae44407ff8445cec5d03da831cafe465f7eebc2bcb2828757a67b9  ./harmony-ng/reference/remote_battery.c

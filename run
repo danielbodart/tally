@@ -124,7 +124,14 @@ remote() (
 
 # The program on a real Harmony remote, over SSH (docs/harmony-remote.md):
 # ./run harmony <install|status|rollback|uninstall|restart> [--dry-run].
+# For a remote that still has the system of Logitech, first:
+# ./run harmony prepare DIR [FIRMWARE.hfw2].
 harmony() {
+  if [ "${1:-}" = prepare ]; then
+    shift
+    third_party/harmony-ng/prepare.sh "$@"
+    return
+  fi
   (cd remote && zig build)
   python3 remote/tools/install.py "$@"
 }

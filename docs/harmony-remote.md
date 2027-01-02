@@ -855,7 +855,8 @@ One engine has the deck and the remotes. The one-loop rule of [`architecture.md`
 These steps worked on one Harmony Ultimate One. **They can break a remote.** Use a remote that you can lose.
 
 The tools and the kernel come from Harmony-NG v4.1.3 (commit `ff610c344`). tally has copies of the tools in [`third_party/`](../third_party/README.md).
-The large files are in an archive on your own computer. `third_party/harmony-ng/prepare.sh ARCHIVE DIR` makes a folder with everything. Do the stages in that folder.
+`./run harmony prepare DIR` makes a folder with everything. Do the stages in that folder.
+It needs no other project. It downloads one file, the firmware of Logitech, from Logitech. If that fails, it uses a [private copy](../third_party/README.md#the-firmware-of-logitech).
 The kernel is `6.18.65-harmony`. The Harmony-NG interface is not installed.
 
 ### Rules
@@ -869,7 +870,7 @@ The kernel is `6.18.65-harmony`. The Harmony-NG interface is not installed.
 
 ### Stages
 
-1. Install the last firmware of Logitech, 4.15.330, with `tools/harmony_firmware.py --firmware FILE`. The file is in the private part of the archive.
+1. Install the last firmware of Logitech, 4.15.330, with `python3 tools/harmony_firmware.py flash --target remote --firmware firmware/remote_102_4.15.330.hfw2`.
    The remote restarts and installs it by itself.
 2. Open SSH with `tools/setup_remote.py`. The remote then shows as a USB network adapter with the address `192.168.2.1`.
    The computer needs the address `192.168.2.2` on that adapter.
