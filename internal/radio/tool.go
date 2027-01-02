@@ -534,6 +534,13 @@ func (t *tool) measure() error {
 		}
 		return fmt.Errorf("the remote does not answer over the radio in 60 s (%+v)", t.dongle.Stats())
 	}
+	if t.cable != nil {
+		// The remote also asks over the cable, and bench answers only over the
+		// radio. In the test of a silence it would get no answer, start a new
+		// session, and refuse what the tool sends with the old one.
+		t.cable.Close()
+		t.cable = nil
+	}
 
 	var times []time.Duration
 	for i := range uint16(pings) {

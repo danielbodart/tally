@@ -328,6 +328,9 @@ func (r *Radio) write(b []byte) {
 			a = append(a, r.hub[:]...)
 		} else if b[4] == 3 {
 			copy(a[5:], Serial[:])
+		} else { // what the chip of a Harmony Ultimate One gives for a row that is empty
+			r.remote.give([]byte{0x10, 0xff, 0x8f, 0x83, 0xb5, 3}, 7)
+			break
 		}
 		r.remote.give(a, 20)
 	case len(b) == 7 && b[0] == 0x10 && b[2] == 0x80 && b[3] == 0xd0:

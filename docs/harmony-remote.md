@@ -665,7 +665,7 @@ The code is in `driver/harmonyrf` (the dongle), `internal/radio` (the carrier an
 
 ### What the sources say
 
-**All facts of this part come from the sources, not from a measurement.** Dan's dongle was not here yet.
+**Most facts of this part come from the sources.** [Measured on the remote](#measured-with-the-dongle) has the numbers of the real radio.
 
 | Short name | Source |
 |---|---|
@@ -742,6 +742,7 @@ The code is in `driver/harmonyrf` (the dongle), `internal/radio` (the carrier an
 - To stop the radio, remove `radio` from the config, and connect the cable once.
 - The remote opens `/dev/rfspi` only with this permission and with a key. Without them, it sends nothing to the chip.
 - With them, it asks the chip for its pairing. A chip without a pairing gets nothing more.
+  Such a chip answers with an error, `10 ff 8f 83 b5 03`, not with zeros. Measured on the remote.
 - Linux starts the chip before our program, also when no program opens the device (N `harmony_cc2544.c:761`). **The sources do not tell how much power that takes.**
 - `tally radio` over the cable also starts the radio. This is not kept.
 - These calls have no check of the sender. So the remote writes the permission to flash at most once a minute.
@@ -779,6 +780,20 @@ The model uses 4 ms for a frame and its answer, and up to 0.96 s to find each ot
 - The two radios need up to 0.96 s in the model, and the handshake comes after it. So a few wakes still need more than 1 s.
   If the real radio is as slow, use 1.2 s for `radio_wait_us`. If it is faster, use less: then the IR signal comes sooner when tally is off.
 - A lift of the remote wakes it before the press. Then the radios have more time.
+
+### Measured with the dongle
+
+An nRF52840 dongle with the firmware v0.2.1, a Harmony Ultimate One, and both on one desk. Three runs with no cable. All frames are encrypted.
+
+| What | Measured | The design counts on |
+|---|---|---|
+| A question and its answer | 10 ms, 95% in 11 to 18 ms | |
+| A frame to the remote | 3.4 to 3.6 ms, 0 of 1500 lost | 4 ms |
+| A frame from the remote | about 3.2 ms, 0 of 1500 lost | 4 ms |
+| The radios find each other after 2 s of silence | 15 to 17 ms in 12 of 15 tries, 660 to 673 ms in 3 | up to 960 ms |
+
+- The chip of the remote takes our header, and the transfer mode works.
+- More distance, a wall or a cupboard, and the power that the radio takes are not measured yet.
 
 ### The first hour with the dongle
 

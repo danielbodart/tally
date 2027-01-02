@@ -181,6 +181,8 @@ pub const Radio = struct {
             if (b[4] == 0x03) r.own = b[5..9].*;
             if (b[4] == 0x20) r.known(b[12..16].*);
         }
+        // No such entry: the chip is paired with nothing. Only row 0x20 can be empty.
+        if (b[0] == 0x10 and std.mem.eql(u8, b[2..6], &.{ 0x8f, 0x83, 0xb5, 3 })) r.known(@splat(0));
         return nothing;
     }
     /// What the chip has stored.
@@ -532,6 +534,21 @@ test "the radio finds tally again after a silence, and asks by itself only while
     try c.expect(&.{ 0x20, 0x21, 0x12 });
     try c.silent();
 }
+test "a chip that was never paired" {
+    var c = Chip.open();
+    const r = &c.radio;
+    r.state = .unknown;
+    r.step(0, false, false);
+    try c.expect(&.{ 0x10, 0xff, 0x83, 0xb5, 0x03 });
+    try c.expect(&.{ 0x10, 0xff, 0x83, 0xb5, 0x20 });
+    // The answers of the chip of a Harmony Ultimate One.
+    _ = c.say(&([9]u8{ 0x11, 0xff, 0x83, 0xb5, 0x03, 0x29, 0x31, 0xf1, 0x89 } ++ [1]u8{0} ** 11), 0);
+    try testing.expectEqual(State.unknown, r.state);
+    _ = c.say(&.{ 0x10, 0xff, 0x8f, 0x83, 0xb5, 3, 0 }, 0);
+    try testing.expectEqual(State.unpaired, r.state);
+    try testing.expectEqual([4]u8{ 0x29, 0x31, 0xf1, 0x89 }, r.own);
+}
+
 test "pairing: an old one must go first" {
     var c = Chip.open();
     const r = &c.radio;
