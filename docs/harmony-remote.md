@@ -811,7 +811,7 @@ An nRF52840 dongle with the firmware v0.2.1, a Harmony Ultimate One, and both on
 
 ### The first hour with the dongle
 
-1. Install the firmware of Harmony-NG on the dongle. Its README has the steps.
+1. Install the firmware of Harmony-NG on the dongle. [Its README](../third_party/harmony-ng-rf-dongle/README.md) has the steps.
 2. Give your user access to the dongle. Put this rule in `/etc/udev/rules.d/70-harmony-rf.rules`, and connect the dongle again:
 
    ```
@@ -854,8 +854,9 @@ One engine has the deck and the remotes. The one-loop rule of [`architecture.md`
 
 These steps worked on one Harmony Ultimate One. **They can break a remote.** Use a remote that you can lose.
 
-The tools and the kernel come from the release [v4.1.3](https://github.com/Harmony-NG/harmony-ng/releases/tag/v4.1.3) of Harmony-NG (commit `ff610c344`).
-Its file `harmony-remote-v4.1.3.tar.gz` has the kernel, `6.18.65-harmony`. The Harmony-NG interface is not installed.
+The tools and the kernel come from Harmony-NG v4.1.3 (commit `ff610c344`). tally has copies of the tools in [`third_party/`](../third_party/README.md).
+The large files are in an archive on your own computer. `third_party/harmony-ng/prepare.sh ARCHIVE DIR` makes a folder with everything. Do the stages in that folder.
+The kernel is `6.18.65-harmony`. The Harmony-NG interface is not installed.
 
 ### Rules
 
@@ -868,7 +869,8 @@ Its file `harmony-remote-v4.1.3.tar.gz` has the kernel, `6.18.65-harmony`. The H
 
 ### Stages
 
-1. Install the last firmware of Logitech, 4.15.330, with `tools/harmony_firmware.py`. The remote restarts and installs it by itself.
+1. Install the last firmware of Logitech, 4.15.330, with `tools/harmony_firmware.py --firmware FILE`. The file is in the private part of the archive.
+   The remote restarts and installs it by itself.
 2. Open SSH with `tools/setup_remote.py`. The remote then shows as a USB network adapter with the address `192.168.2.1`.
    The computer needs the address `192.168.2.2` on that adapter.
    The SSH server is old: use a separate Ed25519 key, because it has no post-quantum algorithms.
